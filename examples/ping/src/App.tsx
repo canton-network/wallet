@@ -15,6 +15,7 @@ import { ErrorContext } from './ErrorContext.ts'
 import { useAccounts } from './hooks/useAccounts.ts'
 import { useConnect } from './hooks/useConnect.ts'
 import { useStatus } from './hooks/useStatus.ts'
+import { ScopedToken } from './components/ScopedToken'
 
 function App() {
     const { errorMsg, setErrorMsg } = useContext(ErrorContext)
@@ -44,6 +45,22 @@ function App() {
         }
     }, [connectResult])
 
+    function handleConnect(params?: sdk.ConnectParams) {
+        console.log('Connecting to Wallet...', params)
+        setLoading(true)
+        connect(params)
+            .then(() => {
+                setLoading(false)
+                setErrorMsg('')
+                void status()
+            })
+            .catch((err) => {
+                console.log(err)
+                setLoading(false)
+                setErrorMsg(err instanceof Error ? err.message : String(err))
+            })
+    }
+
     return (
         <div>
             <h1>Example dApp</h1>
@@ -72,25 +89,7 @@ function App() {
                         <button
                             data-testid="connect-wallet"
                             disabled={loading}
-                            onClick={() => {
-                                console.log('Connecting to Wallet...')
-                                setLoading(true)
-                                connect()
-                                    .then(() => {
-                                        setLoading(false)
-                                        setErrorMsg('')
-                                        void status()
-                                    })
-                                    .catch((err) => {
-                                        console.log(err)
-                                        setLoading(false)
-                                        setErrorMsg(
-                                            err instanceof Error
-                                                ? err.message
-                                                : String(err)
-                                        )
-                                    })
-                            }}
+                            onClick={() => handleConnect()}
                         >
                             connect to Wallet
                         </button>
@@ -154,6 +153,12 @@ function App() {
                         onClick={() => setActiveTab('windowMessages')}
                     >
                         Window Messages
+                    </button>
+                    <button
+                        className={activeTab === 'scopedToken' ? 'active' : ''}
+                        onClick={() => setActiveTab('scopedToken')}
+                    >
+                        Scoped Token
                     </button>
                     {connectResult?.isConnected && (
                         <button
@@ -220,6 +225,18 @@ function App() {
                         }}
                     >
                         <WindowMessages />
+                    </div>
+                    <div
+                        style={{
+                            display:
+                                activeTab === 'scopedToken' ? 'block' : 'none',
+                        }}
+                    >
+                        <ScopedToken
+                            connectResult={connectResult}
+                            loading={loading}
+                            onConnect={handleConnect}
+                        />
                     </div>
                     <div
                         style={{
