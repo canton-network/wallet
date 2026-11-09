@@ -5,6 +5,7 @@ import { describe, it, vi, beforeEach, expect } from 'vitest'
 import { TokenStandardService } from '@canton-network/core-token-standard-service'
 
 import * as mock from '../../__tests__/mocks.ts'
+import { ParsedURL } from '../utils/url.ts'
 import { TrafficAccountNamespace } from './namespace.ts'
 
 /**
@@ -71,11 +72,10 @@ describe('TrafficAccountNamespace', () => {
         })
 
         it('generates a deduplicationId when none is provided', async () => {
+            const generated = '00000000-0000--0000-0000-000000000004'
             const randomUUID = vi
                 .spyOn(crypto, 'randomUUID')
-                .mockReturnValue(
-                    'generated-uuid' as `${string}-${string}-${string}-${string}-${string}`
-                )
+                .mockReturnValue(generated)
             mock.ledgerProvider.request.mockResolvedValueOnce({ response: {} })
 
             await namespace.topUpTraffic({
@@ -88,7 +88,7 @@ describe('TrafficAccountNamespace', () => {
                 expect.objectContaining({
                     params: expect.objectContaining({
                         body: expect.objectContaining({
-                            deduplicationId: 'generated-uuid',
+                            deduplicationId: generated,
                         }),
                     }),
                 })
@@ -129,7 +129,7 @@ describe('TrafficAccountNamespace', () => {
             } as any
             return {
                 tokenStandardService,
-                registryUrls: [new (URL as any)('http://example.com')],
+                registryUrls: [new ParsedURL(mock.ctx, 'http://example.com')],
             }
         }
 
