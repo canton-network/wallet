@@ -512,12 +512,82 @@ export interface SignResultFailed {
  *
  */
 export type Status = string
+export type MessageText = string
 /**
  *
- * The message to sign.
+ * The field name.
  *
  */
-export type Message = string
+export type TypedDataFieldName = string
+/**
+ *
+ * The field's EIP-712 type, such as string or bytes[].
+ *
+ */
+export type TypedDataFieldType = string
+export interface TypedDataField {
+    name: TypedDataFieldName
+    type: TypedDataFieldType
+}
+/**
+ *
+ * The fields of one struct type, in order.
+ *
+ */
+export type TypedDataFields = TypedDataField[]
+/**
+ *
+ * The struct types, by name, each a list of its fields. Must equal the standard definition of primaryType, including EIP712Domain.
+ *
+ */
+export interface Types {
+    [key: string]: any
+}
+/**
+ *
+ * The operation: names the struct type of message and the Canton signing rule the wallet applies, e.g. CantonTopologyTransactions.
+ *
+ */
+export type PrimaryType = string
+/**
+ *
+ * The EIP712Domain values.
+ *
+ */
+export interface Domain {
+    [key: string]: any
+}
+/**
+ *
+ * The operation's values, as a struct of primaryType.
+ *
+ */
+export interface TypedMessage {
+    [key: string]: any
+}
+/**
+ *
+ * EIP-712 typed data: the type system of EIP-712 describing one operation, as eth_signTypedData_v4 takes it. Only valid with the eip712 signingPayloadKind. The wallet signs only primaryTypes it implements, each with its own Canton signing rule; it never signs the EIP-712 digest.
+ *
+ */
+export interface TypedData {
+    types: Types
+    primaryType: PrimaryType
+    domain: Domain
+    message: TypedMessage
+}
+/**
+ *
+ * The message to sign: a UTF-8 string without a signingPayloadKind, a base64 prepared transaction for canton-prepared-transaction, or typed data for eip712.
+ *
+ */
+export type Message = MessageText | TypedData
+/**
+ *
+ * The kind of payload the message carries.
+ *
+ */
+export type SigningPayloadKind = 'canton-prepared-transaction' | 'eip712'
 /**
  *
  * The timestamp when the API key was created.
@@ -536,6 +606,7 @@ export interface MessageRaw {
     partyId: PartyId
     publicKey: PublicKey
     message: Message
+    signingPayloadKind?: SigningPayloadKind
     origin?: Origin
     createdAt: CreatedAt
     signedAt?: SignedAt

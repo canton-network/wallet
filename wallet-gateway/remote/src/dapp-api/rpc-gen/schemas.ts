@@ -179,8 +179,89 @@ export const paramSchemas: Record<string, z.ZodType> = {
         properties: {
             message: {
                 title: 'message',
+                description:
+                    'The message to sign: a UTF-8 string without a signingPayloadKind, a base64 prepared transaction for canton-prepared-transaction, or typed data for eip712.',
+                oneOf: [
+                    { title: 'messageText', type: 'string' },
+                    {
+                        title: 'TypedData',
+                        type: 'object',
+                        description:
+                            'EIP-712 typed data: the type system of EIP-712 describing one operation, as eth_signTypedData_v4 takes it. Only valid with the eip712 signingPayloadKind. The wallet signs only primaryTypes it implements, each with its own Canton signing rule; it never signs the EIP-712 digest.',
+                        additionalProperties: { type: 'null' },
+                        properties: {
+                            types: {
+                                title: 'types',
+                                type: 'object',
+                                description:
+                                    'The struct types, by name, each a list of its fields. Must equal the standard definition of primaryType, including EIP712Domain.',
+                                additionalProperties: {
+                                    title: 'TypedDataFields',
+                                    type: 'array',
+                                    description:
+                                        'The fields of one struct type, in order.',
+                                    items: {
+                                        title: 'TypedDataField',
+                                        type: 'object',
+                                        additionalProperties: { type: 'null' },
+                                        properties: {
+                                            name: {
+                                                title: 'typedDataFieldName',
+                                                type: 'string',
+                                                description: 'The field name.',
+                                            },
+                                            type: {
+                                                title: 'typedDataFieldType',
+                                                type: 'string',
+                                                description:
+                                                    "The field's EIP-712 type, such as string or bytes[].",
+                                            },
+                                        },
+                                        required: ['name', 'type'],
+                                    },
+                                },
+                            },
+                            primaryType: {
+                                title: 'primaryType',
+                                type: 'string',
+                                description:
+                                    'The operation: names the struct type of message and the Canton signing rule the wallet applies, e.g. CantonTopologyTransactions.',
+                            },
+                            domain: {
+                                title: 'domain',
+                                type: 'object',
+                                description: 'The EIP712Domain values.',
+                                additionalProperties: true,
+                            },
+                            message: {
+                                title: 'typedMessage',
+                                type: 'object',
+                                description:
+                                    "The operation's values, as a struct of primaryType.",
+                                additionalProperties: true,
+                            },
+                        },
+                        required: ['types', 'primaryType', 'domain', 'message'],
+                    },
+                ],
+            },
+            signingPayloadKind: {
+                title: 'SigningPayloadKind',
                 type: 'string',
-                description: 'The message to sign.',
+                enum: ['canton-prepared-transaction', 'eip712'],
+                description:
+                    "The kind of payload the message carries. canton-prepared-transaction is the kind of that name in @canton-network/core-clear-signing-lib. eip712 is EIP-712 typed data whose primaryType names a Canton operation, signed under that operation's own Canton signing rule. Either way, the wallet decodes the payload, displays it, signs the hash it computes itself and submits nothing.",
+            },
+            hashingSchemeVersion: {
+                title: 'HashingSchemeVersion',
+                type: 'string',
+                enum: [
+                    'HASHING_SCHEME_VERSION_V2',
+                    'HASHING_SCHEME_VERSION_V3',
+                    'HASHING_SCHEME_VERSION_V4',
+                ],
+                description:
+                    'The hashing scheme a prepared transaction was hashed under, as the prepare response returns it. Optional, and only valid with the canton-prepared-transaction signingPayloadKind. When omitted, the wallet uses its configured hashing scheme (HASHING_SCHEME_VERSION_V2 by default).',
             },
         },
         required: ['message'],
