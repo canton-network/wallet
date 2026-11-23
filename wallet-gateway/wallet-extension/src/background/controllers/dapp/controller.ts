@@ -28,10 +28,10 @@ import type {
 import { logger } from '@/shared/logger.ts'
 
 import type { SitePorts } from '../../notifications.ts'
+import type { RequestTab } from '../../page-presence.ts'
+import type { SessionCheck } from '../../session-check.ts'
 import {
-    type SessionCheck,
     type SiteApprovals,
-    type SiteApprovalTab,
     sessionEnded,
     siteDisconnected,
 } from '../../site-approval.ts'
@@ -68,7 +68,7 @@ export interface DappRequestContext {
     /** Origin of the page that sent the request, e.g. `https://app.example`. */
     origin: string
     /** The browser tab of the page, where a site approval prompt shows. */
-    tab?: SiteApprovalTab
+    tab?: RequestTab
     /** The vault isn't unlocked. */
     locked: boolean
     /** The signed-in user. Always undefined while locked. */
