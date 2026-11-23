@@ -180,7 +180,26 @@ export const paramSchemas: Record<string, z.ZodType> = {
             message: {
                 title: 'message',
                 type: 'string',
-                description: 'The message to sign.',
+                description:
+                    'The message to sign: a UTF-8 string, or a base64 prepared transaction when signingPayloadKind is canton-prepared-transaction.',
+            },
+            signingPayloadKind: {
+                title: 'SigningPayloadKind',
+                type: 'string',
+                enum: ['canton-prepared-transaction'],
+                description:
+                    'The kind of payload the message carries, as the SigningPayloadKind of @canton-network/core-clear-signing-lib names it. The wallet decodes the message as this kind, displays it, signs the hash it computes itself and submits nothing.',
+            },
+            hashingSchemeVersion: {
+                title: 'HashingSchemeVersion',
+                type: 'string',
+                enum: [
+                    'HASHING_SCHEME_VERSION_V2',
+                    'HASHING_SCHEME_VERSION_V3',
+                    'HASHING_SCHEME_VERSION_V4',
+                ],
+                description:
+                    'The hashing scheme a prepared transaction was hashed under, as the prepare response returns it. Optional, and only valid with the canton-prepared-transaction signingPayloadKind. When omitted, the wallet uses its configured hashing scheme (HASHING_SCHEME_VERSION_V2 by default).',
             },
         },
         required: ['message'],
