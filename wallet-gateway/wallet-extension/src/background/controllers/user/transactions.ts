@@ -5,6 +5,7 @@ import { LedgerClient } from '@canton-network/core-ledger-client'
 import { errorCodes } from '@canton-network/core-rpc-errors'
 import {
     assertConnected,
+    type AuthContext,
     AuthTokenProvider,
 } from '@canton-network/core-wallet-auth'
 import { TransactionService } from '@canton-network/core-wallet-services'
@@ -35,20 +36,14 @@ async function requireSession(
     return session
 }
 
-export const transactions = ({
-    getStore,
-    authContext,
+/**
+ * Signs and executes a transaction as `context`, reporting only to the
+ * requesting site. The user API and the transaction approvals share it.
+ */
+export function transactionSubmitter({
     signingDriver,
     sitePorts,
-}: UserControllerDeps): Pick<
-    Methods,
-    | 'sign'
-    | 'execute'
-    | 'getTransaction'
-    | 'listTransactions'
-    | 'deleteTransaction'
-    | 'getTransactionStatus'
-> => {
+}: Pick<UserControllerDeps, 'signingDriver' | 'sitePorts'>) {
     const signingDrivers = toSigningDrivers(signingDriver)
     // Its events go to the site that asked for the transaction only.
     const createTransactionService = (store: Store, origin: string | null) =>
@@ -60,9 +55,12 @@ export const transactions = ({
         )
 
     return {
-        sign: async (signParams: SignParams) => {
-            const connectedContext = assertConnected(await authContext.load())
-            const store = await getStore()
+        async sign(
+            store: Store,
+            context: AuthContext,
+            _sessionId: string,
+            signParams: SignParams
+        ) {
             const network = await store.getCurrentNetwork()
             if (network === undefined) {
                 throw new Error('No network session found')
@@ -76,32 +74,26 @@ export const transactions = ({
                 throw new Error('No primary wallet found')
             }
 
-            await requireSession(store, connectedContext.accessToken)
-            const transaction = await store.getTransaction(
-                signParams.transactionId
-            )
-            const transactionService = createTransactionService(
-                store,
-                transaction?.origin ?? null
-            )
-
             logger.info('Signing transaction', {
                 transactionId: signParams.transactionId,
             })
-            const response = await transactionService.sign(
-                connectedContext,
-                wallet,
-                signParams
-            )
+            const transaction = await store.getTransaction(signParams.transactionId)
+            const response = await createTransactionService(
+                store,
+                transaction?.origin ?? null
+            ).sign(context, wallet, signParams)
             logger.info('Transaction signed', {
                 transactionId: signParams.transactionId,
             })
 
             return response
         },
-        execute: async (executeParams: ExecuteParams) => {
-            const connectedContext = assertConnected(await authContext.load())
-            const store = await getStore()
+        async execute(
+            store: Store,
+            context: AuthContext,
+            _sessionId: string,
+            executeParams: ExecuteParams
+        ) {
             const wallets = await store.getWallets()
             const network = await store.getCurrentNetwork()
             const transaction = await store.getTransaction(
@@ -121,29 +113,26 @@ export const transactions = ({
                 throw new Error('No network session found')
             }
 
-            await requireSession(store, connectedContext.accessToken)
-
             const ledgerClient = new LedgerClient({
                 baseUrl: new URL(network.ledgerApi.baseUrl),
                 accessTokenProvider: AuthTokenProvider.fromToken(
-                    connectedContext.accessToken
+                    context.accessToken
                 ),
             })
-            const transactionService = createTransactionService(
-                store,
-                transaction.origin
-            )
 
             logger.info('Executing transaction', {
                 transactionId: executeParams.transactionId,
             })
-            const response = await transactionService.execute(
-                connectedContext.userId,
+            const response = await createTransactionService(
+                store,
+                transaction.origin
+            ).execute(
+                context.userId,
                 wallet,
                 transaction,
                 executeParams,
                 ledgerClient,
-                connectedContext,
+                context,
                 network
             )
             logger.info('Transaction executed', {
@@ -151,6 +140,40 @@ export const transactions = ({
             })
 
             return response
+        },
+    }
+}
+
+export type TransactionSubmitter = ReturnType<typeof transactionSubmitter>
+
+export const transactions = ({
+    getStore,
+    authContext,
+    signingDriver,
+    sitePorts,
+}: UserControllerDeps): Pick<
+    Methods,
+    | 'sign'
+    | 'execute'
+    | 'getTransaction'
+    | 'listTransactions'
+    | 'deleteTransaction'
+    | 'getTransactionStatus'
+> => {
+    const submitter = transactionSubmitter({ signingDriver, sitePorts })
+
+    return {
+        sign: async (signParams: SignParams) => {
+            const context = assertConnected(await authContext.load())
+            const store = await getStore()
+            const session = await requireSession(store, context.accessToken)
+            return submitter.sign(store, context, session.id, signParams)
+        },
+        execute: async (executeParams: ExecuteParams) => {
+            const context = assertConnected(await authContext.load())
+            const store = await getStore()
+            const session = await requireSession(store, context.accessToken)
+            return submitter.execute(store, context, session.id, executeParams)
         },
         getTransaction: async (
             params: GetTransactionParams
