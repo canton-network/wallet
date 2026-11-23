@@ -48,6 +48,8 @@ const authContext = {
     identityProviderId: 'idp-mock-oauth',
 }
 
+const noPrompts = { hasPrompt: () => false }
+
 describe('userController.addSession', () => {
     let service: NotificationService
     let controller: ReturnType<typeof userController>
@@ -66,13 +68,16 @@ describe('userController.addSession', () => {
     beforeEach(() => {
         service = new NotificationService()
         const store = createTestWalletStore(authContext)
-        controller = userController({
-            getStore: async () => store,
-            authContext: fakeAuthContext(authContext),
-            signingDriver: {} as SigningDriverInterface,
-            notificationService: service,
-            sitePorts: { send: vi.fn() },
-        })
+        controller = userController(
+            {
+                getStore: async () => store,
+                authContext: fakeAuthContext(authContext),
+                signingDriver: {} as SigningDriverInterface,
+                notificationService: service,
+                sitePorts: { send: vi.fn() },
+            },
+            noPrompts
+        )
     })
 
     it('closes the notification subscriptions of a replaced session', async () => {
@@ -157,6 +162,7 @@ describe('userController transactions', () => {
     const resolvePostBody = (call: unknown[]): unknown =>
         typeof call[1] === 'function' ? call[1]() : call[1]
     let sitePorts: { send: Mock<SitePorts['send']> }
+    let prompted: Set<string>
 
     /** The events sent to the site that asked for the transaction. */
     const txChangedEvents = () =>
@@ -169,6 +175,7 @@ describe('userController transactions', () => {
 
     beforeEach(async () => {
         fakeBrowser.reset()
+        prompted = new Set()
         const authContextStore = fakeAuthContext(authContext)
         postWithRetry = vi
             .spyOn(LedgerClient.prototype, 'postWithRetry')
@@ -187,13 +194,16 @@ describe('userController transactions', () => {
             createdAt: new Date(),
             updatedAt: new Date(),
         })
-        controller = userController({
-            getStore: async () => store,
-            authContext: authContextStore,
-            signingDriver: new InternalSigningDriver(signingStore),
-            notificationService: service,
-            sitePorts,
-        })
+        controller = userController(
+            {
+                getStore: async () => store,
+                authContext: authContextStore,
+                signingDriver: new InternalSigningDriver(signingStore),
+                notificationService: service,
+                sitePorts,
+            },
+            { hasPrompt: (id) => prompted.has(id) }
+        )
 
         await controller.addSession({
             origin: pendingTransaction.origin!,
@@ -459,6 +469,27 @@ describe('userController transactions', () => {
         ])
     })
 
+    it('leaves a transaction with an approval prompt to that prompt', async () => {
+        prompted.add(pendingTransaction.id)
+
+        for (const call of [
+            () => controller.sign(params),
+            () => controller.execute(params),
+            () =>
+                controller.deleteTransaction({
+                    transactionId: pendingTransaction.id,
+                }),
+        ]) {
+            await expect(call()).rejects.toThrow(
+                'is waiting for its approval prompt'
+            )
+        }
+        expect(await store.getTransaction(pendingTransaction.id)).toMatchObject(
+            { status: 'pending' }
+        )
+        expect(sitePorts.send).not.toHaveBeenCalled()
+    })
+
     it('only signs with the wallet-kernel driver', async () => {
         await store.updateWallet({
             partyId: wallet.partyId,
@@ -512,13 +543,16 @@ describe('userController wallets', () => {
     }
 
     async function setup(getStore: () => Promise<Store>) {
-        const controller = userController({
-            getStore,
-            authContext: fakeAuthContext(authContext),
-            signingDriver: new InternalSigningDriver(signingStore),
-            notificationService: service,
-            sitePorts: { send: vi.fn() },
-        })
+        const controller = userController(
+            {
+                getStore,
+                authContext: fakeAuthContext(authContext),
+                signingDriver: new InternalSigningDriver(signingStore),
+                notificationService: service,
+                sitePorts: { send: vi.fn() },
+            },
+            noPrompts
+        )
         const session = await controller.addSession({ origin, networkId })
         subscribeNotifications(
             service,
