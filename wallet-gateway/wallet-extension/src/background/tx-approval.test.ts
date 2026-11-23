@@ -63,7 +63,7 @@ describe('createTxApprovals', () => {
     let vaultReady: () => void
     // Alice's view of the store.
     let store: Store
-    // The txChanged events of alice's session.
+    // The txChanged events sent to the requesting site.
     let events: unknown[]
     let popups: Map<number | undefined, string>
     let openPopup: MockInstance<typeof fakeBrowser.action.openPopup>
@@ -147,10 +147,15 @@ describe('createTxApprovals', () => {
 
     const stored = (id: string) => store.getTransaction(id)
 
-    const failedEvent = (commandId: string, code: number) => ({
+    const failedEvent = (
+        { transactionId, commandId }: TxApprovalRequest,
+        code: number
+    ) => ({
         status: 'failed',
         commandId,
         error: { code, message: expect.any(String) },
+        id: transactionId,
+        origin,
     })
 
     function create() {
@@ -169,6 +174,13 @@ describe('createTxApprovals', () => {
             tabIcons: createTabIcons(),
             isCurrent,
             notificationService,
+            sitePorts: {
+                send: (target, method, args) => {
+                    expect(target).toBe(origin)
+                    expect(method).toBe('txChanged')
+                    events.push(args[0])
+                },
+            },
             getStore: async () => {
                 if (locked) throw new VaultLockedError()
                 return walletStore
@@ -200,7 +212,6 @@ describe('createTxApprovals', () => {
         locked = false
         store = walletStore.withAuthContext(alice)
         events = []
-        notifier().on('txChanged', (event) => events.push(event))
         popups = new Map()
         vi.spyOn(fakeBrowser.action, 'setPopup').mockImplementation(
             async ({ tabId, popup }) => {
@@ -242,7 +253,12 @@ describe('createTxApprovals', () => {
             `popup.html#/approve-transaction?id=${request.transactionId}`
         )
         expect(events).toEqual([
-            { status: 'pending', commandId: request.commandId },
+            {
+                status: 'pending',
+                commandId: request.commandId,
+                id: request.transactionId,
+                origin,
+            },
         ])
 
         await approvals.service.decide(request.transactionId, true)
@@ -278,10 +294,7 @@ describe('createTxApprovals', () => {
         })
         expect(await stored(request.transactionId)).toBeUndefined()
         expect(events).toContainEqual(
-            failedEvent(
-                request.commandId,
-                errorCodes.provider.userRejectedRequest
-            )
+            failedEvent(request, errorCodes.provider.userRejectedRequest)
         )
         expect(sign).not.toHaveBeenCalled()
     })
@@ -365,7 +378,7 @@ describe('createTxApprovals', () => {
             await vi.waitFor(async () =>
                 expect(await stored(request.transactionId)).toBeUndefined()
             )
-            expect(events).toContainEqual(failedEvent(request.commandId, code))
+            expect(events).toContainEqual(failedEvent(request, code))
             await expect(
                 approvals.service.decide(request.transactionId, true)
             ).rejects.toThrow('no longer waiting')
@@ -403,7 +416,7 @@ describe('createTxApprovals', () => {
         })
         await vi.waitFor(() =>
             expect(events).toContainEqual(
-                failedEvent(request.commandId, errorCodes.provider.unauthorized)
+                failedEvent(request, errorCodes.provider.unauthorized)
             )
         )
         expect(await stored(request.transactionId)).toBeDefined()
@@ -503,7 +516,14 @@ describe('createTxApprovals', () => {
 
         await new Promise((resolve) => setTimeout(resolve, 0))
         expect(result).not.toHaveBeenCalled()
-        expect(events).toEqual([{ status: 'pending', commandId: 'command-x' }])
+        expect(events).toEqual([
+            {
+                status: 'pending',
+                commandId: 'command-x',
+                id: first.request.transactionId,
+                origin,
+            },
+        ])
         await expect(
             approvals.service.get(first.request.transactionId)
         ).resolves.toMatchObject({ id: first.request.transactionId })

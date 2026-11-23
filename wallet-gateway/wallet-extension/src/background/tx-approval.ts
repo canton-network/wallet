@@ -21,6 +21,7 @@ import type {
     TxChangedPendingEvent,
 } from './controllers/dapp/rpc-gen/typings.ts'
 import type { TransactionSubmitter } from './controllers/user/transactions.ts'
+import { siteNotifier, type SitePorts } from './notifications.ts'
 import type { PagePresence } from './page-presence.ts'
 import type { SessionCheck, SiteApprovalTab } from './site-approval.ts'
 import type { WalletStore } from './store/index.ts'
@@ -107,6 +108,7 @@ export interface TxApprovalsOptions {
     tabIcons: TabIcons
     isCurrent: SessionCheck
     notificationService: INotificationService
+    sitePorts: Pick<SitePorts, 'send'>
     /** The wallet store, not yet scoped to a user. */
     getStore: () => Promise<WalletStore>
     submitter: Pick<TransactionSubmitter, 'sign' | 'execute'>
@@ -158,6 +160,16 @@ function actingParty(transaction: Transaction): string | undefined {
         : undefined
 }
 
+interface TxChangedSite {
+    id: string
+    origin: string | null
+}
+
+const siteOf = ({ transactionId, origin }: Prompt): TxChangedSite => ({
+    id: transactionId,
+    origin,
+})
+
 const messageOf = (error: unknown) =>
     error instanceof Error ? error.message : String(error)
 
@@ -179,6 +191,7 @@ export function createTxApprovals({
     tabIcons,
     isCurrent,
     notificationService,
+    sitePorts,
     getStore,
     submitter,
     timeoutMs = TX_APPROVAL_TIMEOUT_MS,
@@ -223,11 +236,12 @@ export function createTxApprovals({
     }
 
     function emitFailed(prompt: Prompt, error: CodedError): void {
-        notificationService.getNotifier(prompt.sessionId).emit('txChanged', {
+        siteNotifier(sitePorts, prompt.origin).emit('txChanged', {
             status: 'failed',
             commandId: prompt.commandId,
             error: { code: error.code, message: error.message },
-        } satisfies TxChangedFailedEvent)
+            ...siteOf(prompt),
+        } satisfies TxChangedFailedEvent & TxChangedSite)
     }
 
     /**
@@ -371,10 +385,11 @@ export function createTxApprovals({
             return
         }
         prompt.state = 'waiting'
-        notificationService.getNotifier(prompt.sessionId).emit('txChanged', {
+        siteNotifier(sitePorts, prompt.origin).emit('txChanged', {
             status: 'pending',
             commandId: prompt.commandId,
-        } satisfies TxChangedPendingEvent)
+            ...siteOf(prompt),
+        } satisfies TxChangedPendingEvent & TxChangedSite)
         const { tabId, windowId } = prompt.tab!
         byTab.set(tabId, [...(byTab.get(tabId) ?? []), prompt])
         void showTab(tabId).then(() => {

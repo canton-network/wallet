@@ -92,6 +92,7 @@ export function startBackground({
         tabIcons,
         isCurrent,
         notificationService,
+        sitePorts,
         getStore: () => walletStore.get(),
         submitter: transactionSubmitter(deps),
     })
