@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { providerErrors, rpcErrors } from '@canton-network/core-rpc-errors'
-import { hashPreparedTransaction } from '@canton-network/core-tx-hashing'
 import type { AuthContext } from '@canton-network/core-wallet-auth'
 import {
     type INotificationService,
@@ -18,14 +17,10 @@ import { txApprovalPortId, type TxApprovalPortMessage } from '@/shared/ports.ts'
 import type { AuthContextChanges, AuthContextStore } from './auth-context.ts'
 import type {
     TxChangedExecutedEvent,
-    TxChangedExecutedPayload,
     TxChangedFailedEvent,
     TxChangedPendingEvent,
 } from './controllers/dapp/rpc-gen/typings.ts'
-import {
-    HASHING_SCHEME,
-    type TransactionSubmitter,
-} from './controllers/user/transactions.ts'
+import type { TransactionSubmitter } from './controllers/user/transactions.ts'
 import { rejected, sessionEnded, siteDisconnected } from './errors.ts'
 import type { KeepAlive } from './keep-alive.ts'
 import { siteNotifier, type SitePorts } from './notifications.ts'
@@ -34,6 +29,11 @@ import type { SessionCheck } from './session-check.ts'
 import type { ApprovedSiteStore } from './store/approved-sites.ts'
 import type { ExtensionStore, WalletStore } from './store/index.ts'
 import { DEFAULT_POPUP, openTabPopup, type TabIcons } from './tab-icon.ts'
+import {
+    actingParty,
+    submitVerifiedTransaction,
+    verifyPreparedTransaction,
+} from './transactions/submit.ts'
 import { isTrustedSender } from './trusted-service.ts'
 import { type Vault, VaultLockedError } from './vault/index.ts'
 
@@ -215,14 +215,6 @@ function forgetSession(transactionId: string): Promise<void> {
             error,
         })
     })
-}
-
-function actingParty(transaction: Transaction): string | undefined {
-    const actAs = (transaction.payload as { actAs?: unknown } | undefined)
-        ?.actAs
-    return Array.isArray(actAs) && typeof actAs[0] === 'string'
-        ? actAs[0]
-        : undefined
 }
 
 interface TxChangedSite {
@@ -589,23 +581,7 @@ export function createTxApprovals({
         let params: { transactionId: string; partyId: string }
         try {
             store = await storeOf(prompt)
-            const transaction = await store.getTransaction(transactionId)
-            const partyId = transaction && actingParty(transaction)
-            if (!transaction || !partyId) {
-                throw new Error('The transaction has no acting party')
-            }
-            // Signing covers the hash only, so it must be the hash of the
-            // transaction the user saw.
-            const hash = await hashPreparedTransaction(
-                transaction.preparedTransaction,
-                { hashingScheme: HASHING_SCHEME }
-            )
-            if (hash.toBase64() !== transaction.preparedTransactionHash) {
-                throw new Error(
-                    'The prepared transaction does not match its hash, so it was not signed'
-                )
-            }
-            params = { transactionId, partyId }
+            params = await verifyPreparedTransaction(store, transactionId)
         } catch (cause) {
             return failureOf(prompt, cause)
         }
@@ -617,18 +593,13 @@ export function createTxApprovals({
             return refusal
         }
         try {
-            const signed = await submitter.sign(store, auth, sessionId, params)
-            if (signed.status !== 'signed') {
-                throw new Error(`Signing returned status ${signed.status}`)
-            }
-            // The transaction service returns the payload of its `executed`
-            // event, under a looser type.
-            const payload = (await submitter.execute(
+            const payload = await submitVerifiedTransaction(
+                submitter,
                 store,
                 auth,
                 sessionId,
                 params
-            )) as TxChangedExecutedPayload
+            )
             return { status: 'executed', commandId: prompt.commandId, payload }
         } catch (cause) {
             return failureOf(prompt, cause)
