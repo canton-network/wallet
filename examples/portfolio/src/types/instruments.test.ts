@@ -4,12 +4,12 @@
 import type { PartyId } from '@canton-network/core-types'
 import { expect, test } from 'vitest'
 
-import { toPortfolioInstrument } from './instruments.ts'
+import { toRegistryInstrument } from './instruments.ts'
 
 const LOCAL_REGISTRY_URL = 'http://scan.localhost:4000'
 
 test('instrument mapping preserves registry and SDK fields', () => {
-    const instrument = toPortfolioInstrument({
+    const instrument = toRegistryInstrument({
         instrument: {
             id: 'Amulet',
             name: 'Amulet',
@@ -39,7 +39,7 @@ test('instrument mapping preserves registry and SDK fields', () => {
     expect(instrument).toEqual({
         id: 'Amulet',
         admin: 'DSO::1220admin',
-        registryUrl: new URL(LOCAL_REGISTRY_URL),
+        registryUrl: new URL(LOCAL_REGISTRY_URL).href,
         displayName: 'Amulet',
         name: 'Amulet',
         symbol: 'AMT',
