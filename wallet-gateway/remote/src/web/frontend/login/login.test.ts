@@ -370,7 +370,8 @@ describe('LoginUI', () => {
         expect(mockExpirationDateSet).toHaveBeenCalled()
         expect(mockAddUserSession).toHaveBeenCalledWith(
             defaultAccessToken,
-            'net-1'
+            'net-1',
+            []
         )
         expect(mockRedirectToIntendedOrDefault).toHaveBeenCalled()
     })
@@ -446,10 +447,10 @@ describe('LoginUI', () => {
             '',
             '?scopes=ledger%3Aread&scopes=l%3Apkg%3A%23pkg-one'
         )
-        mockSelfSignedLogin(
-            makeAccessToken({ scope: 'ledger:read l:pkg:#pkg-one' }),
-            'supported'
-        )
+        const accessToken = makeAccessToken({
+            scope: 'ledger:read l:pkg:#pkg-one',
+        })
+        mockSelfSignedLogin(accessToken, 'supported')
         try {
             const scopedEl = await fixture<LoginUI>(componentFixture)
             await settleAuth(scopedEl, 'show-page')
@@ -480,6 +481,11 @@ describe('LoginUI', () => {
                         scopes: ['ledger:read', 'l:pkg:#pkg-one'],
                     },
                 })
+            )
+            expect(mockAddUserSession).toHaveBeenCalledWith(
+                accessToken,
+                'net-1',
+                ['ledger:read', 'l:pkg:#pkg-one']
             )
         } finally {
             window.history.replaceState(null, '', originalUrl)
@@ -527,7 +533,8 @@ describe('LoginUI', () => {
             )
             expect(mockAddUserSession).toHaveBeenCalledWith(
                 accessToken,
-                'net-1'
+                'net-1',
+                ['ledger:read']
             )
         })
     })
@@ -554,7 +561,8 @@ describe('LoginUI', () => {
             )
             expect(mockAddUserSession).toHaveBeenCalledWith(
                 accessToken,
-                'net-1'
+                'net-1',
+                ['ledger:read']
             )
         })
     })
