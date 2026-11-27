@@ -519,7 +519,9 @@ export class SelfIssuedAuthService {
             baseUrl: new URL(network.ledgerApi.baseUrl),
             accessTokenProvider: AuthTokenProvider.fromToken(accessToken),
         })
-        await probe.get('/v2/authenticated-user')
+        // That endpoint requires no scopes, but it requires auth.
+        // An error means that canton doesn't accept the token rather than that a user doesn't have permission to use specific endpoint.
+        await probe.getWithRetry('/v2/version')
     }
 
     private async failTokenMessage(

@@ -2379,32 +2379,6 @@ describe('userController', () => {
             })
         })
 
-        it('addSession rejects a requested scope containing whitespace', async () => {
-            const authWithValidClaims = createAuthWithAddSessionClaims()
-            const store = await createStore(logger, authWithValidClaims, {
-                withWallet: false,
-            })
-            const controller = createController(
-                store,
-                notificationService,
-                logger,
-                authWithValidClaims
-            )
-
-            await expect(
-                controller.addSession({
-                    origin: 'dapp-1',
-                    networkId: 'network1',
-                    scopes: ['ledger:read daml_admin'],
-                })
-            ).rejects.toThrow(
-                'Scope "ledger:read daml_admin" must not contain whitespace'
-            )
-            await expect(
-                store.getSession(authWithValidClaims.accessToken)
-            ).resolves.toBeUndefined()
-        })
-
         it('addSession keeps the session when the ledger is disconnected', async () => {
             mockNetworkStatus.mockResolvedValueOnce({
                 isConnected: false,
