@@ -940,7 +940,7 @@ describe('SelfIssuedAuthService', () => {
                 isAuthParty: true,
             })
             expect(syncRights).toHaveBeenCalledOnce()
-            expect(probeGet).toHaveBeenCalledWith('/v2/authenticated-user')
+            expect(probeGet).toHaveBeenCalledWith('/v2/version')
             expect(store.upgradeSelfIssuedLoginSession).toHaveBeenCalledWith(
                 'onboarding-session',
                 accessToken,
