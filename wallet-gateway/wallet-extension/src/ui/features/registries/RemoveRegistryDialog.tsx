@@ -1,0 +1,51 @@
+// Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
+import Alert from '@mui/material/Alert'
+import Button from '@mui/material/Button'
+import Dialog from '@mui/material/Dialog'
+import DialogActions from '@mui/material/DialogActions'
+import DialogContent from '@mui/material/DialogContent'
+import DialogTitle from '@mui/material/DialogTitle'
+import Typography from '@mui/material/Typography'
+
+import { useRemoveRegistry } from './api.ts'
+
+export function RemoveRegistryDialog({
+    url,
+    onClose,
+}: {
+    url: string
+    onClose: () => void
+}) {
+    const remove = useRemoveRegistry()
+
+    return (
+        <Dialog open onClose={remove.isPending ? undefined : onClose}>
+            <DialogTitle>Remove this registry?</DialogTitle>
+            <DialogContent>
+                <Typography sx={{ wordBreak: 'break-all' }}>
+                    The wallet stops showing the assets of {url}.
+                </Typography>
+                {remove.isError && (
+                    <Alert severity="error" sx={{ mt: 2 }}>
+                        Couldn't remove the registry. {remove.error.message}
+                    </Alert>
+                )}
+            </DialogContent>
+            <DialogActions>
+                <Button onClick={onClose} disabled={remove.isPending}>
+                    Cancel
+                </Button>
+                <Button
+                    variant="contained"
+                    color="error"
+                    loading={remove.isPending}
+                    onClick={() => remove.mutate(url, { onSuccess: onClose })}
+                >
+                    Remove
+                </Button>
+            </DialogActions>
+        </Dialog>
+    )
+}
