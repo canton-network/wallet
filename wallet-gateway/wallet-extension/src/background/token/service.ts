@@ -246,19 +246,25 @@ function onNetwork(store: ExtensionStore, network: Network): ExtensionStore {
 const messageOf = (cause: unknown) =>
     cause instanceof Error ? cause.message : String(cause)
 
-/** `url`, normalised. Throws unless it is an http or https URL. */
+/**
+ * `url`, normalised. Throws unless it is an http or https URL without a
+ * user name or password.
+ */
 function registryUrlOf(url: unknown): string {
-    if (typeof url === 'string') {
-        try {
-            const { protocol } = new URL(url.trim())
-            if (protocol === 'http:' || protocol === 'https:') {
-                return normalizeRegistryUrl(url)
-            }
-        } catch {
-            // Rejected below.
-        }
+    let parsed: URL | undefined
+    try {
+        parsed = typeof url === 'string' ? new URL(url.trim()) : undefined
+    } catch {
+        // Rejected below.
     }
-    throw new Error('The registry URL must be an http or https URL')
+    if (parsed?.protocol !== 'http:' && parsed?.protocol !== 'https:') {
+        throw new Error('The registry URL must be an http or https URL')
+    }
+    // Fetch refuses such a URL, and its error would echo the password.
+    if (parsed.username || parsed.password) {
+        throw new Error("A registry URL can't contain a user name or password")
+    }
+    return normalizeRegistryUrl(parsed.href)
 }
 
 async function registryEntry(url: string): Promise<RegistryEntry> {
