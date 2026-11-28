@@ -53,8 +53,9 @@ export const queryKeys = {
     },
 
     // Under the shared token keys, so that clearing `tokenQueryKeys.all`
-    // also drops the previous network's instruments.
+    // also drops the previous network's instruments and registries.
     token: {
         instruments: () => [...tokenQueryKeys.all, 'instruments'] as const,
+        registries: () => [...tokenQueryKeys.all, 'registries'] as const,
     },
 }
