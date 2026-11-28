@@ -13,7 +13,11 @@ import { type SubmitEvent, useState } from 'react'
 
 import { isRegistryUnreachable } from '@/shared/registry-errors.ts'
 
-import { requestRegistryAccess, useAddRegistry } from './api.ts'
+import {
+    hasRegistryAccess,
+    requestRegistryAccess,
+    useAddRegistry,
+} from './api.ts'
 
 const messageOf = (error: unknown) =>
     error instanceof Error ? error.message : String(error)
@@ -29,13 +33,35 @@ export function AddRegistryDialog({
     const [url, setUrl] = useState('')
     const [accessError, setAccessError] = useState<string>()
     const [requesting, setRequesting] = useState(false)
+    // After an unreachable registry: whether the wallet lacks access to the
+    // host. With access, asking again would change nothing.
+    const [needsAccess, setNeedsAccess] = useState<boolean>()
     const busy = add.isPending || requesting
     const unreachable = add.isError && isRegistryUnreachable(add.error)
 
+    const send = () => {
+        setAccessError(undefined)
+        setNeedsAccess(undefined)
+        add.mutate(
+            { networkId, url },
+            {
+                onSuccess: onClose,
+                onError: (error) => {
+                    if (!isRegistryUnreachable(error)) return
+                    // A host the wallet can't ask for fails the request,
+                    // which then says so.
+                    hasRegistryAccess(url).then(
+                        (granted) => setNeedsAccess(!granted),
+                        () => setNeedsAccess(true)
+                    )
+                },
+            }
+        )
+    }
+
     const submit = (event: SubmitEvent<HTMLFormElement>) => {
         event.preventDefault()
-        setAccessError(undefined)
-        add.mutate({ networkId, url }, { onSuccess: onClose })
+        send()
     }
 
     // The prompt needs this click: after `add`'s await, the first click no
@@ -46,9 +72,8 @@ export function AddRegistryDialog({
         requestRegistryAccess(url)
             .then(
                 (granted) => {
-                    if (granted) {
-                        add.mutate({ networkId, url }, { onSuccess: onClose })
-                    } else {
+                    if (granted) send()
+                    else {
                         setAccessError(
                             "You didn't allow access, so the registry wasn't added."
                         )
@@ -82,6 +107,7 @@ export function AddRegistryDialog({
                     onChange={(event) => {
                         setUrl(event.target.value)
                         setAccessError(undefined)
+                        setNeedsAccess(undefined)
                         add.reset()
                     }}
                 />
@@ -97,8 +123,10 @@ export function AddRegistryDialog({
                     </Alert>
                 ) : unreachable ? (
                     <Alert severity="error" sx={{ mt: 2 }}>
-                        The wallet couldn't reach the registry. It may need your
-                        permission to access the host. {add.error.message}
+                        {add.error.message}.{' '}
+                        {needsAccess
+                            ? 'The wallet may need your permission to access this host.'
+                            : 'Check the URL, or retry once the registry is up.'}
                     </Alert>
                 ) : (
                     add.isError && (
@@ -112,13 +140,22 @@ export function AddRegistryDialog({
                 <Button onClick={onClose} disabled={busy}>
                     Cancel
                 </Button>
-                {unreachable ? (
+                {unreachable && needsAccess ? (
                     <Button
                         variant="contained"
                         loading={busy}
                         onClick={allowAndRetry}
                     >
                         Allow access and retry
+                    </Button>
+                ) : unreachable ? (
+                    <Button
+                        variant="contained"
+                        loading={busy}
+                        disabled={needsAccess === undefined}
+                        onClick={send}
+                    >
+                        Retry
                     </Button>
                 ) : (
                     <Button
