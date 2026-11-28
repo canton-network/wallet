@@ -3,7 +3,7 @@
 
 import { TokenStandardClient } from '@canton-network/core-token-standard'
 import type { AccessTokenProvider } from '@canton-network/core-wallet-auth'
-import { normalizeRegistryUrl } from '@utils/registry'
+import { normalizeRegistryUrl } from '@canton-network/core-wallet-ui-components/react/token'
 import { pino } from 'pino'
 
 const logger = pino({ name: 'example-portfolio-registry', level: 'debug' })

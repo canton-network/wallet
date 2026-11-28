@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import type { PartyId } from '@canton-network/core-types'
+import { normalizeRegistryUrl } from '@canton-network/core-wallet-ui-components/react/token'
 import { usePortfolioConfig } from '@contexts/PortfolioConfigContext'
 import { queryKeys } from '@hooks/query-keys'
 import { fetchRegistryInfo } from '@lib/registry-client'
@@ -11,7 +12,6 @@ import {
     useQuery,
     useQueryClient,
 } from '@tanstack/react-query'
-import { normalizeRegistryUrl } from '@utils/registry'
 import { useCallback, useMemo } from 'react'
 
 import type {
