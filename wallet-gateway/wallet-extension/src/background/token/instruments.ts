@@ -44,29 +44,45 @@ const messageOf = (cause: unknown) =>
  */
 export async function registryAdmin(registryUrl: string): Promise<string> {
     // Fetched directly: the token standard client neither takes a signal
-    // nor keeps the HTTP status of an error.
+    // nor keeps the HTTP status of an error. Its headers, though, so that
+    // CORS treats this request as it treats the instrument requests.
     const url = `${registryUrl.replace(/\/+$/, '')}/registry/metadata/v1/info`
-    let response: Response
-    let body: string
-    try {
-        response = await fetch(url, {
-            signal: AbortSignal.timeout(REGISTRY_INFO_TIMEOUT_MS),
-        })
-        body = await response.text()
-    } catch (cause) {
-        throw registryUnreachableError(
+    const unreachable = (cause: unknown) =>
+        registryUnreachableError(
             `Couldn't reach ${registryUrl}: ${
                 cause instanceof DOMException && cause.name === 'TimeoutError'
                     ? `no answer within ${REGISTRY_INFO_TIMEOUT_MS / 1000} s`
                     : messageOf(cause)
             }`
         )
+    let response: Response
+    try {
+        response = await fetch(url, {
+            headers: { 'Content-Type': 'application/json' },
+            signal: AbortSignal.timeout(REGISTRY_INFO_TIMEOUT_MS),
+        })
+    } catch (cause) {
+        throw unreachable(cause)
     }
     if (!response.ok) {
         const status = `${response.status} ${response.statusText}`.trim()
-        const text = body.trim().slice(0, 200)
+        const text = (await response.text().catch(() => ''))
+            .trim()
+            .slice(0, 200)
         throw new Error(
             `The registry answered with HTTP ${status}${text ? `: ${text}` : ''}`
+        )
+    }
+    let body: string
+    try {
+        body = await response.text()
+    } catch (cause) {
+        if (cause instanceof DOMException && cause.name === 'TimeoutError') {
+            throw unreachable(cause)
+        }
+        throw new Error(
+            `The registry answered with unreadable metadata: ${messageOf(cause)}`,
+            { cause }
         )
     }
     let adminId: unknown
