@@ -32,6 +32,7 @@ export {
     type AggregatedAccountBalance,
     type AggregatedHolding,
 } from './aggregate-holdings.ts'
+export { isInsecureRegistryUrl, normalizeRegistryUrl } from './registry-url.ts'
 export type {
     RegistryInstrument,
     RegistryInstrumentsByAdmin,

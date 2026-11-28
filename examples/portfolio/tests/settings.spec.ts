@@ -5,7 +5,6 @@ import type { PartyId } from '@canton-network/core-types'
 import { test, expect, type Page } from '@playwright/test'
 
 import { toRegistryInstrument } from '../src/types/instruments.ts'
-import { normalizeRegistryUrl } from '../src/utils/registry.ts'
 import {
     createGatewayApi,
     connectGateway,
@@ -203,22 +202,6 @@ test('URL-only registry remains visible and recovers its admin party', async ({
     await refetchRegistryReachability(dappPage)
     await expect(row.getByText(/^Recovery::/)).toBeVisible({ timeout: 10000 })
     await expect(row.getByText('Reachable', { exact: true })).toBeVisible()
-})
-
-test('normalizes registry URL aliases consistently', () => {
-    expect(normalizeRegistryUrl(`${LOCAL_REGISTRY_URL}/registry/`)).toBe(
-        LOCAL_REGISTRY_URL
-    )
-    expect(
-        normalizeRegistryUrl(
-            `${LOCAL_REGISTRY_URL}/registry/?ignored=true#fragment`
-        )
-    ).toBe(LOCAL_REGISTRY_URL)
-    expect(
-        normalizeRegistryUrl(
-            'https://apps.da.com/registrar/operator::1234567890/'
-        )
-    ).toBe('https://apps.da.com/registrar/operator::1234567890')
 })
 
 test('instrument mapping preserves registry and SDK fields', () => {
