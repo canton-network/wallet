@@ -29,19 +29,25 @@ function useRegistriesMutation<T>(mutationFn: (variables: T) => Promise<void>) {
     })
 }
 
+/** The network `list` returned, and a registry URL. */
+interface RegistryChange {
+    networkId: string
+    url: string
+}
+
 export const useAddRegistry = () =>
-    useRegistriesMutation((url: string) =>
-        getTokenClient().token.registries.add(url)
+    useRegistriesMutation(({ networkId, url }: RegistryChange) =>
+        getTokenClient().token.registries.add(networkId, url)
     )
 
 export const useRemoveRegistry = () =>
-    useRegistriesMutation((url: string) =>
-        getTokenClient().token.registries.remove(url)
+    useRegistriesMutation(({ networkId, url }: RegistryChange) =>
+        getTokenClient().token.registries.remove(networkId, url)
     )
 
 export const useRestoreDefaultRegistries = () =>
-    useRegistriesMutation(() =>
-        getTokenClient().token.registries.restoreDefaults()
+    useRegistriesMutation((networkId: string) =>
+        getTokenClient().token.registries.restoreDefaults(networkId)
     )
 
 /**

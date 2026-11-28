@@ -18,7 +18,13 @@ import { requestRegistryAccess, useAddRegistry } from './api.ts'
 const messageOf = (error: unknown) =>
     error instanceof Error ? error.message : String(error)
 
-export function AddRegistryDialog({ onClose }: { onClose: () => void }) {
+export function AddRegistryDialog({
+    networkId,
+    onClose,
+}: {
+    networkId: string
+    onClose: () => void
+}) {
     const add = useAddRegistry()
     const [url, setUrl] = useState('')
     const [accessError, setAccessError] = useState<string>()
@@ -29,7 +35,7 @@ export function AddRegistryDialog({ onClose }: { onClose: () => void }) {
     const submit = (event: SubmitEvent<HTMLFormElement>) => {
         event.preventDefault()
         setAccessError(undefined)
-        add.mutate(url, { onSuccess: onClose })
+        add.mutate({ networkId, url }, { onSuccess: onClose })
     }
 
     // The prompt needs this click: after `add`'s await, the first click no
@@ -40,8 +46,9 @@ export function AddRegistryDialog({ onClose }: { onClose: () => void }) {
         requestRegistryAccess(url)
             .then(
                 (granted) => {
-                    if (granted) add.mutate(url, { onSuccess: onClose })
-                    else {
+                    if (granted) {
+                        add.mutate({ networkId, url }, { onSuccess: onClose })
+                    } else {
                         setAccessError(
                             "You didn't allow access, so the registry wasn't added."
                         )

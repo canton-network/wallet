@@ -10,6 +10,7 @@ import type { RegistryInstrument } from '@canton-network/core-wallet-ui-componen
 import { resolveCapabilities } from '@canton-network/wallet-sdk'
 
 import { logger } from '@/shared/logger.ts'
+import { registryUnreachableError } from '@/shared/registry-errors.ts'
 
 type Instrument = OffLedger.MetadataV1.components['schemas']['Instrument']
 
@@ -29,14 +30,56 @@ const noAuth: AccessTokenProvider = {
     getAuthContext: async () => ({ accessToken: '', userId: '' }),
 }
 
-const registryClient = (registryUrl: string) =>
-    new TokenStandardClient(registryUrl, clientLogger, noAuth)
+/** How long the wallet waits for a registry's metadata. */
+const REGISTRY_INFO_TIMEOUT_MS = 10_000
 
-/** The registry's admin party, which its instruments are looked up by. */
+const messageOf = (cause: unknown) =>
+    cause instanceof Error ? cause.message : String(cause)
+
+/**
+ * The registry's admin party, which its instruments are looked up by.
+ * Rejects with a `registry-unreachable` error when the request gets no
+ * response, CORS and the deadline included, and with a plain `Error` when
+ * the registry answers with an HTTP error or invalid metadata.
+ */
 export async function registryAdmin(registryUrl: string): Promise<string> {
-    const { adminId } = await registryClient(registryUrl).get(
-        '/registry/metadata/v1/info'
-    )
+    // Fetched directly: the token standard client neither takes a signal
+    // nor keeps the HTTP status of an error.
+    const url = `${registryUrl.replace(/\/+$/, '')}/registry/metadata/v1/info`
+    let response: Response
+    let body: string
+    try {
+        response = await fetch(url, {
+            signal: AbortSignal.timeout(REGISTRY_INFO_TIMEOUT_MS),
+        })
+        body = await response.text()
+    } catch (cause) {
+        throw registryUnreachableError(
+            `Couldn't reach ${registryUrl}: ${
+                cause instanceof DOMException && cause.name === 'TimeoutError'
+                    ? `no answer within ${REGISTRY_INFO_TIMEOUT_MS / 1000} s`
+                    : messageOf(cause)
+            }`
+        )
+    }
+    if (!response.ok) {
+        const status = `${response.status} ${response.statusText}`.trim()
+        const text = body.trim().slice(0, 200)
+        throw new Error(
+            `The registry answered with HTTP ${status}${text ? `: ${text}` : ''}`
+        )
+    }
+    let adminId: unknown
+    try {
+        adminId = (JSON.parse(body) as { adminId?: unknown } | null)?.adminId
+    } catch {
+        throw new Error('The registry answered with invalid metadata: not JSON')
+    }
+    if (typeof adminId !== 'string' || adminId === '') {
+        throw new Error(
+            'The registry answered with invalid metadata: no admin party'
+        )
+    }
     return adminId
 }
 
@@ -44,8 +87,8 @@ export async function registryAdmin(registryUrl: string): Promise<string> {
 export async function registryInstruments(
     registryUrl: string
 ): Promise<RegistryInstrument[]> {
-    const client = registryClient(registryUrl)
-    const { adminId } = await client.get('/registry/metadata/v1/info')
+    const adminId = await registryAdmin(registryUrl)
+    const client = new TokenStandardClient(registryUrl, clientLogger, noAuth)
     const instruments: Instrument[] = []
     let page = await client.get('/registry/metadata/v1/instruments')
     instruments.push(...page.instruments)
