@@ -21,7 +21,6 @@ import type { AssetBody, PreparedCommand } from '@canton-network/wallet-sdk'
 import { storage } from 'wxt/utils/storage'
 
 import { EXTENSION_ORIGIN } from '@/shared/auth-protocol.ts'
-import { registryUnreachableError } from '@/shared/registry-errors.ts'
 import { notSubmittedError } from '@/shared/transfer-errors.ts'
 
 import type { AuthContextStore } from '../auth-context.ts'
@@ -51,12 +50,18 @@ type PendingTransfers<V extends 'v1' | 'v2'> = Awaited<
     ReturnType<TokenSdk['token'][V]['transfer']['pending']>
 >
 
-/** A registry of the current network, with its admin party if it answered. */
+/** A registry, with its admin party if it answered with valid metadata. */
 export interface RegistryEntry {
     url: string
     adminId?: string
-    /** Why the registry didn't answer. */
+    /** Why there is no admin party. */
     error?: string
+}
+
+/** The registries of the extension session's network. */
+export interface RegistryList {
+    networkId: string
+    registries: RegistryEntry[]
 }
 
 /** A transfer prepared on the ledger and stored, waiting for the user. */
@@ -102,20 +107,26 @@ export type TokenService = {
     token: {
         /** The instruments of the current network's registries. */
         instruments(): Promise<RegistryInstrument[]>
-        /** The current network's registries. */
+        /**
+         * The registries of the network the extension's session is on. The
+         * writes take the `networkId` that `list` returned, and reject when
+         * the session has moved to another network since.
+         */
         registries: {
             /** Asks each registry for its admin party, at once. */
-            list(): Promise<RegistryEntry[]>
+            list(): Promise<RegistryList>
             /**
-             * Adds the registry once it answers. Rejects an invalid URL, one
-             * already listed, and a registry with the admin party of a
-             * listed one. When the registry doesn't answer, rejects with an
-             * error that `isRegistryUnreachable` accepts.
+             * Adds the registry once it answers with valid metadata. Rejects
+             * an invalid URL, one already listed, and a registry with the
+             * admin party of a listed one. When the registry gives no
+             * response, rejects with an error that `isRegistryUnreachable`
+             * accepts.
              */
-            add(url: string): Promise<void>
-            remove(url: string): Promise<void>
+            add(networkId: string, url: string): Promise<void>
+            /** `url` as `list` returned it. */
+            remove(networkId: string, url: string): Promise<void>
             /** Adds back the network's default registries it lacks. */
-            restoreDefaults(): Promise<void>
+            restoreDefaults(networkId: string): Promise<void>
         }
         /**
          * The extension page's review is the approval, so no prompt opens.
@@ -377,26 +388,53 @@ export function createTokenService({
         return sdkFor(await ownerOf(partyId))
     }
 
-    async function currentNetworkId(): Promise<string> {
-        const { store } = await signedIn()
-        return (await store.getCurrentNetwork()).id
+    // The store takes the network from the first session with the user's
+    // token, which can be a dApp's on another network: the registry
+    // settings follow the extension's own session.
+    async function registryNetwork(): Promise<string> {
+        return (await extensionSession(await signedIn())).network
     }
 
-    async function addRegistry(url: string): Promise<void> {
-        const networkId = await currentNetworkId()
+    // A registry write per network at a time, so that the checks of `add`
+    // and its save run as one step. The vault queue isn't held meanwhile.
+    const registryWrites = new Map<string, Promise<unknown>>()
+
+    function writeRegistries(
+        networkId: unknown,
+        write: () => Promise<void>
+    ): Promise<void> {
+        if (typeof networkId !== 'string' || networkId === '') {
+            return Promise.reject(new Error('A networkId is required'))
+        }
+        const step = async () => {
+            const current = await registryNetwork()
+            if (current !== networkId) {
+                throw new Error(
+                    `The extension is connected to ${current} now, not ${networkId}. Check the registries again.`
+                )
+            }
+            await write()
+        }
+        const result = (registryWrites.get(networkId) ?? Promise.resolve())
+            .catch(() => {})
+            .then(step)
+        const tail = result.catch(() => {})
+        registryWrites.set(networkId, tail)
+        void tail.then(() => {
+            if (registryWrites.get(networkId) === tail) {
+                registryWrites.delete(networkId)
+            }
+        })
+        return result
+    }
+
+    async function addRegistry(networkId: string, url: string): Promise<void> {
         const normalized = registryUrlOf(url)
         const urls = await registries.forNetwork(networkId)
         if (urls.includes(normalized)) {
             throw new Error(`${normalized} is already in the list`)
         }
-        let adminId: string
-        try {
-            adminId = await registryAdmin(normalized)
-        } catch (cause) {
-            throw registryUnreachableError(
-                `The wallet couldn't reach ${normalized}: ${messageOf(cause)}`
-            )
-        }
+        const adminId = await registryAdmin(normalized)
         // The wallet finds an instrument by its admin party, so a second
         // registry of one admin would hide one of the two.
         const twin = (await Promise.all(urls.map(registryEntry))).find(
@@ -829,18 +867,28 @@ export function createTokenService({
             },
             registries: {
                 async list() {
-                    const networkId = await currentNetworkId()
+                    const networkId = await registryNetwork()
                     const urls = await registries.forNetwork(networkId)
-                    return Promise.all(urls.map(registryEntry))
+                    return {
+                        networkId,
+                        registries: await Promise.all(urls.map(registryEntry)),
+                    }
                 },
-                add: addRegistry,
-                async remove(url) {
-                    const networkId = await currentNetworkId()
-                    await registries.remove(networkId, registryUrlOf(url))
-                },
-                async restoreDefaults() {
-                    await registries.restoreDefaults(await currentNetworkId())
-                },
+                add: (networkId, url) =>
+                    writeRegistries(networkId, () =>
+                        addRegistry(networkId, url)
+                    ),
+                remove: (networkId, url) =>
+                    writeRegistries(networkId, async () => {
+                        if (typeof url !== 'string' || url === '') {
+                            throw new Error('A registry URL is required')
+                        }
+                        await registries.remove(networkId, url)
+                    }),
+                restoreDefaults: (networkId) =>
+                    writeRegistries(networkId, () =>
+                        registries.restoreDefaults(networkId)
+                    ),
             },
             transfer: {
                 prepare,

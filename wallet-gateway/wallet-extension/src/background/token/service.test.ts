@@ -16,14 +16,8 @@ import type { AuthContextStore, SignedInContext } from '../auth-context.ts'
 import type { TransactionSubmitter } from '../controllers/user/transactions.ts'
 import type { RegistryStore } from '../store/registries.ts'
 import { createTestWalletStore } from '../store/test-store.ts'
-import { registryAdmin } from './instruments.ts'
 import type { TokenSdk, TokenSdkConfig } from './sdk.ts'
 import { createTokenService } from './service.ts'
-
-vi.mock('./instruments.ts', () => ({
-    registryAdmin: vi.fn(),
-    registryInstruments: vi.fn(),
-}))
 
 const networkId = 'canton:localnet'
 const context: SignedInContext = {
@@ -95,6 +89,7 @@ describe('createTokenService', () => {
         typeof vi.fn<(config: TokenSdkConfig) => Promise<TokenSdk>>
     >
     let registries: RegistryStore
+    let registryInfo: Record<string, unknown>
     let authContext: Pick<AuthContextStore, 'load'>
     let sign: Mock<TransactionSubmitter['sign']>
     let execute: Mock<TransactionSubmitter['execute']>
@@ -139,10 +134,21 @@ describe('createTokenService', () => {
             remove: vi.fn(async () => {}),
             restoreDefaults: vi.fn(async () => {}),
         }
-        vi.mocked(registryAdmin).mockImplementation(async (url) => {
-            if (url === 'https://down.example')
-                throw new Error('Failed to fetch')
-            return 'dso::1220'
+        // The registries' metadata, by base URL.
+        registryInfo = {
+            'http://scan.localhost:4000': { adminId: 'dso::1220' },
+            'https://other.example': { adminId: 'dso::1220' },
+            'https://bad.example': { adminId: { party: 'dso::1220' } },
+        }
+        vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+            const url = input instanceof Request ? input.url : input.toString()
+            const base = url.replace('/registry/metadata/v1/info', '')
+            if (base === url || !Object.hasOwn(registryInfo, base)) {
+                throw new TypeError('Failed to fetch')
+            }
+            // Later than the store's reads, as over a network.
+            await new Promise((resolve) => setTimeout(resolve, 5))
+            return Response.json(registryInfo[base])
         })
         authContext = { load: async () => context }
         vi.spyOn(LedgerClient.prototype, 'getSynchronizerId').mockResolvedValue(
@@ -302,6 +308,17 @@ describe('createTokenService', () => {
                 }),
         ],
         [
+            'a registry with invalid metadata, as not unreachable',
+            'https://bad.example',
+            (error: unknown) => {
+                expect(isRegistryUnreachable(error)).toBe(false)
+                expect(error).toMatchObject({
+                    message:
+                        'The registry answered with invalid metadata: no admin party',
+                })
+            },
+        ],
+        [
             'an unreachable registry, as unreachable',
             'https://down.example',
             (error: unknown) => {
@@ -315,11 +332,44 @@ describe('createTokenService', () => {
         const tokenService = await signedIn()
 
         const error = await tokenService.token.registries
-            .add(url)
+            .add(networkId, url)
             .catch((cause: unknown) => cause)
 
         check(error)
         expect(registries.add).not.toHaveBeenCalled()
+    })
+
+    it('runs concurrent adds one after the other', async () => {
+        const saved: string[] = []
+        registries = {
+            ...registries,
+            forNetwork: async () => [...saved],
+            add: vi.fn(async (_, url: string) => {
+                saved.push(url)
+            }),
+        }
+        registryInfo = {
+            'https://a.example': { adminId: 'acme::1220' },
+            'https://b.example': { adminId: 'acme::1220' },
+        }
+        const tokenService = await signedIn()
+
+        const results = await Promise.allSettled([
+            tokenService.token.registries.add(networkId, 'https://a.example'),
+            tokenService.token.registries.add(networkId, 'https://b.example'),
+        ])
+
+        expect(results.map((result) => result.status)).toEqual([
+            'fulfilled',
+            'rejected',
+        ])
+        expect(results[1]).toMatchObject({
+            reason: {
+                message:
+                    'https://a.example already lists the instruments of acme::1220',
+            },
+        })
+        expect(saved).toEqual(['https://a.example'])
     })
 
     it('builds the SDK for the current network, its registries and the user’s token', async () => {
@@ -639,6 +689,52 @@ describe('createTokenService', () => {
             expect(isNotSubmitted(error)).toBe(true)
             expect(createSdk).not.toHaveBeenCalled()
             expect(prepare).not.toHaveBeenCalled()
+        })
+
+        it('keeps the registry settings on the extension’s network', async () => {
+            const tokenService = service()
+            // The store takes the network from the first session with the
+            // token: the dApp's.
+            await store.setSession({
+                id: 'dapp-session',
+                origin: 'https://dapp.example',
+                network: 'canton:local-oauth',
+                accessToken: context.accessToken,
+            })
+            await store.setSession({
+                id: 'session-1',
+                origin: EXTENSION_ORIGIN,
+                network: networkId,
+                accessToken: context.accessToken,
+            })
+
+            await expect(tokenService.token.registries.list()).resolves.toEqual(
+                {
+                    networkId,
+                    registries: [
+                        {
+                            url: 'http://scan.localhost:4000',
+                            adminId: 'dso::1220',
+                        },
+                    ],
+                }
+            )
+            await tokenService.token.registries.remove(
+                networkId,
+                'http://scan.localhost:4000'
+            )
+            expect(registries.remove).toHaveBeenCalledWith(
+                networkId,
+                'http://scan.localhost:4000'
+            )
+            await expect(
+                tokenService.token.registries.restoreDefaults(
+                    'canton:local-oauth'
+                )
+            ).rejects.toThrow(
+                'The extension is connected to canton:localnet now, not canton:local-oauth'
+            )
+            expect(registries.restoreDefaults).not.toHaveBeenCalled()
         })
 
         it('stays on the checked network when a reconnect moves the extension’s session', async () => {

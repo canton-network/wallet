@@ -30,7 +30,7 @@ describe('createRegistryStore', () => {
         await vault.create('abcde1')
         const registries = createRegistryStore(vault)
 
-        await registries.add('canton:localnet', 'https://scan.example.com/')
+        await registries.add('canton:localnet', 'https://scan.example.com')
         await registries.remove('canton:localnet', 'http://scan.localhost:4000')
         await registries.restoreDefaults('canton:localnet')
 

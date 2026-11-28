@@ -1,8 +1,6 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { normalizeRegistryUrl } from '@canton-network/core-wallet-ui-components/react/token'
-
 import type { Vault } from '../vault/index.ts'
 
 /** Registry URLs by network id. Strings, because vault values are JSON. */
@@ -15,8 +13,8 @@ const DEFAULT_REGISTRIES: Registries = {
 
 /**
  * The token standard registries the wallet SDK reads from, per network.
- * Every method throws `VaultLockedError` while locked. The writes take any
- * spelling of a URL and store it normalised; they throw on an invalid one.
+ * Every method throws `VaultLockedError` while locked. The writes save and
+ * remove the exact URL they are given: callers normalise it.
  */
 export interface RegistryStore {
     /** An empty list when the network has none. */
@@ -57,14 +55,12 @@ export function createRegistryStore(
         async forNetwork(networkId) {
             return (await item.getValue())[networkId] ?? []
         },
-        async add(networkId, url) {
-            const normalized = normalizeRegistryUrl(url)
-            return edit(networkId, (urls) => withUrls(urls, [normalized]))
+        add(networkId, url) {
+            return edit(networkId, (urls) => withUrls(urls, [url]))
         },
-        async remove(networkId, url) {
-            const normalized = normalizeRegistryUrl(url)
+        remove(networkId, url) {
             return edit(networkId, (urls) =>
-                urls.filter((candidate) => candidate !== normalized)
+                urls.filter((candidate) => candidate !== url)
             )
         },
         restoreDefaults(networkId) {

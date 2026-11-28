@@ -12,9 +12,11 @@ import Typography from '@mui/material/Typography'
 import { useRemoveRegistry } from './api.ts'
 
 export function RemoveRegistryDialog({
+    networkId,
     url,
     onClose,
 }: {
+    networkId: string
     url: string
     onClose: () => void
 }) {
@@ -41,7 +43,12 @@ export function RemoveRegistryDialog({
                     variant="contained"
                     color="error"
                     loading={remove.isPending}
-                    onClick={() => remove.mutate(url, { onSuccess: onClose })}
+                    onClick={() =>
+                        remove.mutate(
+                            { networkId, url },
+                            { onSuccess: onClose }
+                        )
+                    }
                 >
                     Remove
                 </Button>

@@ -23,17 +23,24 @@ export function RegistriesPage() {
     const restore = useRestoreDefaultRegistries()
     const [adding, setAdding] = useState(false)
     const [removing, setRemoving] = useState<string>()
+    // The writes go to the network the list is of.
+    const networkId = registries.data?.networkId
 
     return (
         <>
             <PageHeader heading="Registries" />
 
             <Stack direction="row" spacing={1} sx={{ mb: 2 }}>
-                <Button variant="contained" onClick={() => setAdding(true)}>
+                <Button
+                    variant="contained"
+                    disabled={networkId === undefined}
+                    onClick={() => setAdding(true)}
+                >
                     Add registry
                 </Button>
                 <Button
-                    onClick={() => restore.mutate()}
+                    disabled={networkId === undefined}
+                    onClick={() => networkId && restore.mutate(networkId)}
                     loading={restore.isPending}
                 >
                     Restore defaults
@@ -64,14 +71,14 @@ export function RegistriesPage() {
                 </Alert>
             ) : registries.isPending ? (
                 <PageLoader />
-            ) : registries.data.length === 0 ? (
+            ) : registries.data.registries.length === 0 ? (
                 <Alert severity="info">
                     This network has no registries, so the wallet can't show its
                     assets.
                 </Alert>
             ) : (
                 <Stack spacing={2}>
-                    {registries.data.map((registry) => (
+                    {registries.data.registries.map((registry) => (
                         <RegistryCard
                             key={registry.url}
                             registry={registry}
@@ -81,9 +88,15 @@ export function RegistriesPage() {
                 </Stack>
             )}
 
-            {adding && <AddRegistryDialog onClose={() => setAdding(false)} />}
-            {removing && (
+            {adding && networkId && (
+                <AddRegistryDialog
+                    networkId={networkId}
+                    onClose={() => setAdding(false)}
+                />
+            )}
+            {removing && networkId && (
                 <RemoveRegistryDialog
+                    networkId={networkId}
                     url={removing}
                     onClose={() => setRemoving(undefined)}
                 />
@@ -110,8 +123,12 @@ function RegistryCard({
                     {registry.url}
                 </Typography>
                 {registry.adminId === undefined ? (
-                    <Typography variant="body2" color="error">
-                        Unreachable: {registry.error}
+                    <Typography
+                        variant="body2"
+                        color="error"
+                        sx={{ wordBreak: 'break-word' }}
+                    >
+                        {registry.error}
                     </Typography>
                 ) : (
                     <Typography
