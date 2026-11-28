@@ -308,6 +308,17 @@ describe('createTokenService', () => {
                 }),
         ],
         [
+            'a URL with a user name or password, without echoing it',
+            'https://alice:s3cret@other.example',
+            (error: unknown) => {
+                expect(isRegistryUnreachable(error)).toBe(false)
+                expect(error).toMatchObject({
+                    message:
+                        "A registry URL can't contain a user name or password",
+                })
+            },
+        ],
+        [
             'a registry with invalid metadata, as not unreachable',
             'https://bad.example',
             (error: unknown) => {

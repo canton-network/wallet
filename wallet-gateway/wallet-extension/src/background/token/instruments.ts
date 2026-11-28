@@ -114,20 +114,31 @@ export async function registryInstruments(
         })
         instruments.push(...page.instruments)
     }
-    return instruments.map((instrument) => ({
-        id: instrument.id,
-        admin: adminId,
-        registryUrl: new URL(registryUrl).href,
-        displayName: instrument.name,
-        name: instrument.name,
-        symbol: instrument.symbol,
-        decimals: instrument.decimals,
-        paused: instrument.paused,
-        ...(instrument.pauseInfo !== undefined && {
-            pauseInfo: instrument.pauseInfo,
-        }),
-        capabilities: resolveCapabilities({
-            supportedApis: instrument.supportedApis,
-        }),
-    }))
+    // The client doesn't check the response, and the pages render these
+    // fields: a name or symbol that isn't a string falls back to the id,
+    // as missing metadata does, and an entry without a string id is left
+    // out.
+    const text = (value: unknown, fallback: string) =>
+        typeof value === 'string' ? value : fallback
+    return instruments
+        .filter((instrument) => typeof instrument.id === 'string')
+        .map((instrument) => {
+            const name = text(instrument.name, instrument.id)
+            return {
+                id: instrument.id,
+                admin: adminId,
+                registryUrl: new URL(registryUrl).href,
+                displayName: name,
+                name,
+                symbol: text(instrument.symbol, instrument.id),
+                decimals: instrument.decimals,
+                paused: instrument.paused,
+                ...(instrument.pauseInfo !== undefined && {
+                    pauseInfo: instrument.pauseInfo,
+                }),
+                capabilities: resolveCapabilities({
+                    supportedApis: instrument.supportedApis,
+                }),
+            }
+        })
 }
