@@ -9,14 +9,21 @@ import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest'
 
 import createPlain from '@/__tests__/fixtures/v3-create-plain.json'
 import { EXTENSION_ORIGIN } from '@/shared/auth-protocol.ts'
+import { isRegistryUnreachable } from '@/shared/registry-errors.ts'
 import { isNotSubmitted, NOT_SUBMITTED } from '@/shared/transfer-errors.ts'
 
 import type { AuthContextStore, SignedInContext } from '../auth-context.ts'
 import type { TransactionSubmitter } from '../controllers/user/transactions.ts'
 import type { RegistryStore } from '../store/registries.ts'
 import { createTestWalletStore } from '../store/test-store.ts'
+import { registryAdmin } from './instruments.ts'
 import type { TokenSdk, TokenSdkConfig } from './sdk.ts'
 import { createTokenService } from './service.ts'
+
+vi.mock('./instruments.ts', () => ({
+    registryAdmin: vi.fn(),
+    registryInstruments: vi.fn(),
+}))
 
 const networkId = 'canton:localnet'
 const context: SignedInContext = {
@@ -128,7 +135,15 @@ describe('createTokenService', () => {
         createSdk = vi.fn(async () => sdk as unknown as TokenSdk)
         registries = {
             forNetwork: async (id) => (id === networkId ? registryUrls : []),
+            add: vi.fn(async () => {}),
+            remove: vi.fn(async () => {}),
+            restoreDefaults: vi.fn(async () => {}),
         }
+        vi.mocked(registryAdmin).mockImplementation(async (url) => {
+            if (url === 'https://down.example')
+                throw new Error('Failed to fetch')
+            return 'dso::1220'
+        })
         authContext = { load: async () => context }
         vi.spyOn(LedgerClient.prototype, 'getSynchronizerId').mockResolvedValue(
             'global::1220'
@@ -265,6 +280,46 @@ describe('createTokenService', () => {
             tokenService.token.v1.utxos.list({ partyId: wallet.partyId })
         ).rejects.toThrow('Not signed in')
         expect(createSdk).not.toHaveBeenCalled()
+    })
+
+    it.each([
+        [
+            'a URL already listed',
+            'http://scan.localhost:4000/registry/',
+            (error: unknown) =>
+                expect(error).toMatchObject({
+                    message:
+                        'http://scan.localhost:4000 is already in the list',
+                }),
+        ],
+        [
+            'a registry with a listed admin party',
+            'https://other.example',
+            (error: unknown) =>
+                expect(error).toMatchObject({
+                    message:
+                        'http://scan.localhost:4000 already lists the instruments of dso::1220',
+                }),
+        ],
+        [
+            'an unreachable registry, as unreachable',
+            'https://down.example',
+            (error: unknown) => {
+                expect(isRegistryUnreachable(error)).toBe(true)
+                expect(error).toMatchObject({
+                    message: expect.stringContaining('Failed to fetch'),
+                })
+            },
+        ],
+    ])('refuses to add %s', async (_, url, check) => {
+        const tokenService = await signedIn()
+
+        const error = await tokenService.token.registries
+            .add(url)
+            .catch((cause: unknown) => cause)
+
+        check(error)
+        expect(registries.add).not.toHaveBeenCalled()
     })
 
     it('builds the SDK for the current network, its registries and the user’s token', async () => {

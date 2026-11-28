@@ -29,11 +29,22 @@ const noAuth: AccessTokenProvider = {
     getAuthContext: async () => ({ accessToken: '', userId: '' }),
 }
 
+const registryClient = (registryUrl: string) =>
+    new TokenStandardClient(registryUrl, clientLogger, noAuth)
+
+/** The registry's admin party, which its instruments are looked up by. */
+export async function registryAdmin(registryUrl: string): Promise<string> {
+    const { adminId } = await registryClient(registryUrl).get(
+        '/registry/metadata/v1/info'
+    )
+    return adminId
+}
+
 /** Every instrument a registry lists, across all pages. */
 export async function registryInstruments(
     registryUrl: string
 ): Promise<RegistryInstrument[]> {
-    const client = new TokenStandardClient(registryUrl, clientLogger, noAuth)
+    const client = registryClient(registryUrl)
     const { adminId } = await client.get('/registry/metadata/v1/info')
     const instruments: Instrument[] = []
     let page = await client.get('/registry/metadata/v1/instruments')
