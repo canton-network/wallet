@@ -27,7 +27,9 @@ export function RemoveRegistryDialog({
             <DialogTitle>Remove this registry?</DialogTitle>
             <DialogContent>
                 <Typography sx={{ wordBreak: 'break-all' }}>
-                    The wallet stops showing the assets of {url}.
+                    The wallet stops reading {url}. Its assets lose their names
+                    and symbols, and you can't transfer them through it. Your
+                    holdings stay listed.
                 </Typography>
                 {remove.isError && (
                     <Alert severity="error" sx={{ mt: 2 }}>

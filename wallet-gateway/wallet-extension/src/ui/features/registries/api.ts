@@ -24,8 +24,18 @@ function useRegistriesMutation<T>(mutationFn: (variables: T) => Promise<void>) {
         mutationFn,
         // The registries, their instruments, and the holdings and pending
         // transfers the SDK reads through them all sit under the token keys.
-        onSuccess: () =>
-            queryClient.invalidateQueries({ queryKey: tokenQueryKeys.all }),
+        // Not awaited: the dialogs close once the write is saved. A list
+        // still loading would keep its pre-write answer, so it is cancelled
+        // and read again.
+        onSuccess: () => {
+            void queryClient
+                .cancelQueries({ queryKey: tokenQueryKeys.all })
+                .then(() =>
+                    queryClient.invalidateQueries({
+                        queryKey: tokenQueryKeys.all,
+                    })
+                )
+        },
     })
 }
 
@@ -50,6 +60,16 @@ export const useRestoreDefaultRegistries = () =>
         getTokenClient().token.registries.restoreDefaults(networkId)
     )
 
+const hostPattern = (url: string) => {
+    const { protocol, hostname } = new URL(url)
+    return `${protocol}//${hostname}/*`
+}
+
+/** Whether the wallet may reach the registry's host. */
+export function hasRegistryAccess(url: string): Promise<boolean> {
+    return browser.permissions.contains({ origins: [hostPattern(url)] })
+}
+
 /**
  * Asks the user to let the wallet reach the registry's host. Call it
  * before any `await` in a click handler: Chrome only shows the prompt
@@ -57,8 +77,5 @@ export const useRestoreDefaultRegistries = () =>
  * may ask for.
  */
 export function requestRegistryAccess(url: string): Promise<boolean> {
-    const { protocol, hostname } = new URL(url)
-    return browser.permissions.request({
-        origins: [`${protocol}//${hostname}/*`],
-    })
+    return browser.permissions.request({ origins: [hostPattern(url)] })
 }

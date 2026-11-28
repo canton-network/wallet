@@ -73,8 +73,9 @@ export function RegistriesPage() {
                 <PageLoader />
             ) : registries.data.registries.length === 0 ? (
                 <Alert severity="info">
-                    This network has no registries, so the wallet can't show its
-                    assets.
+                    This network has no registries. Your holdings stay listed,
+                    but without their names and symbols, and you can't transfer
+                    them.
                 </Alert>
             ) : (
                 <Stack spacing={2}>
