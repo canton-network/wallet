@@ -142,30 +142,13 @@ describe('createTokenService', () => {
         }
         vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
             const url = input instanceof Request ? input.url : input.toString()
-            const [, base, path] =
-                /^(.*)\/registry\/metadata\/v1\/(info|instruments)$/.exec(
-                    url
-                ) ?? []
-            if (!base || !Object.hasOwn(registryInfo, base)) {
+            const base = url.replace('/registry/metadata/v1/info', '')
+            if (base === url || !Object.hasOwn(registryInfo, base)) {
                 throw new TypeError('Failed to fetch')
             }
             // Later than the store's reads, as over a network.
             await new Promise((resolve) => setTimeout(resolve, 5))
-            return Response.json(
-                path === 'info'
-                    ? registryInfo[base]
-                    : {
-                          instruments: [
-                              {
-                                  id: 'Amulet',
-                                  name: 'Amulet',
-                                  symbol: 'CC',
-                                  decimals: 10,
-                                  supportedApis: {},
-                              },
-                          ],
-                      }
-            )
+            return Response.json(registryInfo[base])
         })
         authContext = { load: async () => context }
         vi.spyOn(LedgerClient.prototype, 'getSynchronizerId').mockResolvedValue(
@@ -354,6 +337,25 @@ describe('createTokenService', () => {
 
         check(error)
         expect(registries.add).not.toHaveBeenCalled()
+    })
+
+    it('refuses a registry write for another network than the current one', async () => {
+        const tokenService = await signedIn()
+        const stale = 'canton:local-oauth'
+        const message = `The extension is connected to ${networkId} now, not ${stale}`
+
+        await expect(
+            tokenService.token.registries.add(stale, 'https://other.example')
+        ).rejects.toThrow(message)
+        await expect(
+            tokenService.token.registries.remove(stale, registryUrls[0]!)
+        ).rejects.toThrow(message)
+        await expect(
+            tokenService.token.registries.restoreDefaults(stale)
+        ).rejects.toThrow(message)
+        expect(registries.add).not.toHaveBeenCalled()
+        expect(registries.remove).not.toHaveBeenCalled()
+        expect(registries.restoreDefaults).not.toHaveBeenCalled()
     })
 
     it('runs concurrent adds one after the other', async () => {
@@ -673,7 +675,7 @@ describe('createTokenService', () => {
             ).resolves.toBeUndefined()
         })
 
-        it('prepares on the extension’s network when a dApp’s session comes first', async () => {
+        it('refuses when the extension’s session is on another network than the wallet’s', async () => {
             const tokenService = service()
             // The store takes the network from the first session with the
             // token: the dApp's.
@@ -695,72 +697,17 @@ describe('createTokenService', () => {
                 networkId: 'canton:local-oauth',
             })
 
-            await tokenService.token.transfer.prepare(transferParams)
-
-            expect(createSdk).toHaveBeenCalledWith(
-                expect.objectContaining({
-                    network: expect.objectContaining({ id: networkId }),
-                })
-            )
-            expect(prepare).toHaveBeenCalledOnce()
-        })
-
-        it('keeps the registries and instruments on the extension’s network', async () => {
-            registries = {
-                ...registries,
-                forNetwork: async (id) =>
-                    id === networkId ? registryUrls : ['https://oauth.example'],
-            }
-            registryInfo['https://oauth.example'] = { adminId: 'oauth::1220' }
-            const tokenService = service()
-            // The store takes the network from the first session with the
-            // token: the dApp's.
-            await store.setSession({
-                id: 'dapp-session',
-                origin: 'https://dapp.example',
-                network: 'canton:local-oauth',
-                accessToken: context.accessToken,
+            const error = await tokenService.token.transfer
+                .prepare(transferParams)
+                .catch((cause: unknown) => cause)
+            expect(error).toMatchObject({
+                message: expect.stringContaining(
+                    'The extension is connected to canton:localnet'
+                ),
             })
-            await store.setSession({
-                id: 'session-1',
-                origin: EXTENSION_ORIGIN,
-                network: networkId,
-                accessToken: context.accessToken,
-            })
-
-            await expect(tokenService.token.registries.list()).resolves.toEqual(
-                {
-                    networkId,
-                    registries: [
-                        {
-                            url: 'http://scan.localhost:4000',
-                            adminId: 'dso::1220',
-                        },
-                    ],
-                }
-            )
-            await expect(tokenService.token.instruments()).resolves.toEqual([
-                expect.objectContaining({
-                    id: 'Amulet',
-                    admin: 'dso::1220',
-                }),
-            ])
-            await tokenService.token.registries.remove(
-                networkId,
-                'http://scan.localhost:4000'
-            )
-            expect(registries.remove).toHaveBeenCalledWith(
-                networkId,
-                'http://scan.localhost:4000'
-            )
-            await expect(
-                tokenService.token.registries.restoreDefaults(
-                    'canton:local-oauth'
-                )
-            ).rejects.toThrow(
-                'The extension is connected to canton:localnet now, not canton:local-oauth'
-            )
-            expect(registries.restoreDefaults).not.toHaveBeenCalled()
+            expect(isNotSubmitted(error)).toBe(true)
+            expect(createSdk).not.toHaveBeenCalled()
+            expect(prepare).not.toHaveBeenCalled()
         })
 
         it('stays on the checked network when a reconnect moves the extension’s session', async () => {
