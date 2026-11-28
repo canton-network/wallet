@@ -21,9 +21,13 @@ import { RemoveRegistryDialog } from './RemoveRegistryDialog.tsx'
 export function RegistriesPage() {
     const registries = useQuery(registriesQuery())
     const restore = useRestoreDefaultRegistries()
-    const [adding, setAdding] = useState(false)
-    const [removing, setRemoving] = useState<string>()
-    // The writes go to the network the list is of.
+    // An open dialog keeps the network of the list it was opened from, so
+    // a refetch on another network can't move its write there.
+    const [adding, setAdding] = useState<string>()
+    const [removing, setRemoving] = useState<{
+        networkId: string
+        url: string
+    }>()
     const networkId = registries.data?.networkId
 
     return (
@@ -34,7 +38,7 @@ export function RegistriesPage() {
                 <Button
                     variant="contained"
                     disabled={networkId === undefined}
-                    onClick={() => setAdding(true)}
+                    onClick={() => setAdding(networkId)}
                 >
                     Add registry
                 </Button>
@@ -83,22 +87,27 @@ export function RegistriesPage() {
                         <RegistryCard
                             key={registry.url}
                             registry={registry}
-                            onRemove={() => setRemoving(registry.url)}
+                            onRemove={() =>
+                                setRemoving({
+                                    networkId: registries.data.networkId,
+                                    url: registry.url,
+                                })
+                            }
                         />
                     ))}
                 </Stack>
             )}
 
-            {adding && networkId && (
+            {adding && (
                 <AddRegistryDialog
-                    networkId={networkId}
-                    onClose={() => setAdding(false)}
+                    networkId={adding}
+                    onClose={() => setAdding(undefined)}
                 />
             )}
-            {removing && networkId && (
+            {removing && (
                 <RemoveRegistryDialog
-                    networkId={networkId}
-                    url={removing}
+                    networkId={removing.networkId}
+                    url={removing.url}
                     onClose={() => setRemoving(undefined)}
                 />
             )}

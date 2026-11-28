@@ -36,23 +36,27 @@ export function AddRegistryDialog({
     // After an unreachable registry: whether the wallet lacks access to the
     // host. With access, asking again would change nothing.
     const [needsAccess, setNeedsAccess] = useState<boolean>()
+    // Why the wallet couldn't check its access to the host.
+    const [lookupError, setLookupError] = useState<string>()
     const busy = add.isPending || requesting
     const unreachable = add.isError && isRegistryUnreachable(add.error)
 
     const send = () => {
         setAccessError(undefined)
         setNeedsAccess(undefined)
+        setLookupError(undefined)
         add.mutate(
             { networkId, url },
             {
                 onSuccess: onClose,
                 onError: (error) => {
                     if (!isRegistryUnreachable(error)) return
-                    // A host the wallet can't ask for fails the request,
-                    // which then says so.
                     hasRegistryAccess(url).then(
                         (granted) => setNeedsAccess(!granted),
-                        () => setNeedsAccess(true)
+                        (lookup: unknown) => {
+                            setLookupError(messageOf(lookup))
+                            setNeedsAccess(false)
+                        }
                     )
                 },
             }
@@ -108,6 +112,7 @@ export function AddRegistryDialog({
                         setUrl(event.target.value)
                         setAccessError(undefined)
                         setNeedsAccess(undefined)
+                        setLookupError(undefined)
                         add.reset()
                     }}
                 />
@@ -124,9 +129,11 @@ export function AddRegistryDialog({
                 ) : unreachable ? (
                     <Alert severity="error" sx={{ mt: 2 }}>
                         {add.error.message}.{' '}
-                        {needsAccess
-                            ? 'The wallet may need your permission to access this host.'
-                            : 'Check the URL, or retry once the registry is up.'}
+                        {lookupError
+                            ? `The wallet couldn't check its access to this host: ${lookupError}`
+                            : needsAccess
+                              ? 'The wallet may need your permission to access this host.'
+                              : 'Check the URL, or retry once the registry is up.'}
                     </Alert>
                 ) : (
                     add.isError && (
