@@ -310,15 +310,6 @@ export function createTokenService({
         }
     }
 
-    /**
-     * The SDK for `user` and its current network. Callers load the user once
-     * and pass it, so a sign-in that happens meanwhile can't mix one user's
-     * ownership check with another user's token.
-     */
-    async function sdkFor({ context, store }: SignedIn): Promise<TokenSdk> {
-        return sdkOn(await store.getCurrentNetwork(), context)
-    }
-
     async function sdkOn(
         network: Network,
         context: AuthContext
@@ -348,12 +339,6 @@ export function createTokenService({
         }
     }
 
-    async function ownerOf(partyId: unknown): Promise<SignedIn> {
-        const user = await signedIn()
-        await assertOwner(user, partyId)
-        return user
-    }
-
     /**
      * The signed-in user, in the extension's session, once `partyId` is one
      * of their wallets on that session's network. Its store stays on that
@@ -364,35 +349,38 @@ export function createTokenService({
     }
 
     async function writerOf(user: SignedIn, partyId: unknown): Promise<Writer> {
+        const writer = await onExtensionNetwork(user)
+        await assertOwner(writer, partyId)
+        return writer
+    }
+
+    /**
+     * `user` in the extension's session, with its store kept on that
+     * session's network. Every method uses this network: the store takes
+     * the network, and so the wallets and the ledger, from the first
+     * session with the user's token, which can be another origin's on
+     * another network. Callers load the user once and pass it, so a
+     * sign-in that happens meanwhile can't mix one user's ownership check
+     * with another user's token.
+     */
+    async function onExtensionNetwork(user: SignedIn): Promise<Writer> {
         const session = await extensionSession(user)
-        // The store takes the network, and so the wallets and the ledger,
-        // from the first session with the user's token, which can be
-        // another origin's on another network.
-        const network = await user.store.getCurrentNetwork()
-        if (session.network !== network.id) {
-            throw new Error(
-                `The extension is connected to ${session.network}, but the wallet would use ${network.id}`
-            )
-        }
-        const writer = {
+        const network = await user.store.getNetwork(session.network)
+        return {
             ...user,
             store: onNetwork(user.store, network),
             sessionId: session.id,
             network,
         }
-        await assertOwner(writer, partyId)
-        return writer
     }
 
     async function sdkForParty(partyId: unknown): Promise<TokenSdk> {
-        return sdkFor(await ownerOf(partyId))
+        const { network, context } = await writerFor(partyId)
+        return sdkOn(network, context)
     }
 
-    // The store takes the network from the first session with the user's
-    // token, which can be a dApp's on another network: the registry
-    // settings follow the extension's own session.
     async function registryNetwork(): Promise<string> {
-        return (await extensionSession(await signedIn())).network
+        return (await onExtensionNetwork(await signedIn())).network.id
     }
 
     // A registry write per network at a time, so that the checks of `add`
@@ -859,8 +847,7 @@ export function createTokenService({
     return {
         token: {
             async instruments() {
-                const { store } = await signedIn()
-                const network = await store.getCurrentNetwork()
+                const { network } = await onExtensionNetwork(await signedIn())
                 const urls = await registries.forNetwork(network.id)
                 const lists = await Promise.all(urls.map(registryInstruments))
                 return lists.flat()

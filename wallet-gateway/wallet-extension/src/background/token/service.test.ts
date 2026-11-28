@@ -142,13 +142,30 @@ describe('createTokenService', () => {
         }
         vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
             const url = input instanceof Request ? input.url : input.toString()
-            const base = url.replace('/registry/metadata/v1/info', '')
-            if (base === url || !Object.hasOwn(registryInfo, base)) {
+            const [, base, path] =
+                /^(.*)\/registry\/metadata\/v1\/(info|instruments)$/.exec(
+                    url
+                ) ?? []
+            if (!base || !Object.hasOwn(registryInfo, base)) {
                 throw new TypeError('Failed to fetch')
             }
             // Later than the store's reads, as over a network.
             await new Promise((resolve) => setTimeout(resolve, 5))
-            return Response.json(registryInfo[base])
+            return Response.json(
+                path === 'info'
+                    ? registryInfo[base]
+                    : {
+                          instruments: [
+                              {
+                                  id: 'Amulet',
+                                  name: 'Amulet',
+                                  symbol: 'CC',
+                                  decimals: 10,
+                                  supportedApis: {},
+                              },
+                          ],
+                      }
+            )
         })
         authContext = { load: async () => context }
         vi.spyOn(LedgerClient.prototype, 'getSynchronizerId').mockResolvedValue(
@@ -656,7 +673,7 @@ describe('createTokenService', () => {
             ).resolves.toBeUndefined()
         })
 
-        it('refuses when the extension’s session is on another network than the wallet’s', async () => {
+        it('prepares on the extension’s network when a dApp’s session comes first', async () => {
             const tokenService = service()
             // The store takes the network from the first session with the
             // token: the dApp's.
@@ -678,20 +695,23 @@ describe('createTokenService', () => {
                 networkId: 'canton:local-oauth',
             })
 
-            const error = await tokenService.token.transfer
-                .prepare(transferParams)
-                .catch((cause: unknown) => cause)
-            expect(error).toMatchObject({
-                message: expect.stringContaining(
-                    'The extension is connected to canton:localnet'
-                ),
-            })
-            expect(isNotSubmitted(error)).toBe(true)
-            expect(createSdk).not.toHaveBeenCalled()
-            expect(prepare).not.toHaveBeenCalled()
+            await tokenService.token.transfer.prepare(transferParams)
+
+            expect(createSdk).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    network: expect.objectContaining({ id: networkId }),
+                })
+            )
+            expect(prepare).toHaveBeenCalledOnce()
         })
 
-        it('keeps the registry settings on the extension’s network', async () => {
+        it('keeps the registries and instruments on the extension’s network', async () => {
+            registries = {
+                ...registries,
+                forNetwork: async (id) =>
+                    id === networkId ? registryUrls : ['https://oauth.example'],
+            }
+            registryInfo['https://oauth.example'] = { adminId: 'oauth::1220' }
             const tokenService = service()
             // The store takes the network from the first session with the
             // token: the dApp's.
@@ -719,6 +739,12 @@ describe('createTokenService', () => {
                     ],
                 }
             )
+            await expect(tokenService.token.instruments()).resolves.toEqual([
+                expect.objectContaining({
+                    id: 'Amulet',
+                    admin: 'dso::1220',
+                }),
+            ])
             await tokenService.token.registries.remove(
                 networkId,
                 'http://scan.localhost:4000'
