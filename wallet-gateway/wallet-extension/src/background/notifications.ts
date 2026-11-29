@@ -70,18 +70,23 @@ const SITE_EVENTS: ReadonlySet<string> = new Set<DappNotificationEvent>([
 ])
 
 /**
- * A notifier that sends to `origin`'s ports only, for code that takes a
- * `Notifier`, such as `TransactionService`. Without an origin, e.g. a
- * transaction the wallet made itself, it sends nothing.
+ * A notifier for the ports of the site and session that made the request.
+ * Wallet-originated transactions have no origin and send nothing.
  */
 export function siteNotifier(
     sitePorts: Pick<SitePorts, 'send'>,
-    origin: string | null | undefined
+    origin: string | null | undefined,
+    sessionId: string
 ): Notifier {
     return {
         emit(event, ...args) {
             if (!origin) return false
-            sitePorts.send(origin, event as DappNotificationEvent, args)
+            sitePorts.send(
+                origin,
+                event as DappNotificationEvent,
+                args,
+                sessionId
+            )
             return true
         },
         on() {
@@ -141,6 +146,7 @@ export function currentSessionSubscriber(
 
 interface SitePort {
     principal: string
+    sessionId: string
     sink: NotificationSink
     unsubscribe: () => void
 }
@@ -156,8 +162,13 @@ export interface SitePorts {
     watch(origin: string): () => boolean
     /** Tracks a subscribed port. Returns the function that stops tracking it. */
     add(origin: string, port: SitePort): () => void
-    /** Sends an event to the origin's ports only. */
-    send(origin: string, event: DappNotificationEvent, args: unknown[]): void
+    /** Sends to the origin's ports, restricted to `sessionId` if given. */
+    send(
+        origin: string,
+        event: DappNotificationEvent,
+        args: unknown[],
+        sessionId?: string
+    ): void
     /**
      * Sends `statusChanged` with `event` to the origin's ports, then
      * unsubscribes and closes them. Other origins keep theirs.
@@ -198,9 +209,12 @@ export function createSitePorts(
     function send(
         origin: string,
         event: DappNotificationEvent,
-        args: unknown[]
+        args: unknown[],
+        sessionId?: string
     ) {
         for (const port of ports.get(origin) ?? []) {
+            if (sessionId !== undefined && port.sessionId !== sessionId)
+                continue
             attempt('send', () => port.sink.send(event, args))
         }
     }
@@ -332,6 +346,7 @@ export async function handleNotificationPort(
     )
     untrack = sitePorts.add(origin, {
         principal: subscriber.principal,
+        sessionId: subscriber.sessionId,
         sink,
         unsubscribe,
     })

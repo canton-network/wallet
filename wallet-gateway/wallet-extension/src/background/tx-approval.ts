@@ -305,11 +305,12 @@ export function createTxApprovals({
     }
 
     function emitFailed(
+        sessionId: string,
         commandId: string,
         site: TxChangedSite,
         error: CodedError
     ): void {
-        siteNotifier(sitePorts, site.origin).emit('txChanged', {
+        siteNotifier(sitePorts, site.origin, sessionId).emit('txChanged', {
             status: 'failed',
             commandId,
             error: { code: error.code, message: error.message },
@@ -338,7 +339,12 @@ export function createTxApprovals({
             }
         }
         if (error) {
-            emitFailed(prompt.commandId, siteOf(prompt), error)
+            emitFailed(
+                prompt.sessionId,
+                prompt.commandId,
+                siteOf(prompt),
+                error
+            )
         }
     }
 
@@ -393,7 +399,7 @@ export function createTxApprovals({
                 const sessionId = await recordedSession(id)
                 await forgetSession(id)
                 if (session && sessionId === session.id) {
-                    emitFailed(commandId, { id, origin }, orphaned())
+                    emitFailed(sessionId, commandId, { id, origin }, orphaned())
                 }
             }
         } catch (error) {
@@ -477,11 +483,14 @@ export function createTxApprovals({
             return
         }
         prompt.state = 'waiting'
-        siteNotifier(sitePorts, prompt.origin).emit('txChanged', {
-            status: 'pending',
-            commandId: prompt.commandId,
-            ...siteOf(prompt),
-        } satisfies TxChangedPendingEvent & TxChangedSite)
+        siteNotifier(sitePorts, prompt.origin, prompt.sessionId).emit(
+            'txChanged',
+            {
+                status: 'pending',
+                commandId: prompt.commandId,
+                ...siteOf(prompt),
+            } satisfies TxChangedPendingEvent & TxChangedSite
+        )
         const { tabId, windowId } = prompt.tab!
         byTab.set(tabId, [...(byTab.get(tabId) ?? []), prompt])
         void showTab(tabId).then(() => {

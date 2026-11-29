@@ -46,11 +46,15 @@ export function transactionSubmitter({
 }: Pick<UserControllerDeps, 'signingDriver' | 'sitePorts'>) {
     const signingDrivers = toSigningDrivers(signingDriver)
     // Its events go to the site that asked for the transaction only.
-    const createTransactionService = (store: Store, origin: string | null) =>
+    const createTransactionService = (
+        store: Store,
+        origin: string | null,
+        sessionId: string
+    ) =>
         new TransactionService(
             store,
             signingDrivers,
-            siteNotifier(sitePorts, origin),
+            siteNotifier(sitePorts, origin, sessionId),
             'HASHING_SCHEME_VERSION_V3'
         )
 
@@ -58,7 +62,7 @@ export function transactionSubmitter({
         async sign(
             store: Store,
             context: AuthContext,
-            _sessionId: string,
+            sessionId: string,
             signParams: SignParams
         ) {
             const network = await store.getCurrentNetwork()
@@ -77,10 +81,13 @@ export function transactionSubmitter({
             logger.info('Signing transaction', {
                 transactionId: signParams.transactionId,
             })
-            const transaction = await store.getTransaction(signParams.transactionId)
+            const transaction = await store.getTransaction(
+                signParams.transactionId
+            )
             const response = await createTransactionService(
                 store,
-                transaction?.origin ?? null
+                transaction?.origin ?? null,
+                sessionId
             ).sign(context, wallet, signParams)
             logger.info('Transaction signed', {
                 transactionId: signParams.transactionId,
@@ -91,7 +98,7 @@ export function transactionSubmitter({
         async execute(
             store: Store,
             context: AuthContext,
-            _sessionId: string,
+            sessionId: string,
             executeParams: ExecuteParams
         ) {
             const wallets = await store.getWallets()
@@ -125,7 +132,8 @@ export function transactionSubmitter({
             })
             const response = await createTransactionService(
                 store,
-                transaction.origin
+                transaction.origin,
+                sessionId
             ).execute(
                 context.userId,
                 wallet,
@@ -152,12 +160,7 @@ export interface TxPrompts {
 }
 
 export const transactions = (
-    {
-        getStore,
-        authContext,
-        signingDriver,
-        sitePorts,
-    }: UserControllerDeps,
+    { getStore, authContext, signingDriver, sitePorts }: UserControllerDeps,
     txPrompts: TxPrompts
 ): Pick<
     Methods,
@@ -252,17 +255,23 @@ export const transactions = (
                 )
             }
 
-            await requireSession(store, connectedContext.accessToken)
+            const session = await requireSession(
+                store,
+                connectedContext.accessToken
+            )
 
             await store.removeTransaction(transaction.id)
-            siteNotifier(sitePorts, transaction.origin).emit('txChanged', {
-                status: 'failed',
-                commandId: transaction.commandId,
-                error: {
-                    code: errorCodes.provider.userRejectedRequest,
-                    message: 'Rejected by the user',
-                },
-            } satisfies TxChangedFailedEvent)
+            siteNotifier(sitePorts, transaction.origin, session.id).emit(
+                'txChanged',
+                {
+                    status: 'failed',
+                    commandId: transaction.commandId,
+                    error: {
+                        code: errorCodes.provider.userRejectedRequest,
+                        message: 'Rejected by the user',
+                    },
+                } satisfies TxChangedFailedEvent
+            )
             return null
         },
         getTransactionStatus: async () => {

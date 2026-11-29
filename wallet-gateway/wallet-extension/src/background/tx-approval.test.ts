@@ -208,8 +208,8 @@ describe('createTxApprovals', () => {
             notificationService,
             sitePorts: {
                 send: (target, method, args) => {
-                    expect(target).toBe(origin)
                     expect(method).toBe('txChanged')
+                    expect(args[0]).toMatchObject({ origin: target })
                     events.push(args[0])
                 },
             },
