@@ -53,6 +53,41 @@ eventSource.addEventListener('txChanged', (e) => {
 SSE connections deliver real-time updates about transaction status (`txChanged`), account
 changes (`accountsChanged`), and session state (`connected`, `statusChanged`).
 
+### Keeping the stream alive
+
+- **Heartbeats**: idle streams get an SSE comment (`: ping`) about every 15 seconds, so proxies
+  and load balancers don't close them. `EventSource` ignores comments.
+- **Event ids**: every event has an `id` that grows by one per session.
+- **Replay**: the gateway keeps the last 100 events of a session for up to two minutes, also
+  right after the stream dropped. When a client reconnects with the id of the last event it saw,
+  the gateway first sends the events after it and then continues live. The id is read from the
+  standard `Last-Event-ID` header, or from the `lastEventId` query parameter, since a new
+  `EventSource` can't set headers. An unknown id, or one older than what is kept, starts the stream
+  live without a replay. The buffer is in memory, so replay only works when the client reconnects
+  to the same gateway instance.
+- **End of session**: when the session is ended (e.g. on logout) the gateway sends a
+  `sessionEnded` event and closes the stream. Don't reconnect after it.
+
+```typescript
+const eventsUrl = new URL('events', dappApiUrl + '/')
+eventsUrl.searchParams.set('token', jwtToken)
+if (lastEventId) eventsUrl.searchParams.set('lastEventId', lastEventId)
+```
+
+`DappAsyncProvider` from `@canton-network/core-provider-dapp` does this for you: it reopens a
+dropped stream with backoff (1 second, doubling up to 30 seconds), keeps the registered listeners,
+and passes the last event id. It emits `streamStatusChanged` with
+`{ connected: boolean, reconnecting: boolean }` when the stream drops and when it is back. This is
+separate from `statusChanged`, because the wallet session itself is still connected. To send a
+different credential than the session token, for example a short-lived one, pass
+`resolveStreamCredential`. It's called before every open, including reconnects:
+
+```typescript
+const provider = new DappAsyncProvider(dappApiUrl, sessionToken, {
+    resolveStreamCredential: async () => fetchShortLivedCredential(),
+})
+```
+
 ## See also
 
 - [dApp SDK overview](../../dapp-sdk/overview.mdx)
