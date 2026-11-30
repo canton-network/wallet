@@ -146,6 +146,33 @@ export class WalletGateway {
         }
     }
 
+    // Starts connecting from the dApp and returns the popup with the gateway's login form, without filling it.
+    async openLoginForm(
+        args: {
+            customURL?: string
+            // Interacts with the open wallet picker, ending with a wallet being
+            // selected. Defaults to selecting customURL or the first wallet.
+            selectWallet?: (pickerPopup: Page) => Promise<void>
+        } = {}
+    ): Promise<Page> {
+        const dapp = this.requireDapp()
+        const connectButton = dapp.connectButton(dapp.dappPage)
+        await expect(
+            connectButton,
+            'the dApp should offer a way to connect a wallet'
+        ).toBeVisible()
+
+        const pickerPopup = await openWalletPicker(dapp.dappPage, connectButton)
+
+        if (args.selectWallet) {
+            await args.selectWallet(pickerPopup)
+        } else {
+            await this.selectFromWalletPicker(pickerPopup, args.customURL)
+        }
+
+        return this.waitForConnectFormPopup(pickerPopup)
+    }
+
     async connect(args: {
         network: string
         customURL?: string
@@ -155,25 +182,7 @@ export class WalletGateway {
         credentials?: LoginCredentials
     }): Promise<void> {
         await test.step(`wallet gateway: connect to ${args.network}`, async () => {
-            const dapp = this.requireDapp()
-            const connectButton = dapp.connectButton(dapp.dappPage)
-            await expect(
-                connectButton,
-                'the dApp should offer a way to connect a wallet'
-            ).toBeVisible()
-
-            const pickerPopup = await openWalletPicker(
-                dapp.dappPage,
-                connectButton
-            )
-
-            if (args.selectWallet) {
-                await args.selectWallet(pickerPopup)
-            } else {
-                await this.selectFromWalletPicker(pickerPopup, args.customURL)
-            }
-
-            const popup = await this.waitForConnectFormPopup(pickerPopup)
+            const popup = await this.openLoginForm(args)
             const selectNetwork = popup.getByLabel('Select a network')
             await expect(
                 selectNetwork,
@@ -204,21 +213,7 @@ export class WalletGateway {
         expectedScopes?: string[]
     }): Promise<void> {
         await test.step(`wallet gateway: connect to ${args.network}`, async () => {
-            const dapp = this.requireDapp()
-            const connectButton = dapp.connectButton(dapp.dappPage)
-            await expect(
-                connectButton,
-                'the dApp should offer a way to connect a wallet'
-            ).toBeVisible()
-
-            const pickerPopup = await openWalletPicker(
-                dapp.dappPage,
-                connectButton
-            )
-
-            await this.selectFromWalletPicker(pickerPopup, args.customURL)
-
-            const popup = await this.waitForConnectFormPopup(pickerPopup)
+            const popup = await this.openLoginForm(args)
             const selectNetwork = popup.getByLabel('Select a network')
             await expect(
                 selectNetwork,
