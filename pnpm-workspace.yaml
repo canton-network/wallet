@@ -32,10 +32,10 @@ peerDependencyRules:
         # Project no longer actively maintained
         openapi-typescript>typescript: '6'
 catalog:
-    '@bitgo/sdk-lib-mpc': ^11.7.0
+    '@bitgo/sdk-lib-mpc': ^11.7.1
     '@commander-js/extra-typings': ^15.0.0
     '@commitlint/config-conventional': ^21.2.4
-    '@daml/types': ^3.7.3
+    '@daml/types': ^3.7.4
     '@dfns/sdk': ^0.8.31
     '@dfns/sdk-keysigner': ^0.8.31
     '@emotion/react': ^11.14.0
@@ -45,13 +45,13 @@ catalog:
     '@inquirer/prompts': ^8.8.1
     '@lit/react': ^1.0.8
     '@logtape/adaptor-pino': ^2.4.1
-    '@logtape/logtape': ^2.4.1
-    '@logtape/testing': ^2.4.1
+    '@logtape/logtape': ^2.4.3
+    '@logtape/testing': ^2.4.3
     '@metamask/rpc-errors': ^7.0.3
     '@mojotech/json-type-validation': ^3.1.0
     '@mui/icons-material': ^9.5.0
-    '@mui/material': ^9.5.0
-    '@mui/system': ^9.5.0
+    '@mui/material': ^9.6.0
+    '@mui/system': ^9.6.0
     '@mui/x-date-pickers': ^9.18.0
     '@nx/js': 24.0.6
     '@nx/oxlint': 24.0.6
@@ -66,9 +66,9 @@ catalog:
     '@protobuf-ts/protoc': ^2.11.1
     '@protobuf-ts/runtime': ^2.11.1
     '@protobuf-ts/runtime-rpc': ^2.11.1
-    '@reown/walletkit': ^1.6.0
-    '@scalar/json-magic': ^0.21.1
-    '@scalar/openapi-parser': ^0.29.27
+    '@reown/walletkit': ^1.7.0
+    '@scalar/json-magic': ^0.23.1
+    '@scalar/openapi-parser': ^0.29.29
     '@scalar/openapi-types': ^0.9.10
     '@storybook/addon-a11y': ^10.6.6
     '@storybook/addon-vitest': ^10.6.6
@@ -76,8 +76,8 @@ catalog:
     '@swc/core': ^1.16.22
     '@tanstack/devtools-vite': ^0.8.7
     '@tanstack/react-devtools': ^0.10.15
-    '@tanstack/react-form': ^1.33.5
-    '@tanstack/react-query': ^5.108.2
+    '@tanstack/react-form': ^1.33.6
+    '@tanstack/react-query': ^5.108.4
     '@tanstack/react-query-devtools': ^5.107.1
     '@tanstack/react-router': ^1.170.46
     '@tanstack/react-router-devtools': ^1.167.4
@@ -89,11 +89,11 @@ catalog:
     '@types/better-sqlite3': ^9.6.0
     '@types/cors': ^2.8.19
     '@types/express': ^5.0.6
-    '@types/lodash': ^4.17.26
-    '@types/node': ^25.9.9
+    '@types/lodash': ^4.17.28
+    '@types/node': ^25.9.12
     '@types/pg': ^8.23.1
     '@types/qrcode': ^1.5.6
-    '@types/react': ^19.3.0
+    '@types/react': ^19.3.3
     '@types/react-dom': ^19.3.0
     '@types/supertest': ^7.2.1
     '@types/tar-fs': ^2.0.4
@@ -101,13 +101,13 @@ catalog:
     '@vitejs/plugin-react': ^6.3.0
     '@vitest/browser-playwright': ^5.0.5
     '@vitest/coverage-v8': ^5.0.5
-    '@walletconnect/core': ^2.26.0
-    '@walletconnect/sign-client': ^2.26.0
-    '@walletconnect/types': ^2.26.0
+    '@walletconnect/core': ^2.26.1
+    '@walletconnect/sign-client': ^2.26.1
+    '@walletconnect/types': ^2.26.1
     '@webext-core/messaging': ^4.0.2
     '@webext-core/proxy-service': ^3.0.3
     '@wxt-dev/module-react': ^1.2.2
-    '@wxt-dev/storage': ^1.3.0
+    '@wxt-dev/storage': ^1.4.0
     basic-auth: ^3.1.0
     better-sqlite3: ^13.1.1
     bignumber.js: ^11.1.5
@@ -117,7 +117,7 @@ catalog:
     commander: ^15.0.0
     commitlint: ^21.2.4
     cors: ^2.8.6
-    ctrf: ^0.5.0
+    ctrf: ^0.6.0
     date-fns: ^4.4.0
     decimal.js: ^10.6.0
     dotenv: ^18.0.10
@@ -130,17 +130,17 @@ catalog:
     jsonc-parser: ^3.3.1
     knip: ^6.47.0
     kysely: ^0.29.9
-    lint-staged: ^17.6.2
+    lint-staged: ^17.6.3
     lit: ^3.3.3
     lodash: ^4.18.1
-    nx: 24.0.6
+    nx: 24.1.0
     oauth2-mock-server: ^9.3.0
     openapi-fetch: ^0.17.0
     openapi-ts-router: ^0.4.1
     openapi-typescript: ^7.13.0
-    oxfmt: ^0.79.0
-    oxlint: ^1.94.0
-    oxlint-tsgolint: ^7.0.2005
+    oxfmt: ^0.80.0
+    oxlint: ^1.95.0
+    oxlint-tsgolint: ^7.0.2009
     pg: ^8.23.1
     pino: ^10.4.0
     pino-pretty: ^13.2.0
@@ -151,12 +151,12 @@ catalog:
     react: ^19.3.1
     react-dom: ^19.3.1
     react-intersection-observer: ^11.0.1
-    rolldown: ^1.3.3
+    rolldown: ^1.3.4
     shadow-dom-testing-library: ^1.14.2
     sonner: ^2.0.8
-    storybook: ^10.6.8
+    storybook: ^10.6.9
     supertest: ^7.3.2
-    tar-fs: ^3.1.3
+    tar-fs: ^3.1.4
     tsdown: ^0.23.7
     tsx: ^4.23.15
     tweetnacl: ^1.0.3
@@ -166,7 +166,7 @@ catalog:
     typescript-lru-cache: ^2.0.0
     umzug: ^3.8.3
     undici: ^8.13.1
-    vite: ^8.3.8
+    vite: ^8.4.0
     vite-express: ^0.22.1
     vite-plugin-dts: ^5.1.2
     vitest: ^5.0.5
