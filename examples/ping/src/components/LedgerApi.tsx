@@ -26,6 +26,10 @@ const errorDetails = (error: unknown): object =>
     error instanceof Error
         ? {
               message: error.message,
+              ...('code' in error ? { code: error.code } : {}),
+              ...('data' in error && error.data !== undefined
+                  ? { data: error.data }
+                  : {}),
               ...(error.cause ? { cause: error.cause } : {}),
           }
         : typeof error === 'object' && error !== null
@@ -148,7 +152,7 @@ export function LedgerApi(props: {
                         />
                     </div>
                     {FIELDS.map(({ field, label, placeholder }) => (
-                        <label
+                        <div
                             key={field}
                             style={{
                                 display: 'flex',
@@ -156,8 +160,11 @@ export function LedgerApi(props: {
                                 textAlign: 'left',
                             }}
                         >
-                            {label}
+                            <label htmlFor={`ledger-api-${field}`}>
+                                {label}
+                            </label>
                             <textarea
+                                id={`ledger-api-${field}`}
                                 data-testid={`ledger-api-${field}`}
                                 rows={3}
                                 placeholder={placeholder}
@@ -169,7 +176,7 @@ export function LedgerApi(props: {
                                     }))
                                 }
                             />
-                        </label>
+                        </div>
                     ))}
                     <button
                         data-testid="ledger-api-send"
