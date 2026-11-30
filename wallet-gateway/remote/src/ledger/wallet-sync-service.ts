@@ -336,7 +336,7 @@ export class WalletSyncService {
             }
 
             const hasChangedRights = existingWallets.some((w) => {
-                if (w.status === 'allocated' && !w.disabled) return false
+                if (!(w.status === 'allocated' && !w.disabled)) return false
 
                 const nextRights = rightsByParty.get(w.partyId)
                 if (!nextRights) return false
@@ -822,7 +822,7 @@ export class WalletSyncService {
                 (w) =>
                     w.status === 'allocated' &&
                     !w.disabled &&
-                    rightsByParty.has(w.partyId)
+                    !rightsByParty.has(w.partyId)
             ),
             unmatchedWallets: networkWallets.filter(
                 (w) =>
