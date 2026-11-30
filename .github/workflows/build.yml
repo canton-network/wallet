@@ -333,7 +333,7 @@ jobs:
                     export FIREBLOCKS_API_PATH="${{ vars.FIREBLOCKS_API_PATH }}"
                     export DFNS_BASE_URL="${{ vars.DFNS_BASE_URL }}"
                   fi
-                  pnpm nx playwright:e2e @canton-network/example-ping -- --project=${{ matrix.browser }}
+                  pnpm nx playwright:e2e @canton-network/e2e-ping -- --project=${{ matrix.browser }}
 
             - name: Collect remote PM2 logs
               if: ${{ !cancelled() }}
@@ -350,7 +350,7 @@ jobs:
               if: ${{ !cancelled() }}
               with:
                   name: example-ping-playwright-report-${{ matrix.network }}-${{ matrix.db }}-${{ matrix.browser }}
-                  path: examples/ping/playwright-report/
+                  path: e2e/ping/playwright-report/
                   retention-days: 5
 
             # Only published once the scan came back clean, otherwise the leaked

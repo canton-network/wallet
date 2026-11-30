@@ -222,10 +222,6 @@
                         "explanation": "TODO: e2e helper built on wallet-sdk"
                     },
                     {
-                        "matcher": "!@canton-network/example-ping",
-                        "explanation": "TODO: hosts e2e tests needing wallet-gateway-remote and mock-oauth2"
-                    },
-                    {
                         "matcher": "!@canton-network/example-portfolio",
                         "explanation": "TODO: hosts e2e tests needing wallet-gateway-remote and mock-oauth2"
                     },

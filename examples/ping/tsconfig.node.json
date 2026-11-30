@@ -4,15 +4,5 @@
         "exactOptionalPropertyTypes": false,
         "types": ["node"]
     },
-    "include": [
-        "vite.config.ts",
-        "playwright.config.ts",
-        "tests",
-        "../../vite.source.ts"
-    ],
-    "references": [
-        {
-            "path": "../../core/wallet-test-utils"
-        }
-    ]
+    "include": ["vite.config.ts", "../../vite.source.ts"]
 }
