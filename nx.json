@@ -203,7 +203,8 @@
                     "docs/wallet-integration-guide/examples": "docs",
                     "api-specs": "tooling",
                     "mock-oauth2": "tooling",
-                    "scripts": "tooling"
+                    "scripts": "tooling",
+                    "core/rpc-generator": "tooling"
                 }
             }
         }
@@ -281,6 +282,28 @@
                         {
                             "sourceTag": "layer:e2e",
                             "onlyDependOnProjectsWithTags": ["layer:*"]
+                        }
+                    ]
+                }
+            },
+            {
+                "rule": "@nx/conformance/enforce-project-boundaries",
+                "projects": [
+                    "*",
+                    {
+                        "matcher": "!@canton-network/example-portfolio",
+                        "explanation": "TODO: hosts e2e tests needing core-wallet-test-utils and mock-oauth2"
+                    }
+                ],
+                "options": {
+                    "depConstraints": [
+                        {
+                            "sourceTag": "npm:public",
+                            "notDependOnProjectsWithTags": ["npm:private"]
+                        },
+                        {
+                            "sourceTag": "npm:private",
+                            "onlyDependOnProjectsWithTags": ["*"]
                         }
                     ]
                 }

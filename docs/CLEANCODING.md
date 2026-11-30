@@ -20,17 +20,19 @@ These guidelines are decided within the Wallet team, and are subject to change a
 
 Every project gets a `layer:*` tag from its folder through the [`nx-layer-tags`](../scripts/src/nx-layer-tags.ts) plugin, configured under `plugins` in `nx.json`. A project may only depend on projects in the layers listed for it _(enforced in CI with `pnpm nx conformance:check`, configured under `conformance` in `nx.json`)_:
 
-| Layer           | Folders                                  | May depend on  |
-| --------------- | ---------------------------------------- | -------------- |
-| `layer:core`    | `core/*`                                 | core           |
-| `layer:sdk`     | `sdk/*`                                  | core           |
-| `layer:wallet`  | `wallet-gateway/*`                       | core, sdk      |
-| `layer:app`     | `examples/*`, `tools/*`                  | core, sdk, app |
-| `layer:docs`    | `docs/wallet-integration-guide/examples` | core, sdk, app |
-| `layer:tooling` | `scripts`, `api-specs`, `mock-oauth2`    | nothing        |
-| `layer:e2e`     | `e2e/*`                                  | everything     |
+| Layer           | Folders                                                     | May depend on  |
+| --------------- | ----------------------------------------------------------- | -------------- |
+| `layer:core`    | `core/*`                                                    | core           |
+| `layer:sdk`     | `sdk/*`                                                     | core           |
+| `layer:wallet`  | `wallet-gateway/*`                                          | core, sdk      |
+| `layer:app`     | `examples/*`, `tools/*`                                     | core, sdk, app |
+| `layer:docs`    | `docs/wallet-integration-guide/examples`                    | core, sdk, app |
+| `layer:tooling` | `scripts`, `api-specs`, `mock-oauth2`, `core/rpc-generator` | nothing        |
+| `layer:e2e`     | `e2e/*`                                                     | everything     |
 
 A project in a folder without a layer fails the check as soon as it depends on another project; add its folder to the plugin options in `nx.json`. The check covers every edge in the Nx project graph, including `devDependencies` and `implicitDependencies`, so test-only helpers belong in `e2e/` or the depending layer. A project that cannot follow a rule yet is excluded in that rule's `projects` list, with an `explanation` of what is left to do.
+
+Independent of the layers, a published package (`npm:public`, inferred by Nx from `package.json`) must not depend on a private one (`npm:private`), as it would be missing for consumers of the published package.
 
 ### API Specification with OpenRPC
 
