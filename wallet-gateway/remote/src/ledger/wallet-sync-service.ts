@@ -592,7 +592,7 @@ export class WalletSyncService {
                     partyId: wallet.partyId,
                     signingProviderId: wallet.signingProviderId,
                 },
-                `Party rights restored, making initialized wallet as allocated`
+                `Party rights restored, marking initialized wallet as allocated`
             )
 
             await this.store.updateWallet({
@@ -848,8 +848,6 @@ export class WalletSyncService {
 
             const { rightsByParty } = snapshot
 
-            // const partiesWithRights = Array.from(rightsByParty.keys())
-
             const existingWallets = await this.store.getWallets()
             this.logger.info({ existingWallets }, 'Existing wallets')
 
@@ -903,7 +901,7 @@ export class WalletSyncService {
                 keyCache
             )
 
-            // Primary wallet must be allocated, enabled wallet. Set one when there is no primary
+            // Primary wallet must be allocated, enabled wallet. Set one when there is no primary or when current primary is not usable
             const networkWallets = await this.store.getWallets()
             const primaryWallet = networkWallets.find((w) => w.primary)
             const allocatedWallets = networkWallets.filter(
