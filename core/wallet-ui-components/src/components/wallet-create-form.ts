@@ -237,7 +237,7 @@ class WgWalletCreateForm extends WgWalletForm {
                               <label
                                   for="primary"
                                   class="form-check-label primary-label"
-                                  >Set as primary party</label
+                                  >Set as primary account</label
                               >
                           </div>
                       `

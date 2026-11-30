@@ -19,7 +19,7 @@ const accounts = await sdk.listAccounts()
 const primary = accounts.find((a) => a.primary)
 ```
 
-## Get the primary party
+## Get the primary account
 
 If you only need the primary account, read it directly.
 
@@ -30,8 +30,8 @@ console.log(account.partyId)
 
 <Warning>
 
-Do not assume the primary party never changes. The user can switch it in their wallet.
-Subscribe to `onAccountsChanged` (below) and re-read the primary party rather than caching
+Do not assume the primary account never changes. The user can switch it in their wallet.
+Subscribe to `onAccountsChanged` (below) and re-read the primary account rather than caching
 it indefinitely.
 
 </Warning>
