@@ -126,7 +126,6 @@ export function currentSessionSubscriber(
             context = await authContext.load()
             if (!context) return undefined
             principal = sitePrincipal(context)
-            if (principal === undefined) return undefined
             if (!(await sites.isApproved(principal, origin))) return undefined
         } catch (error) {
             if (error instanceof VaultLockedError) return undefined

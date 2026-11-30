@@ -114,21 +114,6 @@ describe('userController.addSession', () => {
             })
         ).rejects.toThrow('another identity provider')
     })
-
-    it('refuses to move a session while the sign-in provider is unknown', async () => {
-        const { identityProviderId: _, ...legacy } = authContext
-        controller = userController({
-            getStore: async () => createTestWalletStore(legacy),
-            authContext: fakeAuthContext(legacy),
-            signingDriver: {} as SigningDriverInterface,
-            notificationService: service,
-            sitePorts: { send: vi.fn() },
-        })
-
-        await expect(
-            controller.addSession({ origin: 'https://dapp.example', networkId })
-        ).rejects.toThrow('another identity provider')
-    })
 })
 
 describe('userController transactions', () => {

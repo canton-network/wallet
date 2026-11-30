@@ -12,11 +12,9 @@ type ApprovedSites = Record<string, string[]>
  * signed in through, plus the user's subject. The provider is the one the
  * extension recorded at sign-in, not the token's issuer claim, which any
  * configured provider could set, nor the session's network, which can be
- * changed after sign-in. Undefined for a context stored before the provider
- * was recorded, so it matches no approval.
+ * changed after sign-in.
  */
-export function sitePrincipal(context: SignedInContext): string | undefined {
-    if (context.identityProviderId === undefined) return undefined
+export function sitePrincipal(context: SignedInContext): string {
     return JSON.stringify([context.identityProviderId, context.userId])
 }
 

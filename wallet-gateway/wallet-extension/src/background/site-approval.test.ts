@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { errorCodes } from '@canton-network/core-rpc-errors'
-import type { AuthContext } from '@canton-network/core-wallet-auth'
 import {
     afterEach,
     beforeEach,
@@ -24,6 +23,7 @@ import {
     siteApprovalPortName,
 } from '@/shared/ports.ts'
 
+import type { SignedInContext } from './auth-context.ts'
 import { createPagePresence, type PagePresence } from './page-presence.ts'
 import {
     createSiteApprovals,
@@ -43,7 +43,7 @@ const pageGone = 'The page that asked for the site was closed or reloaded'
 
 describe('createSiteApprovals', () => {
     let lockListeners: (() => void)[]
-    let authListeners: ((context: AuthContext | undefined) => void)[]
+    let authListeners: ((context: SignedInContext | undefined) => void)[]
     let sites: {
         [K in keyof ApprovedSiteStore]: Mock<ApprovedSiteStore[K]>
     }
@@ -74,7 +74,7 @@ describe('createSiteApprovals', () => {
             expect(popups.get(tab.tabId)).toBe('popup.html')
             expect(await badge()).toBe('')
         })
-    const signIn = (context?: AuthContext) =>
+    const signIn = (context?: SignedInContext) =>
         authListeners.forEach((listener) => listener(context))
     /** Opens the request's port, from the approval page by default. */
     const connectPage = (
@@ -688,7 +688,14 @@ describe('createSiteApprovals', () => {
 
     it.each([
         ['signs out', undefined],
-        ['switches account', { userId: 'bob', accessToken: 'token-b' }],
+        [
+            'switches account',
+            {
+                userId: 'bob',
+                accessToken: 'token-b',
+                identityProviderId: 'idp-mock-oauth',
+            },
+        ],
     ])(
         'cancels the prompt when the user %s, and a late answer writes nothing',
         async (_, context) => {
@@ -711,7 +718,11 @@ describe('createSiteApprovals', () => {
         const request = approvals.request(alice)
         const id = await openedId()
 
-        signIn({ userId: 'alice', accessToken: alice.accessToken })
+        signIn({
+            userId: 'alice',
+            accessToken: alice.accessToken,
+            identityProviderId: 'idp-mock-oauth',
+        })
         await approvals.service.decide(id, true)
 
         await expect(request).resolves.toBeUndefined()
@@ -744,7 +755,11 @@ describe('createSiteApprovals', () => {
 
         const decided = approvals.service.decide(id, true)
         await vi.waitFor(() => expect(checked).toBeDefined())
-        signIn({ userId: 'bob', accessToken: 'token-b' })
+        signIn({
+            userId: 'bob',
+            accessToken: 'token-b',
+            identityProviderId: 'idp-mock-oauth',
+        })
         checked(true)
 
         await expect(decided).rejects.toThrow('has ended')
@@ -761,7 +776,11 @@ describe('createSiteApprovals', () => {
         sites.approve.mockImplementationOnce(async (owner, site) => {
             await approve(owner, site)
             isCurrent.mockResolvedValue(false)
-            signIn({ userId: 'bob', accessToken: 'token-b' })
+            signIn({
+                userId: 'bob',
+                accessToken: 'token-b',
+                identityProviderId: 'idp-mock-oauth',
+            })
         })
 
         await expect(approvals.service.decide(id, true)).rejects.toThrow(
@@ -835,7 +854,11 @@ describe('currentSessionCheck', () => {
     })
 
     async function signedIn(accessToken: string) {
-        const context = { userId: 'alice', accessToken }
+        const context = {
+            userId: 'alice',
+            accessToken,
+            identityProviderId: 'idp-mock-oauth',
+        }
         const store = createTestWalletStore().withAuthContext(context)
         await store.setSession({
             id: 'session-1',

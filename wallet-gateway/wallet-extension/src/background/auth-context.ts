@@ -9,18 +9,18 @@ import type { Vault } from './vault/index.ts'
 
 /**
  * The signed-in user, plus the configured identity provider they signed in
- * through. Contexts stored before the provider was recorded lack it.
+ * through.
  */
-export type SignedInContext = AuthContext & { identityProviderId?: string }
+export type SignedInContext = AuthContext & { identityProviderId: string }
 
 /** The signed-in user's token, user ID and identity provider. */
 export interface AuthContextStore {
+    /** Throws `VaultLockedError` while locked, as do the others. */
+    store(token: string, identityProviderId: string): Promise<void>
     /**
-     * Throws `VaultLockedError` while locked, as do the others. The provider
-     * is only undefined when restoring a context stored without one.
+     * `undefined` when nobody is signed in. A context stored before the
+     * provider was recorded counts as signed out.
      */
-    store(token: string, identityProviderId: string | undefined): Promise<void>
-    /** `undefined` when nobody is signed in. */
     load(): Promise<SignedInContext | undefined>
     clear(): Promise<void>
 }
@@ -62,7 +62,8 @@ export function createAuthContextStore(
             changed(context)
         },
         async load() {
-            return (await item.getValue()) ?? undefined
+            const context = await item.getValue()
+            return context?.identityProviderId ? context : undefined
         },
         async clear() {
             await item.removeValue()

@@ -744,13 +744,6 @@ describe('createDappDispatcher', () => {
             })
         })
 
-        it('grants nothing to a context stored without its IdP', async () => {
-            const { identityProviderId: _, ...legacy } = authContext
-            authContextStore.load.mockResolvedValue(legacy)
-
-            await expectUnapproved()
-        })
-
         it('fails connect and sends no events when the session ended during it', async () => {
             vi.spyOn(LedgerClient.prototype, 'get').mockResolvedValue({
                 version: '3.4.0',

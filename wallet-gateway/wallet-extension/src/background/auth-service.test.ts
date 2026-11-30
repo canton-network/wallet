@@ -128,14 +128,6 @@ describe('createAuthService', () => {
         await expect(auth.getStatus()).resolves.toBe('disconnected')
     })
 
-    it('is disconnected when the sign-in has no identity provider', async () => {
-        const auth = service()
-        await auth.connect(networkId)
-        await authContext.store(token, undefined)
-
-        await expect(auth.getStatus()).resolves.toBe('disconnected')
-    })
-
     it('keeps the auth context when sign-in fails', async () => {
         signIn.mockRejectedValue(new Error('closed'))
         const auth = service()
@@ -193,7 +185,11 @@ describe('createAuthService', () => {
         })
 
         it('rejects a wrong client secret and keeps the auth context', async () => {
-            const previous = { userId: 'user-1', accessToken: token }
+            const previous = {
+                userId: 'user-1',
+                accessToken: token,
+                identityProviderId: 'idp-mock-oauth',
+            }
             authContext = memoryAuthContext(previous)
             const auth = service()
 

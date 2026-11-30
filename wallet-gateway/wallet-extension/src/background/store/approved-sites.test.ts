@@ -15,10 +15,6 @@ describe('sitePrincipal', () => {
             sitePrincipal({ ...alice, identityProviderId: 'idp-a' })
         ).not.toBe(sitePrincipal({ ...alice, identityProviderId: 'idp-b' }))
     })
-
-    it('is undefined for a context stored without its provider', () => {
-        expect(sitePrincipal(alice)).toBeUndefined()
-    })
 })
 
 describe('createApprovedSiteStore', () => {

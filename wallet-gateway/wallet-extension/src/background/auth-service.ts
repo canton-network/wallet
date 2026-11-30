@@ -85,13 +85,7 @@ export function createAuthService({
         async getStatus(): Promise<ConnectionStatus> {
             await assertUnlocked()
             const context = await authContext.load()
-            // A sign-in saved before the provider was recorded can't approve
-            // sites, so send the user back through sign-in.
-            if (
-                !context ||
-                !context.identityProviderId ||
-                jwtExpired(context.accessToken)
-            ) {
+            if (!context || jwtExpired(context.accessToken)) {
                 return 'disconnected'
             }
             const store = await getStore()

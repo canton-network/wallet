@@ -46,6 +46,15 @@ describe('createAuthContextStore', () => {
         expect(await authContext.load()).toBeUndefined()
     })
 
+    it('treats a context stored without its provider as signed out', async () => {
+        const vault = await createdVault()
+        await vault
+            .defineItem<object | null>('authContext', { fallback: null })
+            .setValue({ userId: 'alice', accessToken: TOKEN })
+
+        expect(await createAuthContextStore(vault).load()).toBeUndefined()
+    })
+
     it('never writes the token to storage in plaintext', async () => {
         const authContext = createAuthContextStore(await createdVault())
 

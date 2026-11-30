@@ -147,17 +147,13 @@ export const dappController = (
                 })
             }
 
-            const signedIn = auth && (await sessionOf(auth))
+            if (!auth || principal === undefined) {
+                return notConnected().connection
+            }
+            const signedIn = await sessionOf(auth)
             if (!signedIn) return notConnected().connection
 
             const { context, store } = signedIn
-            // Only undefined for a site that isn't approved.
-            if (principal === undefined) {
-                throw providerErrors.unauthorized({
-                    message:
-                        'Sign in again to approve sites: the identity provider you signed in through is not recorded',
-                })
-            }
             if (!approved) {
                 // Throws unless the user approves. A second connect from the
                 // origin waits on the same prompt.
