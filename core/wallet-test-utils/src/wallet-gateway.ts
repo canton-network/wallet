@@ -367,7 +367,7 @@ export class WalletGateway {
     }
 
     async setPrimaryWallet(partyId: string): Promise<void> {
-        await test.step(`wallet gateway: make ${partyId} the primary account`, async () => {
+        await test.step(`wallet gateway: make ${partyId} the primary party`, async () => {
             await this.gotoPartiesPage()
 
             const wallet = (await this.page())
@@ -389,7 +389,7 @@ export class WalletGateway {
             // now, wait until the party shows up as PRIMARY
             await expect(
                 wallet.getByText('PRIMARY', { exact: true }),
-                `${partyId} should be badged as the primary account`
+                `${partyId} should be badged as the primary party`
             ).toBeVisible()
         })
     }
@@ -464,7 +464,7 @@ export class WalletGateway {
                 await (
                     await this.page()
                 )
-                    .getByRole('checkbox', { name: 'Set as primary account' })
+                    .getByRole('checkbox', { name: 'Set as primary wallet' })
                     .check()
             }
             await (

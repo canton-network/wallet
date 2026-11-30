@@ -7,7 +7,7 @@ For **dApp developers** integrating `@canton-network/dapp-sdk` to discover walle
 ## Contents
 
 - [Overview](overview.mdx) — How the SDK, CIP-103 provider, adapters, and wallets fit together
-- [Quickstart](quickstart.mdx) — Install, connect a wallet, read the primary account, and submit a transaction
+- [Quickstart](quickstart.mdx) — Install, connect a wallet, read the primary party, and submit a transaction
 - Guides
     - [Wallet discovery](guides/wallet-discovery.mdx)
     - [Connect & sessions](guides/connect-and-sessions.mdx)

@@ -26,7 +26,7 @@ test('creates and approves a Ping contract with the Canton Wallet extension', as
         await ping.connectToExtension()
     })
 
-    await test.step('Ping lists the extension primary account', async () => {
+    await test.step('Ping lists the extension primary party', async () => {
         await ping.expectAccount(partyId)
     })
 

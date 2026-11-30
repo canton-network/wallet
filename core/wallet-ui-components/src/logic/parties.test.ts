@@ -87,7 +87,7 @@ describe('walletSyncResultToast', () => {
                 disabled: [],
             })
         ).toEqual({
-            title: 'Parties refreshed',
+            title: 'Wallet Sync Complete',
             message: 'Added: 1, Updated: 2, Disabled: 0.',
             type: 'success',
         })

@@ -25,7 +25,7 @@ main pages are:
 | Page | Path | What it does |
 | --- | --- | --- |
 | **Login** | `/login` | Choose a network and identity provider, then sign in (OAuth redirect or self-signed). |
-| **Parties** | `/parties` | List, create, and remove parties, and set the primary account. Default landing page. |
+| **Parties** | `/parties` | List, create, and remove parties, and set the primary party. Default landing page. |
 | **Activities** | `/activities` | List of activities and view their status and details. |
 | **Approve** | `/approve` | Review and sign or reject a transaction a dApp requested. |
 | **Administration** | `/admin` | Server notices about the configuration. Admin only, see [Administration page](../operate/configure.mdx#administration-page). |
@@ -68,7 +68,7 @@ signing provider.
 <img src="images/addWallet.png" alt="add a new party" style={{ display: 'block', margin: '0 auto', maxWidth: '50%', height: 'auto' }} />
 
 
-5. Optionally choose **Set as primary account**.
+5. Optionally mark it as your **primary** wallet.
 6. Choose **Create party**
 
 The party is created on the network you're logged in to.
@@ -82,10 +82,10 @@ By the Parties header, you may click the refresh icon to reload your party list.
 
 </Warning>
 
-## Set the primary account
+## Set the primary party
 
-You can mark one party as your **primary** account. dApps that request your primary account receive this
-party by default, so set it to the party you transact with most. Change it at any time on the
+You can mark one wallet as **primary**. dApps that request your primary account receive this
+wallet by default, so set it to the party you transact with most. Change it at any time on the
 **parties** page.
 
 1. Locate the desired party card (newer party cards located at the bottom of the list)
@@ -96,7 +96,7 @@ party by default, so set it to the party you transact with most. Change it at an
 
 <Warning>
 
-Changing your primary account changes which party dApps default to. Connected dApps are notified
+Changing your primary wallet changes which party dApps default to. Connected dApps are notified
 through the `accountsChanged` event and should re-read the primary account rather than caching
 it. See [dApp API](../reference/dapp-api.mdx).
 

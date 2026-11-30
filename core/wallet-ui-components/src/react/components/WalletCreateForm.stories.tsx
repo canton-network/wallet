@@ -57,7 +57,7 @@ export const Default: Story = {
         }
         await expect(
             await findByShadowRole(canvasElement, 'checkbox', {
-                name: 'Set as primary account',
+                name: 'Set as primary wallet',
             })
         ).not.toBeChecked()
         await expect(
@@ -92,7 +92,7 @@ export const AsPrimary: Story = {
         )
         await userEvent.click(
             await findByShadowRole(canvasElement, 'checkbox', {
-                name: 'Set as primary account',
+                name: 'Set as primary wallet',
             })
         )
         await userEvent.click(await submitButton(canvasElement))
@@ -114,7 +114,7 @@ export const WithoutPrimaryOption: Story = {
         await partyHintInput(canvasElement)
         await expect(
             queryByShadowRole(canvasElement, 'checkbox', {
-                name: 'Set as primary account',
+                name: 'Set as primary wallet',
             })
         ).not.toBeInTheDocument()
     },
@@ -203,7 +203,7 @@ export const Submitting: Story = {
         await expect(await signingProviderSelect(canvasElement)).toBeDisabled()
         await expect(
             await findByShadowRole(canvasElement, 'checkbox', {
-                name: 'Set as primary account',
+                name: 'Set as primary wallet',
             })
         ).toBeDisabled()
         await expect(
@@ -391,7 +391,7 @@ export const AppFlow: Story = {
         )
         await userEvent.click(
             await findByShadowRole(canvasElement, 'checkbox', {
-                name: 'Set as primary account',
+                name: 'Set as primary wallet',
             })
         )
         await userEvent.click(await submitButton(canvasElement))
