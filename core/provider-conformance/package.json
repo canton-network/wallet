@@ -38,7 +38,8 @@
         "clean": "rm -rf dist"
     },
     "dependencies": {
-        "@canton-network/dapp-sdk": "workspace:^",
+        "@canton-network/core-splice-provider": "workspace:",
+        "@canton-network/core-wallet-dapp-rpc-client": "workspace:",
         "zod": "catalog:"
     },
     "devDependencies": {

@@ -6,7 +6,10 @@
     "include": ["src"],
     "references": [
         {
-            "path": "../../sdk/dapp-sdk"
+            "path": "../wallet-dapp-rpc-client"
+        },
+        {
+            "path": "../splice-provider"
         }
     ]
 }
