@@ -1550,9 +1550,6 @@ importers:
       '@canton-network/core-types':
         specifier: 'workspace:'
         version: link:../types
-      '@canton-network/wallet-sdk':
-        specifier: workspace:^
-        version: link:../../sdk/wallet-sdk
       '@daml/types':
         specifier: 'catalog:'
         version: 3.7.4
