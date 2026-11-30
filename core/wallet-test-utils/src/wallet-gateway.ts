@@ -181,6 +181,7 @@ export class WalletGateway {
             ).toBeVisible()
             await selectNetwork.selectOption({ label: args.network })
             await this.fillLoginCredentials(popup, args.credentials)
+            await this.acceptScopesConsent(popup)
             const confirmConnectButton = popup.getByRole('button', {
                 name: 'Connect',
             })
@@ -203,7 +204,8 @@ export class WalletGateway {
     }): Promise<void> {
         await test.step(`wallet gateway: connect to ${args.network}`, async () => {
             const dapp = this.requireDapp()
-            const connectButton = dapp.connectButton(dapp.dappPage)
+            const connectButton =
+                args.connectButton ?? dapp.connectButton(dapp.dappPage)
             await expect(
                 connectButton,
                 'the dApp should offer a way to connect a wallet'
@@ -229,6 +231,7 @@ export class WalletGateway {
                 'self-issued login should ask for a username'
             ).toBeVisible()
             await usernameInput.fill(args.username)
+            await this.acceptScopesConsent(popup, args.expectedScopes)
             const confirmConnectButton = popup.getByRole('button', {
                 name: 'Connect',
             })
@@ -761,6 +764,32 @@ export class WalletGateway {
         }
     }
 
+    // The login form can't be submitted until the requested scopes, or full access when none were requested, are accepted
+    private async acceptScopesConsent(
+        page: Page,
+        expectedScopes?: string[]
+    ): Promise<void> {
+        if (expectedScopes) {
+            const listedScopes = page.locator('wg-scope-consent .scope')
+            await expect(
+                listedScopes,
+                'the login form should list every scope the dApp requested'
+            ).toHaveCount(expectedScopes.length)
+            for (const scope of expectedScopes) {
+                await expect(
+                    listedScopes.getByText(scope, { exact: true }),
+                    `the login form should list the requested scope ${scope}`
+                ).toBeVisible()
+            }
+        }
+        const consent = page.locator('#scopes-consent')
+        await expect(
+            consent,
+            'the login form should ask to accept the access the dApp gets'
+        ).toBeVisible()
+        await consent.check()
+    }
+
     // Logs in to a gateway that was opened directly, without a dApp.
     async login(network: string, options: LoginOptions = {}): Promise<void> {
         await test.step(`wallet gateway: log in to ${network}`, async () => {
@@ -772,6 +801,7 @@ export class WalletGateway {
             ).toBeVisible()
             await selectNetwork.selectOption({ label: network })
             await this.fillLoginCredentials(page, options.credentials)
+            await this.acceptScopesConsent(page)
             if (options.whileAtIdp) {
                 await this.pauseAtIdp(page, options.whileAtIdp)
             }
