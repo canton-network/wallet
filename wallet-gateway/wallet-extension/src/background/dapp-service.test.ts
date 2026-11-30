@@ -142,4 +142,24 @@ describe('registerDappService', () => {
         ).rejects.toMatchObject({ code: errorCodes.provider.unauthorized })
         expect(dispatcher.request).not.toHaveBeenCalled()
     })
+
+    it.each([
+        { name: 'no request', request: undefined },
+        { name: 'no jsonrpc version', request: { id: 1, method: 'status' } },
+        { name: 'no method', request: { jsonrpc: '2.0', id: 1 } },
+    ])('refuses $name as an invalid request', async ({ request }) => {
+        sendMessagesFrom({
+            id: fakeBrowser.runtime.id,
+            origin: 'https://dapp.example',
+            url: 'https://dapp.example/page',
+        })
+        const service = createProxyService(DAPP_RPC_KEY) as unknown as {
+            request(request: unknown): Promise<unknown>
+        }
+
+        await expect(service.request(request)).rejects.toMatchObject({
+            code: errorCodes.rpc.invalidRequest,
+        })
+        expect(dispatcher.request).not.toHaveBeenCalled()
+    })
 })

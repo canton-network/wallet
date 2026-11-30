@@ -1,8 +1,8 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { providerErrors } from '@canton-network/core-rpc-errors'
-import type { JsonRpcRequest } from '@canton-network/core-types'
+import { providerErrors, rpcErrors } from '@canton-network/core-rpc-errors'
+import { JsonRpcRequest } from '@canton-network/core-types'
 import {
     defineExtensionMessaging,
     type RemoveListenerCallback,
@@ -95,13 +95,16 @@ export function registerDappService(
             ) {
                 throw new Error('Unknown method')
             }
-            const [request] = Array.isArray(data.args) ? data.args : []
-            if (typeof request !== 'object' || request === null) {
-                throw new Error('Invalid dApp request')
+            const [arg] = Array.isArray(data.args) ? data.args : []
+            const parsed = JsonRpcRequest.safeParse(arg)
+            if (!parsed.success) {
+                throw rpcErrors.invalidRequest({
+                    message: 'Invalid dApp request',
+                })
             }
             const page = senderTab(sender)
             return await dispatcher.request(
-                request as JsonRpcRequest,
+                parsed.data,
                 origin,
                 page && {
                     ...page,
