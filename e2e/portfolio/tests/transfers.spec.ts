@@ -7,7 +7,6 @@ import type {
 } from '@canton-network/core-wallet-test-utils'
 import { test, expect, type Page } from '@playwright/test'
 
-import type { TokenStandardVersion } from '../src/types/instruments.ts'
 import {
     createGatewayApi,
     connectGateway,
@@ -28,6 +27,7 @@ import {
     selectTransferVersion,
     recordTransferChoiceContexts,
     amuletSupportsTransferV2,
+    type TokenStandardVersion,
 } from './utils.ts'
 
 // Transfer tests involve multiple ledger transactions (tap + transfer + accept/reject/withdraw),

@@ -8,7 +8,7 @@ import {
 import { expect, type Locator, type Page, test } from '@playwright/test'
 import type { Request } from '@playwright/test'
 
-import type { TokenStandardVersion } from '../src/types/instruments.ts'
+export type TokenStandardVersion = 'v1' | 'v2'
 
 const BASE_URL = 'http://localhost:8081'
 

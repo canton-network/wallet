@@ -471,7 +471,7 @@ jobs:
             - uses: ./.github/actions/setup_playwright
 
             - name: Run example e2e
-              run: pnpm nx playwright:e2e @canton-network/example-portfolio
+              run: pnpm nx playwright:e2e @canton-network/e2e-portfolio
 
             - name: Collect remote PM2 logs
               if: ${{ !cancelled() }}
@@ -488,7 +488,7 @@ jobs:
               if: ${{ !cancelled() }}
               with:
                   name: example-portfolio-playwright-report-${{ matrix.network }}
-                  path: examples/portfolio/playwright-report/
+                  path: e2e/portfolio/playwright-report/
                   retention-days: 5
 
             # Only published once the scan came back clean, otherwise the leaked
