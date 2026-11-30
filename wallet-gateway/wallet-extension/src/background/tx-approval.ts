@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { providerErrors, rpcErrors } from '@canton-network/core-rpc-errors'
-import { hashPreparedTransaction } from '@canton-network/core-tx-visualizer'
+import { hashPreparedTransaction } from '@canton-network/core-tx-hashing'
 import type { AuthContext } from '@canton-network/core-wallet-auth'
 import {
     type INotificationService,
@@ -546,10 +546,9 @@ export function createTxApprovals({
             // transaction the user saw.
             const hash = await hashPreparedTransaction(
                 transaction.preparedTransaction,
-                'base64',
                 { hashingScheme: HASHING_SCHEME }
             )
-            if (hash !== transaction.preparedTransactionHash) {
+            if (hash.toBase64() !== transaction.preparedTransactionHash) {
                 throw new Error(
                     'The prepared transaction does not match its hash, so it was not signed'
                 )

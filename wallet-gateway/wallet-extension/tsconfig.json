@@ -36,6 +36,9 @@
             "path": "../../core/tx-parser"
         },
         {
+            "path": "../../core/tx-hashing"
+        },
+        {
             "path": "../../core/token-standard-v2"
         },
         {
