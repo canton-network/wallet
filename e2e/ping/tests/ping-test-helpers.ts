@@ -61,15 +61,21 @@ export async function connectWalletGateway(
     await expectDappConnected(dappPage, GATEWAY_NAME)
 }
 
+// Scopes the dApp requests on its next connect
+export async function fillDappScopes(
+    dappPage: Page,
+    scopes: string[]
+): Promise<void> {
+    await dappPage.getByLabel('Scopes', { exact: true }).fill(scopes.join(' '))
+}
+
 export async function connectSelfIssuedWithScopes(
     wg: WalletGateway,
     dappPage: Page,
     args: { username: string; scopes: string[]; network?: string }
 ): Promise<void> {
     await test.step(`connect to self-issued login requesting scopes: ${args.scopes.join(' ') || 'none'}`, async () => {
-        await dappPage
-            .getByLabel('Scopes', { exact: true })
-            .fill(args.scopes.join(' '))
+        await fillDappScopes(dappPage, args.scopes)
         await wg.connectToSelfIssuedNetwork({
             network: args.network ?? SELF_ISSUED_NETWORK,
             username: args.username,
