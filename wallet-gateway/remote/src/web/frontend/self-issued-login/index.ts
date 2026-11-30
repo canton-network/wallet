@@ -30,7 +30,7 @@ import { detectCurrentOrigin } from '../listeners.ts'
 import { setLocationHref } from '../navigation.ts'
 import { createUserClient } from '../rpc-client.ts'
 import { stateManager } from '../state-manager.ts'
-import { showToast } from '../utils.ts'
+import { showToast, withScopesQuery } from '../utils.ts'
 
 import '@canton-network/core-wallet-ui-components'
 
@@ -63,6 +63,7 @@ export class UserUiSelfIssuedLogin extends BaseElement {
 
     private origin: string | undefined
     private sessionId: string | undefined
+    private scopes: string[] = []
     // wallet selected for creating self issued token
     private loginWallet: Wallet | undefined
     private pollTimer: ReturnType<typeof setTimeout> | null = null
@@ -119,10 +120,11 @@ export class UserUiSelfIssuedLogin extends BaseElement {
         try {
             const client = await createUserClient()
             const state = await client.request({
-                method: 'getSelfIssuedLoginMode',
+                method: 'getSelfIssuedLoginState',
                 params: { sessionId: this.sessionId },
             })
             this.loginMode = state.mode
+            this.scopes = state.scopes ?? []
             if (state.mode === 'select' && state.wallet) {
                 this.authWallets = [state.wallet]
             }
@@ -472,7 +474,9 @@ export class UserUiSelfIssuedLogin extends BaseElement {
                 }
             }
             this.setAccessTokenMessageId(undefined)
-            setLocationHref(toRelHref(LOGIN_PAGE_REDIRECT))
+            setLocationHref(
+                withScopesQuery(toRelHref(LOGIN_PAGE_REDIRECT), this.scopes)
+            )
         } catch (error) {
             handleErrorToast(error)
         } finally {

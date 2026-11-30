@@ -32,7 +32,7 @@ import { setLocationHref } from '../navigation.ts'
 import { createUserClient } from '../rpc-client.ts'
 import { pendingScopeReview, type PendingScopeReview } from '../scope-review.ts'
 import { stateManager } from '../state-manager.ts'
-import { showToast } from '../utils.ts'
+import { getScopesFromUrl, showToast } from '../utils.ts'
 
 const PKCE_CODE_VERIFIER_LENGTH = 64
 
@@ -63,9 +63,6 @@ const createPkcePair = async (): Promise<{
         challenge: toBase64Url(new Uint8Array(digest)),
     }
 }
-
-const getScopesFromUrl = (): string[] =>
-    new URLSearchParams(window.location.search).getAll('scopes')
 
 @customElement('user-ui-login')
 export class LoginUI extends BaseElement {

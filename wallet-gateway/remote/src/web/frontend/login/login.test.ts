@@ -82,7 +82,10 @@ vi.mock('../state-manager.ts', () => ({
         currentOrigin: { get: vi.fn(), set: vi.fn(), clear: vi.fn() },
     },
 }))
-vi.mock('../utils.ts', () => ({ showToast }))
+vi.mock('../utils.ts', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('../utils.ts')>()),
+    showToast,
+}))
 vi.mock('@canton-network/core-wallet-ui-components', async (importOriginal) => {
     const actual =
         await importOriginal<
@@ -634,6 +637,8 @@ describe('LoginUI', () => {
                     scopes: ['ledger:read', 'l:pkg:#pkg-one'],
                 },
             })
+            const redirectUrl = new URL(setLocationHref.mock.calls[0]![0])
+            expect(redirectUrl.pathname).toBe('/self-issued-login/')
         } finally {
             window.history.replaceState(null, '', originalUrl)
         }

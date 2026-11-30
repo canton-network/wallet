@@ -225,8 +225,8 @@ export const userController = (
                 'Function startSelfIssuedLoginSession not implemented.'
             )
         },
-        getSelfIssuedLoginMode: async () => {
-            throw new Error('Function getSelfIssuedLoginMode not implemented.')
+        getSelfIssuedLoginState: async () => {
+            throw new Error('Function getSelfIssuedLoginState not implemented.')
         },
         createSelfIssuedWallet: async () => {
             throw new Error('Function createSelfIssuedWallet not implemented.')

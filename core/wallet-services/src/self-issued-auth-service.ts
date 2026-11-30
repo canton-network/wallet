@@ -26,7 +26,7 @@ import type {
     Store,
     Wallet,
 } from '@canton-network/core-wallet-store'
-import type { GetSelfIssuedLoginModeResult } from '@canton-network/core-wallet-user-rpc-client'
+import type { GetSelfIssuedLoginStateResult } from '@canton-network/core-wallet-user-rpc-client'
 import type { Logger } from 'pino'
 
 import type { SignMessageService } from './sign-message-service.ts'
@@ -164,10 +164,12 @@ export class SelfIssuedAuthService {
         private readonly signMessageService: SignMessageService
     ) {}
 
-    async getLoginMode(): Promise<GetSelfIssuedLoginModeResult> {
+    async getLoginState(): Promise<GetSelfIssuedLoginStateResult> {
+        const { scopes } = await this.getLoginSession()
+        const withScopes = scopes ? { scopes } : {}
         const user = await this.getExistingUser()
         if (!user) {
-            return { mode: 'create' }
+            return { mode: 'create', ...withScopes }
         }
         if (!canUserUseSelfIssuedAuth(user)) {
             throw new Error(SELF_ISSUED_LOGIN_UNAVAILABLE)
@@ -180,13 +182,25 @@ export class SelfIssuedAuthService {
             wallet.status === 'allocated' &&
             !wallet.disabled
         ) {
-            return { mode: 'select', wallet }
+            return { mode: 'select', wallet, ...withScopes }
         }
-        return { mode: 'select' }
+        return { mode: 'select', ...withScopes }
     }
 
     private async getExistingUser() {
         return fetchLedgerUser(this.ledgerClient, this.session.userId)
+    }
+
+    private async getLoginSession(): Promise<Session> {
+        const loginSession = await this.store.getSelfIssuedLoginSession(
+            this.session.sessionId
+        )
+        if (!loginSession) {
+            throw new Error(
+                `Self-issued login session ${this.session.sessionId} not found`
+            )
+        }
+        return loginSession
     }
 
     async listSigningProviderKeys(signingProviderId: SigningProvider) {
@@ -494,14 +508,7 @@ export class SelfIssuedAuthService {
             throw new Error('Current network has no synchronizerId')
         }
 
-        const loginSession = await this.store.getSelfIssuedLoginSession(
-            this.session.sessionId
-        )
-        if (!loginSession) {
-            throw new Error(
-                `Self-issued login session ${this.session.sessionId} not found`
-            )
-        }
+        const loginSession = await this.getLoginSession()
 
         return SelfIssuedTokenService.prepareForSigning(wallet.publicKey, {
             audience: network.auth.audience,

@@ -37,7 +37,7 @@ vi.mock('@canton-network/core-ledger-client', async (importOriginal) => {
     return {
         ...actual,
         LedgerClient: class {
-            get = probeGet
+            getWithRetry = probeGet
         },
     }
 })
@@ -203,7 +203,7 @@ describe('SelfIssuedAuthService', () => {
         ...overrides,
     })
 
-    describe('getLoginMode', () => {
+    describe('getLoginState', () => {
         it('returns create mode and does not discover a wallet when there is no ledger user', async () => {
             ledgerClient.get.mockRejectedValue({
                 code: 'USER_NOT_FOUND',
@@ -211,7 +211,7 @@ describe('SelfIssuedAuthService', () => {
                 errorCategory: 11,
             })
 
-            await expect(createService().getLoginMode()).resolves.toEqual({
+            await expect(createService().getLoginState()).resolves.toEqual({
                 mode: 'create',
             })
             expect(syncAuthParty).not.toHaveBeenCalled()
@@ -237,7 +237,7 @@ describe('SelfIssuedAuthService', () => {
             async (_, user) => {
                 ledgerClient.get.mockResolvedValue({ user })
 
-                await expect(createService().getLoginMode()).rejects.toThrow(
+                await expect(createService().getLoginState()).rejects.toThrow(
                     SELF_ISSUED_LOGIN_UNAVAILABLE
                 )
                 expect(syncAuthParty).not.toHaveBeenCalled()
@@ -258,11 +258,38 @@ describe('SelfIssuedAuthService', () => {
             })
             syncAuthParty.mockResolvedValue(authWallet)
 
-            await expect(createService().getLoginMode()).resolves.toEqual({
+            await expect(createService().getLoginState()).resolves.toEqual({
                 mode: 'select',
                 wallet: authWallet,
             })
             expect(syncAuthParty).toHaveBeenCalledWith(authWallet.partyId)
+        })
+
+        it('returns the scopes requested for the login session', async () => {
+            store.getSelfIssuedLoginSession.mockResolvedValue(
+                loginSession(['ledger:read'])
+            )
+            ledgerClient.get.mockRejectedValue({
+                code: 'USER_NOT_FOUND',
+                cause: 'getting user failed for unknown user "alice"',
+                errorCategory: 11,
+            })
+
+            await expect(createService().getLoginState()).resolves.toEqual({
+                mode: 'create',
+                scopes: ['ledger:read'],
+            })
+            expect(store.getSelfIssuedLoginSession).toHaveBeenCalledWith(
+                'onboarding-session'
+            )
+        })
+
+        it('throws when the login session is missing', async () => {
+            store.getSelfIssuedLoginSession.mockResolvedValue(undefined)
+
+            await expect(createService().getLoginState()).rejects.toThrow(
+                'Self-issued login session onboarding-session not found'
+            )
         })
 
         it.each([
@@ -291,7 +318,7 @@ describe('SelfIssuedAuthService', () => {
                 })
                 syncAuthParty.mockResolvedValue(wallet)
 
-                await expect(createService().getLoginMode()).resolves.toEqual({
+                await expect(createService().getLoginState()).resolves.toEqual({
                     mode: 'select',
                 })
             }
@@ -305,7 +332,7 @@ describe('SelfIssuedAuthService', () => {
             }
             ledgerClient.get.mockRejectedValue(permissionDenied)
 
-            await expect(createService().getLoginMode()).rejects.toEqual(
+            await expect(createService().getLoginState()).rejects.toEqual(
                 permissionDenied
             )
             expect(syncAuthParty).not.toHaveBeenCalled()

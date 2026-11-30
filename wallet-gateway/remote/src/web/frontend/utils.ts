@@ -40,3 +40,19 @@ export async function fetchDappApiUrl(): Promise<string> {
         return defaultUrl
     }
 }
+
+const SCOPES_PARAM = 'scopes'
+
+export function getScopesFromUrl(): string[] {
+    return new URLSearchParams(window.location.search).getAll(SCOPES_PARAM)
+}
+
+export function withScopesQuery(href: string, scopes: string[]): string {
+    if (scopes.length === 0) {
+        return href
+    }
+    const query = new URLSearchParams(
+        scopes.map((scope) => [SCOPES_PARAM, scope])
+    )
+    return `${href}?${query}`
+}

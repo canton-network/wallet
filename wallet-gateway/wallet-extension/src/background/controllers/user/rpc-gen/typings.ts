@@ -146,7 +146,7 @@ export type NetworkName = string
  * Ledger api token scopes the dApp requested.
  *
  */
-export type Scopes = Scope[]
+export type Scopes = StringDoaGddGA[]
 export type Id = string
 /**
  *
@@ -764,7 +764,7 @@ export interface StartSelfIssuedLoginSessionParams {
     origin: Origin
     scopes?: Scopes
 }
-export interface GetSelfIssuedLoginModeParams {
+export interface GetSelfIssuedLoginStateParams {
     sessionId: SessionId
 }
 export interface ListSelfIssuedSigningProviderKeysParams {
@@ -884,9 +884,10 @@ export interface CreateWalletResult {
 export interface StartSelfIssuedLoginSessionResult {
     sessionId: SessionId
 }
-export interface GetSelfIssuedLoginModeResult {
+export interface GetSelfIssuedLoginStateResult {
     mode: SelfIssuedLoginMode
     wallet?: Wallet
+    scopes?: Scopes
 }
 export interface ListSigningProviderKeysResult {
     keys: Keys
@@ -1040,9 +1041,9 @@ export type CreateWallet = (
 export type StartSelfIssuedLoginSession = (
     params: StartSelfIssuedLoginSessionParams
 ) => Promise<StartSelfIssuedLoginSessionResult>
-export type GetSelfIssuedLoginMode = (
-    params: GetSelfIssuedLoginModeParams
-) => Promise<GetSelfIssuedLoginModeResult>
+export type GetSelfIssuedLoginState = (
+    params: GetSelfIssuedLoginStateParams
+) => Promise<GetSelfIssuedLoginStateResult>
 export type ListSelfIssuedSigningProviderKeys = (
     params: ListSelfIssuedSigningProviderKeysParams
 ) => Promise<ListSigningProviderKeysResult>

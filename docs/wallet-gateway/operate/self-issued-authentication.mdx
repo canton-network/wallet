@@ -98,11 +98,11 @@ Following user-api methods are used for those flows:
 Creates the onboarding session. It's a row in sessions table that has empty `access_token` column. When the flow is finalized, `access_token` is added and the session enables regular Wallet Gateway functions and Ledger api usage.
 It returns `session_id` which is added to the request when using methods below to provide a use context, unlike other user-api methods that use request header `Authorization` for session context.
 
-### `getSelfIssuedLoginMode`
+### `getSelfIssuedLoginState`
 
 Returns `mode` `create` when the ledger user does not exist. Throws when the user exists but cannot use self-issued authentication.
 Returns `mode` `select` when the user has no `identityProviderId`, `primary_party_authentication` true, and `primary_party` set. It then syncs a wallet only for that primary party. `wallet` is included in response when the discovered wallet is allocated and not disabled.
-Used to decide whether onboarding or selecting flow is available.
+Used to determine whether onboarding or selecting flow is available, what is auth party wallet and what scopes were requested.
 
 ### `listSelfIssuedSigningProviderKeys`
 
@@ -152,8 +152,8 @@ Network selection page shows a username field when the selected network uses `se
 Clicking connect calls `startSelfIssuedLoginSession` method, it stores the returned session id in the browser, and redirects to `/self-issued-login`.
 The method allows the session when the ledger user does not exist, or when the user has no `identityProviderId`, `primary_party_authentication` true, and `primary_party` set. Otherwise it refuses.
 
-The onboarding page calls `getSelfIssuedLoginMode` with that session id. Based on the response either onboarding form or wallet selection view is rendered.
-Back, next to the title, calls `removeSelfIssuedLoginSession`, clears the stored session id, and returns to the login page.
+The onboarding page calls `getSelfIssuedLoginState` with that session id. Based on the response either onboarding form or wallet selection view is rendered.
+Back, next to the title, calls `removeSelfIssuedLoginSession`, clears the stored session id, and returns to the login page, passing the requested `scopes` from `getSelfIssuedLoginState` as query parameters so they are requested again.
 
 ### Onboarding a new party and a new user
 

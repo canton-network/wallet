@@ -710,8 +710,8 @@ export const paramSchemas: Record<string, z.ZodType> = {
         },
         required: ['username', 'networkId', 'origin'],
     }),
-    getSelfIssuedLoginMode: z.fromJSONSchema({
-        title: 'GetSelfIssuedLoginModeParams',
+    getSelfIssuedLoginState: z.fromJSONSchema({
+        title: 'GetSelfIssuedLoginStateParams',
         type: 'object',
         additionalProperties: { type: 'null' },
         properties: {
