@@ -37,7 +37,7 @@ const suites: Suite[] = [
     },
     {
         name: 'extension',
-        project: '@canton-network/wallet-gateway-extension',
+        project: '@canton-network/e2e-extension',
         environments: [{ network: 'devnet', instance: 'canton' }],
     },
     {

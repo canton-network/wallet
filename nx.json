@@ -224,10 +224,6 @@
                     {
                         "matcher": "!@canton-network/example-portfolio",
                         "explanation": "TODO: hosts e2e tests needing wallet-gateway-remote and mock-oauth2"
-                    },
-                    {
-                        "matcher": "!@canton-network/wallet-gateway-extension",
-                        "explanation": "TODO: hosts e2e tests needing example-ping and mock-oauth2"
                     }
                 ],
                 "options": {

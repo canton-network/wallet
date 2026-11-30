@@ -175,6 +175,9 @@
         },
         {
             "path": "./e2e/ping"
+        },
+        {
+            "path": "./e2e/extension"
         }
     ]
 }
