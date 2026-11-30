@@ -9,7 +9,6 @@ import { LedgerApi } from './components/LedgerApi.tsx'
 import { LedgerQuery } from './components/LedgerQuery.tsx'
 import { LedgerSubmission } from './components/LedgerSubmission.tsx'
 import { PostEvents } from './components/PostEvents.tsx'
-import { ScopedToken } from './components/ScopedToken.tsx'
 import { Signing } from './components/Signing.tsx'
 import { Status } from './components/Status.tsx'
 import { WindowMessages } from './components/WindowMessages.tsx'
@@ -32,13 +31,15 @@ function App() {
 
     const [ledgerApiVersion, setLedgerApiVersion] = useState<string>()
 
+    const [scopesInput, setScopesInput] = useState('')
+    const scopes = scopesInput.split(/\s+/).filter((s) => s.length > 0)
+
     const isConnected = !!connectResult?.isConnected
     const tabs = [
         { id: 'accounts', label: 'Accounts', visible: isConnected },
         { id: 'holdings', label: 'Holdings', visible: isConnected },
         { id: 'postEvents', label: 'Post Events', visible: !!window.canton },
         { id: 'windowMessages', label: 'Window Messages', visible: true },
-        { id: 'scopedToken', label: 'Scoped Token', visible: !isConnected },
         { id: 'ledgerQuery', label: 'Ledger Query', visible: isConnected },
         {
             id: 'ledgerSubmission',
@@ -113,7 +114,11 @@ function App() {
                         <button
                             data-testid="connect-wallet"
                             disabled={loading}
-                            onClick={() => handleConnect()}
+                            onClick={() =>
+                                handleConnect(
+                                    scopes.length > 0 ? { scopes } : undefined
+                                )
+                            }
                         >
                             connect to Wallet
                         </button>
@@ -129,6 +134,35 @@ function App() {
                         open Wallet
                     </button>
                 </div>
+                {!connectResult?.isConnected && (
+                    <>
+                        <p>
+                            To connect with a scoped access token, list the
+                            scopes below separated by spaces. Leave it empty to
+                            connect with an unscoped access token.
+                        </p>
+                        <div
+                            style={{
+                                gap: '10px',
+                                display: 'flex',
+                                justifyContent: 'center',
+                                alignItems: 'center',
+                            }}
+                        >
+                            <label htmlFor="connect-scopes">Scopes</label>
+                            <input
+                                id="connect-scopes"
+                                data-testid="connect-scopes"
+                                style={{ width: '360px' }}
+                                type="text"
+                                placeholder="ledger:read users:self"
+                                disabled={loading}
+                                value={scopesInput}
+                                onChange={(e) => setScopesInput(e.target.value)}
+                            />
+                        </div>
+                    </>
+                )}
                 {loading && <p>Loading...</p>}
                 {errorMsg && (
                     <p className="error">
@@ -190,17 +224,6 @@ function App() {
                         }}
                     >
                         <WindowMessages />
-                    </div>
-                    <div
-                        style={{
-                            display:
-                                activeTab === 'scopedToken' ? 'block' : 'none',
-                        }}
-                    >
-                        <ScopedToken
-                            loading={loading}
-                            onConnect={handleConnect}
-                        />
                     </div>
                     <div
                         style={{
