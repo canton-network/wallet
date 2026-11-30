@@ -7,18 +7,12 @@
     "include": [
         "vite.config.ts",
         "vitest.config.ts",
-        "playwright.config.ts",
-        "tests",
-        "scripts",
         "../../vite.source.ts",
         "../../vitest.base.ts"
     ],
     "references": [
         {
             "path": "./tsconfig.app.json"
-        },
-        {
-            "path": "../../core/wallet-test-utils"
         },
         {
             "path": "../../core/types"

@@ -20,9 +20,7 @@
     "scripts": {
         "dev": "vite",
         "build": "vite build",
-        "e2e": "nx playwright:e2e --ui",
-        "preview": "vite preview",
-        "otc-trade": "tsx ./scripts/otc-trade.ts"
+        "preview": "vite preview"
     },
     "dependencies": {
         "@canton-network/core-ledger-client-types": "workspace:",
@@ -61,9 +59,6 @@
         "zod": "catalog:"
     },
     "devDependencies": {
-        "@canton-network/core-wallet-test-utils": "workspace:",
-        "@inquirer/prompts": "catalog:",
-        "@playwright/test": "catalog:",
         "@tanstack/devtools-vite": "catalog:",
         "@tanstack/router-plugin": "catalog:",
         "@types/node": "catalog:",
@@ -72,16 +67,8 @@
         "@vitejs/plugin-react": "catalog:",
         "@vitest/browser-playwright": "catalog:",
         "@vitest/coverage-v8": "catalog:",
-        "nx": "catalog:",
-        "tsx": "catalog:",
         "typescript": "catalog:",
         "vite": "catalog:",
         "vitest": "catalog:"
-    },
-    "nx": {
-        "implicitDependencies": [
-            "@canton-network/wallet-gateway-remote",
-            "@canton-network/mock-oauth2"
-        ]
     }
 }

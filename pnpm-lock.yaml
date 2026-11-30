@@ -2442,6 +2442,33 @@ importers:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
 
+  e2e/portfolio:
+    devDependencies:
+      '@canton-network/core-wallet-test-utils':
+        specifier: 'workspace:'
+        version: link:../../core/wallet-test-utils
+      '@canton-network/wallet-sdk':
+        specifier: workspace:^
+        version: link:../../sdk/wallet-sdk
+      '@inquirer/prompts':
+        specifier: 'catalog:'
+        version: 8.8.1(@types/node@25.9.12)
+      '@playwright/test':
+        specifier: 'catalog:'
+        version: 1.65.1
+      '@types/node':
+        specifier: 'catalog:'
+        version: 25.9.12
+      nx:
+        specifier: 'catalog:'
+        version: 24.1.0(@swc/core@1.16.22(@swc/helpers@0.5.24))(@typescript/typescript6@6.0.2)
+      tsx:
+        specifier: 'catalog:'
+        version: 4.23.15
+      typescript:
+        specifier: 'catalog:'
+        version: '@typescript/typescript6@6.0.2'
+
   examples/ping:
     dependencies:
       '@canton-network/core-tx-visualizer':
@@ -2590,15 +2617,6 @@ importers:
         specifier: 'catalog:'
         version: 4.6.7
     devDependencies:
-      '@canton-network/core-wallet-test-utils':
-        specifier: 'workspace:'
-        version: link:../../core/wallet-test-utils
-      '@inquirer/prompts':
-        specifier: 'catalog:'
-        version: 8.8.1(@types/node@25.9.12)
-      '@playwright/test':
-        specifier: 'catalog:'
-        version: 1.65.1
       '@tanstack/devtools-vite':
         specifier: 'catalog:'
         version: 0.8.7(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.2)(vite@8.4.0(@types/node@25.9.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
@@ -2623,12 +2641,6 @@ importers:
       '@vitest/coverage-v8':
         specifier: 'catalog:'
         version: 5.1.2(@vitest/browser@5.1.2)(vitest@5.1.2)
-      nx:
-        specifier: 'catalog:'
-        version: 24.1.0(@swc/core@1.16.22(@swc/helpers@0.5.24))(@typescript/typescript6@6.0.2)
-      tsx:
-        specifier: 'catalog:'
-        version: 4.23.15
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'

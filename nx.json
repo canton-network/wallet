@@ -220,10 +220,6 @@
                     {
                         "matcher": "!@canton-network/core-wallet-test-utils",
                         "explanation": "TODO: e2e helper built on wallet-sdk"
-                    },
-                    {
-                        "matcher": "!@canton-network/example-portfolio",
-                        "explanation": "TODO: hosts e2e tests needing wallet-gateway-remote and mock-oauth2"
                     }
                 ],
                 "options": {
@@ -272,13 +268,6 @@
             },
             {
                 "rule": "@nx/conformance/enforce-project-boundaries",
-                "projects": [
-                    "*",
-                    {
-                        "matcher": "!@canton-network/example-portfolio",
-                        "explanation": "TODO: hosts e2e tests needing core-wallet-test-utils and mock-oauth2"
-                    }
-                ],
                 "options": {
                     "depConstraints": [
                         {
