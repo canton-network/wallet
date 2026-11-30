@@ -6,10 +6,12 @@
     },
     "include": [
         "vite.config.ts",
+        "vitest.config.ts",
         "playwright.config.ts",
         "tests",
         "scripts",
-        "../../vite.source.ts"
+        "../../vite.source.ts",
+        "../../vitest.base.ts"
     ],
     "references": [
         {
