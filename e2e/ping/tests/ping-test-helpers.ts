@@ -87,7 +87,11 @@ export type LedgerApiRequest = {
     body?: Record<string, unknown>
 }
 
+// gRPC PERMISSION_DENIED, what Canton returns when the access token's scopes don't cover the endpoint
+const PERMISSION_DENIED_PATTERN = /"grpcCodeValue": 7\b/
+
 // Sends the request from the dApp's Ledger API tab and checks whether the ledger accepted it.
+// 'rejected' expects a permission denial, so a malformed request doesn't pass as rejected.
 export async function expectLedgerApi(
     dappPage: Page,
     request: LedgerApiRequest,
@@ -114,10 +118,17 @@ export async function expectLedgerApi(
             dappPage.getByTestId('ledger-api-validation'),
             `the dApp should accept the ${description} request input`
         ).toHaveCount(0)
+        const result = dappPage.getByTestId('ledger-api-result')
         await expect(
-            dappPage.getByTestId('ledger-api-result'),
+            result,
             `the ledger should respond to ${description} with ${expected}`
         ).toHaveAttribute('data-status', expected)
+        if (expected === 'rejected') {
+            await expect(
+                result,
+                `the ledger should deny permission for ${description}`
+            ).toContainText(PERMISSION_DENIED_PATTERN)
+        }
     })
 }
 
