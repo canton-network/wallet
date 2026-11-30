@@ -201,11 +201,11 @@ export class WalletGateway {
         network: string
         username: string
         customURL?: string
+        expectedScopes?: string[]
     }): Promise<void> {
         await test.step(`wallet gateway: connect to ${args.network}`, async () => {
             const dapp = this.requireDapp()
-            const connectButton =
-                args.connectButton ?? dapp.connectButton(dapp.dappPage)
+            const connectButton = dapp.connectButton(dapp.dappPage)
             await expect(
                 connectButton,
                 'the dApp should offer a way to connect a wallet'
