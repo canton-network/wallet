@@ -1,6 +1,6 @@
 {
     "name": "@canton-network/core-signing-dfns",
-    "version": "0.14.6",
+    "version": "0.14.7",
     "description": "Dfns signing driver for Canton Network Wallet Gateway",
     "homepage": "https://github.com/canton-network/wallet/tree/main/core/signing-dfns#readme",
     "bugs": {
