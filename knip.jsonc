@@ -5,8 +5,10 @@
     "workspaces": {
         ".": {
             // Used through binaries knip can't see: scripts/src/generate-rpc.ts
-            // (open-rpc-generator) and scripts/src/generate-protobufs.ts (protoc-gen-ts, picked up by protoc)
+            // (open-rpc-generator) and scripts/src/generate-protobufs.ts (protoc-gen-ts, picked up by protoc).
+            // @nx/conformance is loaded through the rule names in nx.json.
             "ignoreDependencies": [
+                "@nx/conformance",
                 "@open-rpc/generator",
                 "@protobuf-ts/plugin",
             ],

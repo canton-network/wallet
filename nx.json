@@ -189,8 +189,102 @@
                 "testStorybookTargetName": "test-storybook",
                 "staticStorybookTargetName": "static-storybook"
             }
+        },
+        {
+            "plugin": "./scripts/src/nx-layer-tags.ts",
+            "options": {
+                "layers": {
+                    "core/*": "core",
+                    "sdk/*": "sdk",
+                    "wallet-gateway/*": "wallet",
+                    "e2e/*": "e2e",
+                    "examples/*": "app",
+                    "tools/*": "app",
+                    "docs/wallet-integration-guide/examples": "docs",
+                    "api-specs": "tooling",
+                    "mock-oauth2": "tooling",
+                    "scripts": "tooling"
+                }
+            }
         }
     ],
     "analytics": false,
-    "neverConnectToCloud": true
+    "neverConnectToCloud": true,
+    "conformance": {
+        "rules": [
+            {
+                "rule": "@nx/conformance/enforce-project-boundaries",
+                "projects": [
+                    "*",
+                    {
+                        "matcher": "!@canton-network/core-provider-conformance",
+                        "explanation": "TODO: imports dapp-sdk types"
+                    },
+                    {
+                        "matcher": "!@canton-network/core-splice-codegen",
+                        "explanation": "TODO: vets DARs through wallet-sdk"
+                    },
+                    {
+                        "matcher": "!@canton-network/core-wallet-test-utils",
+                        "explanation": "TODO: e2e helper built on wallet-sdk"
+                    },
+                    {
+                        "matcher": "!@canton-network/example-ping",
+                        "explanation": "TODO: hosts e2e tests needing wallet-gateway-remote and mock-oauth2"
+                    },
+                    {
+                        "matcher": "!@canton-network/example-portfolio",
+                        "explanation": "TODO: hosts e2e tests needing wallet-gateway-remote and mock-oauth2"
+                    },
+                    {
+                        "matcher": "!@canton-network/wallet-gateway-extension",
+                        "explanation": "TODO: hosts e2e tests needing example-ping and mock-oauth2"
+                    }
+                ],
+                "options": {
+                    "depConstraints": [
+                        {
+                            "sourceTag": "layer:core",
+                            "onlyDependOnProjectsWithTags": ["layer:core"]
+                        },
+                        {
+                            "sourceTag": "layer:sdk",
+                            "onlyDependOnProjectsWithTags": ["layer:core"]
+                        },
+                        {
+                            "sourceTag": "layer:wallet",
+                            "onlyDependOnProjectsWithTags": [
+                                "layer:core",
+                                "layer:sdk"
+                            ]
+                        },
+                        {
+                            "sourceTag": "layer:app",
+                            "onlyDependOnProjectsWithTags": [
+                                "layer:core",
+                                "layer:sdk",
+                                "layer:app"
+                            ]
+                        },
+                        {
+                            "sourceTag": "layer:docs",
+                            "onlyDependOnProjectsWithTags": [
+                                "layer:core",
+                                "layer:sdk",
+                                "layer:app"
+                            ]
+                        },
+                        {
+                            "sourceTag": "layer:tooling",
+                            "onlyDependOnProjectsWithTags": []
+                        },
+                        {
+                            "sourceTag": "layer:e2e",
+                            "onlyDependOnProjectsWithTags": ["layer:*"]
+                        }
+                    ]
+                }
+            }
+        ]
+    }
 }

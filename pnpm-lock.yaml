@@ -246,6 +246,9 @@ catalogs:
     '@mui/x-date-pickers':
       specifier: ^9.18.0
       version: 9.18.0
+    '@nx/conformance':
+      specifier: 24.1.0
+      version: 24.1.0
     '@nx/js':
       specifier: 24.1.0
       version: 24.1.0
@@ -631,6 +634,9 @@ importers:
       '@commitlint/config-conventional':
         specifier: 'catalog:'
         version: 21.3.0
+      '@nx/conformance':
+        specifier: 'catalog:'
+        version: 24.1.0(@nx/js@24.1.0(@babel/traverse@7.29.16(supports-color@10.2.2))(@swc/core@1.16.22(@swc/helpers@0.5.24))(@typescript/typescript6@6.0.2)(nx@24.1.0(@swc/core@1.16.22(@swc/helpers@0.5.24))(@typescript/typescript6@6.0.2))(supports-color@10.2.2))(esbuild@0.28.2)(nx@24.1.0(@swc/core@1.16.22(@swc/helpers@0.5.24))(@typescript/typescript6@6.0.2))
       '@nx/oxlint':
         specifier: 'catalog:'
         version: 24.1.0(@babel/traverse@7.29.16(supports-color@10.2.2))(@eslint/js@9.39.4)(@swc/core@1.16.22(@swc/helpers@0.5.24))(@typescript/typescript6@6.0.2)(eslint@9.39.4(jiti@2.7.0)(supports-color@10.2.2))(nx@24.1.0(@swc/core@1.16.22(@swc/helpers@0.5.24))(@typescript/typescript6@6.0.2))(oxlint@1.96.0(oxlint-tsgolint@7.0.2009))(supports-color@10.2.2)
@@ -5202,6 +5208,15 @@ packages:
   '@noble/hashes@1.8.0':
     resolution: {integrity: sha512-jCs9ldd7NwzpgXDIf6P3+NrHh9/sD6CQdxHyjQI+h/6rDNo88ypBxxz45UDuZHz9r3tNz7N/VInSVoVdtXEI4A==}
     engines: {node: ^14.21.3 || >=16}
+
+  '@nx/conformance@24.1.0':
+    resolution: {integrity: sha512-X5dcEMF9/Fok31cBXnPeQX3DxAPNJdgge3jJR8Gu0NO1QkBXHiaijX+y8UU/2XqWZcKzyDyNIava7XGlzPqxlw==}
+    peerDependencies:
+      '@nx/js': 24.1.0
+      esbuild: '>=0.19.2 <1.0.0'
+    peerDependenciesMeta:
+      esbuild:
+        optional: true
 
   '@nx/devkit@24.1.0':
     resolution: {integrity: sha512-PTKU2Er+++6KBcNe6+RWUt/FYs6snrxRW/k8pPIv3dl6Lrp2eObdRjnq1r5zjvsjDvDJ/CYDesQ4hPgSnk9mQg==}
@@ -14041,6 +14056,20 @@ snapshots:
   '@noble/hashes@1.7.1': {}
 
   '@noble/hashes@1.8.0': {}
+
+  '@nx/conformance@24.1.0(@nx/js@24.1.0(@babel/traverse@7.29.16(supports-color@10.2.2))(@swc/core@1.16.22(@swc/helpers@0.5.24))(@typescript/typescript6@6.0.2)(nx@24.1.0(@swc/core@1.16.22(@swc/helpers@0.5.24))(@typescript/typescript6@6.0.2))(supports-color@10.2.2))(esbuild@0.28.2)(nx@24.1.0(@swc/core@1.16.22(@swc/helpers@0.5.24))(@typescript/typescript6@6.0.2))':
+    dependencies:
+      '@nx/devkit': 24.1.0(nx@24.1.0(@swc/core@1.16.22(@swc/helpers@0.5.24))(@typescript/typescript6@6.0.2))
+      '@nx/js': 24.1.0(@babel/traverse@7.29.16(supports-color@10.2.2))(@swc/core@1.16.22(@swc/helpers@0.5.24))(@typescript/typescript6@6.0.2)(nx@24.1.0(@swc/core@1.16.22(@swc/helpers@0.5.24))(@typescript/typescript6@6.0.2))(supports-color@10.2.2)
+      ajv: 8.20.0
+      picocolors: 1.1.1
+      semver: 7.8.6
+      tslib: 2.9.1
+      yargs: 17.7.3
+    optionalDependencies:
+      esbuild: 0.28.2
+    transitivePeerDependencies:
+      - nx
 
   '@nx/devkit@24.1.0(nx@24.1.0(@swc/core@1.16.22(@swc/helpers@0.5.24))(@typescript/typescript6@6.0.2))':
     dependencies:

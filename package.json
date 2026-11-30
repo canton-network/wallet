@@ -67,6 +67,7 @@
     },
     "devDependencies": {
         "@commitlint/config-conventional": "catalog:",
+        "@nx/conformance": "catalog:",
         "@nx/oxlint": "catalog:",
         "@nx/playwright": "catalog:",
         "@nx/storybook": "catalog:",
