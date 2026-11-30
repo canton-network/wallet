@@ -3,12 +3,11 @@
 
 import {
     getValidatorParty,
+    localNetGlobalSynchronizer,
     localNetStaticConfig,
     SDK,
     type TokenProviderConfig,
 } from '@canton-network/wallet-sdk'
-
-import { globalSynchronizer } from '../src/lib/synchronizer.ts'
 
 const localNetStaticAuth: TokenProviderConfig = {
     method: 'self_signed',
@@ -31,7 +30,7 @@ export const fundValidatorOperator = async (
     const sdk = await SDK.create({
         auth: localNetStaticAuth,
         ledgerClientUrl: localNetStaticConfig.LOCALNET_APP_USER_LEDGER_URL,
-        synchronizerId: globalSynchronizer,
+        synchronizerId: localNetGlobalSynchronizer,
         amulet: {
             scanApiUrl: localNetStaticConfig.LOCALNET_SCAN_API_URL,
             auth: localNetStaticAuth,

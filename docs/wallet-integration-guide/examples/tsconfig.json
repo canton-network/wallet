@@ -49,9 +49,6 @@
         },
         {
             "path": "../../../core/ledger-client"
-        },
-        {
-            "path": "../../../core/wallet-test-utils"
         }
     ]
 }

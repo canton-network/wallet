@@ -2384,9 +2384,6 @@ importers:
         specifier: 'catalog:'
         version: 0.15.1
     devDependencies:
-      '@canton-network/core-wallet-test-utils':
-        specifier: 'workspace:'
-        version: link:../../../core/wallet-test-utils
       '@types/node':
         specifier: 'catalog:'
         version: 25.9.12

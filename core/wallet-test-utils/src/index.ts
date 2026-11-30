@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
 export { OTCTrade } from './otc-trade.ts'
-export * from './localnet.ts'
 export * from './wallet-gateway.ts'
 export * from './gateway-user-api.ts'
 export * from './ledger-users.ts'
