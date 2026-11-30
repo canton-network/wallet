@@ -80,9 +80,9 @@ vi.mock('@canton-network/core-wallet-ui-components', async (importOriginal) => {
     return { ...actual, handleErrorToast }
 })
 
-import type { AuthVerdict } from '../index.ts'
-import './login.ts'
 import { SESSION_EXPIRED_TOAST } from '../constants.ts'
+import './login.ts'
+import type { AuthVerdict } from '../index.ts'
 import type { LoginUI } from './login.ts'
 
 const selfSignedNetwork = makePublicNetwork({
