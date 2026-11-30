@@ -1,7 +1,7 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeBrowser } from 'wxt/testing/fake-browser'
 
 import { createVault, VaultLockedError } from '../vault/index.ts'
@@ -20,6 +20,10 @@ describe('sitePrincipal', () => {
 describe('createApprovedSiteStore', () => {
     beforeEach(() => {
         fakeBrowser.reset()
+    })
+
+    afterEach(() => {
+        vi.restoreAllMocks()
     })
 
     async function createdVault() {
@@ -57,6 +61,19 @@ describe('createApprovedSiteStore', () => {
         const sites = createApprovedSiteStore(vault)
 
         expect(await sites.isApproved('u1', 'https://a.example')).toBe(false)
+    })
+
+    it('does not rewrite the vault to approve a site that is already approved', async () => {
+        const vault = await createdVault()
+        const sites = createApprovedSiteStore(vault)
+        await sites.approve('alice', 'https://a.example')
+        const set = vi.spyOn(fakeBrowser.storage.local, 'set')
+
+        await sites.approve('alice', 'https://a.example')
+
+        expect(set).not.toHaveBeenCalled()
+        await sites.approve('alice', 'https://b.example')
+        expect(set).toHaveBeenCalled()
     })
 
     it('does not rewrite the vault to revoke a site that was not approved', async () => {

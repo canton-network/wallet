@@ -44,11 +44,14 @@ export function createApprovedSiteStore(
             : undefined
         return Array.isArray(origins) ? origins : []
     }
-    return {
+    // Every write re-encrypts the vault, so approve and revoke skip one that
+    // changes nothing.
+    const store: ApprovedSiteStore = {
         async isApproved(principal, origin) {
             return originsOf(await item.getValue(), principal).includes(origin)
         },
         async approve(principal, origin) {
+            if (await store.isApproved(principal, origin)) return
             await item.update((sites) => {
                 const origins = originsOf(sites, principal)
                 return origins.includes(origin)
@@ -57,10 +60,7 @@ export function createApprovedSiteStore(
             })
         },
         async revoke(principal, origin) {
-            // Every write re-encrypts the vault, so skip one that changes nothing.
-            if (!originsOf(await item.getValue(), principal).includes(origin)) {
-                return
-            }
+            if (!(await store.isApproved(principal, origin))) return
             await item.update((sites) => ({
                 ...sites,
                 [principal]: originsOf(sites, principal).filter(
@@ -69,4 +69,5 @@ export function createApprovedSiteStore(
             }))
         },
     }
+    return store
 }
