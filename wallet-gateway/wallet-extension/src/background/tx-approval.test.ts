@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { errorCodes } from '@canton-network/core-rpc-errors'
-import type { AuthContext } from '@canton-network/core-wallet-auth'
 import {
     LOGOUT_EVENT,
     NotificationService,
@@ -27,6 +26,7 @@ import { asPort, type FakePort, fakePort } from '@/__tests__/fake-port.ts'
 import createPlain from '@/__tests__/fixtures/v3-create-plain.json'
 import { PAGE_PRESENCE_PORT_NAME, txApprovalPortName } from '@/shared/ports.ts'
 
+import type { SignedInContext } from './auth-context.ts'
 import type { TransactionSubmitter } from './controllers/user/transactions.ts'
 import {
     createPagePresence,
@@ -47,9 +47,13 @@ import { VaultLockedError } from './vault/index.ts'
 
 const origin = 'https://dapp.example'
 const tab = { tabId: 7, windowId: 3, page: 'document-1' }
-const alice = { userId: 'alice', accessToken: 'token-a' }
+const alice: SignedInContext = {
+    userId: 'alice',
+    accessToken: 'token-a',
+    identityProviderId: 'idp',
+}
 const sessionId = 'session-a'
-const principal = JSON.stringify(['idp', alice.userId])
+const principal = JSON.stringify([alice.identityProviderId, alice.userId])
 const party = 'alice::1220'
 // A transaction a participant prepared, and its hash as the JSON API sends it.
 const prepared = createPlain.preparedTransaction
@@ -67,7 +71,7 @@ const signature = {
 describe('createTxApprovals', () => {
     let lockListeners: (() => void)[]
     let unlockListeners: (() => void)[]
-    let authListeners: ((context: AuthContext | undefined) => void)[]
+    let authListeners: ((context: SignedInContext | undefined) => void)[]
     let isCurrent: Mock<SessionCheck>
     let isApproved: Mock<ApprovedSiteStore['isApproved']>
     let sign: Mock<TransactionSubmitter['sign']>
