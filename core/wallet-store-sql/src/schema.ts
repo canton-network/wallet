@@ -282,7 +282,7 @@ export const toSession = (table: SessionTable): Session => {
 export const fromWallet = (wallet: Wallet, userId: UserId): WalletTable => {
     const { externalTxId, topologyTransactions, rights, isAuthParty, ...rest } =
         wallet
-    void rights
+    void rights // oxlint-disable-line typescript/no-meaningless-void-operator -- intentionally omit rights from the stored wallet
     return {
         ...rest,
         primary: wallet.primary ? 1 : 0,

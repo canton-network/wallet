@@ -60,6 +60,7 @@ describe('plugin', () => {
         // @ts-expect-error array based registration must not allow untyped plugins
         arraySdk.registerPlugins([UntypedTestPlugin])
 
+        // oxlint-disable typescript/no-meaningless-void-operator -- compile-time assertions
         void (objectRegistration.plugin.name satisfies 'plugin')
         void (arrayRegistration.plugin.name satisfies 'plugin')
 
@@ -72,6 +73,7 @@ describe('plugin', () => {
 
         // @ts-expect-error plugin2 must not be exposed by array registration
         void arrayRegistration.plugin2
+        // oxlint-enable typescript/no-meaningless-void-operator
     })
 
     describe('record based registration (deprecated)', () => {
