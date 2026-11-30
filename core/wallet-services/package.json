@@ -1,6 +1,6 @@
 {
     "name": "@canton-network/core-wallet-services",
-    "version": "2.5.0",
+    "version": "2.6.0",
     "description": "Services needed to implement a Wallet.",
     "homepage": "https://github.com/canton-network/wallet/tree/main/core/wallet-services#readme",
     "bugs": {

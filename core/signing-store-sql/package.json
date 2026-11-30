@@ -1,6 +1,6 @@
 {
     "name": "@canton-network/core-signing-store-sql",
-    "version": "2.5.0",
+    "version": "2.6.0",
     "description": "SQL implementation of the Store API",
     "homepage": "https://github.com/canton-network/wallet/tree/main/core/signing-store-sql#readme",
     "bugs": {

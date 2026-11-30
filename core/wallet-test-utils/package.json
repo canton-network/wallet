@@ -1,6 +1,6 @@
 {
     "name": "@canton-network/core-wallet-test-utils",
-    "version": "1.19.0",
+    "version": "1.20.0",
     "private": true,
     "description": "Utilities for writing (E2E) tests for the wallet gateway",
     "files": [

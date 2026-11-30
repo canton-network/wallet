@@ -1,6 +1,6 @@
 {
     "name": "@canton-network/core-signing-participant",
-    "version": "1.19.0",
+    "version": "1.20.0",
     "description": "Wallet Gateway driver for Canton participant internal parties",
     "homepage": "https://github.com/canton-network/wallet/tree/main/core/signing-participant#readme",
     "bugs": {
