@@ -321,7 +321,7 @@ export async function initialize(opts: CliOptions, logger: Logger) {
     }
     const selfIssuedLoginPaths = {
         [config.server.userPath]: [
-            'getSelfIssuedLoginMode',
+            'getSelfIssuedLoginState',
             'listSelfIssuedSigningProviderKeys',
             'createSelfIssuedWallet',
             'allocateSelfIssuedWallet',

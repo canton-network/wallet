@@ -13,7 +13,7 @@ import type { RemoveIdp } from './typings.ts'
 import type { ListIdps } from './typings.ts'
 import type { CreateWallet } from './typings.ts'
 import type { StartSelfIssuedLoginSession } from './typings.ts'
-import type { GetSelfIssuedLoginMode } from './typings.ts'
+import type { GetSelfIssuedLoginState } from './typings.ts'
 import type { ListSelfIssuedSigningProviderKeys } from './typings.ts'
 import type { CreateSelfIssuedWallet } from './typings.ts'
 import type { AllocateSelfIssuedWallet } from './typings.ts'
@@ -61,7 +61,7 @@ export type Methods = {
     listIdps: ListIdps
     createWallet: CreateWallet
     startSelfIssuedLoginSession: StartSelfIssuedLoginSession
-    getSelfIssuedLoginMode: GetSelfIssuedLoginMode
+    getSelfIssuedLoginState: GetSelfIssuedLoginState
     listSelfIssuedSigningProviderKeys: ListSelfIssuedSigningProviderKeys
     createSelfIssuedWallet: CreateSelfIssuedWallet
     allocateSelfIssuedWallet: AllocateSelfIssuedWallet
@@ -111,7 +111,7 @@ function buildController(methods: Methods) {
         listIdps: methods.listIdps,
         createWallet: methods.createWallet,
         startSelfIssuedLoginSession: methods.startSelfIssuedLoginSession,
-        getSelfIssuedLoginMode: methods.getSelfIssuedLoginMode,
+        getSelfIssuedLoginState: methods.getSelfIssuedLoginState,
         listSelfIssuedSigningProviderKeys:
             methods.listSelfIssuedSigningProviderKeys,
         createSelfIssuedWallet: methods.createSelfIssuedWallet,

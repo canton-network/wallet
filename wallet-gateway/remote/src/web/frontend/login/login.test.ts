@@ -406,6 +406,8 @@ describe('LoginUI', () => {
                     scopes: ['ledger:read', 'l:pkg:#pkg-one'],
                 },
             })
+            const redirectUrl = new URL(setLocationHref.mock.calls[0]![0])
+            expect(redirectUrl.pathname).toBe('/self-issued-login/')
         } finally {
             window.history.replaceState(null, '', originalUrl)
         }

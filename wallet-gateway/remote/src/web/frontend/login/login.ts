@@ -26,6 +26,7 @@ import '../index.ts'
 import { setLocationHref } from '../navigation.ts'
 import { createUserClient } from '../rpc-client.ts'
 import { stateManager } from '../state-manager.ts'
+import { getScopesFromUrl } from '../utils.ts'
 
 const PKCE_CODE_VERIFIER_LENGTH = 64
 
@@ -56,9 +57,6 @@ const createPkcePair = async (): Promise<{
         challenge: toBase64Url(new Uint8Array(digest)),
     }
 }
-
-const getScopesFromUrl = (): string[] =>
-    new URLSearchParams(window.location.search).getAll('scopes')
 
 @customElement('user-ui-login')
 export class LoginUI extends BaseElement {

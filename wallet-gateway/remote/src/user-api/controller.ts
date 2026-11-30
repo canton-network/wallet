@@ -72,7 +72,7 @@ import type {
     RemoveIdpParams,
     CreateWalletParams,
     StartSelfIssuedLoginSessionParams,
-    GetSelfIssuedLoginModeParams,
+    GetSelfIssuedLoginStateParams,
     CreateSelfIssuedWalletParams,
     AllocateSelfIssuedWalletParams,
     SignSelfIssuedAccessTokenParams,
@@ -707,11 +707,11 @@ export const userController = ({
 
             return { sessionId }
         },
-        getSelfIssuedLoginMode: async (
-            _params: GetSelfIssuedLoginModeParams
+        getSelfIssuedLoginState: async (
+            _params: GetSelfIssuedLoginStateParams
         ) => {
             const service = await selfIssuedAuthService()
-            return service.getLoginMode()
+            return service.getLoginState()
         },
         createSelfIssuedWallet: async (
             params: CreateSelfIssuedWalletParams

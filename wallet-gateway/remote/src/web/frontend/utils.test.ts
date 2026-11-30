@@ -4,7 +4,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@canton-network/core-wallet-ui-components'
 
-import { fetchDappApiUrl, showToast } from './utils.ts'
+import {
+    fetchDappApiUrl,
+    getScopesFromUrl,
+    showToast,
+    withScopesQuery,
+} from './utils.ts'
 
 describe('showToast', () => {
     afterEach(() => {
@@ -22,6 +27,35 @@ describe('showToast', () => {
             'Message body'
         )
         expect((toast as HTMLElement & { type: string }).type).toBe('success')
+    })
+})
+
+describe('scopes query', () => {
+    const originalUrl = window.location.href
+
+    afterEach(() => {
+        window.history.replaceState(null, '', originalUrl)
+    })
+
+    it('reads every scopes param from the current URL', () => {
+        window.history.replaceState(
+            null,
+            '',
+            '?scopes=ledger%3Aread&other=1&scopes=l%3Apkg%3A%23pkg-one'
+        )
+
+        expect(getScopesFromUrl()).toEqual(['ledger:read', 'l:pkg:#pkg-one'])
+    })
+
+    it('leaves the href unchanged without scopes', () => {
+        expect(withScopesQuery('/login/', [])).toBe('/login/')
+    })
+
+    it('round-trips scopes through the query', () => {
+        const href = withScopesQuery('/login/', ['ledger:read', 'l:pkg:#a&b'])
+        window.history.replaceState(null, '', href)
+
+        expect(getScopesFromUrl()).toEqual(['ledger:read', 'l:pkg:#a&b'])
     })
 })
 

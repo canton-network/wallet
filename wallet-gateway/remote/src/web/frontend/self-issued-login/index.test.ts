@@ -52,7 +52,10 @@ const {
 vi.mock('../rpc-client.ts', () => ({
     createUserClient: mockCreateUserClient,
 }))
-vi.mock('../utils.ts', () => ({ showToast }))
+vi.mock('../utils.ts', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('../utils.ts')>()),
+    showToast,
+}))
 vi.mock('../index.ts', () => ({
     shareUserSession,
     redirectToIntendedOrDefault,
@@ -93,7 +96,7 @@ import type { UserUiSelfIssuedLogin } from './index.ts'
 const accessToken = `header.${btoa(JSON.stringify({ exp: 2_000_000_000 }))}.sig`
 const POLL_INTERVAL_MS = 3000
 const listSigningProvidersRequest = vi.fn()
-const getLoginModeRequest = vi.fn()
+const getLoginStateRequest = vi.fn()
 const listSigningProviderKeysRequest = vi.fn()
 const createWalletRequest = vi.fn()
 const allocateWalletRequest = vi.fn()
@@ -102,7 +105,7 @@ const getAccessTokenStatusRequest = vi.fn()
 const removeLoginSessionRequest = vi.fn()
 const selfIssuedApiRequests = [
     listSigningProvidersRequest,
-    getLoginModeRequest,
+    getLoginStateRequest,
     listSigningProviderKeysRequest,
     createWalletRequest,
     allocateWalletRequest,
@@ -125,8 +128,8 @@ function routeSelfIssuedApiRequest({
     switch (method) {
         case 'listSigningProviders':
             return listSigningProvidersRequest(params)
-        case 'getSelfIssuedLoginMode':
-            return getLoginModeRequest(params)
+        case 'getSelfIssuedLoginState':
+            return getLoginStateRequest(params)
         case 'listSelfIssuedSigningProviderKeys':
             return listSigningProviderKeysRequest(params)
         case 'createSelfIssuedWallet':
@@ -180,7 +183,7 @@ describe('UserUiSelfIssuedLogin', () => {
 
     describe('signing provider list', () => {
         it('offers only the configured signing providers that can sign messages', async () => {
-            getLoginModeRequest.mockResolvedValue({ mode: 'create' })
+            getLoginStateRequest.mockResolvedValue({ mode: 'create' })
             const form = await renderCreateForm()
 
             await waitUntil(() => form.signingProviders.length > 0)
@@ -195,7 +198,7 @@ describe('UserUiSelfIssuedLogin', () => {
         it('shows an error and no signing providers when listing them fails', async () => {
             const error = new Error('listing failed')
             listSigningProvidersRequest.mockRejectedValue(error)
-            getLoginModeRequest.mockResolvedValue({ mode: 'create' })
+            getLoginStateRequest.mockResolvedValue({ mode: 'create' })
             const form = await renderCreateForm()
 
             await vi.waitFor(() =>
@@ -205,7 +208,7 @@ describe('UserUiSelfIssuedLogin', () => {
         })
 
         it('does not list signing providers when selecting an existing party', async () => {
-            getLoginModeRequest.mockResolvedValue({
+            getLoginStateRequest.mockResolvedValue({
                 mode: 'select',
                 wallet: makeWallet({ status: 'allocated' }),
             })
@@ -222,7 +225,7 @@ describe('UserUiSelfIssuedLogin', () => {
     })
 
     it('shows the create-party form, without a primary-wallet option, when login mode is create', async () => {
-        getLoginModeRequest.mockResolvedValue({ mode: 'create' })
+        getLoginStateRequest.mockResolvedValue({ mode: 'create' })
         const element = await fixture<UserUiSelfIssuedLogin>(
             html`<user-ui-self-issued-login></user-ui-self-issued-login>`
         )
@@ -239,7 +242,7 @@ describe('UserUiSelfIssuedLogin', () => {
 
     describe('signing provider key selection', () => {
         it('lists the keys of a vault-based signing provider and creates the wallet with the selected key', async () => {
-            getLoginModeRequest.mockResolvedValue({ mode: 'create' })
+            getLoginStateRequest.mockResolvedValue({ mode: 'create' })
             listSigningProviderKeysRequest.mockResolvedValue({
                 keys: [
                     { id: 'key-2', name: 'Vault B', publicKey: 'pk2' },
@@ -284,7 +287,7 @@ describe('UserUiSelfIssuedLogin', () => {
         })
 
         it('does not list keys for a signing provider that generates its own key', async () => {
-            getLoginModeRequest.mockResolvedValue({ mode: 'create' })
+            getLoginStateRequest.mockResolvedValue({ mode: 'create' })
             const form = await renderCreateForm()
 
             form.dispatchEvent(new SigningProviderChangeEvent('wallet-kernel'))
@@ -295,7 +298,7 @@ describe('UserUiSelfIssuedLogin', () => {
         })
 
         it('tells the user when the signing provider has no keys', async () => {
-            getLoginModeRequest.mockResolvedValue({ mode: 'create' })
+            getLoginStateRequest.mockResolvedValue({ mode: 'create' })
             listSigningProviderKeysRequest.mockResolvedValue({ keys: [] })
             const form = await renderCreateForm()
 
@@ -315,7 +318,7 @@ describe('UserUiSelfIssuedLogin', () => {
             partyId: 'alice::namespace',
             status: 'allocated',
         })
-        getLoginModeRequest.mockResolvedValue({ mode: 'create' })
+        getLoginStateRequest.mockResolvedValue({ mode: 'create' })
         createWalletRequest.mockResolvedValue({ wallet: initializedWallet })
         signAccessTokenRequest.mockResolvedValue({
             status: 'connected',
@@ -342,7 +345,7 @@ describe('UserUiSelfIssuedLogin', () => {
             expect(signAccessTokenRequest).toHaveBeenCalled()
         )
 
-        expect(getLoginModeRequest).toHaveBeenCalledWith({
+        expect(getLoginStateRequest).toHaveBeenCalledWith({
             sessionId: 'onboarding-session-1',
         })
         expect(createWalletRequest).toHaveBeenCalledWith({
@@ -395,7 +398,7 @@ describe('UserUiSelfIssuedLogin', () => {
             vi.useFakeTimers()
             allocationResult = { wallet: pendingWallet }
             loginResult = connected
-            getLoginModeRequest.mockResolvedValue({ mode: 'create' })
+            getLoginStateRequest.mockResolvedValue({ mode: 'create' })
             createWalletRequest.mockResolvedValue({ wallet: pendingWallet })
             allocateWalletRequest.mockImplementation(
                 async () => allocationResult
@@ -561,7 +564,7 @@ describe('UserUiSelfIssuedLogin', () => {
     })
 
     it('shows the primary-party wallet when login mode is select', async () => {
-        getLoginModeRequest.mockResolvedValue({
+        getLoginStateRequest.mockResolvedValue({
             mode: 'select',
             wallet: makeWallet(),
         })
@@ -598,7 +601,7 @@ describe('UserUiSelfIssuedLogin', () => {
     })
 
     it('shows the select view with an error when select mode has no wallet', async () => {
-        getLoginModeRequest.mockResolvedValue({ mode: 'select' })
+        getLoginStateRequest.mockResolvedValue({ mode: 'select' })
 
         const element = await fixture<UserUiSelfIssuedLogin>(
             html`<user-ui-self-issued-login></user-ui-self-issued-login>`
@@ -627,7 +630,7 @@ describe('UserUiSelfIssuedLogin', () => {
     })
 
     it('removes the tokenless session and returns to login when Back is clicked', async () => {
-        getLoginModeRequest.mockResolvedValue({ mode: 'create' })
+        getLoginStateRequest.mockResolvedValue({ mode: 'create' })
         removeLoginSessionRequest.mockResolvedValue(undefined)
         const element = await fixture<UserUiSelfIssuedLogin>(
             html`<user-ui-self-issued-login></user-ui-self-issued-login>`
@@ -655,6 +658,40 @@ describe('UserUiSelfIssuedLogin', () => {
         expect(setLocationHref).toHaveBeenCalledWith(
             expect.stringContaining('/login')
         )
+        expect(setLocationHref.mock.calls[0]![0]).not.toContain('?')
+    })
+
+    it('keeps the requested scopes when Back returns to login', async () => {
+        getLoginStateRequest.mockResolvedValue({
+            mode: 'create',
+            scopes: ['ledger:read', 'l:pkg:#pkg-one'],
+        })
+        removeLoginSessionRequest.mockResolvedValue(undefined)
+        const element = await fixture<UserUiSelfIssuedLogin>(
+            html`<user-ui-self-issued-login></user-ui-self-issued-login>`
+        )
+
+        await waitUntil(
+            () =>
+                element.shadowRoot?.querySelector('wg-wallet-create-form') !==
+                null
+        )
+        element.shadowRoot
+            ?.querySelector<HTMLButtonElement>(
+                '[data-testid="self-issued-login-back"]'
+            )
+            ?.click()
+
+        await vi.waitFor(() => expect(setLocationHref).toHaveBeenCalledOnce())
+        const redirectUrl = new URL(
+            setLocationHref.mock.calls[0]![0],
+            window.location.origin
+        )
+        expect(redirectUrl.pathname).toMatch(/\/login\/$/)
+        expect(redirectUrl.searchParams.getAll('scopes')).toEqual([
+            'ledger:read',
+            'l:pkg:#pkg-one',
+        ])
     })
 
     describe('access token awaiting signing provider approval', () => {
@@ -690,7 +727,7 @@ describe('UserUiSelfIssuedLogin', () => {
             vi.useFakeTimers()
             loginResult = awaitingSignature
             statusResult = awaitingSignature
-            getLoginModeRequest.mockResolvedValue({
+            getLoginStateRequest.mockResolvedValue({
                 mode: 'select',
                 wallet: authWallet,
             })
