@@ -5,7 +5,7 @@ import { browser } from 'wxt/browser'
 
 import { PAGE_PRESENCE_PORT_NAME } from '@/shared/ports.ts'
 
-import { senderOrigin, senderTab } from './dapp-service.ts'
+import { senderOrigin, senderTab } from './sender.ts'
 
 /** One presence port of a dApp page, from connect to disconnect. */
 export interface PageConnection {

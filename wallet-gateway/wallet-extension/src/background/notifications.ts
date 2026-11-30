@@ -24,7 +24,7 @@ import type {
     SignedInContext,
 } from './auth-context.ts'
 import type { StatusEvent } from './controllers/dapp/rpc-gen/typings.ts'
-import { senderOrigin } from './dapp-service.ts'
+import { senderOrigin } from './sender.ts'
 import { disconnectedStatusEvent } from './status.ts'
 import {
     type ApprovedSiteStore,
