@@ -1303,13 +1303,13 @@ importers:
       '@canton-network/core-signing-lib':
         specifier: 'workspace:'
         version: link:../signing-lib
-      '@canton-network/core-wallet-auth':
-        specifier: 'workspace:'
-        version: link:../wallet-auth
     devDependencies:
       '@canton-network/core-signing-store-sql':
         specifier: 'workspace:'
         version: link:../signing-store-sql
+      '@canton-network/core-wallet-auth':
+        specifier: 'workspace:'
+        version: link:../wallet-auth
       '@types/node':
         specifier: 'catalog:'
         version: 25.9.12
@@ -3027,6 +3027,9 @@ importers:
       '@canton-network/core-rpc-errors':
         specifier: 'workspace:'
         version: link:../../core/rpc-errors
+      '@canton-network/core-types':
+        specifier: 'workspace:'
+        version: link:../../core/types
       '@canton-network/core-wallet-ui-components':
         specifier: 'workspace:'
         version: link:../../core/wallet-ui-components
@@ -3058,9 +3061,6 @@ importers:
         specifier: 'catalog:'
         version: 4.6.7
     devDependencies:
-      '@canton-network/core-types':
-        specifier: 'workspace:'
-        version: link:../../core/types
       '@types/node':
         specifier: 'catalog:'
         version: 25.9.12
