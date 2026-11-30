@@ -7,6 +7,7 @@ import { hashAccessToken } from '@canton-network/core-wallet-store'
 import { StoreInternal } from '@canton-network/core-wallet-store-inmemory'
 import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest'
 
+import { inAnHour, jwt } from '@/__tests__/jwt.ts'
 import { AuthErrorName, EXTENSION_ORIGIN } from '@/shared/auth-protocol.ts'
 import { logger } from '@/shared/logger.ts'
 import { VaultErrorName, type VaultStatus } from '@/shared/vault-protocol.ts'
@@ -18,18 +19,6 @@ import { defaultConfig } from './store/default-config.ts'
 import { loadAuthedStore, type WalletStore } from './store/index.ts'
 
 const networkId = 'canton:local-oauth'
-
-/** An unsigned JWT; the extension only decodes tokens. */
-function jwt(claims: Record<string, unknown>): string {
-    const encode = (value: object) =>
-        btoa(JSON.stringify(value))
-            .replace(/\+/g, '-')
-            .replace(/\//g, '_')
-            .replace(/=+$/, '')
-    return `${encode({ alg: 'none' })}.${encode(claims)}.sig`
-}
-
-const inAnHour = () => Math.floor(Date.now() / 1000) + 3600
 
 /** An auth context store that keeps what it's given, like the real one. */
 function memoryAuthContext(initial?: SignedInContext) {

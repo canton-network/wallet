@@ -4,17 +4,14 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { fakeBrowser } from 'wxt/testing/fake-browser'
 
+import { jwt } from '@/__tests__/jwt.ts'
+
 import { createAuthContextStore } from './auth-context.ts'
 import { createVault, type Vault, VaultLockedError } from './vault/index.ts'
 
 const PASSWORD = 'first password 1'
-const base64url = (value: object) =>
-    btoa(JSON.stringify(value))
-        .replace(/=+$/, '')
-        .replaceAll('+', '-')
-        .replaceAll('/', '_')
-// Unsigned: the store only reads the subject.
-const TOKEN = `${base64url({ alg: 'none' })}.${base64url({ sub: 'alice' })}.signature`
+// The store only reads the subject.
+const TOKEN = jwt({ sub: 'alice' })
 const CONTEXT = {
     userId: 'alice',
     accessToken: TOKEN,
