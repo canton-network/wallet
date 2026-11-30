@@ -1,22 +1,21 @@
 {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "https://example.org/canton-clear-signing/v1/schema.json",
-    "version": "1.0.0",
+    "$id": "https://example.org/canton-clear-signing/v0/schema.json",
+    "version": "0.1.0",
     "type": "object",
-    "description": "Canton Clear Signing Descriptor Schema. A descriptor ties display text and typed fields to one Daml template, so that a wallet can describe the create and exercise nodes of a prepared transaction. The document must be I-JSON (RFC 7493).",
+    "description": "Canton Clear Signing Descriptor Schema. A descriptor describes in words what a wallet is asked to sign. The README of @canton-network/core-clear-signing-lib is the full specification.",
 
     "properties": {
         "$schema": {
             "title": "Schema",
             "type": "string",
-            "const": "https://example.org/canton-clear-signing/v1/schema.json",
-            "description": "The schema the descriptor follows: the $id of this schema. A wallet rejects a schema it does not support."
+            "description": "The $id of the schema the descriptor follows."
         },
 
         "$comment": {
             "title": "Comment",
             "type": "string",
-            "description": "A comment on the file. It has no effect on how the descriptor is read."
+            "description": "A comment on the file. It does not affect how the descriptor is read."
         },
 
         "context": {
@@ -42,7 +41,7 @@
         "context": {
             "title": "Context",
             "type": "object",
-            "description": "Binds the descriptor to one Daml template.",
+            "description": "What the descriptor binds to. Its one member names the kind of binding.",
 
             "properties": {
                 "template": {
@@ -56,7 +55,7 @@
         "template": {
             "title": "Template",
             "type": "object",
-            "description": "The template the descriptor applies to. A node matches when all three values equal its template_id.",
+            "description": "The Daml template the descriptor applies to.",
 
             "properties": {
                 "packageId": {
@@ -82,67 +81,10 @@
             "additionalProperties": false
         },
 
-        "metadata": {
-            "title": "Metadata",
-            "type": "object",
-            "description": "Information about the descriptor, and the enum tables its fields use.",
-
-            "properties": {
-                "version": {
-                    "title": "Descriptor Version",
-                    "type": "string",
-                    "description": "The version of the descriptor, as semver. It is independent of the schema version.",
-                    "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?(\\+[0-9A-Za-z.-]+)?$"
-                },
-                "publisher": {
-                    "title": "Publisher",
-                    "description": "The publisher or author of the descriptor, as claimed by the descriptor.",
-                    "$ref": "#/$defs/displayText"
-                },
-                "name": {
-                    "title": "Descriptor Name",
-                    "description": "A human-readable name for the descriptor.",
-                    "$ref": "#/$defs/displayText"
-                },
-                "url": {
-                    "title": "Provenance URL",
-                    "type": "string",
-                    "format": "uri",
-                    "description": "A URL with more information on the publisher or the application."
-                },
-                "enums": {
-                    "$ref": "#/$defs/enums"
-                }
-            },
-            "required": ["version", "publisher", "name"],
-            "additionalProperties": false
-        },
-
-        "enums": {
-            "title": "Enums",
-            "type": "object",
-            "description": "Named tables for the enum format. A table is referenced as $.metadata.enums.NAME.",
-            "propertyNames": {
-                "$ref": "#/$defs/identifier"
-            },
-            "additionalProperties": {
-                "title": "Enum Table",
-                "type": "object",
-                "description": "Maps each Daml enum constructor, or true and false for a Bool, to the string shown.",
-                "minProperties": 1,
-                "propertyNames": {
-                    "$ref": "#/$defs/identifier"
-                },
-                "additionalProperties": {
-                    "$ref": "#/$defs/displayText"
-                }
-            }
-        },
-
         "display": {
             "title": "Display",
             "type": "object",
-            "description": "How the operations on the template are shown. A create node uses create. An exercise node uses the entry with the same choice and interface. If the node has an interface and no entry names it, the entry for that choice without an interface is used. A node with no definition must not be left out: the wallet shows a generic description or refuses.",
+            "description": "How the operations on the template are shown.",
 
             "properties": {
                 "create": {
@@ -169,7 +111,7 @@
                 "exercises": {
                     "title": "Exercises",
                     "type": "array",
-                    "description": "How exercise nodes of the template are shown, one entry per choice, and per interface when the choice is exercised through one.",
+                    "description": "How exercise nodes of the template are shown, one entry per choice and interface.",
                     "minItems": 1,
                     "items": {
                         "$ref": "#/$defs/exercise"
@@ -192,7 +134,7 @@
 
         "exercise": {
             "title": "Exercise",
-            "description": "How one choice is shown. An entry with an interface only matches nodes exercised through that interface.",
+            "description": "How one choice is shown, optionally only through one interface.",
             "unevaluatedProperties": false,
             "allOf": [
                 { "$ref": "#/$defs/operation" },
@@ -213,12 +155,12 @@
         "interface": {
             "title": "Interface",
             "type": "object",
-            "description": "The interface the choice is exercised through. moduleName and entityName must equal those of the node's interface_id.",
+            "description": "The interface the choice is exercised through.",
             "properties": {
                 "packageId": {
                     "title": "Package ID",
                     "type": "string",
-                    "description": "The interface package ID, as lowercase hex. When set, it must equal the package ID of the node's interface_id.",
+                    "description": "The interface package ID, as lowercase hex.",
                     "pattern": "^[0-9a-f]{64}$"
                 },
                 "moduleName": {
@@ -237,20 +179,91 @@
             "additionalProperties": false
         },
 
+        "path": {
+            "title": "Path",
+            "type": "string",
+            "description": "A path to the value shown: #. for the create or choice argument, @.contract. for the exercised contract, or an @. value of the transaction.",
+            "pattern": "^(?:(?:#|@\\.contract)\\..+|@\\.(?:contractId|signatories|stakeholders|synchronizerId|actAs|actingParties|choiceObservers|consuming))$"
+        },
+
+        "createPath": {
+            "title": "Create Path",
+            "type": "string",
+            "description": "A path to the value shown on a create node.",
+            "pattern": "^(?:#\\..+|@\\.(?:contractId|signatories|stakeholders|synchronizerId|actAs))$"
+        },
+
+        "metadata": {
+            "title": "Metadata",
+            "type": "object",
+            "description": "Information about the descriptor, and the enum tables its fields use.",
+
+            "properties": {
+                "version": {
+                    "title": "Descriptor Version",
+                    "type": "string",
+                    "description": "The version of the descriptor, as semver.",
+                    "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?(\\+[0-9A-Za-z.-]+)?$"
+                },
+                "publisher": {
+                    "title": "Publisher",
+                    "description": "The publisher of the descriptor, as the descriptor claims.",
+                    "$ref": "#/$defs/displayText"
+                },
+                "name": {
+                    "title": "Descriptor Name",
+                    "description": "A human-readable name for the descriptor.",
+                    "$ref": "#/$defs/displayText"
+                },
+                "url": {
+                    "title": "Provenance URL",
+                    "type": "string",
+                    "format": "uri",
+                    "description": "A URL with more information on the publisher or the application."
+                },
+                "enums": {
+                    "$ref": "#/$defs/enums"
+                }
+            },
+            "required": ["version", "publisher", "name"],
+            "additionalProperties": false
+        },
+
+        "enums": {
+            "title": "Enums",
+            "type": "object",
+            "description": "Named tables for the enum format, referenced as $.metadata.enums.NAME.",
+            "propertyNames": {
+                "$ref": "#/$defs/identifier"
+            },
+            "additionalProperties": {
+                "title": "Enum Table",
+                "type": "object",
+                "description": "Maps each constructor to the text shown.",
+                "minProperties": 1,
+                "propertyNames": {
+                    "$ref": "#/$defs/identifier"
+                },
+                "additionalProperties": {
+                    "$ref": "#/$defs/displayText"
+                }
+            }
+        },
+
         "operation": {
             "title": "Operation",
             "type": "object",
-            "description": "How one kind of node is shown: an intent, an optional interpolated intent, and the fields to display.",
+            "description": "How one operation is shown: an intent, an optional interpolated intent, and the fields to display.",
 
             "properties": {
                 "intent": {
                     "title": "Intent",
-                    "description": "A description of the operation, shown when there is no interpolatedIntent. It has no placeholders.",
+                    "description": "A description of the operation, without placeholders.",
                     "$ref": "#/$defs/stableIntent"
                 },
                 "interpolatedIntent": {
                     "title": "Interpolated Intent",
-                    "description": "The intent with {path} placeholders. Each one names the path of a field of the same operation and is replaced by that field's value. {{ and }} are literal braces. If a placeholder cannot be filled, the intent is not shown.",
+                    "description": "The intent with {path} placeholders, each replaced by the value of the field with that path.",
                     "$ref": "#/$defs/displayText"
                 },
                 "fields": {
@@ -265,17 +278,10 @@
             "required": ["intent"]
         },
 
-        "path": {
-            "title": "Path",
-            "type": "string",
-            "description": "A path to a value. Without a prefix it starts at the create or choice argument. '@.contract.' starts at the create argument of the exercised contract and needs at least one more step. '@.contractId', '@.signatories', '@.stakeholders', '@.synchronizerId' and '@.actAs' read the prepared transaction. '@.actingParties', '@.choiceObservers' and '@.consuming' do too, on an exercise only. A name selects a record field, or the payload of the variant constructor of that name; another constructor fails. [\"key\"] selects a text-map entry. Some is unwrapped at every step. None at any step, or a record field the ledger left out, makes the value None. A final length on a list or text map is its number of elements. There is no step for list elements: show a list or map whole, with raw.",
-            "pattern": "^(?:(?:@\\.contract\\.)?[A-Za-z_][A-Za-z0-9_]*(?:\\[\"(?:[^\"\\\\\\x00-\\x1f]|\\\\(?:[\"\\\\/bfnrt]|u[0-9a-fA-F]{4}))*\"\\]|\\.[A-Za-z_][A-Za-z0-9_]*)*|@\\.(?:contractId|signatories|stakeholders|synchronizerId|actAs|actingParties|choiceObservers|consuming))$"
-        },
-
         "field": {
             "title": "Field",
             "type": "object",
-            "description": "A value to display. The label defaults to the path and the format to raw. A None value fails the field unless optional is true.",
+            "description": "A value to display.",
 
             "properties": {
                 "path": {
@@ -297,7 +303,7 @@
                 "optional": {
                     "title": "Optional",
                     "type": "boolean",
-                    "description": "Set when the path may be None. None is shown as None, and a Some is shown with the format."
+                    "description": "Whether the value may be None."
                 }
             },
             "required": ["path"],
@@ -321,13 +327,6 @@
             "additionalProperties": false
         },
 
-        "createPath": {
-            "title": "Create Path",
-            "type": "string",
-            "description": "A path on a create node: into the create argument, or one of '@.contractId', '@.signatories', '@.stakeholders', '@.synchronizerId' and '@.actAs'.",
-            "pattern": "^(?:[A-Za-z_][A-Za-z0-9_]*(?:\\[\"(?:[^\"\\\\\\x00-\\x1f]|\\\\(?:[\"\\\\/bfnrt]|u[0-9a-fA-F]{4}))*\"\\]|\\.[A-Za-z_][A-Za-z0-9_]*)*|@\\.(?:contractId|signatories|stakeholders|synchronizerId|actAs))$"
-        },
-
         "formatName": {
             "title": "Field Format",
             "type": "string",
@@ -335,39 +334,39 @@
             "anyOf": [
                 {
                     "const": "string",
-                    "description": "A Text as a JSON string literal, in double quotes."
+                    "description": "A Text, quoted."
                 },
                 {
                     "const": "number",
-                    "description": "An Int64 as a canonical decimal, or a Numeric as its ledger decimal, with at most 38 digits and at most 37 after the point."
+                    "description": "An Int64 or a Numeric."
                 },
                 {
                     "const": "boolean",
-                    "description": "A Bool as true or false."
+                    "description": "A Bool."
                 },
                 {
                     "const": "party",
-                    "description": "A party identifier of 1 to 255 letters, digits, colons, minuses and underscores. Anything else, including a space, fails the field."
+                    "description": "A party ID."
                 },
                 {
                     "const": "contractId",
-                    "description": "A contract ID, in full."
+                    "description": "A contract ID."
                 },
                 {
                     "const": "dateTime",
-                    "description": "A Time as an ISO 8601 UTC timestamp with microseconds, or a Date as YYYY-MM-DD."
+                    "description": "A Time or a Date."
                 },
                 {
                     "const": "duration",
-                    "description": "A DA.Time RelTime in days, hours, minutes and seconds, e.g. 1d 2h 0.5s."
+                    "description": "A RelTime."
                 },
                 {
                     "const": "enum",
-                    "description": "The string that the table named by params.$ref has for an enum constructor, a variant constructor without payload, or a Bool. A value missing from the table fails the field."
+                    "description": "A constructor, as its enum table names it."
                 },
                 {
                     "const": "raw",
-                    "description": "Any value: a record, list or map as JSON, a variant as an object keyed by its constructor, Text as a JSON string, and other scalars as they are."
+                    "description": "Any value, as JSON."
                 }
             ]
         },
@@ -390,36 +389,37 @@
         "signatures": {
             "title": "Signatures",
             "type": "array",
-            "description": "Signatures over the UTF-8 bytes of the RFC 8785 canonical form of the descriptor with this array removed. The entries are independent. A signature shows who signed. Whether to trust that signer is the wallet's decision.",
+            "description": "Signatures over the descriptor without this array.",
             "items": {
                 "$ref": "#/$defs/signature"
             }
         },
+
         "signature": {
             "title": "Signature",
             "type": "object",
-            "description": "One signature over the canonical bytes.",
+            "description": "One signature.",
             "properties": {
                 "scheme": {
                     "title": "Signature Scheme",
-                    "description": "The signature scheme. Only ed25519 is supported.",
+                    "description": "The signature scheme, such as ed25519.",
                     "type": "string"
                 },
                 "hashAlgorithm": {
                     "title": "Hash Algorithm",
-                    "description": "Not supported. A signature that sets it fails verification. Without it, the signature is over the canonical bytes themselves.",
+                    "description": "The hash applied to the descriptor before signing, if any.",
                     "type": "string"
                 },
                 "signature": {
                     "title": "Signature",
                     "type": "string",
-                    "description": "The signature, in standard base64. Only ed25519 signatures are accepted.",
+                    "description": "The signature, in standard base64.",
                     "pattern": "^[A-Za-z0-9+/]{86}==$"
                 },
                 "publicKey": {
                     "title": "Public Key",
                     "type": "string",
-                    "description": "The public key that verifies the signature, in standard base64. Only ed25519 keys are accepted.",
+                    "description": "The public key that verifies the signature, in standard base64.",
                     "pattern": "^[A-Za-z0-9+/]{43}=$"
                 }
             },
@@ -430,19 +430,21 @@
         "identifier": {
             "title": "Identifier",
             "type": "string",
-            "description": "A Daml name: a letter or underscore, then letters, digits or underscores.",
+            "description": "A Daml name.",
             "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
         },
+
         "displayText": {
             "title": "Display Text",
             "type": "string",
-            "description": "Text shown to the user. It must contain a non-whitespace character.",
+            "description": "Text shown to the user.",
             "pattern": "\\S"
         },
+
         "stableIntent": {
             "title": "Stable Intent",
             "type": "string",
-            "description": "Display text without braces, so it has no placeholder.",
+            "description": "Display text without placeholders.",
             "$ref": "#/$defs/displayText",
             "pattern": "^[^{}]*$"
         }

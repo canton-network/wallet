@@ -8,7 +8,10 @@ export type {
     ClearSigningResult,
     ClearSignRequest,
     DescribedField,
+    HashingSchemeVersion,
     OperationDescription,
     OperationStatus,
+    SigningPayload,
     TemplateRef,
 } from './clear-signing.ts'
+export { SigningPayloadKind } from './clear-signing.ts'

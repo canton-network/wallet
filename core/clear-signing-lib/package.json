@@ -1,8 +1,8 @@
 {
-    "name": "@canton-network/core-tx-clear-signing-lib",
-    "version": "1.0.0",
-    "description": "The clear-signing interface for Canton prepared transactions, and the meta-schema of the clear-signing descriptor",
-    "homepage": "https://github.com/canton-network/wallet/tree/main/core/tx-clear-signing-lib#readme",
+    "name": "@canton-network/core-clear-signing-lib",
+    "version": "0.1.0",
+    "description": "The clear-signing interface, and the meta-schema of the clear-signing descriptor",
+    "homepage": "https://github.com/canton-network/wallet/tree/main/core/clear-signing-lib#readme",
     "bugs": {
         "url": "https://github.com/canton-network/wallet/issues"
     },
@@ -10,7 +10,7 @@
     "repository": {
         "type": "git",
         "url": "git+https://github.com/canton-network/wallet.git",
-        "directory": "core/tx-clear-signing-lib"
+        "directory": "core/clear-signing-lib"
     },
     "files": [
         "dist/**",
