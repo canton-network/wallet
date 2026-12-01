@@ -76,6 +76,12 @@
                     }
                 ]
             },
+            "generate:openapi": {
+                "command": "tsx ./scripts/src/generate-openapi-clients.ts"
+            },
+            "generate:asyncapi": {
+                "command": "tsx ./scripts/src/generate-asyncapi-clients.ts"
+            },
             "generate:daml-setup": {
                 "command": "tsx ./scripts/src/setup-daml.ts"
             },

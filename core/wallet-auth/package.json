@@ -1,6 +1,6 @@
 {
     "name": "@canton-network/core-wallet-auth",
-    "version": "2.5.0",
+    "version": "2.6.0",
     "description": "Provides authentication middleware and user management for the Wallet Gateway",
     "homepage": "https://github.com/canton-network/wallet/tree/main/core/wallet-auth#readme",
     "bugs": {
