@@ -36,6 +36,13 @@ type RightsSnapshot = {
     rightsByUser: Map<string, Set<UserLevelRight>>
 }
 
+type ReconciliationPlan = {
+    newParties: string[] //parties that user has rights to without row (insert)
+    walletsToRestore: Wallet[] // rows = initialized, enabled, and party has rights again
+    walletsWithoutParty: Wallet[] //usable rows whose party doesnt have rights, set to init or disabled
+    unmatchedWallets: Wallet[] // rows disabled bc no signing provider had their key (retried every sync)
+}
+
 export class WalletSyncService {
     constructor(
         private store: Store,
@@ -312,34 +319,28 @@ export class WalletSyncService {
             const existingWallets = await this.store.getWallets()
             const { rightsByParty, rightsByUser } =
                 await this.getRightsSnapshot()
-            const partiesWithRights = Array.from(rightsByParty.keys())
 
-            // Treat disabled wallets as if they don't exist, so they can be re-synced
-            const enabledWallets = existingWallets.filter((w) => !w.disabled)
-            // Track by (partyId, networkId) combination to handle multi-hosted parties
-            const existingPartyNetworkPairs = new Set(
-                enabledWallets.map((w) => `${w.partyId}:${w.networkId}`)
+            const plan = this.planReconciliation(
+                existingWallets,
+                network.id,
+                rightsByParty
             )
 
-            // Check if there are parties on ledger that aren't in store for this network
-            const hasNewPartiesOnLedger = partiesWithRights.some(
-                (party) =>
-                    !existingPartyNetworkPairs.has(`${party}:${network.id}`)
-            )
-            if (hasNewPartiesOnLedger) return true
+            if (
+                plan.newParties.length > 0 ||
+                plan.walletsToRestore.length > 0 ||
+                plan.walletsWithoutParty.length > 0 ||
+                plan.unmatchedWallets.length > 0
+            ) {
+                return true
+            }
 
-            // Check if there are allocated wallets in store whose party is not on ledger
-            const hasWalletsWithoutParty = enabledWallets.some(
-                (wallet) =>
-                    wallet.status === 'allocated' &&
-                    !partiesWithRights.includes(wallet.partyId)
-            )
+            const hasChangedRights = existingWallets.some((w) => {
+                if (!(w.status === 'allocated' && !w.disabled)) return false
 
-            const hasChangedRights = enabledWallets.some((wallet) => {
-                if (wallet.status !== 'allocated') return false
-                const nextRights = rightsByParty.get(wallet.partyId)
+                const nextRights = rightsByParty.get(w.partyId)
                 if (!nextRights) return false
-                return !this.sameRights(wallet.rights, nextRights)
+                return !this.sameRights(w.rights, nextRights)
             })
 
             const currentUserRights = await this.store.getUserRights(network.id)
@@ -364,7 +365,6 @@ export class WalletSyncService {
                 )
 
             return (
-                hasWalletsWithoutParty ||
                 hasChangedRights ||
                 hasChangedUserRights ||
                 hasAuthPartyFlagMismatch
@@ -379,15 +379,11 @@ export class WalletSyncService {
     // Participant wallets: disable when party not on ledger (participant node reset, namespace changed).
     // Other wallets: mark as initialized so user can re-allocate (e.g. after external signing).
     private async handleWalletsWithoutParty(
-        allocatedWallets: Wallet[],
-        partiesWithRights: Set<string>
+        walletsWithoutParty: Wallet[]
     ): Promise<{
         updatedToInitialized: Wallet[]
         updatedToDisabled: Wallet[]
     }> {
-        const walletsWithoutParty = allocatedWallets.filter(
-            (wallet) => !partiesWithRights.has(wallet.partyId)
-        )
         const updatedToInitialized: Wallet[] = []
         const updatedToDisabled: Wallet[] = []
 
@@ -574,6 +570,39 @@ export class WalletSyncService {
         return updatedWallets
     }
 
+    private async handleRestoredWallets(
+        wallets: Wallet[],
+        rightsByParty: Map<string, PartyLevelRight[]>
+    ): Promise<Wallet[]> {
+        const restoredWallets: Wallet[] = []
+        for (const wallet of wallets) {
+            const update = {
+                status: 'allocated' as const,
+                rights: [
+                    ...(rightsByParty.get(wallet.partyId) ??
+                        WalletSyncService.EMPTY_RIGHTS),
+                ],
+            }
+            this.logger.info(
+                {
+                    partyId: wallet.partyId,
+                    signingProviderId: wallet.signingProviderId,
+                },
+                `Party rights restored, marking initialized wallet as allocated`
+            )
+
+            await this.store.updateWallet({
+                partyId: wallet.partyId,
+                networkId: wallet.networkId,
+                ...update,
+            })
+
+            restoredWallets.push({ ...wallet, ...update })
+        }
+
+        return restoredWallets
+    }
+
     private requirePartyAllocator(): PartyAllocationService {
         if (!this.partyAllocator) {
             throw new Error(
@@ -694,6 +723,7 @@ export class WalletSyncService {
         updatedToInitialized,
         updatedToDisabled,
         updatedToEnabled,
+        updatedToAllocated,
         rightsUpdatedWallets,
         existingWallets,
         walletsAfterAuthParty,
@@ -702,6 +732,7 @@ export class WalletSyncService {
         updatedToInitialized: Wallet[]
         updatedToDisabled: Wallet[]
         updatedToEnabled: Wallet[]
+        updatedToAllocated: Wallet[]
         rightsUpdatedWallets: Wallet[]
         existingWallets: Wallet[]
         walletsAfterAuthParty?: Wallet[]
@@ -721,6 +752,10 @@ export class WalletSyncService {
             if (!disabled.has(wallet.partyId)) updated.add(wallet.partyId)
         }
         for (const wallet of updatedToEnabled) {
+            updated.add(wallet.partyId)
+        }
+
+        for (const wallet of updatedToAllocated) {
             updated.add(wallet.partyId)
         }
         for (const wallet of rightsUpdatedWallets) {
@@ -761,6 +796,41 @@ export class WalletSyncService {
         }
     }
 
+    private planReconciliation(
+        wallets: Wallet[],
+        networkId: string,
+        rightsByParty: Map<string, PartyLevelRight[]>
+    ): ReconciliationPlan {
+        const networkWallets = wallets.filter((w) => w.networkId === networkId)
+        const knownParties = new Set(networkWallets.map((w) => w.partyId))
+
+        return {
+            newParties: [...rightsByParty.keys()].filter(
+                (p) => !knownParties.has(p)
+            ),
+            walletsToRestore: networkWallets.filter(
+                (w) =>
+                    w.status === 'initialized' &&
+                    !w.disabled &&
+                    rightsByParty.has(w.partyId)
+            ),
+            walletsWithoutParty: networkWallets.filter(
+                (w) =>
+                    w.status === 'allocated' &&
+                    !w.disabled &&
+                    !rightsByParty.has(w.partyId)
+            ),
+            unmatchedWallets: networkWallets.filter(
+                (w) =>
+                    w.status === 'allocated' &&
+                    w.disabled &&
+                    w.reason ===
+                        WALLET_DISABLED_REASON.NO_SIGNING_PROVIDER_MATCHED &&
+                    rightsByParty.has(w.partyId)
+            ),
+        }
+    }
+
     async syncWallets(): Promise<SyncWalletsResult> {
         this.logger.info('Starting wallet sync...')
         try {
@@ -773,41 +843,36 @@ export class WalletSyncService {
             const rightsUpdatedWallets = await this.storeRights(snapshot)
 
             const { rightsByParty } = snapshot
-            const partiesWithRights = Array.from(rightsByParty.keys())
 
             const existingWallets = await this.store.getWallets()
             this.logger.info({ existingWallets }, 'Existing wallets')
-            // Skips wallets for which we didn't allocate a party
-            const existingAllocatedWallets = existingWallets.filter(
-                (w) => w.status === 'allocated'
-            )
-            const existingPartiesOnNetwork = new Set(
-                existingAllocatedWallets.map(
-                    (w) => `${w.partyId}:${w.networkId}`
-                )
-            )
 
-            const newParties = partiesWithRights.filter(
-                (party) =>
-                    !existingPartiesOnNetwork.has(`${party}:${network.id}`)
-                // todo: filter on idp id
+            const plan = this.planReconciliation(
+                existingWallets,
+                network.id,
+                rightsByParty
             )
 
             const { updatedToInitialized, updatedToDisabled } =
-                await this.handleWalletsWithoutParty(
-                    existingAllocatedWallets,
-                    new Set(partiesWithRights)
-                )
+                await this.handleWalletsWithoutParty(plan.walletsWithoutParty)
+
+            const updatedToAllocated = await this.handleRestoredWallets(
+                plan.walletsToRestore,
+                rightsByParty
+            )
 
             this.logger.info(
                 {
-                    newParties,
+                    newParties: plan.newParties,
                     updatedToInitialized: updatedToInitialized.map(
                         (w) => w.partyId
                     ),
                     updatedToDisabled: updatedToDisabled.map((w) => w.partyId),
+                    updatedToAllocated: updatedToAllocated.map(
+                        (w) => w.partyId
+                    ),
                 },
-                'Wallets without parties'
+                'Wallets reconciled with ledger rights'
             )
 
             // Shared across both resolution passes, so each provider is asked for its keys once per sync
@@ -815,36 +880,32 @@ export class WalletSyncService {
 
             // Wallets no signing provider matched yet are retried every sync, so they
             // are enabled once a provider (e.g. Blockdaemon) learns about their key
-            const unmatchedWallets = existingAllocatedWallets.filter(
-                (w) =>
-                    w.disabled &&
-                    w.reason ===
-                        WALLET_DISABLED_REASON.NO_SIGNING_PROVIDER_MATCHED &&
-                    rightsByParty.has(w.partyId)
-            )
             const updatedToEnabled = await this.handleUnmatchedWallets(
-                unmatchedWallets,
+                plan.unmatchedWallets,
                 participantNamespace,
                 keyCache
             )
 
             const newWallets = await this.handlePartiesWithoutWallet(
-                newParties,
+                plan.newParties,
                 network.id,
                 rightsByParty,
                 participantNamespace,
                 keyCache
             )
 
-            // Set primary wallet if none exists, or if primary is on an initialized wallet
+            // Primary wallet must be allocated, enabled wallet. Set one when there is no primary or when current primary is not usable
             const networkWallets = await this.store.getWallets()
             const primaryWallet = networkWallets.find((w) => w.primary)
             const allocatedWallets = networkWallets.filter(
                 (w) => w.status === 'allocated' && !w.disabled
             )
             const needsPrimaryReset =
-                primaryWallet?.status === 'initialized' ||
-                (!primaryWallet && allocatedWallets.length > 0)
+                !primaryWallet ||
+                !(
+                    primaryWallet.status === 'allocated' &&
+                    !primaryWallet.disabled
+                )
             if (needsPrimaryReset && allocatedWallets.length > 0) {
                 await this.store.setPrimaryWallet(allocatedWallets[0].partyId)
                 this.logger.info(
@@ -865,6 +926,7 @@ export class WalletSyncService {
                 updatedToInitialized,
                 updatedToDisabled,
                 updatedToEnabled,
+                updatedToAllocated,
                 rightsUpdatedWallets,
                 existingWallets,
                 walletsAfterAuthParty,
