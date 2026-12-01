@@ -12,9 +12,11 @@ import CardContent from '@mui/material/CardContent'
 import Typography from '@mui/material/Typography'
 import { useState } from 'react'
 
+import { PartyPage } from '@/ui/components/PartyPage.tsx'
+
 import { isActionable } from './is-actionable.ts'
 import { partyLabel } from './party-label.ts'
-import { PartyPage, TransferList } from './PartyTransfers.tsx'
+import { TransferList } from './PartyTransfers.tsx'
 import { TransferChoiceDialog } from './TransferChoiceDialog.tsx'
 import { useSymbol } from './useSymbol.ts'
 

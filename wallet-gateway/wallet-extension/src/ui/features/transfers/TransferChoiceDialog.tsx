@@ -11,8 +11,8 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 
 import { isNotSubmitted } from '@/shared/transfer-errors.ts'
+import { ChoiceDialog } from '@/ui/components/ChoiceDialog.tsx'
 
-import { ChoiceDialog } from './ChoiceDialog.tsx'
 import { partyLabel } from './party-label.ts'
 import { hasExpired, useHasExpired } from './useHasExpired.ts'
 import { useSymbol } from './useSymbol.ts'

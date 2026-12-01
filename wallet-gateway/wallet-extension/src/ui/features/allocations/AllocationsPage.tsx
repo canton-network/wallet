@@ -20,11 +20,8 @@ import Typography from '@mui/material/Typography'
 import { useState } from 'react'
 
 import { PageLoader } from '@/ui/components/feedback.tsx'
-import {
-    PartyPage,
-    useHasExpired,
-    useSymbol,
-} from '@/ui/features/transfers/index.ts'
+import { PartyPage } from '@/ui/components/PartyPage.tsx'
+import { useHasExpired, useSymbol } from '@/ui/features/transfers/index.ts'
 
 import { AllocationChoiceDialog } from './AllocationChoiceDialog.tsx'
 
