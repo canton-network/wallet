@@ -73,7 +73,50 @@ export interface paths {
             path?: never
             cookie?: never
         }
+        /**
+         * @deprecated
+         * @description Deprecated. Please use /v1/dso instead, and /v0/sv-info for the `sv_user` and
+         *     `sv_party_id` fields. These fields differ between Scan instances, so responses
+         *     cannot be compared across SVs.
+         */
         get: operations['getDsoInfo']
+        put?: never
+        post?: never
+        delete?: never
+        options?: never
+        head?: never
+        patch?: never
+        trace?: never
+    }
+    '/v1/dso': {
+        parameters: {
+            query?: never
+            header?: never
+            path?: never
+            cookie?: never
+        }
+        /** @description Returns information about the DSO. Can be used in BFT reads. */
+        get: operations['getDsoInfoV1']
+        put?: never
+        post?: never
+        delete?: never
+        options?: never
+        head?: never
+        patch?: never
+        trace?: never
+    }
+    '/v0/sv-info': {
+        parameters: {
+            query?: never
+            header?: never
+            path?: never
+            cookie?: never
+        }
+        /**
+         * @description Returns the SV operating this Scan instance. The response differs between
+         *     Scan instances, so it cannot be used in BFT reads.
+         */
+        get: operations['getSvInfo']
         put?: never
         post?: never
         delete?: never
@@ -350,9 +393,8 @@ export interface paths {
          *     order of events in the transaction, for this you should rely on the order of `root_event_ids` and `child_event_ids`.
          *     Updates are ordered lexicographically by `(migration id, record time)`.
          *     For a given migration id, each update has a unique record time.
-         *     The record time ranges of different migrations may overlap, i.e.,
-         *     it is not guaranteed that the maximum record time of one migration is smaller than the minimum record time of the next migration,
-         *     and there may be two updates with the same record time but different migration ids.
+         *     Record times also increase across migrations: every update of a migration has a greater record time
+         *     than all updates of earlier migrations.
          */
         post: operations['getUpdateHistoryV2']
         delete?: never
@@ -401,9 +443,8 @@ export interface paths {
          *
          *     Updates are ordered lexicographically by `(migration id, record time)`.
          *     For a given migration id, each update has a unique record time.
-         *     The record time ranges of different migrations may overlap, i.e.,
-         *     it is not guaranteed that the maximum record time of one migration is smaller than the minimum record time of the next migration,
-         *     and there may be two updates with the same record time but different migration ids.
+         *     Record times also increase across migrations: every update of a migration has a greater record time
+         *     than all updates of earlier migrations.
          *     The order of items in events_by_id is not defined.
          */
         post: operations['getUpdateHistoryV1']
@@ -1204,9 +1245,8 @@ export interface paths {
          *     An event bears some combination of a transaction, a contract reassignment, and a verdict.
          *     Events are ordered lexicographically by `(migration id, record time)`.
          *     For a given migration id, each event has a unique record time.
-         *     The record time ranges of different migrations may overlap, i.e.,
-         *     it is not guaranteed that the maximum record time of one migration is smaller than the minimum record time of the next migration,
-         *     and there may be two updates with the same record time but different migration ids.
+         *     Record times also increase across migrations: every event of a migration has a greater record time
+         *     than all events of earlier migrations.
          */
         post: operations['getEventHistory']
         delete?: never
@@ -1451,6 +1491,12 @@ export interface components {
         }
         GetDsoPartyIdResponse: {
             dso_party_id: string
+        }
+        GetSvInfoResponse: {
+            /** @description User ID representing the SV */
+            sv_user: string
+            /** @description Party representing the SV */
+            sv_party_id: string
         }
         GetClosedRoundsResponse: {
             /**
@@ -2827,6 +2873,7 @@ export interface components {
              * @description The maximum number of objects returned for this request.
              */
             page_size: number
+            daml_value_encoding?: components['schemas']['DamlValueEncoding']
         }
         ListBulkUpdateHistoryObjectsResponse: {
             /** @description The list of references to the bulk storage objects containing the updates. */
@@ -2858,8 +2905,33 @@ export interface components {
             digest: string
         }
         GetBulkObjectsProgressResponse: {
-            beyond_requested_record_time: boolean
+            availability: components['schemas']['BulkObjectsAvailability']
         }
+        /**
+         * @description The bulk storage bucket a progress query refers to: "staging" holds the objects this Scan has written or
+         *     copied but not yet verified against its peers, "committed" the objects that passed that check.
+         * @enum {string}
+         */
+        BulkStorageBucket: 'staging' | 'committed'
+        /**
+         * @description The kind of bulk storage objects a progress query refers to: "updates" for update segments, "snapshots" for
+         *     ACS snapshots. Without a kind, the query refers to both.
+         * @enum {string}
+         */
+        BulkObjectKind: 'updates' | 'snapshots'
+        /**
+         * @description Whether the requested bucket of this Scan holds all bulk storage objects of the requested kind (update
+         *     segments, ACS snapshots, or both when no kind is given) up to the requested record time.
+         *     "available": it does.
+         *     "processing": it does not yet. The record time lies within this Scan's own history, so it produces the
+         *     objects itself from its own data; they appear once its dump (staging) or its check against the peers
+         *     (committed) has reached the record time.
+         *     "backfilling": it does not, and will not produce them itself, because the record time lies before this
+         *     Scan's own history (it joined after the network started). It copies these objects from its peers instead,
+         *     and answers "available" once that copy has reached the record time.
+         * @enum {string}
+         */
+        BulkObjectsAvailability: 'available' | 'processing' | 'backfilling'
         GetRewardAccountingEarliestAvailableRoundResponse: {
             /** Format: int64 */
             earliest_round: number
@@ -3019,6 +3091,48 @@ export interface components {
             sv_user: string
             /** @description Party representing the SV */
             sv_party_id: string
+            /**
+             * @description Party representing the whole DSO; for Scan only, also returned by
+             *     `/v0/dso-party-id`
+             */
+            dso_party_id: string
+            /**
+             * @description Threshold required to pass vote requests; also known as the
+             *     "governance threshold", it is always derived from the number of
+             *     `svs` in `dso_rules`
+             */
+            voting_threshold: number
+            /**
+             * @description Contract of the Daml template `Splice.Round.OpenMiningRound`, the
+             *     one with the highest round number on the ledger that has been signed
+             *     by `dso_party_id`. The round may not be usable as it may not be
+             *     opened yet, in accordance with its `opensAt` template field
+             */
+            latest_mining_round: components['schemas']['ContractWithState']
+            /**
+             * @description Contract of the Daml template `Splice.AmuletRules.AmuletRules`,
+             *     including the full schedule of `AmuletConfig` changes approved by
+             *     the DSO. Callers should not assume that `initialValue` is up-to-date,
+             *     and should instead search `futureValues` for the latest configuration
+             *     valid as of now
+             */
+            amulet_rules: components['schemas']['ContractWithState']
+            /**
+             * @description Contract of the Daml template `Splice.DsoRules.DsoRules`, listing
+             *     the governance rules approved by the DSO governing this Splice network.
+             */
+            dso_rules: components['schemas']['ContractWithState']
+            /**
+             * @description For every one of `svs` listed in `dso_rules`, a contract of the Daml
+             *     template `Splice.DSO.SvState.SvNodeState`. This does not include
+             *     states for offboarded SVs, though they may still have an on-ledger
+             *     state contract
+             */
+            sv_node_states: components['schemas']['ContractWithState'][]
+            /** @description Initial round from which the network bootstraps */
+            initial_round?: string
+        }
+        GetDsoInfoResponseV1: {
             /**
              * @description Party representing the whole DSO; for Scan only, also returned by
              *     `/v0/dso-party-id`
@@ -3316,6 +3430,46 @@ export interface operations {
                 }
                 content: {
                     'application/json': components['schemas']['GetDsoInfoResponse']
+                }
+            }
+        }
+    }
+    getDsoInfoV1: {
+        parameters: {
+            query?: never
+            header?: never
+            path?: never
+            cookie?: never
+        }
+        requestBody?: never
+        responses: {
+            /** @description ok */
+            200: {
+                headers: {
+                    [name: string]: unknown
+                }
+                content: {
+                    'application/json': components['schemas']['GetDsoInfoResponseV1']
+                }
+            }
+        }
+    }
+    getSvInfo: {
+        parameters: {
+            query?: never
+            header?: never
+            path?: never
+            cookie?: never
+        }
+        requestBody?: never
+        responses: {
+            /** @description ok */
+            200: {
+                headers: {
+                    [name: string]: unknown
+                }
+                content: {
+                    'application/json': components['schemas']['GetSvInfoResponse']
                 }
             }
         }
@@ -4914,6 +5068,7 @@ export interface operations {
         parameters: {
             query: {
                 at_or_before_record_time: string
+                daml_value_encoding?: components['schemas']['DamlValueEncoding']
             }
             header?: never
             path?: never
@@ -4990,6 +5145,8 @@ export interface operations {
         parameters: {
             query: {
                 record_time: string
+                bucket: components['schemas']['BulkStorageBucket']
+                kind?: components['schemas']['BulkObjectKind']
             }
             header?: never
             path?: never
