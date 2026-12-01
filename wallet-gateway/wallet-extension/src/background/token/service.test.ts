@@ -350,6 +350,66 @@ describe('createTokenService', () => {
         expect(registries.add).not.toHaveBeenCalled()
     })
 
+    it('refuses to add a registry when a listed admin cannot be verified', async () => {
+        const listedUrl = registryUrls[0]!
+        delete registryInfo[listedUrl]
+        const tokenService = await signedIn()
+
+        const error = await tokenService.token.registries
+            .add(networkId, 'https://other.example')
+            .catch((cause: unknown) => cause)
+
+        expect(error).toMatchObject({
+            message: expect.stringContaining(
+                `Couldn't verify the admin party for ${listedUrl}`
+            ),
+        })
+        expect(isRegistryUnreachable(error)).toBe(false)
+        expect(registries.add).not.toHaveBeenCalled()
+    })
+
+    it.each([
+        [
+            'another URL serves the default admin',
+            'https://other.example',
+            'https://other.example already lists the instruments of dso::1220',
+        ],
+        [
+            'a listed admin cannot be verified',
+            'https://down.example',
+            "Couldn't verify the admin party for https://down.example",
+        ],
+    ])('refuses to restore defaults when %s', async (_, url, message) => {
+        registries.forNetwork = async () => [url]
+        const tokenService = await signedIn()
+
+        await expect(
+            tokenService.token.registries.restoreDefaults(networkId)
+        ).rejects.toThrow(message)
+        expect(registries.restoreDefaults).not.toHaveBeenCalled()
+    })
+
+    it('restores defaults alongside a registry with a different admin', async () => {
+        const url = 'https://other.example'
+        registryInfo[url] = { adminId: 'acme::1220' }
+        registries.forNetwork = async () => [url]
+        const tokenService = await signedIn()
+
+        await tokenService.token.registries.restoreDefaults(networkId)
+
+        expect(registries.restoreDefaults).toHaveBeenCalledWith(networkId)
+    })
+
+    it('restores the only registry even when it is offline', async () => {
+        registryInfo = {}
+        registries.forNetwork = async () => []
+        const tokenService = await signedIn()
+
+        await tokenService.token.registries.restoreDefaults(networkId)
+
+        expect(registries.restoreDefaults).toHaveBeenCalledWith(networkId)
+    })
+
     it('refuses a registry write for another network than the current one', async () => {
         const tokenService = await signedIn()
         const stale = 'canton:local-oauth'
