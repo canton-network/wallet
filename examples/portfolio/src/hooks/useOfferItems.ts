@@ -3,11 +3,9 @@
 
 import { TokenStandardService } from '@canton-network/core-token-standard-service'
 import {
-    allocationRequestsQueryOptions,
-    allocationsQueryOptions,
-    allocationRequests as v1AllocationRequests,
     pendingTransfersQueryOptions,
     pendingTransfersV2QueryOptions,
+    useAllocationRequests,
     useTokenContext,
 } from '@canton-network/core-wallet-ui-components/react/token'
 import type {
@@ -66,12 +64,7 @@ export function useOfferItems(): OfferItemsResult {
         pendingTransfersV2QueryOptions({ client, partyId: primaryParty })
     )
 
-    const allocationRequests = useQuery(
-        allocationRequestsQueryOptions({ client, partyId: primaryParty })
-    )
-    const allocations = useQuery(
-        allocationsQueryOptions({ client, partyId: primaryParty })
-    )
+    const v1Allocations = useAllocationRequests(primaryParty)
 
     const allocationRequestsV2 = useQuery(
         useAllocationRequestsV2QueryOptions(primaryParty)
@@ -166,12 +159,7 @@ export function useOfferItems(): OfferItemsResult {
 
         const allocationCidsShownOnV1Requests = new Set<string>()
 
-        const v1Requests = v1AllocationRequests(
-            primaryParty,
-            allocationRequests.data ?? [],
-            allocations.data ?? []
-        )
-        for (const request of v1Requests) {
+        for (const request of v1Allocations.requests) {
             if (v2RequestCids.has(request.contractId)) continue
 
             const { settlement, transferLegs } = request
@@ -210,8 +198,7 @@ export function useOfferItems(): OfferItemsResult {
     }, [
         pendingTransfers.data,
         pendingTransfersV2.data,
-        allocationRequests.data,
-        allocations.data,
+        v1Allocations.requests,
         allocationInstructionsV2.data,
         allocationRequestsV2.data,
         allocationsV2.data,
@@ -221,8 +208,7 @@ export function useOfferItems(): OfferItemsResult {
     const queries = [
         pendingTransfers,
         pendingTransfersV2,
-        allocations,
-        allocationRequests,
+        v1Allocations,
         allocationInstructionsV2,
         allocationRequestsV2,
         allocationsV2,
