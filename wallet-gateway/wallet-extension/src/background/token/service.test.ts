@@ -3,6 +3,7 @@
 
 import { LedgerClient } from '@canton-network/core-ledger-client'
 import { errorCodes } from '@canton-network/core-rpc-errors'
+import type { AuthContext } from '@canton-network/core-wallet-auth'
 import type { Wallet } from '@canton-network/core-wallet-store'
 import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest'
 
