@@ -336,6 +336,17 @@ async function beforeSigning<T>(step: () => Promise<T>): Promise<T> {
     }
 }
 
+/**
+ * Messaging doesn't check types: refuses a call without its parameters
+ * before they are read.
+ */
+function paramsOf<T extends object>(params: T | null | undefined): T {
+    if (typeof params !== 'object' || params === null) {
+        throw notSubmittedError('The request has no parameters')
+    }
+    return params
+}
+
 export function createTokenService({
     authContext,
     getStore,
@@ -903,13 +914,10 @@ export function createTokenService({
 
     const exercise =
         (choice: 'accept' | 'reject' | 'withdraw') =>
-        async ({
-            partyId,
-            contractId,
-            instrumentId,
-            version,
-        }: TransferChoiceParams): Promise<void> =>
-            write(partyId, instrumentId, (sdk, { registryUrl }) =>
+        async (params: TransferChoiceParams): Promise<void> => {
+            const { partyId, contractId, instrumentId, version } =
+                paramsOf(params)
+            await write(partyId, instrumentId, (sdk, { registryUrl }) =>
                 version === 'v2'
                     ? sdk.token.v2.transfer[choice](
                           contractId,
@@ -921,11 +929,12 @@ export function createTokenService({
                           registryUrl,
                       })
             )
+        }
 
-    async function createAllocation({
-        partyId,
-        allocationSpecification,
-    }: CreateAllocationParams): Promise<void> {
+    async function createAllocation(
+        params: CreateAllocationParams
+    ): Promise<void> {
+        const { partyId, allocationSpecification } = paramsOf(params)
         // Messaging doesn't check types.
         const leg = allocationSpecification?.transferLeg
         if (typeof partyId !== 'string' || leg?.sender !== partyId) {
@@ -985,13 +994,16 @@ export function createTokenService({
             },
             allocation: {
                 create: createAllocation,
-                withdraw: async ({ partyId, contractId, instrumentId }) =>
-                    write(partyId, instrumentId, (sdk, asset) =>
+                async withdraw(params) {
+                    const { partyId, contractId, instrumentId } =
+                        paramsOf(params)
+                    await write(partyId, instrumentId, (sdk, asset) =>
                         sdk.token.v1.allocation.withdraw({
                             allocationCid: contractId,
                             asset,
                         })
-                    ),
+                    )
+                },
             },
             v1: {
                 utxos: {

@@ -19,16 +19,19 @@ import { useHasExpired, useSymbol } from '@/ui/features/transfers/index.ts'
 
 import { legOffer, type AllocateBlock, type Holdings } from './leg-offer.ts'
 
-/** The choice the user picked on a leg, found again in the current data. */
-export interface Choosing {
-    requestId: string
-    transferLegId: string
-    choice: AllocationLegAction
-}
-
 interface Target {
     request: AllocationRequest
     leg: AllocationLeg
+}
+
+/**
+ * The choice the user picked on a leg, with the request and leg as the row
+ * showed them. The dialog finds them again in the current data to decide.
+ */
+export interface Choosing extends Target {
+    choice: AllocationLegAction
+    /** For Withdraw: the allocation the row offered to withdraw. */
+    allocationCid?: string
 }
 
 const TEXTS: Record<
@@ -58,6 +61,9 @@ const TEXTS: Record<
     },
 }
 
+const REPLACED =
+    'The allocation you chose to withdraw is gone, and the transfer has another one now.'
+
 const BLOCKS: Record<AllocateBlock, string> = {
     loading: "Your party's assets are still loading. Allocate waits for them.",
     unavailable:
@@ -68,13 +74,13 @@ const BLOCKS: Record<AllocateBlock, string> = {
 
 function find(
     { requests }: AllocationRequestsResult,
-    { requestId, transferLegId }: Choosing
+    chosen: Target
 ): Target | undefined {
     const request = requests.find(
-        (candidate) => candidate.contractId === requestId
+        (candidate) => candidate.contractId === chosen.request.contractId
     )
     const leg = request?.transferLegs.find(
-        (candidate) => candidate.transferLegId === transferLegId
+        (candidate) => candidate.transferLegId === chosen.leg.transferLegId
     )
     return request && leg ? { request, leg } : undefined
 }
@@ -96,17 +102,17 @@ export function AllocationChoiceDialog({
     holdings: Holdings
     onClose: () => void
 }) {
-    const { choice } = choosing
+    const { choice, allocationCid } = choosing
     const create = useCreateAllocation()
     const withdraw = useWithdrawAllocation()
     const mutation = choice === 'Allocate' ? create : withdraw
     const queryClient = useQueryClient()
     const texts = TEXTS[choice]
 
-    // The dialog opens from a row, so the leg is there at first. Keep the
-    // last one found to describe it once the data no longer has it.
+    // Describe the leg as last found, starting from the clicked row, so the
+    // dialog still shows it once the data no longer has it.
     const current = find(pending, choosing)
-    const [shown, setShown] = useState(current!)
+    const [shown, setShown] = useState<Target>(current ?? choosing)
     if (
         current &&
         (current.request !== shown.request || current.leg !== shown.leg)
@@ -129,6 +135,14 @@ export function AllocationChoiceDialog({
         }
         const offer = legOffer(partyId, current.request, current.leg, holdings)
         if (offer.action !== choice) return texts.gone
+        if (
+            choice === 'Withdraw' &&
+            !current.leg.allocations.some(
+                ({ contractId }) => contractId === allocationCid
+            )
+        ) {
+            return REPLACED
+        }
         return offer.blocked && BLOCKS[offer.blocked]
     }
 
@@ -143,7 +157,8 @@ export function AllocationChoiceDialog({
         if (choice === 'Withdraw') {
             return withdraw.mutateAsync({
                 party: partyId,
-                contractId: leg.allocations[0]!.contractId,
+                // `withheld` checked that the leg still has it.
+                contractId: allocationCid!,
                 instrumentId: leg.transferLeg.instrumentId,
             })
         }
