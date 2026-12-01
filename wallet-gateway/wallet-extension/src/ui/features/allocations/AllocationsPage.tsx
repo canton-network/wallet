@@ -2,8 +2,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {
-    allocationLegAction,
-    getInsufficientLegIds,
     useAggregatedHoldings,
     useAllocationRequests,
     type AllocationLeg,
@@ -23,13 +21,11 @@ import { PageLoader } from '@/ui/components/feedback.tsx'
 import { PartyPage } from '@/ui/components/PartyPage.tsx'
 import { useHasExpired, useSymbol } from '@/ui/features/transfers/index.ts'
 
-import { AllocationChoiceDialog } from './AllocationChoiceDialog.tsx'
-
-interface Choosing {
-    request: AllocationRequest
-    leg: AllocationLeg
-    choice: AllocationLegAction
-}
+import {
+    AllocationChoiceDialog,
+    type Choosing,
+} from './AllocationChoiceDialog.tsx'
+import { legOffer, type Holdings, type LegOffer } from './leg-offer.ts'
 
 export function AllocationsPage() {
     return (
@@ -44,59 +40,74 @@ function Requests({ partyId }: { partyId: string }) {
     const holdings = useAggregatedHoldings(partyId)
     const [choosing, setChoosing] = useState<Choosing>()
 
-    if (pending.error) {
-        return (
-            <Alert
-                severity="error"
-                action={
-                    <Button
-                        color="inherit"
-                        size="small"
-                        onClick={pending.refetch}
-                    >
-                        Retry
-                    </Button>
-                }
-            >
-                Couldn't load the allocation requests. {pending.error.message}
-            </Alert>
-        )
-    }
-    if (pending.isLoading) return <PageLoader />
-
     return (
         <>
-            {pending.requests.length === 0 && (
-                <Alert severity="info">
-                    No allocation requests include your party.
+            {pending.error ? (
+                <Alert
+                    severity="error"
+                    action={
+                        <Button
+                            color="inherit"
+                            size="small"
+                            onClick={pending.refetch}
+                        >
+                            Retry
+                        </Button>
+                    }
+                >
+                    Couldn't load the allocation requests.{' '}
+                    {pending.error.message}
                 </Alert>
+            ) : pending.isLoading ? (
+                <PageLoader />
+            ) : (
+                <>
+                    {holdings.error && (
+                        <Alert
+                            severity="warning"
+                            action={
+                                <Button
+                                    color="inherit"
+                                    size="small"
+                                    onClick={() => void holdings.refetch()}
+                                >
+                                    Retry
+                                </Button>
+                            }
+                        >
+                            Couldn't load your party's assets, so Allocate waits
+                            for them. {holdings.error.message}
+                        </Alert>
+                    )}
+                    {pending.requests.length === 0 && (
+                        <Alert severity="info">
+                            No allocation requests include your party.
+                        </Alert>
+                    )}
+                    {pending.requests.map((request) => (
+                        <RequestCard
+                            key={request.contractId}
+                            partyId={partyId}
+                            request={request}
+                            holdings={holdings}
+                            onChoose={(leg, choice) =>
+                                setChoosing({
+                                    requestId: request.contractId,
+                                    transferLegId: leg.transferLegId,
+                                    choice,
+                                })
+                            }
+                        />
+                    ))}
+                </>
             )}
-            {pending.requests.map((request) => (
-                <RequestCard
-                    key={request.contractId}
-                    partyId={partyId}
-                    request={request}
-                    // Until the holdings load, the ledger checks the balance.
-                    insufficientLegIds={
-                        holdings.isLoading || holdings.isError
-                            ? new Set()
-                            : getInsufficientLegIds(
-                                  partyId,
-                                  request.transferLegs,
-                                  holdings.instruments
-                              )
-                    }
-                    onChoose={(leg, choice) =>
-                        setChoosing({ request, leg, choice })
-                    }
-                />
-            ))}
+            {/* Mounted whatever the reads show, so a call's outcome stays. */}
             {choosing && (
                 <AllocationChoiceDialog
                     partyId={partyId}
-                    request={choosing.request}
-                    leg={choosing.leg}
-                    choice={choosing.choice}
+                    choosing={choosing}
+                    pending={pending}
+                    holdings={holdings}
                     onClose={() => setChoosing(undefined)}
                 />
             )}
@@ -107,12 +118,12 @@ function Requests({ partyId }: { partyId: string }) {
 function RequestCard({
     partyId,
     request,
-    insufficientLegIds,
+    holdings,
     onChoose,
 }: {
     partyId: string
     request: AllocationRequest
-    insufficientLegIds: ReadonlySet<string>
+    holdings: Holdings
     onChoose: (leg: AllocationLeg, choice: AllocationLegAction) => void
 }) {
     const { settlement } = request
@@ -146,14 +157,7 @@ function RequestCard({
                             key={leg.transferLegId}
                             partyId={partyId}
                             leg={leg}
-                            action={allocationLegAction(
-                                partyId,
-                                settlement,
-                                leg
-                            )}
-                            insufficient={insufficientLegIds.has(
-                                leg.transferLegId
-                            )}
+                            offer={legOffer(partyId, request, leg, holdings)}
                             onChoose={(choice) => onChoose(leg, choice)}
                         />
                     ))}
@@ -166,14 +170,12 @@ function RequestCard({
 function LegRow({
     partyId,
     leg,
-    action,
-    insufficient,
+    offer: { action, blocked },
     onChoose,
 }: {
     partyId: string
     leg: AllocationLeg
-    action: AllocationLegAction | undefined
-    insufficient: boolean
+    offer: LegOffer
     onChoose: (choice: AllocationLegAction) => void
 }) {
     const { sender, receiver, amount } = leg.transferLeg
@@ -185,7 +187,6 @@ function LegRow({
         : sends
           ? 'Not allocated'
           : 'Waiting for sender'
-    const lowBalance = action === 'Allocate' && insufficient
 
     return (
         <div>
@@ -204,13 +205,13 @@ function LegRow({
                 <Button
                     size="small"
                     sx={{ mt: 1 }}
-                    disabled={lowBalance}
+                    disabled={blocked !== undefined}
                     onClick={() => onChoose(action)}
                 >
                     {action}
                 </Button>
             )}
-            {lowBalance && (
+            {blocked === 'insufficient' && (
                 <Typography variant="body2" color="warning.main">
                     Your party's available balance is too low to allocate this
                     transfer.
