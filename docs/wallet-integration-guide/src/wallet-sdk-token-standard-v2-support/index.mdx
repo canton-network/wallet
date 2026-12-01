@@ -579,7 +579,6 @@ await sdk.ledger
 - Allocations authorize legs by account and leg side instead of one party and one leg.
 - `withdraw` and `cancel` take `actors`.
 - `scan` changed. In v1 you pass `partyId` and `transferLegIds`, and it returns the allocations keyed by transfer leg id. In v2 you also pass the `settlement`, it only returns allocations for that settlement, and it returns a list.
-- New in v2: `instruction.*`, `request.*` (beyond `pending`), and `settlement.factory`.
 
 ## Holdings, transactions, assets, and find
 
