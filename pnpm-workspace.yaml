@@ -33,14 +33,14 @@ peerDependencyRules:
         openapi-typescript>typescript: '6'
 catalog:
     '@bitgo/sdk-lib-mpc': ^11.7.1
-    '@commander-js/extra-typings': ^15.0.0
-    '@commitlint/config-conventional': ^21.2.4
+    '@commander-js/extra-typings': ^15.1.0
+    '@commitlint/config-conventional': ^21.3.0
     '@daml/types': ^3.7.4
-    '@dfns/sdk': ^0.8.31
-    '@dfns/sdk-keysigner': ^0.8.31
+    '@dfns/sdk': ^0.8.38
+    '@dfns/sdk-keysigner': ^0.8.38
     '@emotion/react': ^11.14.0
     '@emotion/styled': ^11.14.1
-    '@fireblocks/ts-sdk': ^36.2.0
+    '@fireblocks/ts-sdk': ^37.0.0
     '@fontsource/inter': ^5.3.0
     '@inquirer/prompts': ^8.8.1
     '@lit/react': ^1.0.8
@@ -54,7 +54,7 @@ catalog:
     '@mui/system': ^9.6.0
     '@mui/x-date-pickers': ^9.18.0
     '@nx/js': 24.1.0
-    '@nx/oxlint': 24.0.6
+    '@nx/oxlint': 24.1.0
     '@nx/playwright': 24.1.0
     '@nx/storybook': 24.1.0
     '@nx/vitest': 24.1.0
@@ -67,7 +67,7 @@ catalog:
     '@protobuf-ts/runtime': ^2.11.1
     '@protobuf-ts/runtime-rpc': ^2.11.1
     '@reown/walletkit': ^1.7.0
-    '@scalar/json-magic': ^0.23.1
+    '@scalar/json-magic': ^0.24.0
     '@scalar/openapi-parser': ^0.29.29
     '@scalar/openapi-types': ^0.9.10
     '@storybook/addon-a11y': ^10.6.9
@@ -99,8 +99,8 @@ catalog:
     '@types/tar-fs': ^2.0.4
     '@typescript/native': npm:typescript@^7.0.2
     '@vitejs/plugin-react': ^6.3.0
-    '@vitest/browser-playwright': ^5.0.5
-    '@vitest/coverage-v8': ^5.0.5
+    '@vitest/browser-playwright': ^5.1.2
+    '@vitest/coverage-v8': ^5.1.2
     '@walletconnect/core': ^2.26.1
     '@walletconnect/sign-client': ^2.26.1
     '@walletconnect/types': ^2.26.1
@@ -114,8 +114,8 @@ catalog:
     bip39: ^3.1.2
     bootstrap: ^5.3.9
     camelcase-keys: ^10.0.3
-    commander: ^15.0.0
-    commitlint: ^21.2.4
+    commander: ^15.1.0
+    commitlint: ^21.3.0
     cors: ^2.8.6
     ctrf: ^0.6.0
     date-fns: ^4.4.0
@@ -138,8 +138,8 @@ catalog:
     openapi-fetch: ^0.17.0
     openapi-ts-router: ^0.4.1
     openapi-typescript: ^7.13.0
-    oxfmt: ^0.80.0
-    oxlint: ^1.95.0
+    oxfmt: ^0.81.0
+    oxlint: ^1.96.0
     oxlint-tsgolint: ^7.0.2009
     pg: ^8.23.1
     pino: ^10.4.0
@@ -169,12 +169,16 @@ catalog:
     vite: ^8.4.0
     vite-express: ^0.22.1
     vite-plugin-dts: ^5.1.2
-    vitest: ^5.0.5
+    vitest: ^5.1.2
     web-ext: ^10.7.0
     wxt: ^0.21.4
     yoctocolors: ^2.2.0
     zod: ^4.6.7
 overrides:
-    node-forge@<=1.4.0: ^1.4.1
-    undici@>=7.0.0 <7.30.1: ^7.30.1
+    # Avoid the TypeScript 7.1 prerelease peer introduced in typescript-eslint 8.73.
+    '@typescript-eslint/type-utils': 8.72.1
+    '@typescript-eslint/utils': 8.72.1
+    # Keep these development-only consumers on a glob release with the security fixes.
+    '@joshwooding/vite-plugin-react-docgen-typescript>glob': ^14.0.0
+    'archiver-utils>glob': ^14.0.0
     uuid@<11.1.1: ^11.1.1
