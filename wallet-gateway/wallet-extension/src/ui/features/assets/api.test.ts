@@ -15,6 +15,8 @@ const asset = (admin: string, id: string, symbol: string): TokenAsset => ({
     admin,
     registryUrl: 'http://registry.test',
     capabilities: {} as TokenAsset['capabilities'],
+    decimals: 10,
+    paused: false,
 })
 
 const wallet = (
