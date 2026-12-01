@@ -4,10 +4,10 @@ description: 'Connection, account, and transaction events emitted by the dApp SD
 ---
 
 The dApp SDK emits events so your UI can stay in sync with the wallet's state. Subscribe
-with the `on*` functions and unsubscribe with the matching `off*` function. For usage
+with the `on*` functions and unsubscribe with the matching `removeOn*` function. For usage
 examples, see [Handle Events](../guides/handle-events.mdx).
 
-## `onStatusChanged(handler)` / `offStatusChanged(handler)`
+## `onStatusChanged(handler)` / `removeOnStatusChanged(handler)`
 
 Fires when the connection status or session state changes.
 
@@ -15,7 +15,7 @@ Fires when the connection status or session state changes.
 | ------------------------ | --------- | -------------------------------------- |
 | `connection.isConnected` | `boolean` | Whether a session is currently active. |
 
-## `onAccountsChanged(handler)` / `offAccountsChanged(handler)`
+## `onAccountsChanged(handler)` / `removeOnAccountsChanged(handler)`
 
 Fires when accounts are added or removed, or the primary account changes.
 
@@ -23,7 +23,7 @@ Fires when accounts are added or removed, or the primary account changes.
 | ---------- | ----------- | --------------------------- |
 | `accounts` | `Account[]` | The current set of parties. |
 
-## `onTxChanged(handler)` / `offTxChanged(handler)`
+## `onTxChanged(handler)` / `removeOnTxChanged(handler)`
 
 Fires as a transaction submitted via `prepareExecute` moves through its lifecycle.
 

@@ -5,10 +5,12 @@ import { test, expect } from '@canton-network/core-wallet-test-utils'
 import type { Page } from '@playwright/test'
 
 import {
+    clickCreatePingContract,
     connectPingDapp,
     connectWalletGateway,
     createPingDappWalletGateway,
     DAPP_API_PORT,
+    DAPP_API_URL,
     DAPP_URL,
     expectDappConnected,
     expectDappDisconnected,
@@ -157,6 +159,32 @@ test('connection status handling edge cases', async ({ page: dappPage }) => {
         await disconnectButton.click()
         await expectDappDisconnected(dappPage)
     })
+})
+
+test('a token the gateway rejects disconnects the dApp', async ({
+    page: dappPage,
+}) => {
+    const wg = createPingDappWalletGateway(dappPage)
+    await connectPingDapp(wg, dappPage)
+    await wg.createWalletIfNotExists({
+        partyHint: `rejected-${Date.now()}`,
+        signingProvider: 'wallet-kernel',
+        primary: true,
+    })
+
+    await test.step('the gateway rejects the token, as once it expired', async () => {
+        await dappPage.route(`${DAPP_API_URL}**`, (route) =>
+            route.continue({
+                headers: {
+                    ...route.request().headers(),
+                    authorization: 'Bearer rejected',
+                },
+            })
+        )
+    })
+
+    await clickCreatePingContract(dappPage)
+    await expectDappDisconnected(dappPage)
 })
 
 test('popup opens with correct userUrl after reconnect', async ({

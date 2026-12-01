@@ -45,7 +45,7 @@ const handler = (accounts) => {
 }
 
 sdk.onAccountsChanged(handler)
-// On unmount: sdk.offAccountsChanged(handler)
+// On unmount: sdk.removeOnAccountsChanged(handler)
 ```
 
 ## Read the active network

@@ -301,6 +301,46 @@ describe('DiscoveryClient', () => {
         })
     })
 
+    describe('endSession', () => {
+        it('forgets the session without asking the wallet', async () => {
+            const adapter = makeAdapter('wallet-a')
+            const client = await makeClient({ adapters: [adapter] })
+            await connectClient(client, 'wallet-a')
+            const handler = vi.fn()
+            client.on('discovery:disconnected', handler)
+
+            client.endSession()
+
+            expect(adapter._provider.request).not.toHaveBeenCalledWith({
+                method: 'disconnect',
+            })
+            expect(adapter.teardown).toHaveBeenCalled()
+            expect(client.getActiveSession()).toBeNull()
+            expect(handler).toHaveBeenCalledWith({ providerId: 'wallet-a' })
+        })
+
+        it('keeps a session connected while an earlier one was disconnecting', async () => {
+            const adapterA = makeAdapter('wallet-a')
+            const adapterB = makeAdapter('wallet-b')
+            const client = await makeClient({ adapters: [adapterA, adapterB] })
+            await connectClient(client, 'wallet-a')
+            let finishDisconnect = () => {}
+            adapterA._provider.request.mockReturnValueOnce(
+                new Promise<void>((resolve) => {
+                    finishDisconnect = resolve
+                })
+            )
+
+            const disconnecting = client.disconnect()
+            await connectClient(client, 'wallet-b')
+            finishDisconnect()
+            await disconnecting
+
+            expect(client.getActiveSession()?.providerId).toBe('wallet-b')
+            expect(adapterB.teardown).not.toHaveBeenCalled()
+        })
+    })
+
     describe('events', () => {
         it('on returns unscribe function to stop future events', async () => {
             const adapter = makeAdapter('wallet-a')

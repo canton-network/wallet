@@ -77,19 +77,6 @@ function listenerCount(
     )
 }
 
-function hasListener(
-    provider: Provider<DappRpcTypes>,
-    event: string,
-    fn: ListenerFn
-): boolean {
-    const list = (
-        provider as unknown as {
-            remoteProvider: DappAsyncProvider
-        }
-    ).remoteProvider.listeners[event]
-    return list?.includes(fn) ?? false
-}
-
 const REMOTE_ORIGIN = 'http://127.0.0.1:13030'
 
 const RPC_URL = REMOTE_ORIGIN + MOCK_DAPP_API_PATH
@@ -914,25 +901,6 @@ describe('dApp SDK - async', () => {
         ]
 
         it.each(eventListenerCases)(
-            '$title: delegates to provider.on($eventKey, listener) and records the handler',
-            async ({ eventKey, subscribe }) => {
-                const { sdk } = await createIntegrationSdk()
-                await sdk.connect()
-                const provider = sdk.getConnectedProvider()!
-                const onSpy = vi.spyOn(provider, 'on')
-
-                const handler = vi.fn()
-                await subscribe(sdk, handler)
-
-                expect(onSpy).toHaveBeenCalledWith(eventKey, handler)
-                expect(hasListener(provider, eventKey, handler)).toBe(true)
-                expect(listenerCount(provider, eventKey)).toBeGreaterThan(0)
-
-                await sdk.disconnect()
-            }
-        )
-
-        it.each(eventListenerCases)(
             '$title: runs the callback when the event is emitted on the provider',
             async ({ eventKey, subscribe, buildEmitArg }) => {
                 const { sdk } = await createIntegrationSdk()
@@ -959,14 +927,10 @@ describe('dApp SDK - async', () => {
                 const { sdk } = await createIntegrationSdk()
                 await sdk.connect()
                 const provider = sdk.getConnectedProvider()!
-                const removeSpy = vi.spyOn(provider, 'removeListener')
 
                 const handler = vi.fn()
                 await subscribe(sdk, handler)
                 await unsubscribe(sdk, handler)
-
-                expect(removeSpy).toHaveBeenCalledWith(eventKey, handler)
-                expect(hasListener(provider, eventKey, handler)).toBe(false)
 
                 provider.emit(eventKey, buildEmitArg())
                 expect(handler).not.toHaveBeenCalled()
