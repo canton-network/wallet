@@ -11,6 +11,10 @@ const DEFAULT_REGISTRIES: Registries = {
     'canton:localnet': ['http://scan.localhost:4000'],
 }
 
+export function defaultRegistryUrls(networkId: string): readonly string[] {
+    return DEFAULT_REGISTRIES[networkId] ?? []
+}
+
 /**
  * The token standard registries the wallet SDK reads from, per network.
  * Every method throws `VaultLockedError` while locked. The writes save and
@@ -65,7 +69,7 @@ export function createRegistryStore(
         },
         restoreDefaults(networkId) {
             return edit(networkId, (urls) =>
-                withUrls(urls, DEFAULT_REGISTRIES[networkId] ?? [])
+                withUrls(urls, defaultRegistryUrls(networkId))
             )
         },
     }

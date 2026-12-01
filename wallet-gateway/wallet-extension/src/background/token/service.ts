@@ -27,7 +27,7 @@ import type { AuthContextStore } from '../auth-context.ts'
 import type { PrepareExecuteParams } from '../controllers/dapp/rpc-gen/typings.ts'
 import type { TransactionSubmitter } from '../controllers/user/transactions.ts'
 import type { ExtensionStore, WalletStore } from '../store/index.ts'
-import type { RegistryStore } from '../store/registries.ts'
+import { defaultRegistryUrls, type RegistryStore } from '../store/registries.ts'
 import { prepareTransaction } from '../transactions/prepare.ts'
 import { actingParty, submitTransaction } from '../transactions/submit.ts'
 import { TX_APPROVAL_TIMEOUT_MS } from '../tx-approval.ts'
@@ -117,15 +117,15 @@ export type TokenService = {
             list(): Promise<RegistryList>
             /**
              * Adds the registry once it answers with valid metadata. Rejects
-             * an invalid URL, one already listed, and a registry with the
-             * admin party of a listed one. When the registry gives no
+             * an invalid URL, one already listed, or an admin party that
+             * cannot be verified as unique. When the new registry gives no
              * response, rejects with an error that `isRegistryUnreachable`
              * accepts.
              */
             add(networkId: string, url: string): Promise<void>
             /** `url` as `list` returned it. */
             remove(networkId: string, url: string): Promise<void>
-            /** Adds back the network's default registries it lacks. */
+            /** Adds missing defaults only if they do not duplicate an admin party. */
             restoreDefaults(networkId: string): Promise<void>
         }
         /**
@@ -272,6 +272,26 @@ async function registryEntry(url: string): Promise<RegistryEntry> {
         return { url, adminId: await registryAdmin(url) }
     } catch (cause) {
         return { url, error: messageOf(cause) }
+    }
+}
+
+async function assertUniqueRegistryAdmin(
+    url: string,
+    listedUrls: readonly string[]
+): Promise<void> {
+    const adminId = await registryAdmin(url)
+    const entries = await Promise.all(listedUrls.map(registryEntry))
+    const twin = entries.find((entry) => entry.adminId === adminId)
+    if (twin) {
+        throw new Error(
+            `${twin.url} already lists the instruments of ${adminId}`
+        )
+    }
+    const unverified = entries.find((entry) => entry.adminId === undefined)
+    if (unverified) {
+        throw new Error(
+            `Couldn't verify the admin party for ${unverified.url}. Check that registry and try again.`
+        )
     }
 }
 
@@ -438,18 +458,23 @@ export function createTokenService({
         if (urls.includes(normalized)) {
             throw new Error(`${normalized} is already in the list`)
         }
-        const adminId = await registryAdmin(normalized)
-        // The wallet finds an instrument by its admin party, so a second
-        // registry of one admin would hide one of the two.
-        const twin = (await Promise.all(urls.map(registryEntry))).find(
-            (entry) => entry.adminId === adminId
-        )
-        if (twin) {
-            throw new Error(
-                `${twin.url} already lists the instruments of ${adminId}`
-            )
-        }
+        await assertUniqueRegistryAdmin(normalized, urls)
         await registries.add(networkId, normalized)
+    }
+
+    async function restoreDefaultRegistries(networkId: string): Promise<void> {
+        const urls = [...(await registries.forNetwork(networkId))]
+        const missing = defaultRegistryUrls(networkId).filter(
+            (url) => !urls.includes(url)
+        )
+        if (missing.length === 0) return
+
+        for (const url of missing) {
+            // A default can be restored offline when it will be the only registry.
+            if (urls.length > 0) await assertUniqueRegistryAdmin(url, urls)
+            urls.push(url)
+        }
+        await registries.restoreDefaults(networkId)
     }
 
     async function signedIn(): Promise<SignedIn> {
@@ -891,7 +916,7 @@ export function createTokenService({
                     }),
                 restoreDefaults: (networkId) =>
                     writeRegistries(networkId, () =>
-                        registries.restoreDefaults(networkId)
+                        restoreDefaultRegistries(networkId)
                     ),
             },
             transfer: {
