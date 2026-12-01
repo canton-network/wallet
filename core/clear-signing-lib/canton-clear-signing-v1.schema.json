@@ -44,6 +44,20 @@
             "description": "What the descriptor binds to. Its one member names the kind of binding.",
 
             "properties": {
+                "preparedTransaction": {
+                    "$ref": "#/$defs/preparedTransaction"
+                }
+            },
+            "required": ["preparedTransaction"],
+            "additionalProperties": false
+        },
+
+        "preparedTransaction": {
+            "title": "Prepared Transaction",
+            "type": "object",
+            "description": "Binding for a Canton prepared transaction.",
+
+            "properties": {
                 "template": {
                     "$ref": "#/$defs/template"
                 }
@@ -83,6 +97,20 @@
 
         "display": {
             "title": "Display",
+            "type": "object",
+            "description": "How the bound payload is shown.",
+
+            "properties": {
+                "formats": {
+                    "$ref": "#/$defs/formats"
+                }
+            },
+            "required": ["formats"],
+            "additionalProperties": false
+        },
+
+        "formats": {
+            "title": "Formats",
             "type": "object",
             "description": "How the operations on the template are shown.",
 

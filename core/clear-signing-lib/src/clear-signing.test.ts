@@ -232,6 +232,40 @@ describe('meta-schema', () => {
         expect(schema.version).toBe('0.1.0')
     })
 
+    it('envelopes the template binding under context.preparedTransaction', () => {
+        expect(schema.$defs.context.required).toEqual(['preparedTransaction'])
+        expect(schema.$defs.context.additionalProperties).toBe(false)
+        expect(schema.$defs.context.properties).toEqual({
+            preparedTransaction: { $ref: '#/$defs/preparedTransaction' },
+        })
+
+        expect(schema.$defs.preparedTransaction.required).toEqual(['template'])
+        expect(schema.$defs.preparedTransaction.additionalProperties).toBe(
+            false
+        )
+        expect(schema.$defs.preparedTransaction.properties).toEqual({
+            template: { $ref: '#/$defs/template' },
+        })
+    })
+
+    it('wraps create and exercises under display.formats', () => {
+        expect(schema.$defs.display.required).toEqual(['formats'])
+        expect(schema.$defs.display.additionalProperties).toBe(false)
+        expect(schema.$defs.display.properties).toEqual({
+            formats: { $ref: '#/$defs/formats' },
+        })
+
+        expect(Object.keys(schema.$defs.formats.properties)).toEqual([
+            'create',
+            'exercises',
+        ])
+        expect(schema.$defs.formats.anyOf).toEqual([
+            { required: ['create'] },
+            { required: ['exercises'] },
+        ])
+        expect(schema.$defs.formats.additionalProperties).toBe(false)
+    })
+
     // The schema checks a path's root only. The step syntax is in the README,
     // and a processor enforces it, so malformed steps are not tested here.
     describe('path roots', () => {

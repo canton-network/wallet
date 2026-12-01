@@ -89,13 +89,13 @@ An implementation reads a descriptor's `$schema` first. A descriptor whose `$sch
 
 A descriptor does not name a payload kind. Its `context` names what it binds to, and each payload kind is described by descriptors with a particular binding:
 
-| Payload `kind`                | Descriptor binding | Binds to                                            |
-| ----------------------------- | ------------------ | --------------------------------------------------- |
-| `canton-prepared-transaction` | `context.template` | each root node whose template ID equals the binding |
+| Payload `kind`                | Descriptor binding            | Binds to                                           |
+| ----------------------------- | ----------------------------- | -------------------------------------------------- |
+| `canton-prepared-transaction` | `context.preparedTransaction` | each root node whose template ID equals `template` |
 
 A new payload kind that is described by descriptors adds a binding of its own, as a new member of `context`.
 
-For a prepared transaction, a descriptor of a supported schema binds to a root when `context.template.packageId`, `moduleName` and `entityName` all equal that root's template ID. A descriptor that binds to no root is ignored. A descriptor that binds to a root and is not valid leaves that root `invalid`. A second descriptor for a template that is already bound also leaves that root `invalid`.
+For a prepared transaction, a descriptor of a supported schema binds to a root when `context.preparedTransaction.template`'s `packageId`, `moduleName` and `entityName` all equal that root's template ID. A descriptor that binds to no root is ignored. A descriptor that binds to a root and is not valid leaves that root `invalid`. A second descriptor for a template that is already bound also leaves that root `invalid`.
 
 The description is only as trustworthy as its binding to what is signed. An implementation describes the transaction only when it hashes to `preparedTransactionHash` under `hashingSchemeVersion`.
 
@@ -218,7 +218,7 @@ Text shown to the user, which is every label, intent, enum entry, `publisher` an
 
 ### `context`
 
-`context` has exactly one member, whose name is the kind of binding. A descriptor for another payload kind would bind with a member of its own. The only binding today is `template`, used for `canton-prepared-transaction` payloads. It names one Daml template:
+`context` has exactly one member, whose name is the kind of binding. A descriptor for another payload kind would bind with a member of its own. The only binding today is `preparedTransaction`, used for `canton-prepared-transaction` payloads. It holds a `template` naming one Daml template:
 
 - `packageId`, the package ID as 64 lowercase hex digits;
 - `moduleName`, the dotted module name, such as `Splice.ExternalPartyAmuletRules`;
@@ -236,7 +236,9 @@ The descriptor binds to a root when all three equal the root's template ID.
 
 ### `display`
 
-`display` has `create`, one operation for a root that creates the template, and `exercises`, a list of one or more entries for roots that exercise a choice on it. At least one of the two is present.
+`display` has `formats`, leaving room for future siblings such as `definitions` without breaking existing descriptors, as in ERC-7730.
+
+For a prepared transaction, `display.formats` has `create`, one operation for a root that creates the template, and `exercises`, a list of one or more entries for roots that exercise a choice on it. At least one of the two is present.
 
 An exercise entry is an operation with a `choice`, the choice's name, and an optional `interface`. `interface` has `moduleName` and `entityName`, and an optional `packageId`. A root is worded by:
 
@@ -338,7 +340,7 @@ A signature shows who signed. Whether to trust the signer is the implementation'
 
 The schema's `$defs` come in two groups:
 
-- Specific to prepared transactions: `context`, `template`, `display`, `choice`, `exercise`, `interface`, `path` and `createPath`.
+- Specific to prepared transactions: `context`, `preparedTransaction`, `template`, `display`, `formats`, `choice`, `exercise`, `interface`, `path` and `createPath`.
 - Independent of the payload: `metadata`, `enums`, `operation`, `field`, `formatName`, `enumParameters`, `signatures`, `signature`, `identifier`, `displayText` and `stableIntent`. These are meant to be shared by descriptors for future payload kinds. Their formats are defined on Daml value kinds.
 
 ### Validating
