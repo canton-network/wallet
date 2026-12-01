@@ -4,5 +4,5 @@
 export { IncomingTransfersPage } from './IncomingTransfersPage.tsx'
 export { OutgoingTransfersPage } from './OutgoingTransfersPage.tsx'
 export { SendPage } from './SendPage.tsx'
-export { hasExpired, useHasExpired } from './useHasExpired.ts'
+export { useHasExpired } from './useHasExpired.ts'
 export { useSymbol } from './useSymbol.ts'
