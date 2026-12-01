@@ -18,7 +18,11 @@ import { loadAuthedStore } from './index.ts'
 import { createWalletStore } from './wallet-store.ts'
 
 const PASSWORD = 'first password 1'
-const CONTEXT = { userId: 'alice', accessToken: 'alice-token' }
+const CONTEXT = {
+    userId: 'alice',
+    accessToken: 'alice-token',
+    identityProviderId: 'idp-mock-oauth',
+}
 const NETWORK_ID = 'canton:local-oauth'
 
 // The store finds the current network through the session with this token.

@@ -134,6 +134,7 @@ describe('schema mappers', () => {
             }
 
             const table = fromWallet(wallet, 'user-1')
+            expect(table).not.toHaveProperty('rights')
             expect(table.primary).toBe(1)
             expect(table.disabled).toBe(1)
             expect(table.isAuthParty).toBe(0)

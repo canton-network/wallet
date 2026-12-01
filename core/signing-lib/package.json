@@ -1,6 +1,6 @@
 {
     "name": "@canton-network/core-signing-lib",
-    "version": "1.19.0",
+    "version": "1.20.0",
     "description": "Core library for signing driver implementations",
     "homepage": "https://github.com/canton-network/wallet/tree/main/core/signing-lib#readme",
     "bugs": {

@@ -1,6 +1,6 @@
 {
     "name": "@canton-network/core-splice-client",
-    "version": "2.5.0",
+    "version": "2.6.0",
     "description": "Typescript Client for the multiple Canton Network APIs",
     "homepage": "https://github.com/canton-network/wallet/tree/main/core/splice-client#readme",
     "bugs": {

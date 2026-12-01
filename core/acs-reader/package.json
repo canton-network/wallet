@@ -1,6 +1,6 @@
 {
     "name": "@canton-network/core-acs-reader",
-    "version": "1.27.0",
+    "version": "1.28.0",
     "description": "Reader for active contract set (ACS) data from the Canton ledger, providing functions to retrieve and process active contract information for specified filters.",
     "homepage": "https://github.com/canton-network/wallet/tree/main/core/acs-reader#readme",
     "bugs": {

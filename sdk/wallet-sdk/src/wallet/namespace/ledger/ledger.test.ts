@@ -49,10 +49,6 @@ vi.doMock('@canton-network/core-acs-reader', () => ({
     ACSReader: MockACSReader,
 }))
 
-vi.doMock('../transactions/signed.ts', () => ({
-    SignedTransaction: MockSignedTransaction,
-}))
-
 vi.doMock('../transactions/prepared.ts', () => ({
     PreparedTransaction: MockPreparedTransaction,
 }))

@@ -1,18 +1,21 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import type { AuthContext } from '@canton-network/core-wallet-auth'
 import type { Wallet } from '@canton-network/core-wallet-store'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { AuthContextStore } from '../auth-context.ts'
+import type { AuthContextStore, SignedInContext } from '../auth-context.ts'
 import type { RegistryStore } from '../store/registries.ts'
 import { createTestWalletStore } from '../store/test-store.ts'
 import type { TokenSdk, TokenSdkConfig } from './sdk.ts'
 import { createTokenService } from './service.ts'
 
 const networkId = 'canton:localnet'
-const context: AuthContext = { userId: 'alice', accessToken: 'alice-token' }
+const context: SignedInContext = {
+    userId: 'alice',
+    accessToken: 'alice-token',
+    identityProviderId: 'idp-mock-oauth',
+}
 const registryUrls = ['http://scan.localhost:4000']
 
 const wallet: Wallet = {
@@ -143,7 +146,11 @@ describe('createTokenService', () => {
         authContext.load = async () =>
             loads++ === 0
                 ? context
-                : { userId: 'bob', accessToken: 'bob-token' }
+                : {
+                      userId: 'bob',
+                      accessToken: 'bob-token',
+                      identityProviderId: 'idp-mock-oauth',
+                  }
 
         await tokenService.token.v1.utxos.list({ partyId: wallet.partyId })
 

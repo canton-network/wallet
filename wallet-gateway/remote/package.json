@@ -1,6 +1,6 @@
 {
     "name": "@canton-network/wallet-gateway-remote",
-    "version": "1.15.0",
+    "version": "1.16.0",
     "description": "A server-side Wallet Gateway implementation over HTTP",
     "homepage": "https://github.com/canton-network/wallet/tree/main/wallet-gateway/remote#readme",
     "bugs": {
@@ -50,6 +50,7 @@
         "@canton-network/core-signing-bitgo": "workspace:",
         "@canton-network/core-signing-blockdaemon": "workspace:",
         "@canton-network/core-signing-dfns": "workspace:",
+        "@canton-network/core-signing-dsrv": "workspace:",
         "@canton-network/core-signing-fireblocks": "workspace:",
         "@canton-network/core-signing-internal": "workspace:",
         "@canton-network/core-signing-lib": "workspace:",

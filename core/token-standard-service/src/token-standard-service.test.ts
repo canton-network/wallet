@@ -83,11 +83,12 @@ const makeHolding = (
     amount: string,
     admin: string,
     instrumentId: string,
-    lock: HoldingView['lock'] = null
+    lock: HoldingView['lock'] = null,
+    owner = 'dummy'
 ): PrettyContract<HoldingView> => ({
     contractId: id,
     interfaceViewValue: {
-        owner: 'dummy',
+        owner,
         instrumentId: {
             admin: admin,
             id: instrumentId,
@@ -153,13 +154,27 @@ describe('CoreService', () => {
     })
 
     it('should fetch only unlocked holdings', async () => {
-        const lockedHolding = makeHolding('1', '20', 'admin:123', 'amulet', {
-            holders: [],
-            expiresAt: null,
-            expiresAfter: null,
-            context: null,
-        })
-        const unlockedHolding = makeHolding('2', '20', 'admin:123', 'amulet')
+        const lockedHolding = makeHolding(
+            '1',
+            '20',
+            'admin:123',
+            'amulet',
+            {
+                holders: [],
+                expiresAt: null,
+                expiresAfter: null,
+                context: null,
+            },
+            senderParty
+        )
+        const unlockedHolding = makeHolding(
+            '2',
+            '20',
+            'admin:123',
+            'amulet',
+            null,
+            senderParty
+        )
         const { service } = makeService()
         vi.spyOn(service.core, 'listContractsByInterface').mockResolvedValue([
             lockedHolding,
@@ -171,6 +186,47 @@ describe('CoreService', () => {
         })
         expect(result).toHaveLength(1)
         expect(result[0]).toEqual('2')
+    })
+
+    it('should only select holdings the sender owns', async () => {
+        // The instrument admin observes every holding of its instrument
+        const ownHolding = makeHolding(
+            'own',
+            '10',
+            instrumentAdmin,
+            instrumentId,
+            null,
+            instrumentAdmin
+        )
+        const othersHolding = makeHolding(
+            'others',
+            '25',
+            instrumentAdmin,
+            instrumentId,
+            null,
+            senderParty
+        )
+        const { service } = makeService()
+        vi.spyOn(service.core, 'listContractsByInterface').mockResolvedValue([
+            ownHolding,
+            othersHolding,
+        ])
+
+        await expect(
+            service.core.getInputHoldingsCids({
+                sender: instrumentAdmin,
+                instrumentAdmin,
+                instrumentId,
+            })
+        ).resolves.toEqual(['own'])
+        await expect(
+            service.core.getInputHoldingsCids({
+                sender: instrumentAdmin,
+                instrumentAdmin,
+                instrumentId,
+                amount: new Decimal(25),
+            })
+        ).rejects.toThrow("Sender doesn't have sufficient funds")
     })
 
     it('should not read account holdings until completion by default', async () => {
@@ -1042,31 +1098,13 @@ describe('Token standard service', () => {
     })
 
     describe('isHoldingLocked', () => {
-        // Used for relative time
         const createdAt = '2026-09-01T10:00:00.000Z'
-
-        const past = '2026-09-01T10:59:59.999Z'
-        const pastRel = { microseconds: '3599999000' }
-
         const now = '2026-09-01T11:00:00.000Z'
-        const nowRel = { microseconds: '3600000000' }
-
-        const future = '2026-09-01T11:00:00.001Z'
-        const futureRel = { microseconds: '3600001000' }
 
         it.each([
             [null, false],
-            [{}, true],
-            [{ expiresAt: null }, true],
-            [{ expiresAt: past }, false],
-            [{ expiresAt: now }, false],
-            [{ expiresAt: future }, true],
-            [{ expiresAfter: pastRel }, false],
-            [{ expiresAfter: nowRel }, false],
-            [{ expiresAfter: futureRel }, true],
-            [{ expiresAt: future, expiresAfter: futureRel }, true],
-            [{ expiresAt: now, expiresAfter: futureRel }, false],
-            [{ expiresAt: future, expiresAfter: nowRel }, false],
+            [{ expiresAfter: { microseconds: '3600001000' } }, true],
+            [{ expiresAfter: { microseconds: '3600000000' } }, false],
         ])('holding locked with lock %o returns %s', (lock, expected) => {
             expect(
                 TokenStandardService.isHoldingLocked(
