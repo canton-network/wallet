@@ -65,6 +65,10 @@ function fakeSdk(transferVersions = ['v1', 'v2']) {
             v1: {
                 utxos: { list: vi.fn(async () => [{ contractId: 'v1' }]) },
                 transfer: transfer(),
+                allocation: {
+                    instruction: { create: vi.fn(async () => command()) },
+                    withdraw: vi.fn(async () => command()),
+                },
             },
             v2: {
                 utxos: { list: vi.fn(async () => [{ contractId: 'v2' }]) },
@@ -73,6 +77,25 @@ function fakeSdk(transferVersions = ['v1', 'v2']) {
         },
     }
 }
+
+const allocationSpecification = (sender: string) => ({
+    settlement: {
+        executor: 'venue::1220',
+        settlementRef: { id: 'trade-1', cid: null },
+        requestedAt: '2026-01-01T00:00:00.000Z',
+        allocateBefore: '2026-01-02T00:00:00.000Z',
+        settleBefore: '2026-01-03T00:00:00.000Z',
+        meta: { values: {} },
+    },
+    transferLegId: 'leg-1',
+    transferLeg: {
+        sender,
+        receiver: 'bob::1220',
+        amount: '5',
+        instrumentId: amulet,
+        meta: { values: {} },
+    },
+})
 
 const transferParams = {
     sender: wallet.partyId,
@@ -1001,5 +1024,57 @@ describe('createTokenService', () => {
                 expect(execute).toHaveBeenCalledTimes(2)
             }
         )
+    })
+
+    describe('allocations', () => {
+        it('refuses a leg that the party doesn’t send', async () => {
+            const tokenService = await signedIn()
+
+            const error: unknown = await tokenService.token.allocation
+                .create({
+                    partyId: wallet.partyId,
+                    allocationSpecification:
+                        allocationSpecification('bob::1220'),
+                })
+                .catch((cause: unknown) => cause)
+
+            expect(isNotSubmitted(error)).toBe(true)
+            expect(
+                sdk.token.v1.allocation.instruction.create
+            ).not.toHaveBeenCalled()
+            expect(prepare).not.toHaveBeenCalled()
+        })
+
+        it('sends create and withdraw to their own SDK call', async () => {
+            const tokenService = await signedIn()
+            const spec = allocationSpecification(wallet.partyId)
+            const asset = expect.objectContaining({ ...amulet, registryUrl })
+
+            await tokenService.token.allocation.create({
+                partyId: wallet.partyId,
+                allocationSpecification: spec,
+            })
+            expect(
+                sdk.token.v1.allocation.instruction.create
+            ).toHaveBeenCalledWith({
+                allocationSpecification: spec,
+                asset,
+            })
+            expect(sdk.token.v1.allocation.withdraw).not.toHaveBeenCalled()
+
+            await tokenService.token.allocation.withdraw({
+                partyId: wallet.partyId,
+                contractId: 'allocation-1',
+                instrumentId: amulet,
+            })
+            expect(sdk.token.v1.allocation.withdraw).toHaveBeenCalledWith({
+                allocationCid: 'allocation-1',
+                asset,
+            })
+            expect(
+                sdk.token.v1.allocation.instruction.create
+            ).toHaveBeenCalledTimes(1)
+            expect(execute).toHaveBeenCalledTimes(2)
+        })
     })
 })
