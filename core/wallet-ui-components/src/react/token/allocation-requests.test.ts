@@ -37,19 +37,28 @@ const leg = (sender: string, receiver: string): TransferLeg => ({
 
 const request = (
     contractId: string,
-    transferLegs: Record<string, TransferLeg>
+    transferLegs: Record<string, TransferLeg>,
+    executor = settlement.executor
 ) =>
     ({
         contractId,
-        interfaceViewValue: { settlement, transferLegs, meta: { values: {} } },
+        interfaceViewValue: {
+            settlement: { ...settlement, executor },
+            transferLegs,
+            meta: { values: {} },
+        },
     }) as unknown as PrettyContract<AllocationRequestView>
 
-const allocation = (contractId: string, transferLegId: string) =>
+const allocation = (
+    contractId: string,
+    transferLegId: string,
+    executor = settlement.executor
+) =>
     ({
         contractId,
         interfaceViewValue: {
             allocation: {
-                settlement,
+                settlement: { ...settlement, executor },
                 transferLegId,
                 transferLeg: leg(alice, bob),
             },
@@ -84,6 +93,31 @@ describe('allocationRequests', () => {
                 ],
             },
         ])
+    })
+
+    it('keeps the allocations of two executors using the same reference apart', () => {
+        const otherVenue = 'other-venue::1220'
+        const requests = [
+            request('request-1', { 'leg-1': leg(alice, bob) }),
+            request('request-2', { 'leg-1': leg(alice, bob) }, otherVenue),
+        ]
+
+        const joined = allocationRequests(alice, requests, [
+            allocation('allocation-1', 'leg-1'),
+            allocation('allocation-2', 'leg-1', otherVenue),
+        ])
+
+        expect(
+            Object.fromEntries(
+                joined.map(({ contractId, transferLegs }) => [
+                    contractId,
+                    transferLegs[0]!.allocations.map((a) => a.contractId),
+                ])
+            )
+        ).toEqual({
+            'request-1': ['allocation-1'],
+            'request-2': ['allocation-2'],
+        })
     })
 })
 

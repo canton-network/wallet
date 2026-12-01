@@ -32,10 +32,12 @@ export interface AllocationRequest {
 export type AllocationLegAction = 'Allocate' | 'Withdraw'
 
 // Allocation requests and allocations are returned as separate contracts.
-// Use the settlement reference plus transfer leg ID as a stable join key so
-// each request leg can be decorated with any allocations already created.
+// Use the executor, settlement reference and transfer leg ID as a stable
+// join key so each request leg can be decorated with any allocations
+// already created. Two venues can use the same reference.
 function allocationKey(settlement: SettlementInfo, transferLegId: string) {
     return JSON.stringify([
+        settlement.executor,
         settlement.settlementRef.id,
         settlement.settlementRef.cid,
         transferLegId,
