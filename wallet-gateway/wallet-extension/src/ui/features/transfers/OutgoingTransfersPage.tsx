@@ -14,15 +14,15 @@ import { useState } from 'react'
 
 import { isActionable } from './is-actionable.ts'
 import { partyLabel } from './party-label.ts'
-import { PartyTransfersPage, TransferList } from './PartyTransfers.tsx'
+import { PartyPage, TransferList } from './PartyTransfers.tsx'
 import { TransferChoiceDialog } from './TransferChoiceDialog.tsx'
 import { useSymbol } from './useSymbol.ts'
 
 export function OutgoingTransfersPage() {
     return (
-        <PartyTransfersPage heading="Outgoing transfers">
+        <PartyPage heading="Outgoing transfers">
             {(partyId) => <Transfers partyId={partyId} />}
-        </PartyTransfersPage>
+        </PartyPage>
     )
 }
 

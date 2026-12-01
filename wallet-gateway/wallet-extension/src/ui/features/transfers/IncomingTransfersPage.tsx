@@ -15,7 +15,7 @@ import { useState } from 'react'
 
 import { isActionable } from './is-actionable.ts'
 import { partyLabel } from './party-label.ts'
-import { PartyTransfersPage, TransferList } from './PartyTransfers.tsx'
+import { PartyPage, TransferList } from './PartyTransfers.tsx'
 import { TransferChoiceDialog } from './TransferChoiceDialog.tsx'
 import { useHasExpired } from './useHasExpired.ts'
 import { useSymbol } from './useSymbol.ts'
@@ -24,9 +24,9 @@ type IncomingChoice = 'Accept' | 'Reject'
 
 export function IncomingTransfersPage() {
     return (
-        <PartyTransfersPage heading="Incoming transfers">
+        <PartyPage heading="Incoming transfers">
             {(partyId) => <Transfers partyId={partyId} />}
-        </PartyTransfersPage>
+        </PartyPage>
     )
 }
 

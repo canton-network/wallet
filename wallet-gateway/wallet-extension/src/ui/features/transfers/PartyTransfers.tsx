@@ -20,8 +20,8 @@ import { walletsQuery } from '@/ui/features/parties/index.ts'
 
 import { isActionable } from './is-actionable.ts'
 
-/** A transfers page for one of the user's parties, the primary by default. */
-export function PartyTransfersPage({
+/** A page for one of the user's parties, the primary by default. */
+export function PartyPage({
     heading,
     children,
 }: {
