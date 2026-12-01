@@ -2,17 +2,21 @@
 // SPDX-License-Identifier: Apache-2.0
 
 export type {
+    CreateAllocationParams,
     CreateTransferParams,
     ListHoldingsParams,
     TokenClient,
     TokenStandardVersion,
     TransferChoiceParams,
+    WithdrawAllocationParams,
 } from './client.ts'
 export { TokenProvider, type TokenProviderProps } from './TokenProvider.tsx'
 export type { TokenContextValue } from './TokenContext.ts'
 export { useTokenContext } from './useTokenContext.ts'
 export { tokenQueryKeys } from './query-keys.ts'
 export {
+    allocationRequestsQueryOptions,
+    allocationsQueryOptions,
     holdingsQueryOptions,
     pendingTransfersQueryOptions,
     pendingTransfersV2QueryOptions,
@@ -86,3 +90,21 @@ export {
     type ExerciseTransferArgs,
     type TransferInstructionChoice,
 } from './useExerciseTransfer.ts'
+export {
+    allocationLegAction,
+    allocationRequests,
+    getInsufficientLegIds,
+    type AllocationLeg,
+    type AllocationLegAction,
+    type AllocationRequest,
+} from './allocation-requests.ts'
+export {
+    useAllocationRequests,
+    type AllocationRequestsResult,
+} from './useAllocationRequests.ts'
+export {
+    useCreateAllocation,
+    useWithdrawAllocation,
+    type CreateAllocationArgs,
+    type WithdrawAllocationArgs,
+} from './useAllocationActions.ts'
