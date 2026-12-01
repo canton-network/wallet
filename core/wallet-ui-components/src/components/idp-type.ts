@@ -5,7 +5,7 @@ import type { Idp } from '@canton-network/core-wallet-user-rpc-client'
 
 /** How the UI names each identity provider type of the config */
 export const IDP_TYPE_LABELS: Record<Idp['type'], string> = {
-    oauth: 'OIDC',
+    oauth: 'OAuth',
     self_signed: 'Self-signed',
     self_issued: 'Self-issued',
 }

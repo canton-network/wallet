@@ -54,7 +54,7 @@ export const Default: Story = {
             await findByShadowText(canvasElement, 'Type')
         ).toBeInTheDocument()
         await expect(
-            await findByShadowText(canvasElement, 'OIDC')
+            await findByShadowText(canvasElement, 'OAuth')
         ).toBeInTheDocument()
         await expect(
             await findByShadowText(canvasElement, 'Issuer')
