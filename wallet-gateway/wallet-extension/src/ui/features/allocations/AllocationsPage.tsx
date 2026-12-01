@@ -92,9 +92,11 @@ function Requests({ partyId }: { partyId: string }) {
                             holdings={holdings}
                             onChoose={(leg, choice) =>
                                 setChoosing({
-                                    requestId: request.contractId,
-                                    transferLegId: leg.transferLegId,
+                                    request,
+                                    leg,
                                     choice,
+                                    allocationCid:
+                                        leg.allocations[0]?.contractId,
                                 })
                             }
                         />

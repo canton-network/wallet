@@ -1097,6 +1097,21 @@ describe('createTokenService', () => {
                         contractId: 'allocation-1',
                     } as never),
             ],
+            [
+                'an allocation without parameters',
+                (service: TokenService) =>
+                    service.token.allocation.create(undefined as never),
+            ],
+            [
+                'a withdrawal with null parameters',
+                (service: TokenService) =>
+                    service.token.allocation.withdraw(null as never),
+            ],
+            [
+                'a transfer choice with null parameters',
+                (service: TokenService) =>
+                    service.token.transfer.accept(null as never),
+            ],
         ])('refuses %s before preparing', async (_, call) => {
             const tokenService = await signedIn()
 
