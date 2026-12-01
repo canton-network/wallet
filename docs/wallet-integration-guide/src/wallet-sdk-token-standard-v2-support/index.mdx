@@ -578,7 +578,8 @@ await sdk.ledger
 - v2 has no `allocation.execute`. Settlement moved from a choice on each allocation, which needed sender, receiver, and executor authority, to the settlement factory's batch choice, which the executors call. See [Settlement factory](#settlement-factory).
 - Allocations authorize legs by account and leg side instead of one party and one leg.
 - `withdraw` and `cancel` take `actors`.
-- New in v2: `scan`, `context`, `instruction.*`, `request.*` (beyond `pending`), and `settlement.factory`.
+- `scan` changed. In v1 you pass `partyId` and `transferLegIds`, and it returns the allocations keyed by transfer leg id. In v2 you also pass the `settlement`, it only returns allocations for that settlement, and it returns a list.
+- New in v2: `instruction.*`, `request.*` (beyond `pending`), and `settlement.factory`.
 
 ## Holdings, transactions, assets, and find
 
@@ -613,7 +614,8 @@ Assets that support both standards implement the v1 and v2 interfaces on the sam
 | `allocation.pending`                                    | `allocation.pending`                                         |
 | `allocation.withdraw` / `cancel`                        | `allocation.withdraw` / `cancel`                             |
 | `allocation.execute`                                    | Not available                                                |
-| (not in v1)                                             | `allocation.scan`, `allocation.context.*`                    |
+| `allocation.scan` (by `partyId` and leg ids)            | `allocation.scan` (adds `settlement`; returns a list)        |
+| `allocation.context.*`                                  | `allocation.context.withdraw` / `cancel`                     |
 | (not in v1)                                             | `allocation.instruction.*`, `allocation.request.*`, `allocation.settlement.factory` |
 | `sdk.token.holdings`, `transactionsById`, `assets`, `find` | Same, not versioned                                       |
 
