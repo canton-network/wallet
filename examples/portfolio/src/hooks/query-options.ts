@@ -76,38 +76,6 @@ export const transactionHistoryServiceQueryOptions = (partyId: string) =>
         gcTime: Infinity,
     })
 
-export const useAllocationRequestsQueryOptions = (
-    party: string | undefined
-) => {
-    const { sdk } = useWalletSdk()
-
-    return queryOptions({
-        queryKey: queryKeys.walletConnection.allocationRequests.forParty(party),
-        enabled: !!party && !!sdk,
-        queryFn: async () => {
-            if (!party || !sdk) {
-                throw new Error('Wallet SDK and party are required')
-            }
-            return await sdk.token.v1.allocation.request.pending(party)
-        },
-    })
-}
-
-export const useAllocationsQueryOptions = (party: string | undefined) => {
-    const { sdk } = useWalletSdk()
-
-    return queryOptions({
-        queryKey: queryKeys.walletConnection.allocations.forParty(party),
-        enabled: !!party && !!sdk,
-        queryFn: async () => {
-            if (!party || !sdk) {
-                throw new Error('Wallet SDK and party are required')
-            }
-            return await sdk.token.v1.allocation.pending(party)
-        },
-    })
-}
-
 export const useIsDevNetQueryOptions = () => {
     const { sdk } = useWalletSdk()
     const {

@@ -27,18 +27,6 @@ export const queryKeys = {
                 ] as const,
         },
 
-        allocations: {
-            all: [...walletConnection, 'allocations'] as const,
-            forParty: (party: string | undefined) =>
-                [...walletConnection, 'allocations', party] as const,
-        },
-
-        allocationRequests: {
-            all: [...walletConnection, 'allocationRequests'] as const,
-            forParty: (party: string | undefined) =>
-                [...walletConnection, 'allocationRequests', party] as const,
-        },
-
         allocationsV2: {
             forParty: (party: string | undefined) =>
                 [...walletConnection, 'allocations', 'v2', party] as const,
@@ -139,8 +127,7 @@ export function invalidateAllocationQueries(
     return Promise.all(
         [
             // V1
-            keys.allocationRequests.forParty(party),
-            keys.allocations.forParty(party),
+            tokenQueryKeys.allocations.forParty(party),
             // V2 (version before party: ['…', 'v2', party])
             keys.allocationRequestsV2.forParty(party),
             keys.allocationsV2.forParty(party),
