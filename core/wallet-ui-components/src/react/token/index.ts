@@ -15,8 +15,6 @@ export type { TokenContextValue } from './TokenContext.ts'
 export { useTokenContext } from './useTokenContext.ts'
 export { tokenQueryKeys } from './query-keys.ts'
 export {
-    allocationRequestsQueryOptions,
-    allocationsQueryOptions,
     holdingsQueryOptions,
     pendingTransfersQueryOptions,
     pendingTransfersV2QueryOptions,
@@ -92,7 +90,6 @@ export {
 } from './useExerciseTransfer.ts'
 export {
     allocationLegAction,
-    allocationRequests,
     getInsufficientLegIds,
     type AllocationLeg,
     type AllocationLegAction,

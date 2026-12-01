@@ -15,13 +15,13 @@ import {
 import { useTokenContext } from './useTokenContext.ts'
 
 export interface AllocationRequestsResult {
-    /** Empty while either read failed. */
+    /**
+     * Empty until both reads have data, and while either failed: without
+     * the allocations, a leg would look unallocated.
+     */
     requests: AllocationRequest[]
     isLoading: boolean
-    /**
-     * The first read that failed. Without the allocations, a leg would look
-     * unallocated, so neither read is shown alone.
-     */
+    /** The first read that failed. */
     error: Error | null
     refetch: () => void
 }
@@ -39,12 +39,8 @@ export function useAllocationRequests(
 
     const mapped = useMemo(
         () =>
-            partyId && !error
-                ? allocationRequests(
-                      partyId,
-                      requests.data ?? [],
-                      allocations.data ?? []
-                  )
+            partyId && !error && requests.data && allocations.data
+                ? allocationRequests(partyId, requests.data, allocations.data)
                 : [],
         [partyId, error, requests.data, allocations.data]
     )
