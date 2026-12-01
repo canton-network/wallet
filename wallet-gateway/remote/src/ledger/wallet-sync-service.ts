@@ -379,15 +379,11 @@ export class WalletSyncService {
     // Participant wallets: disable when party not on ledger (participant node reset, namespace changed).
     // Other wallets: mark as initialized so user can re-allocate (e.g. after external signing).
     private async handleWalletsWithoutParty(
-        allocatedWallets: Wallet[],
-        partiesWithRights: Set<string>
+        walletsWithoutParty: Wallet[]
     ): Promise<{
         updatedToInitialized: Wallet[]
         updatedToDisabled: Wallet[]
     }> {
-        const walletsWithoutParty = allocatedWallets.filter(
-            (wallet) => !partiesWithRights.has(wallet.partyId)
-        )
         const updatedToInitialized: Wallet[] = []
         const updatedToDisabled: Wallet[] = []
 
@@ -858,10 +854,7 @@ export class WalletSyncService {
             )
 
             const { updatedToInitialized, updatedToDisabled } =
-                await this.handleWalletsWithoutParty(
-                    plan.walletsWithoutParty,
-                    new Set(rightsByParty.keys())
-                )
+                await this.handleWalletsWithoutParty(plan.walletsWithoutParty)
 
             const updatedToAllocated = await this.handleRestoredWallets(
                 plan.walletsToRestore,

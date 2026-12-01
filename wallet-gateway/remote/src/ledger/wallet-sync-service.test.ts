@@ -1547,12 +1547,9 @@ describe('WalletSyncService - multi-network features', () => {
         })
 
         it('syncWallets survives a revoke and restore cycle and moves primary to a usable wallet', async () => {
-            // Mirrors the reported LocalNet repro with parties A and B
             await store.addWallet(createWallet('a::namespace', 'network1'))
             await store.addWallet(createWallet('b::namespace', 'network1'))
             await store.setPrimaryWallet('a::namespace')
-
-            // Revoke B: B is reinitialized, A stays primary.
             mockRights('a::namespace')
             await service.syncWallets()
             expect(await findWallet('a::namespace')).toMatchObject({
@@ -1564,8 +1561,6 @@ describe('WalletSyncService - multi-network features', () => {
                 primary: false,
                 rights: [],
             })
-
-            // Switch rights from A to B.
             mockRights('b::namespace')
             const addWalletSpy = vi.spyOn(store, 'addWallet')
 
