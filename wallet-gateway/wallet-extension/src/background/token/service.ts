@@ -903,7 +903,7 @@ export function createTokenService({
 
     const exercise =
         (choice: 'accept' | 'reject' | 'withdraw') =>
-        ({
+        async ({
             partyId,
             contractId,
             instrumentId,
@@ -985,7 +985,7 @@ export function createTokenService({
             },
             allocation: {
                 create: createAllocation,
-                withdraw: ({ partyId, contractId, instrumentId }) =>
+                withdraw: async ({ partyId, contractId, instrumentId }) =>
                     write(partyId, instrumentId, (sdk, asset) =>
                         sdk.token.v1.allocation.withdraw({
                             allocationCid: contractId,
