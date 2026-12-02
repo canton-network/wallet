@@ -249,13 +249,20 @@ const allUtxos = await sdk.token.v2.utxos.list({
 Each UTXO's `interfaceViewValue` has the holding's `instrumentId` (`admin` and `id`), its `amount` as a decimal string, its `account`, and its `lock`, which is `null` for an unlocked holding. For example, to total a party's unlocked balance of one instrument:
 
 ```typescript
+import { Decimal } from 'decimal.js'
+
 const balance = (await sdk.token.v2.utxos.list({ partyId }))
     .filter(
         (u) =>
+            // Total this party's basic account; match the full tuple for a managed account.
+            u.interfaceViewValue.account.owner === partyId &&
+            u.interfaceViewValue.account.provider === null &&
+            u.interfaceViewValue.account.id === '' &&
             u.interfaceViewValue.instrumentId.admin === admin &&
             u.interfaceViewValue.instrumentId.id === instrumentId
     )
-    .reduce((sum, u) => sum + Number(u.interfaceViewValue.amount), 0)
+    .reduce((sum, u) => sum.plus(u.interfaceViewValue.amount), new Decimal(0))
+    .toString()
 ```
 
 Newly created holdings take a moment to appear, so retry `list` before relying on a balance right after a transaction.
