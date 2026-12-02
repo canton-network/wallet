@@ -1038,7 +1038,8 @@ export const paramSchemas: Record<string, z.ZodType> = {
             scopes: {
                 title: 'scopes',
                 type: 'array',
-                description: 'Ledger api token scopes the dApp requested.',
+                description:
+                    'Ledger api token scopes the dApp requested for the session. Absent when the dApp requested none.',
                 items: { title: 'scope', type: 'string' },
             },
         },

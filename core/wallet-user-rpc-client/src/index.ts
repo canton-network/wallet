@@ -144,10 +144,10 @@ export interface Network {
 export type NetworkName = string
 /**
  *
- * Ledger api token scopes the dApp requested.
+ * Ledger api token scopes the dApp requested for the session. Absent when the dApp requested none.
  *
  */
-export type Scopes = StringDoaGddGA[]
+export type Scopes = Scope[]
 export type Id = string
 /**
  *
@@ -584,6 +584,7 @@ export interface Session {
     status: Status
     reason?: Reason
     rights: UserRights
+    scopes?: Scopes
 }
 export type Sessions = Session[]
 /**
@@ -969,6 +970,7 @@ export interface AddSessionResult {
     status: Status
     reason?: Reason
     rights: UserRights
+    scopes?: Scopes
 }
 export interface GetLedgerScopesSupportResult {
     scopesSupport: ScopesSupport

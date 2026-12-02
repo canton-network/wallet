@@ -153,7 +153,7 @@ Clicking connect calls `startSelfIssuedLoginSession` method, it stores the retur
 The method allows the session when the ledger user does not exist, or when the user has no `identityProviderId`, `primary_party_authentication` true, and `primary_party` set. Otherwise it refuses.
 
 The onboarding page calls `getSelfIssuedLoginState` with that session id. Based on the response either onboarding form or wallet selection view is rendered.
-Back, next to the title, calls `removeSelfIssuedLoginSession`, clears the stored session id, and returns to the login page, passing the requested `scopes` from `getSelfIssuedLoginState` as query parameters so they are requested again.
+Back button, next to the title, calls `removeSelfIssuedLoginSession`, clears the stored session id, and returns to the login page. The login page keeps the scopes of the dApp's latest connect request in the browser, so they are requested again.
 
 ### Onboarding a new party and a new user
 

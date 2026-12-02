@@ -137,6 +137,19 @@ export class StateManager {
             this.clearWithStorage('intendedPage', origin),
     }
 
+    requestedScopes = {
+        get: (origin: string): string[] => {
+            const value = this.getWithStorage('requestedScopes', origin)
+            return value ? (JSON.parse(value) as string[]) : []
+        },
+        set: (scopes: string[], origin: string) =>
+            this.setWithStorage(
+                'requestedScopes',
+                JSON.stringify(scopes),
+                origin
+            ),
+    }
+
     currentOrigin = {
         get: () => this.getWithStorage('origin', 'current', sessionStorage),
         set: (origin: string) =>

@@ -43,16 +43,20 @@ export async function fetchDappApiUrl(): Promise<string> {
 
 const SCOPES_PARAM = 'scopes'
 
-export function getScopesFromUrl(): string[] {
-    return new URLSearchParams(window.location.search).getAll(SCOPES_PARAM)
+export function normalizeScopes(scopes: string[]): string[] {
+    return [...new Set(scopes.map((scope) => scope.trim()).filter(Boolean))]
 }
 
-export function withScopesQuery(href: string, scopes: string[]): string {
-    if (scopes.length === 0) {
-        return href
+export function sameScopes(a: string[], b: string[]): boolean {
+    const left = new Set(normalizeScopes(a))
+    const right = new Set(normalizeScopes(b))
+    return left.size === right.size && [...left].every((s) => right.has(s))
+}
+
+export function getRequestedScopesFromUrl(): string[] | undefined {
+    const params = new URLSearchParams(window.location.search)
+    if (!params.has(SCOPES_PARAM)) {
+        return undefined
     }
-    const query = new URLSearchParams(
-        scopes.map((scope) => [SCOPES_PARAM, scope])
-    )
-    return `${href}?${query}`
+    return normalizeScopes(params.getAll(SCOPES_PARAM))
 }

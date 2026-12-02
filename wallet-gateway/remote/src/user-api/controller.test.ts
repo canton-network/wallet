@@ -2227,6 +2227,30 @@ describe('userController', () => {
                 'serviceAccountAuth'
             )
             expect(mockNetworkStatus).toHaveBeenCalled()
+            expect(result.sessions[0]).not.toHaveProperty('scopes')
+        })
+
+        it('lists the scopes requested for the current session', async () => {
+            const store = await createStore(logger, auth, {
+                withSession: false,
+            })
+            await store.setSession({
+                ...session,
+                scopes: ['ledger:read', 'users:self'],
+            })
+            const controller = createController(
+                store,
+                notificationService,
+                logger,
+                auth
+            )
+
+            const result = await controller.listSessions()
+
+            expect(result.sessions[0]?.scopes).toEqual([
+                'ledger:read',
+                'users:self',
+            ])
         })
 
         it('includes adminAuth without secrets in listSessions for the admin user', async () => {
@@ -2366,17 +2390,39 @@ describe('userController', () => {
                 authWithValidClaims
             )
 
-            await controller.addSession({
+            const result = await controller.addSession({
                 origin: 'dapp-1',
                 networkId: 'network1',
                 scopes: ['ledger:read', 'users:self'],
             })
 
+            expect(result.scopes).toEqual(['ledger:read', 'users:self'])
             await expect(
                 store.getSession(authWithValidClaims.accessToken)
             ).resolves.toMatchObject({
                 scopes: ['ledger:read', 'users:self'],
             })
+        })
+
+        it('addSession returns no scopes when none were requested', async () => {
+            const authWithValidClaims = createAuthWithAddSessionClaims()
+            const store = await createStore(logger, authWithValidClaims, {
+                withWallet: false,
+            })
+            const controller = createController(
+                store,
+                notificationService,
+                logger,
+                authWithValidClaims
+            )
+
+            const result = await controller.addSession({
+                origin: 'dapp-1',
+                networkId: 'network1',
+                scopes: [],
+            })
+
+            expect(result).not.toHaveProperty('scopes')
         })
 
         it('addSession keeps the session when the ledger is disconnected', async () => {

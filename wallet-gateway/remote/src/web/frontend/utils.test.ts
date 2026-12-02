@@ -6,9 +6,10 @@ import '@canton-network/core-wallet-ui-components'
 
 import {
     fetchDappApiUrl,
-    getScopesFromUrl,
+    getRequestedScopesFromUrl,
+    normalizeScopes,
+    sameScopes,
     showToast,
-    withScopesQuery,
 } from './utils.ts'
 
 describe('showToast', () => {
@@ -30,7 +31,7 @@ describe('showToast', () => {
     })
 })
 
-describe('scopes query', () => {
+describe('getRequestedScopesFromUrl', () => {
     const originalUrl = window.location.href
 
     afterEach(() => {
@@ -44,18 +45,55 @@ describe('scopes query', () => {
             '?scopes=ledger%3Aread&other=1&scopes=l%3Apkg%3A%23pkg-one'
         )
 
-        expect(getScopesFromUrl()).toEqual(['ledger:read', 'l:pkg:#pkg-one'])
+        expect(getRequestedScopesFromUrl()).toEqual([
+            'ledger:read',
+            'l:pkg:#pkg-one',
+        ])
     })
 
-    it('leaves the href unchanged without scopes', () => {
-        expect(withScopesQuery('/login/', [])).toBe('/login/')
+    it('returns no scopes for an empty scopes param', () => {
+        window.history.replaceState(null, '', '?scopes=')
+
+        expect(getRequestedScopesFromUrl()).toEqual([])
     })
 
-    it('round-trips scopes through the query', () => {
-        const href = withScopesQuery('/login/', ['ledger:read', 'l:pkg:#a&b'])
-        window.history.replaceState(null, '', href)
+    it('returns undefined without a scopes param', () => {
+        window.history.replaceState(null, '', '?other=1')
 
-        expect(getScopesFromUrl()).toEqual(['ledger:read', 'l:pkg:#a&b'])
+        expect(getRequestedScopesFromUrl()).toBeUndefined()
+    })
+})
+
+describe('normalizeScopes', () => {
+    it('trims scopes and drops empty and duplicate ones', () => {
+        expect(
+            normalizeScopes([' ledger:read', '', 'users:self ', 'ledger:read'])
+        ).toEqual(['ledger:read', 'users:self'])
+    })
+})
+
+describe('sameScopes', () => {
+    it('ignores order, whitespace and duplicates', () => {
+        expect(
+            sameScopes(
+                ['ledger:read', 'users:self'],
+                [' users:self', 'ledger:read', 'ledger:read']
+            )
+        ).toBe(true)
+    })
+
+    it('treats no scopes as equal to no scopes', () => {
+        expect(sameScopes([], [''])).toBe(true)
+    })
+
+    it('treats a subset as different', () => {
+        expect(sameScopes(['ledger:read'], ['ledger:read', 'users:self'])).toBe(
+            false
+        )
+    })
+
+    it('treats no scopes as different from some scopes', () => {
+        expect(sameScopes([], ['ledger:read'])).toBe(false)
     })
 })
 
