@@ -13,7 +13,7 @@ import { browser, type Browser } from 'wxt/browser'
 import { storage } from 'wxt/utils/storage'
 
 import { logger } from '@/shared/logger.ts'
-import { txApprovalPortId } from '@/shared/ports.ts'
+import { txApprovalPortId, type TxApprovalPortMessage } from '@/shared/ports.ts'
 
 import type { AuthContextChanges, AuthContextStore } from './auth-context.ts'
 import type {
@@ -22,7 +22,12 @@ import type {
     TxChangedFailedEvent,
     TxChangedPendingEvent,
 } from './controllers/dapp/rpc-gen/typings.ts'
-import type { TransactionSubmitter } from './controllers/user/transactions.ts'
+import {
+    HASHING_SCHEME,
+    type TransactionSubmitter,
+} from './controllers/user/transactions.ts'
+import { rejected, sessionEnded, siteDisconnected } from './errors.ts'
+import type { KeepAlive } from './keep-alive.ts'
 import { siteNotifier, type SitePorts } from './notifications.ts'
 import type { PagePresence, RequestTab } from './page-presence.ts'
 import type { SessionCheck } from './session-check.ts'
@@ -39,9 +44,6 @@ import { type Vault, VaultLockedError } from './vault/index.ts'
  * this stays under that.
  */
 export const TX_APPROVAL_TIMEOUT_MS = 4 * 60 * 1000
-
-/** The hashing scheme `prepareExecute` asks the ledger to prepare with. */
-export const HASHING_SCHEME = 'HASHING_SCHEME_VERSION_V3'
 
 export interface TxApprovalRequest {
     transactionId: string
@@ -125,6 +127,7 @@ export interface TxApprovalsOptions {
     authContext: AuthContextChanges & Pick<AuthContextStore, 'load'>
     presence: Pick<PagePresence, 'onEnd'>
     tabIcons: TabIcons
+    keepAlive: KeepAlive
     isCurrent: SessionCheck
     sites: Pick<ApprovedSiteStore, 'isApproved'>
     notificationService: INotificationService
@@ -138,12 +141,16 @@ export interface TxApprovalsOptions {
 interface Prompt extends TxApprovalRequest {
     /**
      * `preparing` until the transaction is stored, `waiting` for the user,
-     * then `deciding` once the user answered, which no other ending can
-     * interrupt.
+     * then `deciding` once the user answered. No other ending can then
+     * claim it, but one that comes before the signing starts refuses it.
      */
     state: 'preparing' | 'waiting' | 'deciding'
     outcome: Promise<TxChangedExecutedEvent>
     ended: boolean
+    /** An ending that came while `deciding`, which refuses the signing. */
+    stale?: CodedError
+    /** Ends the prompt's hold on the service worker. */
+    releaseWorker: () => void
     /** The clean-up of a cancellation, which later cancellations wait for. */
     cancelling?: Promise<void>
     resolve: (event: TxChangedExecutedEvent) => void
@@ -156,19 +163,10 @@ interface Prompt extends TxApprovalRequest {
 /** The error a prompt ends with, also sent in its `failed` event. */
 type CodedError = Error & { code: number }
 
-const rejected = (message: string) =>
-    providerErrors.userRejectedRequest({ message })
-
 const pageGone = () =>
     rejected('The page that asked for the transaction was closed or reloaded')
 
-const sessionEnded = () =>
-    providerErrors.unauthorized({
-        message: 'The session that asked for the transaction has ended',
-    })
-
-const siteDisconnected = () =>
-    providerErrors.unauthorized({ message: 'The site disconnected' })
+const sessionGone = () => sessionEnded('the transaction')
 
 const notWaiting = () =>
     new Error('This transaction is no longer waiting for approval')
@@ -256,6 +254,7 @@ export function createTxApprovals({
     authContext,
     presence,
     tabIcons,
+    keepAlive,
     isCurrent,
     sites,
     notificationService,
@@ -299,6 +298,7 @@ export function createTxApprovals({
 
     /** Ends the reservation of a prompt whose clean-up has finished. */
     async function release(prompt: Prompt): Promise<void> {
+        prompt.releaseWorker()
         if (prompts.get(prompt.transactionId) !== prompt) return
         prompts.delete(prompt.transactionId)
         await forgetSession(prompt.transactionId)
@@ -348,18 +348,38 @@ export function createTxApprovals({
         }
     }
 
+    /** Tells the open approval pages why the prompt ended, and closes them. */
+    function closePages(prompt: Prompt, error: CodedError): void {
+        const message: TxApprovalPortMessage = {
+            ended: { code: error.code, message: error.message },
+        }
+        for (const port of prompt.ports) {
+            try {
+                port.postMessage(message)
+            } catch {
+                // The page closed in the meantime.
+            }
+            port.disconnect()
+        }
+        prompt.ports.clear()
+    }
+
     /**
      * Ends a prompt the user hasn't answered. One still being prepared is
-     * cleaned up by `prompt` or `abort`.
+     * cleaned up by `prompt` or `abort`. One the user answered keeps the
+     * error, which refuses it unless its signing has started.
      */
     async function cancel(prompt: Prompt, error: CodedError): Promise<void> {
         if (prompt.cancelling) return prompt.cancelling
-        if (prompt.ended || prompt.state === 'deciding') return
+        if (prompt.ended) return
+        if (prompt.state === 'deciding') {
+            prompt.stale ??= error
+            return
+        }
         prompt.reject(error)
         if (prompt.state !== 'waiting') return
         untrack(prompt)
-        for (const port of prompt.ports) port.disconnect()
-        prompt.ports.clear()
+        closePages(prompt, error)
         prompt.cancelling = discard(prompt, error).finally(() =>
             release(prompt)
         )
@@ -426,7 +446,7 @@ export function createTxApprovals({
     authContext.onChange(
         (context) =>
             void cancelAll(
-                sessionEnded,
+                sessionGone,
                 (prompt) => prompt.auth.accessToken !== context?.accessToken
             )
     )
@@ -473,7 +493,7 @@ export function createTxApprovals({
             prompt.auth.accessToken,
             prompt.sessionId
         ).catch(() => false)
-        if (!current) void cancel(prompt, sessionEnded())
+        if (!current) void cancel(prompt, sessionGone())
         if (prompt.ended) {
             // Not reported pending yet, so the dApp's request is the only
             // one to tell.
@@ -502,6 +522,7 @@ export function createTxApprovals({
     /**
      * The error an approved transaction that didn't execute ends with. A
      * signed one may still reach the ledger, so its outcome is unknown.
+     * Either way the dApp hears of it, as `prepareExecute` doesn't wait.
      */
     async function failureOf(
         prompt: Prompt,
@@ -524,19 +545,50 @@ export function createTxApprovals({
             case 'failed':
                 // The transaction service reported it failed.
                 return rpcErrors.transactionRejected({ message })
-            default:
-                return rpcErrors.internal({
+            default: {
+                // Nothing retries it, so this is the last the dApp hears.
+                const error = rpcErrors.internal({
                     message: `The outcome of the transaction is unknown: ${message}`,
                 })
+                emitFailed(
+                    prompt.sessionId,
+                    prompt.commandId,
+                    siteOf(prompt),
+                    error
+                )
+                return error
+            }
         }
+    }
+
+    /**
+     * Why a prompt the user answered may no longer be signed, if it may
+     * not: an ending that came while it was decided, or a session or site
+     * approval that is gone.
+     */
+    async function refusalOf(prompt: Prompt): Promise<CodedError | undefined> {
+        if (prompt.stale) return prompt.stale
+        const current = await isCurrent(
+            prompt.auth.accessToken,
+            prompt.sessionId
+        ).catch(() => false)
+        if (!current) return sessionGone()
+        const approved = await sites
+            .isApproved(prompt.principal, prompt.origin)
+            .catch(() => false)
+        if (!approved) return siteDisconnected()
+        // It may have come during the checks.
+        return prompt.stale
     }
 
     async function approve(
         prompt: Prompt
     ): Promise<TxChangedExecutedEvent | CodedError> {
         const { transactionId, auth, sessionId } = prompt
+        let store: ExtensionStore
+        let params: { transactionId: string; partyId: string }
         try {
-            const store = await storeOf(prompt)
+            store = await storeOf(prompt)
             const transaction = await store.getTransaction(transactionId)
             const partyId = transaction && actingParty(transaction)
             if (!transaction || !partyId) {
@@ -553,7 +605,18 @@ export function createTxApprovals({
                     'The prepared transaction does not match its hash, so it was not signed'
                 )
             }
-            const params = { transactionId, partyId }
+            params = { transactionId, partyId }
+        } catch (cause) {
+            return failureOf(prompt, cause)
+        }
+        // The last point at which the page, the session and the site's
+        // approval must all still hold. Signing can't be taken back.
+        const refusal = await refusalOf(prompt)
+        if (refusal) {
+            await discard(prompt, refusal)
+            return refusal
+        }
+        try {
             const signed = await submitter.sign(store, auth, sessionId, params)
             if (signed.status !== 'signed') {
                 throw new Error(`Signing returned status ${signed.status}`)
@@ -587,25 +650,27 @@ export function createTxApprovals({
         }
         if (!tab?.connection?.live) throw pageGone()
 
-        let resolve!: (event: TxChangedExecutedEvent) => void
-        let reject!: (error: unknown) => void
-        const outcome = new Promise<TxChangedExecutedEvent>((res, rej) => {
-            resolve = res
-            reject = rej
-        })
+        const {
+            promise: outcome,
+            resolve,
+            reject,
+        } = Promise.withResolvers<TxChangedExecutedEvent>()
         // `prepareExecute` doesn't wait for it.
         outcome.catch(() => {})
         const timer = setTimeout(
-            () =>
+            () => {
+                // The user answered in time.
+                if (prompt.state === 'deciding') return
                 void cancel(
                     prompt,
                     rejected('The transaction approval timed out')
-                ),
+                )
+            },
             Math.max(0, receivedAt + timeoutMs - Date.now())
         )
         // A replaced session logs out with the same token.
         const notifier = notificationService.getNotifier(sessionId)
-        const onLogout = () => void cancel(prompt, sessionEnded())
+        const onLogout = () => void cancel(prompt, sessionGone())
         notifier.on(LOGOUT_EVENT, onLogout)
 
         const prompt: Prompt = {
@@ -613,6 +678,8 @@ export function createTxApprovals({
             state: 'preparing',
             outcome,
             ended: false,
+            // From the request until its clean-up, signing included.
+            releaseWorker: keepAlive.hold(),
             stop: () => {
                 clearTimeout(timer)
                 notifier.removeListener(LOGOUT_EVENT, onLogout)
@@ -677,32 +744,19 @@ export function createTxApprovals({
                 if (prompt?.state !== 'waiting' || prompt.ended) {
                     throw notWaiting()
                 }
-                // Claimed: no timeout, lock or page ending can delete or
-                // reject it from here on.
+                // Claimed: no timeout or second answer can end it from here
+                // on, and other endings only refuse it, see `cancel`.
                 prompt.state = 'deciding'
-                prompt.stop()
                 untrack(prompt)
                 try {
-                    const refusal = !(await isCurrent(
-                        prompt.auth.accessToken,
-                        prompt.sessionId
-                    ).catch(() => false))
-                        ? sessionEnded()
-                        : !(await sites
-                                .isApproved(prompt.principal, prompt.origin)
-                                .catch(() => false))
-                          ? siteDisconnected()
-                          : undefined
-                    if (refusal) {
-                        await discard(prompt, refusal)
-                        prompt.reject(refusal)
-                        throw refusal
-                    }
                     // oxlint-disable-next-line typescript/no-unnecessary-boolean-literal-compare -- only accept an explicit true across the RPC boundary
                     if (approved !== true) {
-                        const error = rejected('Rejected by the user')
+                        const refusal = await refusalOf(prompt)
+                        const error =
+                            refusal ?? rejected('Rejected by the user')
                         await discard(prompt, error)
                         prompt.reject(error)
+                        if (refusal) throw refusal
                         return
                     }
                     const result = await approve(prompt)

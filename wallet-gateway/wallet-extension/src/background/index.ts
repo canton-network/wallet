@@ -77,21 +77,29 @@ export function startBackground({
     const sites = createApprovedSiteStore(vault)
     const isCurrent = currentSessionCheck(getStore, authContext)
     const presence = createPagePresence()
-    const tabIcons = createTabIcons(createKeepAlive())
+    const tabIcons = createTabIcons()
+    const keepAlive = createKeepAlive()
     const siteApprovals = createSiteApprovals({
         vault,
         authContext,
         presence,
         tabIcons,
+        keepAlive,
         isCurrent,
         sites,
     })
-    const unlockRequests = createUnlockRequests({ vault, presence, tabIcons })
+    const unlockRequests = createUnlockRequests({
+        vault,
+        presence,
+        tabIcons,
+        keepAlive,
+    })
     const txApprovals = createTxApprovals({
         vault,
         authContext,
         presence,
         tabIcons,
+        keepAlive,
         isCurrent,
         sites,
         notificationService,

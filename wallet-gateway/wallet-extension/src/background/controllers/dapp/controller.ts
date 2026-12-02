@@ -28,19 +28,17 @@ import type {
 
 import { logger } from '@/shared/logger.ts'
 
+import { sessionEnded, siteDisconnected } from '../../errors.ts'
 import type { SitePorts } from '../../notifications.ts'
 import type { RequestTab } from '../../page-presence.ts'
 import type { SessionCheck } from '../../session-check.ts'
-import {
-    type SiteApprovals,
-    sessionEnded,
-    siteDisconnected,
-} from '../../site-approval.ts'
+import type { SiteApprovals } from '../../site-approval.ts'
 import { disconnectedStatusEvent, extensionProvider } from '../../status.ts'
 import type { ApprovedSiteStore } from '../../store/approved-sites.ts'
 import type { WalletStore } from '../../store/index.ts'
-import { HASHING_SCHEME, type TxApprovals } from '../../tx-approval.ts'
+import type { TxApprovals } from '../../tx-approval.ts'
 import type { UnlockRequests } from '../../unlock-request.ts'
+import { HASHING_SCHEME } from '../user/transactions.ts'
 import buildController from './rpc-gen/index.ts'
 import type {
     ConnectResult,
@@ -326,7 +324,9 @@ export const dappController = (
 
             // The user may have signed out or switched accounts during the
             // prompt or the network check. The token must not reach the site.
-            if (!(await isCurrent(context.accessToken))) throw sessionEnded()
+            if (!(await isCurrent(context.accessToken))) {
+                throw sessionEnded('the connection')
+            }
             // Or the site disconnected, which revoked it.
             if (!(await sites.isApproved(principal, origin))) {
                 throw siteDisconnected()
@@ -449,8 +449,10 @@ export const dappController = (
         },
 
         prepareExecute: async (params: PrepareExecuteParams) => {
-            const { prompted } = await prepareForApproval(params)
-            await prompted
+            const { prompted, outcome } = await prepareForApproval(params)
+            // A prompt that ends while the ledger still prepares the
+            // transaction answers with its error, without waiting.
+            await Promise.race([prompted, outcome])
             return null
         },
         // Answers within the prompt's timeout, even while the ledger is

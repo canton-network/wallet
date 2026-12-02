@@ -13,6 +13,8 @@ import {
 import type { Browser } from 'wxt/browser'
 import { fakeBrowser } from 'wxt/testing/fake-browser'
 
+import { fakeKeepAlive } from '@/__tests__/fake-keep-alive.ts'
+
 import type { PageConnection } from './page-presence.ts'
 import type { RequestTab } from './page-presence.ts'
 import { SITE_APPROVAL_TIMEOUT_MS } from './site-approval.ts'
@@ -37,6 +39,7 @@ describe('createUnlockRequests', () => {
     let openPopup: MockInstance<typeof fakeBrowser.action.openPopup>
     let tabIcons: TabIcons
     let unlockRequests: UnlockRequests
+    let keepAlive: ReturnType<typeof fakeKeepAlive>
 
     const badge = (tabId = tab.tabId) =>
         fakeBrowser.action.getBadgeText({ tabId })
@@ -69,6 +72,7 @@ describe('createUnlockRequests', () => {
             active: true,
         })) as unknown as typeof fakeBrowser.tabs.get)
         tabIcons = createTabIcons()
+        keepAlive = fakeKeepAlive()
         unlockRequests = createUnlockRequests({
             vault: {
                 onUnlock: (listener) => void unlockListeners.push(listener),
@@ -77,6 +81,7 @@ describe('createUnlockRequests', () => {
                 onEnd: (listener) => void endListeners.push(listener),
             },
             tabIcons,
+            keepAlive,
         })
     })
 
@@ -108,10 +113,12 @@ describe('createUnlockRequests', () => {
 
     it('points the tab back at the wallet once the vault unlocks', async () => {
         await unlockRequests.request(tab)
+        expect(keepAlive.held()).toBe(1)
 
         unlockListeners.forEach((listener) => listener())
 
         await vi.waitFor(expectRestored)
+        expect(keepAlive.held()).toBe(0)
     })
 
     it('points the tab back at the wallet when the page that asked unloads', async () => {

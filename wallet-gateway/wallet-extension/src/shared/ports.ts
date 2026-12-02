@@ -43,6 +43,15 @@ const TX_APPROVAL_PORT_PREFIX = 'wg-tx-approval:'
 export const txApprovalPortName = (transactionId: string) =>
     `${TX_APPROVAL_PORT_PREFIX}${transactionId}`
 
+/**
+ * Sent on a transaction approval port when its prompt ends without the
+ * user's answer, just before the background disconnects it: the error the
+ * dApp gets, so the page can tell the user why it closed.
+ */
+export interface TxApprovalPortMessage {
+    ended: { code: number; message: string }
+}
+
 /** The transaction ID of a transaction approval port, or undefined. */
 export const txApprovalPortId = (name: string) =>
     name.startsWith(TX_APPROVAL_PORT_PREFIX)

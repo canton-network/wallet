@@ -22,6 +22,7 @@ import type { Browser } from 'wxt/browser'
 import { fakeBrowser } from 'wxt/testing/fake-browser'
 import { storage } from 'wxt/utils/storage'
 
+import { fakeKeepAlive } from '@/__tests__/fake-keep-alive.ts'
 import { asPort, type FakePort, fakePort } from '@/__tests__/fake-port.ts'
 import createPlain from '@/__tests__/fixtures/v3-create-plain.json'
 import { PAGE_PRESENCE_PORT_NAME, txApprovalPortName } from '@/shared/ports.ts'
@@ -89,6 +90,7 @@ describe('createTxApprovals', () => {
     let connectListeners: ((port: Browser.runtime.Port) => void)[]
     let presence: PagePresence
     let approvals: TxApprovals
+    let keepAlive: ReturnType<typeof fakeKeepAlive>
     let alicePage: FakePort
     let pageTab: RequestTab
     let counter: number
@@ -207,6 +209,7 @@ describe('createTxApprovals', () => {
             },
             presence,
             tabIcons: createTabIcons(),
+            keepAlive,
             isCurrent,
             sites: { isApproved },
             notificationService,
@@ -273,6 +276,7 @@ describe('createTxApprovals', () => {
             active: true,
         })) as unknown as typeof fakeBrowser.tabs.get)
         presence = createPagePresence()
+        keepAlive = fakeKeepAlive()
         approvals = create()
         alicePage = connectPresence()
         pageTab = {
@@ -390,6 +394,10 @@ describe('createTxApprovals', () => {
         await expect(outcome).rejects.toMatchObject({
             code: errorCodes.rpc.internal,
         })
+        // `prepareExecute` callers only hear of it through the event.
+        expect(failures()).toEqual([
+            failedEvent(request, errorCodes.rpc.internal),
+        ])
         expect(await stored(request.transactionId)).toMatchObject({
             status: 'signed',
         })
@@ -438,6 +446,10 @@ describe('createTxApprovals', () => {
             await endIt()
 
             await expect(outcome).rejects.toMatchObject({ code })
+            // The page hears why before it closes.
+            expect(page.postMessage).toHaveBeenCalledWith({
+                ended: { code, message: expect.any(String) },
+            })
             expect(page.disconnect).toHaveBeenCalled()
             await vi.waitFor(async () =>
                 expect(await stored(request.transactionId)).toBeUndefined()
@@ -500,7 +512,7 @@ describe('createTxApprovals', () => {
         expect(failures()).toHaveLength(1)
     })
 
-    it('lets no other ending interrupt a decision', async () => {
+    it('lets no other ending interrupt a decision once signing started', async () => {
         vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
         let finishSigning!: () => void
         const signing = new Promise<void>(
@@ -516,6 +528,9 @@ describe('createTxApprovals', () => {
         outcome.then(result, result)
 
         const decided = approvals.service.decide(request.transactionId, true)
+        await vi.waitFor(() => expect(sign).toHaveBeenCalled())
+        // The prompt is off the icon, but its signing still holds the worker.
+        expect(keepAlive.held()).toBe(1)
         await vi.advanceTimersByTimeAsync(1000)
         alicePage.remoteDisconnect()
         const tabRemoved = fakeBrowser.tabs.onRemoved.trigger(tab.tabId, {
@@ -538,6 +553,98 @@ describe('createTxApprovals', () => {
         expect(events).not.toContainEqual(
             expect.objectContaining({ status: 'failed' })
         )
+        expect(keepAlive.held()).toBe(0)
+    })
+
+    it.each([
+        [
+            'the page unloads',
+            errorCodes.provider.userRejectedRequest,
+            () => alicePage.remoteDisconnect(),
+        ],
+        [
+            'the session signs out',
+            errorCodes.provider.unauthorized,
+            () => authListeners.forEach((listener) => listener(undefined)),
+        ],
+        [
+            'the site disconnects',
+            errorCodes.provider.unauthorized,
+            () => void approvals.endSite(principal, origin),
+        ],
+        [
+            'its session is replaced with the same token',
+            errorCodes.provider.unauthorized,
+            () => void notifier().emit(LOGOUT_EVENT),
+        ],
+    ])(
+        'signs nothing when %s after the user approved, before signing',
+        async (_, code, endIt) => {
+            const { request, outcome } = await prompt()
+            // Holds the check at the signing boundary.
+            let check!: (current: boolean) => void
+            isCurrent.mockImplementationOnce(
+                () => new Promise((resolve) => (check = resolve))
+            )
+
+            const decided = approvals.service.decide(
+                request.transactionId,
+                true
+            )
+            await vi.waitFor(() => expect(check).toBeDefined())
+            endIt()
+            check(true)
+
+            await expect(decided).rejects.toMatchObject({ code })
+            await expect(outcome).rejects.toMatchObject({ code })
+            expect(sign).not.toHaveBeenCalled()
+            expect(await stored(request.transactionId)).toBeUndefined()
+            expect(failures()).toEqual([failedEvent(request, code)])
+            expect(keepAlive.held()).toBe(0)
+        }
+    )
+
+    it('signs nothing when the vault locks after the user approved, before signing', async () => {
+        const { request, outcome } = await prompt()
+        let check!: (current: boolean) => void
+        isCurrent.mockImplementationOnce(
+            () => new Promise((resolve) => (check = resolve))
+        )
+
+        const decided = approvals.service.decide(request.transactionId, true)
+        await vi.waitFor(() => expect(check).toBeDefined())
+        locked = true
+        lockListeners.forEach((listener) => listener())
+        check(true)
+
+        // Locked, not an unknown outcome: nothing was signed.
+        await expect(decided).rejects.toMatchObject({
+            code: errorCodes.provider.unauthorized,
+        })
+        await expect(outcome).rejects.toMatchObject({
+            code: errorCodes.provider.unauthorized,
+        })
+        expect(sign).not.toHaveBeenCalled()
+        expect(failures()).toEqual([
+            failedEvent(request, errorCodes.provider.unauthorized),
+        ])
+    })
+
+    it('still signs when the timeout passes after the user approved', async () => {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+        const { request, outcome } = await prompt()
+        let check!: (current: boolean) => void
+        isCurrent.mockImplementationOnce(
+            () => new Promise((resolve) => (check = resolve))
+        )
+
+        const decided = approvals.service.decide(request.transactionId, true)
+        await vi.waitFor(() => expect(check).toBeDefined())
+        await vi.advanceTimersByTimeAsync(1000)
+        check(true)
+
+        await decided
+        await expect(outcome).resolves.toMatchObject({ status: 'executed' })
     })
 
     it('refuses to decide a transaction it has no waiting prompt for', async () => {

@@ -12,24 +12,26 @@ describe('createKeepAlive', () => {
         vi.restoreAllMocks()
     })
 
-    it('pings while a tab holds a prompt, until the last tab releases', () => {
+    it('pings while anything holds it, until the last hold is released', () => {
         vi.useFakeTimers()
         // The fake browser doesn't implement getPlatformInfo.
         const ping = vi
             .spyOn(fakeBrowser.runtime, 'getPlatformInfo')
             .mockResolvedValue({} as never)
-        const onHeld = createKeepAlive()
+        const keepAlive = createKeepAlive()
 
-        onHeld(7, true)
-        onHeld(9, true)
+        const first = keepAlive.hold()
+        const second = keepAlive.hold()
         vi.advanceTimersByTime(KEEP_ALIVE_MS)
         expect(ping).toHaveBeenCalledTimes(1)
 
-        onHeld(7, false)
+        // A second release of the same hold doesn't release the other.
+        first()
+        first()
         vi.advanceTimersByTime(KEEP_ALIVE_MS)
         expect(ping).toHaveBeenCalledTimes(2)
 
-        onHeld(9, false)
+        second()
         vi.advanceTimersByTime(2 * KEEP_ALIVE_MS)
         expect(ping).toHaveBeenCalledTimes(2)
     })

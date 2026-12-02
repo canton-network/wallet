@@ -109,7 +109,8 @@ A site can use the dApp API only after the signed-in user approves it. Approvals
 A transaction a site asks for appears on the toolbar icon of that site's tab, where the user approves or rejects it (`background/tx-approval.ts`, `ui/features/transactions/`).
 
 - `prepareExecuteAndWait` also returns the outcome: the executed transaction, or the error the prompt ended with.
-- A prompt ends after 4 minutes, or when the vault locks, the user signs out or the page goes away.
+- A prompt ends after 4 minutes, or when the vault locks, the user signs out or the page goes away. After the user approves, these still stop the transaction until its signing starts, except the timeout.
+- When an approved transaction was signed but its execution wasn't confirmed, `txChanged` reports it `failed` with error -32603. It may still have reached the ledger, so a dApp that retries should reuse its `commandId`, which lets the ledger reject a duplicate.
 - Its events go only to the site that asked.
 
 ### Controllers

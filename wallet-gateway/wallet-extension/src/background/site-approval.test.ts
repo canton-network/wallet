@@ -16,6 +16,7 @@ import type { Browser } from 'wxt/browser'
 import { fakeBrowser } from 'wxt/testing/fake-browser'
 
 import { fakeAuthContext } from '@/__tests__/fake-auth-context.ts'
+import { fakeKeepAlive } from '@/__tests__/fake-keep-alive.ts'
 import { asPort, type FakePort, fakePort } from '@/__tests__/fake-port.ts'
 import { inAnHour, jwt } from '@/__tests__/jwt.ts'
 import {
@@ -57,6 +58,7 @@ describe('createSiteApprovals', () => {
     let connectListeners: ((port: Browser.runtime.Port) => void)[]
     let presence: PagePresence
     let approvals: SiteApprovals
+    let keepAlive: ReturnType<typeof fakeKeepAlive>
     // The presence port of alice's page, tab 7's document-1.
     let alicePage: FakePort
     let alice: SiteApprovalRequest & { tab: RequestTab }
@@ -177,6 +179,7 @@ describe('createSiteApprovals', () => {
             active: true,
         })) as unknown as typeof fakeBrowser.tabs.get)
         presence = createPagePresence()
+        keepAlive = fakeKeepAlive()
         approvals = createSiteApprovals({
             vault: { onLock: (listener) => void lockListeners.push(listener) },
             authContext: {
@@ -184,6 +187,7 @@ describe('createSiteApprovals', () => {
             },
             presence,
             tabIcons: createTabIcons(),
+            keepAlive,
             isCurrent,
             sites,
             timeoutMs: 1000,
@@ -218,6 +222,27 @@ describe('createSiteApprovals', () => {
         expect(openPopup).toHaveBeenCalledTimes(1)
         expect(sites.approve).toHaveBeenCalledWith('alice', origin)
         await expect(approvals.service.get(id)).resolves.toBeNull()
+    })
+
+    it('keeps the worker running until the approval is saved', async () => {
+        const approve = sites.approve.getMockImplementation()!
+        let saved!: () => void
+        sites.approve.mockImplementationOnce(async (owner, site) => {
+            await new Promise<void>((resolve) => (saved = resolve))
+            await approve(owner, site)
+        })
+        const request = approvals.request(alice)
+        const id = await openedId()
+        expect(keepAlive.held()).toBe(1)
+
+        const decided = approvals.service.decide(id, true)
+        await vi.waitFor(() => expect(saved).toBeDefined())
+        expect(keepAlive.held()).toBe(1)
+
+        saved()
+        await decided
+        await request
+        expect(keepAlive.held()).toBe(0)
     })
 
     it('rejects with 4001 when the user rejects, and only once', async () => {
@@ -800,7 +825,7 @@ describe('createSiteApprovals', () => {
         await openedId()
         approvals.cancel('alice', origin)
         await expect(waiting).rejects.toMatchObject({
-            code: errorCodes.provider.userRejectedRequest,
+            code: errorCodes.provider.unauthorized,
         })
 
         const saving = approvals.request(alice)
@@ -815,7 +840,7 @@ describe('createSiteApprovals', () => {
             'The site disconnected'
         )
         await expect(saving).rejects.toMatchObject({
-            code: errorCodes.provider.userRejectedRequest,
+            code: errorCodes.provider.unauthorized,
         })
         expect(await sites.isApproved('alice', origin)).toBe(false)
     })
@@ -909,6 +934,7 @@ describe('currentSessionCheck', () => {
             authContext: { onChange: () => {} },
             presence: { onEnd: () => {} },
             tabIcons: createTabIcons(),
+            keepAlive: fakeKeepAlive(),
             isCurrent: await signedIn(token),
             sites: { approve, isApproved: vi.fn(), revoke: vi.fn() },
         })

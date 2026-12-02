@@ -5,6 +5,7 @@ import { browser } from 'wxt/browser'
 
 import { logger } from '@/shared/logger.ts'
 
+import type { KeepAlive } from './keep-alive.ts'
 import type {
     PageConnection,
     PagePresence,
@@ -30,6 +31,7 @@ export interface UnlockRequestsOptions {
     vault: Pick<Vault, 'onUnlock'>
     presence: Pick<PagePresence, 'onEnd'>
     tabIcons: TabIcons
+    keepAlive: KeepAlive
     timeoutMs?: number
 }
 
@@ -42,16 +44,25 @@ export function createUnlockRequests({
     vault,
     presence,
     tabIcons,
+    keepAlive,
     timeoutMs = SITE_APPROVAL_TIMEOUT_MS,
 }: UnlockRequestsOptions): UnlockRequests {
-    // The page that asked last, by tab, and when its request times out.
+    // The page that asked last, by tab, when its request times out, and its
+    // hold on the worker.
     const pages = new Map<
         number,
-        { connection: PageConnection; timer: ReturnType<typeof setTimeout> }
+        {
+            connection: PageConnection
+            timer: ReturnType<typeof setTimeout>
+            release: () => void
+        }
     >()
 
     function forget(tabId: number): void {
-        clearTimeout(pages.get(tabId)?.timer)
+        const asked = pages.get(tabId)
+        if (!asked) return
+        clearTimeout(asked.timer)
+        asked.release()
         pages.delete(tabId)
     }
 
@@ -84,9 +95,8 @@ export function createUnlockRequests({
             // Gone while the request waited, so no page would clear the icon.
             if (!connection?.live) return
             forget(tabId)
-            // Its prompt keeps the worker running.
             const timer = setTimeout(() => end(tabId), timeoutMs)
-            pages.set(tabId, { connection, timer })
+            pages.set(tabId, { connection, timer, release: keepAlive.hold() })
             await tabIcons.set(tabId, 'unlock', UNLOCK_VIEW)
             // Unlocked, closed, unloaded or timed out in the meantime.
             if (pages.get(tabId)?.connection !== connection) return

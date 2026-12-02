@@ -12,20 +12,19 @@ export interface TabIconView {
     badge: string
 }
 
-/** Who asks for a tab's icon, highest priority first. */
-const USERS = ['site', 'transaction', 'unlock'] as const
+const PROMPT_PRIORITY = ['site', 'transaction', 'unlock'] as const
 
-export type TabIconUser = (typeof USERS)[number]
+export type TabPrompt = (typeof PROMPT_PRIORITY)[number]
 
 export interface TabIcons {
     /**
-     * Sets what `user` wants the tab's icon to show, or with `undefined`
+     * Sets what `prompt` wants the tab's icon to show, or with `undefined`
      * gives the icon up. The icon shows the view of the highest-priority
-     * user, or the wallet. Resolves once the icon is set.
+     * prompt, or the wallet. Resolves once the icon is set.
      */
     set(
         tabId: number,
-        user: TabIconUser,
+        prompt: TabPrompt,
         view: TabIconView | undefined
     ): Promise<void>
 }
@@ -63,13 +62,9 @@ export async function openTabPopup(
  * Owns what each tab's toolbar icon shows. Other tabs keep the default
  * popup. Must be created synchronously during background start-up, as it
  * adds tab listeners, and resets the icons the previous worker left behind.
- * Calls `onHeld` when a tab gets its first prompt and when it loses its
- * last one.
  */
-export function createTabIcons(
-    onHeld: (tabId: number, held: boolean) => void = () => {}
-): TabIcons {
-    const views = new Map<number, Map<TabIconUser, TabIconView>>()
+export function createTabIcons(): TabIcons {
+    const views = new Map<number, Map<TabPrompt, TabIconView>>()
     // Saves go in order, after the previous worker's list was read.
     let saved = restoreLeftovers().catch(ignore)
 
@@ -91,8 +86,10 @@ export function createTabIcons(
     }
 
     async function show(tabId: number): Promise<void> {
-        const users = views.get(tabId)
-        const shown = USERS.map((user) => users?.get(user)).find(Boolean)
+        const prompts = views.get(tabId)
+        const shown = PROMPT_PRIORITY.map((prompt) =>
+            prompts?.get(prompt)
+        ).find(Boolean)
         await Promise.all([
             browser.action
                 .setPopup({ tabId, popup: shown?.popup ?? DEFAULT_POPUP })
@@ -115,23 +112,18 @@ export function createTabIcons(
 
     // Nothing left to restore on a closed tab.
     browser.tabs.onRemoved.addListener((tabId) => {
-        if (!views.delete(tabId)) return
-        save()
-        onHeld(tabId, false)
+        if (views.delete(tabId)) save()
     })
 
     return {
-        set(tabId, user, view) {
-            const users = views.get(tabId) ?? new Map()
-            if (view) users.set(user, view)
-            else users.delete(user)
+        set(tabId, prompt, view) {
+            const prompts = views.get(tabId) ?? new Map()
+            if (view) prompts.set(prompt, view)
+            else prompts.delete(prompt)
             const had = views.has(tabId)
-            if (users.size) views.set(tabId, users)
+            if (prompts.size) views.set(tabId, prompts)
             else views.delete(tabId)
-            if (had !== views.has(tabId)) {
-                save()
-                onHeld(tabId, !had)
-            }
+            if (had !== views.has(tabId)) save()
             return show(tabId)
         },
     }

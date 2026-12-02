@@ -880,6 +880,29 @@ describe('createDappDispatcher', () => {
                 })
             })
 
+            it('answers prepareExecute when the prompt ends before the ledger has prepared it', async () => {
+                postWithRetry.mockReturnValue(new Promise(() => {}))
+                deps.txApprovals.begin.mockReturnValue(
+                    approval(
+                        Promise.reject(
+                            providerErrors.userRejectedRequest({
+                                message: 'The transaction approval timed out',
+                            })
+                        )
+                    )
+                )
+
+                await expect(
+                    dispatcher.request(
+                        request('prepareExecute', params),
+                        origin,
+                        tab
+                    )
+                ).resolves.toMatchObject({
+                    error: { code: errorCodes.provider.userRejectedRequest },
+                })
+            })
+
             it('answers prepareExecuteAndWait when the prompt ends before the ledger has prepared it', async () => {
                 postWithRetry.mockReturnValue(new Promise(() => {}))
                 deps.txApprovals.begin.mockReturnValue(
@@ -1058,7 +1081,10 @@ describe('createDappDispatcher', () => {
             answer({ version: '3.4.0' })
 
             await expect(connecting).resolves.toMatchObject({
-                error: { code: errorCodes.provider.userRejectedRequest },
+                error: {
+                    code: errorCodes.provider.unauthorized,
+                    message: 'The site disconnected',
+                },
             })
             expect(deps.siteApprovals.cancel).toHaveBeenCalledWith(
                 principal,

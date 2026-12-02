@@ -3,6 +3,7 @@
 
 import { LedgerClient } from '@canton-network/core-ledger-client'
 import { errorCodes } from '@canton-network/core-rpc-errors'
+import type { HashingScheme } from '@canton-network/core-tx-hashing'
 import {
     assertConnected,
     type AuthContext,
@@ -24,6 +25,13 @@ import type {
     GetTransactionResult,
     SignParams,
 } from './rpc-gen/typings.ts'
+
+/**
+ * The hashing scheme `prepareExecute` asks the ledger to prepare with, the
+ * approval verifies the hash with, and execution submits with.
+ */
+export const HASHING_SCHEME =
+    'HASHING_SCHEME_VERSION_V3' satisfies HashingScheme
 
 async function requireSession(
     store: Store,
@@ -55,7 +63,7 @@ export function transactionSubmitter({
             store,
             signingDrivers,
             siteNotifier(sitePorts, origin, sessionId),
-            'HASHING_SCHEME_VERSION_V3'
+            HASHING_SCHEME
         )
 
     return {
