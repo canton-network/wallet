@@ -1,9 +1,9 @@
 ---
 title: "Token Namespace (v2)"
-description: "Manage token transfers, UTXOs, and allocations with Canton Token Standard v2 using sdk.token.v2."
+description: "Manage token transfers, UTXOs, and allocations with CIP-0112 Token Standard V2 using sdk.token.v2."
 ---
 
-The `sdk.token.v2` namespace provides methods for token operations on the Canton Network that follow Canton Token Standard v2: transfers, UTXOs, and allocations.
+The `sdk.token.v2` namespace provides methods for token operations on the Canton Network that follow CIP-0112 Token Standard V2: transfers, UTXOs, and allocations.
 Token Standard v2 is supported with wallet sdk >=1.6.0
 
 
@@ -31,7 +31,7 @@ const sdk = await basicSdk.extend({
 
 ## Concepts
 
-Token Standard v2 changes a few ideas that show up throughout the `sdk.token.v2` API  that follow **Canton Token Standard v2** ([CIP-0112](https://github.com/canton-foundation/cips/blob/main/cip-0112/cip-0112.md))
+Token Standard v2 changes a few ideas that show up throughout the `sdk.token.v2` API  that follow **CIP-0112 Token Standard V2** ([CIP-0112](https://github.com/canton-foundation/cips/blob/main/cip-0112/cip-0112.md))
 
 **Accounts instead of parties.** A holding's location is now an `Account` with an optional `owner`, an optional `provider`, and an `id`, rather than a single party. A plain party is equivalent to a *basic account*: the owner only, no provider, and the empty string as `id`. Special ownerless accounts represent the source of a mint (`cip-112/mint`) and the destination of a burn (`cip-112/burn`).
 
@@ -55,12 +55,12 @@ Token Standard v2 changes a few ideas that show up throughout the `sdk.token.v2`
 
 ## Choosing between v1 and v2
 
-| Namespace                                                     | Targets                  | Status                               |
-|---------------------------------------------------------------|--------------------------|--------------------------------------|
-| `sdk.token.v1.transfer`, `.utxos`, `.allocation`              | Canton Token Standard v1 | Supported for existing integrations  |
-| `sdk.token.v2.transfer`, `.utxos`, `.allocation`              | Canton Token Standard v2 | Recommended for new integrations     |
-| `sdk.token.transfer`, `.utxos`, `.allocation`                 | Canton Token Standard v1 | **Deprecated**, use `sdk.token.v1.*` |
-| `sdk.token.holdings`, `.transactionsById`, `.assets`, `.find` | Not versioned            | Current, unchanged                   |
+| Namespace                                                     | Targets                    | Status                               |
+|---------------------------------------------------------------|----------------------------|--------------------------------------|
+| `sdk.token.v1.transfer`, `.utxos`, `.allocation`              | CIP-0056 Token Standard V1 | Supported for existing integrations  |
+| `sdk.token.v2.transfer`, `.utxos`, `.allocation`              | CIP-0112 Token Standard V2 | Recommended for new integrations     |
+| `sdk.token.transfer`, `.utxos`, `.allocation`                 | CIP-0056 Token Standard V1 | **Deprecated**, use `sdk.token.v1.*` |
+| `sdk.token.holdings`, `.transactionsById`, `.assets`, `.find` | Not versioned              | Current, unchanged                   |
 
 If you currently call `sdk.token.transfer`, `sdk.token.utxos`, or `sdk.token.allocation` directly, the minimum change to remove the deprecation warning is to add `.v1`:
 
@@ -626,6 +626,6 @@ Assets that support both standards implement the v1 and v2 interfaces on the sam
 ## See also
 
 - [Token namespace (Wallet SDK v0 to v1 migration)](../wallet-sdk-v1-migration-guide/token.mdx)
-- CIP-0112: Canton Network Token Standard V2
+- CIP-0112: Token Standard V2
 - [Configuration](../wallet-sdk-configuration/index.mdx)
 - [Preparing and signing a transaction](../preparing-and-signing-transactions/index.mdx)
