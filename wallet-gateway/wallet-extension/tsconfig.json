@@ -54,6 +54,9 @@
             "path": "../../core/signing-internal"
         },
         {
+            "path": "../../core/rpc-transport"
+        },
+        {
             "path": "../../core/rpc-errors"
         },
         {

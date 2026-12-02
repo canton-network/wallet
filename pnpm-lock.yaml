@@ -3396,6 +3396,9 @@ importers:
       '@canton-network/core-rpc-errors':
         specifier: 'workspace:'
         version: link:../../core/rpc-errors
+      '@canton-network/core-rpc-transport':
+        specifier: 'workspace:'
+        version: link:../../core/rpc-transport
       '@canton-network/core-signing-internal':
         specifier: 'workspace:'
         version: link:../../core/signing-internal

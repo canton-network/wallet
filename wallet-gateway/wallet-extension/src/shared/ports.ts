@@ -4,15 +4,17 @@
 import type { DappNotificationEvent } from '@canton-network/core-wallet-services'
 
 /**
- * Name of the `runtime.Port` the content script opens to the background script
- * to receive dApp notifications (CIP-103 events).
+ * Name of the `runtime.Port` the content script, or an extension page using
+ * the dApp API, opens to the background script to receive dApp notifications
+ * (CIP-103 events).
  */
 export const NOTIFICATIONS_PORT_NAME = 'wg-dapp-notifications'
 
 /**
- * A notification sent from the background script to the content script over the
- * notifications port. The content script relays it to the dApp page as an
- * id-less JSON-RPC request (a JSON-RPC notification).
+ * A notification sent from the background script over the notifications port.
+ * The content script relays it to the dApp page as an id-less JSON-RPC
+ * request (a JSON-RPC notification); an extension page hands it to its
+ * transport's listeners.
  */
 export interface NotificationPortMessage {
     method: DappNotificationEvent
@@ -59,7 +61,8 @@ export const txApprovalPortId = (name: string) =>
         : undefined
 
 /**
- * Name of the `runtime.Port` the content script holds open while its page is
- * loaded. The background ends the page's prompts when it disconnects.
+ * Name of the `runtime.Port` the content script, or an extension page using
+ * the dApp API, holds open while its page is loaded. The background ends the
+ * page's prompts when it disconnects.
  */
 export const PAGE_PRESENCE_PORT_NAME = 'wg-page-presence'
