@@ -7,7 +7,6 @@ import {
     type IdpFormDeleteEvent,
     handleErrorToast,
     toRelHref,
-    toRelPath,
 } from '@canton-network/core-wallet-ui-components'
 import type { Idp } from '@canton-network/core-wallet-user-rpc-client'
 import { css, html, nothing } from 'lit'
@@ -19,11 +18,13 @@ import { PAGE_HELP } from '../../page-help.ts'
 import { createUserClient } from '../../rpc-client.ts'
 import '../../index.ts'
 import { stateManager } from '../../state-manager.ts'
+import { changedListHref } from '../../utils.ts'
 
 @customElement('user-ui-review-idp')
 export class UserUiReviewIdp extends BaseElement {
     @state() accessor idp: Idp | null = null
     @state() accessor loading = true
+    @state() private accessor usedByNetworks: string[] = []
 
     static styles = [
         BaseElement.styles,
@@ -59,7 +60,10 @@ export class UserUiReviewIdp extends BaseElement {
             const userClient = await createUserClient(
                 await stateManager.accessToken.get(currentOrigin)
             )
-            const result = await userClient.request({ method: 'listIdps' })
+            const [result, networksResult] = await Promise.all([
+                userClient.request({ method: 'listIdps' }),
+                userClient.request({ method: 'listNetworks' }),
+            ])
 
             const found = result.idps.find((i: Idp) => i.id === idpId)
             if (!found) {
@@ -71,6 +75,9 @@ export class UserUiReviewIdp extends BaseElement {
             }
 
             this.idp = found
+            this.usedByNetworks = networksResult.networks
+                .filter((network) => network.identityProviderId === idpId)
+                .map((network) => network.name)
         } catch (error) {
             handleErrorToast(error)
             this.navigateBack()
@@ -94,7 +101,7 @@ export class UserUiReviewIdp extends BaseElement {
                 params: { idp: e.idp },
             })
 
-            setLocationHref(toRelPath('/identity-providers/'))
+            setLocationHref(changedListHref('/identity-providers/', 'saved'))
         } catch (error) {
             handleErrorToast(error)
         }
@@ -113,7 +120,7 @@ export class UserUiReviewIdp extends BaseElement {
                 params: { identityProviderId: e.idp.id },
             })
 
-            setLocationHref(toRelPath('/identity-providers/'))
+            setLocationHref(changedListHref('/identity-providers/', 'deleted'))
         } catch (error) {
             handleErrorToast(error)
         }
@@ -136,7 +143,7 @@ export class UserUiReviewIdp extends BaseElement {
 
         return html`
             <wg-page-header
-                heading="Review Identity Provider"
+                heading="Edit identity provider"
                 .help=${PAGE_HELP.identityProviders}
             >
                 <wg-back-link @click=${this.navigateBack}></wg-back-link>
@@ -146,6 +153,7 @@ export class UserUiReviewIdp extends BaseElement {
                 <idp-form
                     mode="review"
                     .idp=${this.idp}
+                    .usedByNetworks=${this.usedByNetworks}
                     @idp-form-save=${this.onSave}
                     @idp-form-cancel=${this.onCancel}
                     @idp-form-delete=${this.onDelete}

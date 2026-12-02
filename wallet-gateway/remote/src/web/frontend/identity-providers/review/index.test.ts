@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
     createMockUserClient,
     makeIdp,
+    makePublicNetwork,
     mockIdpsPageFlow,
     mockRequest,
 } from '../../__tests__/test-helpers.ts'
@@ -81,7 +82,7 @@ describe('UserUiReviewIdp', () => {
         expect(
             el.shadowRoot?.querySelector<WgPageHeader>('wg-page-header')
                 ?.heading
-        ).toBe('Review Identity Provider')
+        ).toBe('Edit identity provider')
         expect(el.shadowRoot?.querySelector('idp-form')).not.toBeNull()
     })
 
@@ -244,5 +245,29 @@ describe('UserUiReviewIdp', () => {
         await waitUntil(() => handleErrorToast.mock.calls.length > 0)
 
         expect(handleErrorToast).toHaveBeenCalled()
+    })
+
+    it('blocks deleting an identity provider that networks use', async () => {
+        mockIdpsPageFlow([makeIdp({ id: 'idp-in-use' })], {
+            networks: [
+                makePublicNetwork({
+                    name: 'Main Net',
+                    identityProviderId: 'idp-in-use',
+                }),
+                makePublicNetwork({
+                    name: 'Other Net',
+                    identityProviderId: 'other-idp',
+                }),
+            ],
+        })
+        history.replaceState({}, '', '?id=idp-in-use')
+
+        el = await fixture<UserUiReviewIdp>(componentFixture)
+
+        await waitUntil(() => el.shadowRoot?.querySelector('idp-form'))
+        const form = el.shadowRoot!.querySelector('idp-form') as unknown as {
+            usedByNetworks: string[]
+        }
+        expect(form.usedByNetworks).toEqual(['Main Net'])
     })
 })
