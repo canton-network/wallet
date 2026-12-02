@@ -6,7 +6,6 @@ import {
     type IdpFormSaveEvent,
     handleErrorToast,
     toRelHref,
-    toRelPath,
 } from '@canton-network/core-wallet-ui-components'
 import { css, html } from 'lit'
 import { customElement, state } from 'lit/decorators.js'
@@ -17,6 +16,7 @@ import { PAGE_HELP } from '../../page-help.ts'
 import { createUserClient } from '../../rpc-client.ts'
 import '../../index.ts'
 import { stateManager } from '../../state-manager.ts'
+import { changedListHref } from '../../utils.ts'
 
 @customElement('user-ui-add-idp')
 export class UserUiAddIdp extends BaseElement {
@@ -54,7 +54,7 @@ export class UserUiAddIdp extends BaseElement {
                 params: { idp: e.idp },
             })
 
-            setLocationHref(toRelPath('/identity-providers/'))
+            setLocationHref(changedListHref('/identity-providers/', 'added'))
         } catch (error) {
             this.loading = false
             handleErrorToast(error)
@@ -64,7 +64,7 @@ export class UserUiAddIdp extends BaseElement {
     protected render() {
         return html`
             <wg-page-header
-                heading="Add a new identity provider"
+                heading="Add identity provider"
                 .help=${PAGE_HELP.identityProviders}
             >
                 <wg-back-link @click=${this.navigateBack}></wg-back-link>

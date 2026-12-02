@@ -68,7 +68,7 @@ describe('UserUiAddIdp', () => {
         expect(
             el.shadowRoot?.querySelector<WgPageHeader>('wg-page-header')
                 ?.heading
-        ).toBe('Add a new identity provider')
+        ).toBe('Add identity provider')
         expect(el.shadowRoot?.querySelector('idp-form')).not.toBeNull()
     })
 

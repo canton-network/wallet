@@ -68,7 +68,7 @@ describe('UserUiAddNetwork', () => {
         expect(
             el.shadowRoot?.querySelector<WgPageHeader>('wg-page-header')
                 ?.heading
-        ).toBe('Add a new network')
+        ).toBe('Add network')
         expect(el.shadowRoot?.querySelector('network-form')).not.toBeNull()
     })
 
@@ -150,5 +150,24 @@ describe('UserUiAddNetwork', () => {
                 }),
             },
         })
+    })
+
+    it('offers the identity providers in the form', async () => {
+        const form = el.shadowRoot!.querySelector(
+            'network-form'
+        ) as unknown as { idps: { id: string }[] }
+        await waitUntil(() => form.idps.length === 1)
+    })
+
+    it('confirms on the list page that the network was added', async () => {
+        el.shadowRoot
+            ?.querySelector('network-form')
+            ?.dispatchEvent(networkEditSaveEvent())
+
+        await waitUntil(() => setLocationHref.mock.calls.length > 0)
+
+        expect(setLocationHref).toHaveBeenCalledWith(
+            expect.stringContaining('?status=added')
+        )
     })
 })

@@ -5,10 +5,14 @@ import {
     type Network as StoreNetwork,
     networkSchema,
 } from '@canton-network/core-wallet-store'
-import type { Network as ApiNetwork } from '@canton-network/core-wallet-user-rpc-client'
+import type {
+    Network as ApiNetwork,
+    Idp,
+} from '@canton-network/core-wallet-user-rpc-client'
 import { css, html, nothing } from 'lit'
 import { customElement, property, state } from 'lit/decorators.js'
 
+import { chevronDownIcon } from '../icons/index.ts'
 import { BaseElement } from '../internal/base-element.ts'
 import { AuthEditor, type AuthEditorChangeEvent } from './auth-editor.ts'
 import './auth-editor.ts'
@@ -75,10 +79,15 @@ class NetworkForm extends BaseElement {
         },
     }
 
+    /** The identity providers the network can reference */
+    @property({ type: Array })
+    accessor idps: Idp[] = []
+
     @property({ attribute: false })
     accessor docsUrls!: NetworkFormDocsUrls
 
     @state() private accessor _error = ''
+    @state() private accessor deleteConfirmation = ''
 
     static styles = [
         BaseElement.styles,
@@ -150,6 +159,12 @@ class NetworkForm extends BaseElement {
                 display: inline-flex;
             }
 
+            .field-help {
+                margin: 0;
+                font-size: var(--wg-font-size-xs);
+                color: var(--wg-text-secondary);
+            }
+
             .section-title {
                 display: flex;
                 align-items: center;
@@ -196,8 +211,18 @@ class NetworkForm extends BaseElement {
                     color 0.2s ease;
             }
 
-            .btn-delete:hover {
+            .btn-delete:hover:not(:disabled) {
                 background: rgba(var(--wg-error-rgb), 0.08);
+            }
+
+            .btn-delete:disabled {
+                opacity: 0.5;
+                cursor: not-allowed;
+            }
+
+            .delete-confirm {
+                max-width: 24rem;
+                margin-bottom: var(--wg-space-3);
             }
 
             .form-error {
@@ -269,6 +294,13 @@ class NetworkForm extends BaseElement {
             ...network,
             ledgerApi: { baseUrl: network.ledgerApi },
         } as StoreNetwork
+    }
+
+    /** The IdP IDs to choose from, keeping the current one even if it is gone */
+    private idpOptions(): string[] {
+        const ids = this.idps.map((idp) => idp.id)
+        const current = this.network.identityProviderId
+        return current && !ids.includes(current) ? [current, ...ids] : ids
     }
 
     render() {
@@ -354,21 +386,52 @@ class NetworkForm extends BaseElement {
                     </div>
 
                     <div class="field-group d-flex flex-column">
-                        <label class="form-label field-label mb-0">
-                            Identity provider ID
+                        <label
+                            class="form-label field-label mb-0"
+                            for="identity-provider"
+                        >
+                            Identity provider
                             <span class="required">*</span>
                         </label>
-                        <input
-                            class="form-control field-control"
-                            type="text"
-                            required
-                            .value=${this.network.identityProviderId ?? ''}
-                            @change=${(e: Event) => {
-                                this.network.identityProviderId = (
-                                    e.target as HTMLInputElement
-                                ).value
-                            }}
-                        />
+                        <div class="select-wrap">
+                            <select
+                                id="identity-provider"
+                                class="form-select field-control"
+                                required
+                                @change=${(e: Event) => {
+                                    this.network.identityProviderId = (
+                                        e.target as HTMLSelectElement
+                                    ).value
+                                }}
+                            >
+                                <option
+                                    value=""
+                                    disabled
+                                    ?selected=${!this.network.identityProviderId}
+                                >
+                                    Select an identity provider
+                                </option>
+                                ${this.idpOptions().map(
+                                    (id) =>
+                                        html`<option
+                                            value=${id}
+                                            ?selected=${
+                                                id ===
+                                                this.network.identityProviderId
+                                            }
+                                        >
+                                            ${id}
+                                        </option>`
+                                )}
+                            </select>
+                            <span class="select-chevron"
+                                >${chevronDownIcon}</span
+                            >
+                        </div>
+                        <p class="field-help">
+                            Users log in to this network through this identity
+                            provider.
+                        </p>
                     </div>
 
                     <div class="field-group d-flex flex-column">
@@ -466,12 +529,35 @@ class NetworkForm extends BaseElement {
                               <div class="delete-section">
                                   <h4 class="delete-title">Delete network</h4>
                                   <p class="delete-desc">
-                                      You will not be able to undo the change
-                                      once you delete this network.
+                                      Deleting this network also deletes the
+                                      parties and activity history that the
+                                      Wallet Gateway stores for it, for every
+                                      user. You can't undo this.
                                   </p>
+                                  <label
+                                      class="delete-desc d-block"
+                                      for="delete-confirmation"
+                                      >Type <code>${this.network.id}</code> to
+                                      confirm.</label
+                                  >
+                                  <input
+                                      id="delete-confirmation"
+                                      class="form-control field-control delete-confirm"
+                                      autocomplete="off"
+                                      .value=${this.deleteConfirmation}
+                                      @input=${(e: InputEvent) => {
+                                          this.deleteConfirmation = (
+                                              e.target as HTMLInputElement
+                                          ).value
+                                      }}
+                                  />
                                   <button
                                       type="button"
                                       class="btn-delete"
+                                      ?disabled=${
+                                          this.deleteConfirmation !==
+                                          this.network.id
+                                      }
                                       @click=${() =>
                                           this.dispatchEvent(
                                               new NetworkDeleteEvent(
