@@ -6,7 +6,7 @@ description: "Migrate token transfers, holdings, UTXOs, and allocations from Wal
 The token namespace provides methods to manage token operations including transfers, holdings, UTXOs, and allocations on the Canton Network. In Wallet SDK v1, the token namespace replaces the `tokenStandard` controller from v0.
 
 <Note>
-This page covers migrating from **Wallet SDK v0** to **Wallet SDK v1**. The `transfer`, `utxos`, and `allocation` methods target **Canton Token Standard v1** and live under `sdk.token.v1`. The unversioned `sdk.token.transfer`, `sdk.token.utxos`, and `sdk.token.allocation` are deprecated. `holdings`, `transactionsById`, `assets`, and `find` are not tied to a token standard version and stay directly on `sdk.token`. For Canton Token Standard v2, see [Token namespace (v2)](token-v2.mdx).
+This page covers migrating from **Wallet SDK v0** to **Wallet SDK v1**. The `transfer`, `utxos`, and `allocation` methods target **Canton Token Standard v1** and live under `sdk.token.v1`. The unversioned `sdk.token.transfer`, `sdk.token.utxos`, and `sdk.token.allocation` are deprecated. `holdings`, `transactionsById`, `assets`, and `find` are not tied to a token standard version and stay directly on `sdk.token`. For Canton Token Standard v2, see [Token namespace (v2)](../wallet-sdk-token-standard-v2-support/index.mdx).
 </Note>
 
 ## Availability and extensibility
@@ -372,7 +372,7 @@ const bobAllocationCid = allocationsByLeg[legIdBob].contractId
 
 ## See also
 
-- [Token namespace (v2)](token-v2.mdx) — Canton Token Standard v2
+- [Token namespace (v2)](../wallet-sdk-token-standard-v2-support/index.mdx) — Canton Token Standard v2
 - [v0 to v1 migration overview](index.mdx)
 - [Migration cheat sheet](migration-cheat-sheet.mdx)
 - [Configuration](../wallet-sdk-configuration/index.mdx) — SDK configuration
