@@ -343,7 +343,7 @@ export type PostV2CommandsCompletions = {
             requestMethod: 'post'
             body: components['schemas']['CompletionStreamRequest']
             headers?: Record<string, string>
-            query: {
+            query?: {
 'limit'?: number;
 'stream_idle_timeout_ms'?: number;
 }
@@ -359,7 +359,7 @@ export type PostV2CommandsCommandCompletions = {
             requestMethod: 'post'
             body: components['schemas']['GetCompletionsRequest']
             headers?: Record<string, string>
-            query: {
+            query?: {
 'limit'?: number;
 'stream_idle_timeout_ms'?: number;
 }
@@ -406,7 +406,7 @@ export type PostV2DarsValidate = {
             requestMethod: 'post'
             body: string
             headers: { 'Content-Type': 'application/octet-stream' }
-            query: {
+            query?: {
 'synchronizerId'?: string;
 }
 
@@ -421,7 +421,7 @@ export type PostV2Dars = {
             requestMethod: 'post'
             body: string
             headers: { 'Content-Type': 'application/octet-stream' }
-            query: {
+            query?: {
 'vetAllPackages'?: boolean;
 'synchronizerId'?: string;
 }
@@ -446,7 +446,7 @@ export type PostV2Packages = {
             requestMethod: 'post'
             body: string
             headers: { 'Content-Type': 'application/octet-stream' }
-            query: {
+            query?: {
 'vetAllPackages'?: boolean;
 'synchronizerId'?: string;
 }
@@ -530,7 +530,7 @@ export type GetV2Parties = {
           params: {
             resource: '/v2/parties'
             requestMethod: 'get'
-            query: {
+            query?: {
 'identity-provider-id'?: string;
 'filter-party'?: string;
 'pageSize'?: number;
@@ -581,7 +581,7 @@ export type GetV2PartiesParty = {
 'party': string;
 }
 
-            query: {
+            query?: {
 'identity-provider-id'?: string;
 'parties'?: Array<string>;
 }
@@ -623,7 +623,7 @@ export type PostV2StateActiveContracts = {
             requestMethod: 'post'
             body: components['schemas']['GetActiveContractsRequest']
             headers?: Record<string, string>
-            query: {
+            query?: {
 'limit'?: number;
 'stream_idle_timeout_ms'?: number;
 }
@@ -659,7 +659,7 @@ export type GetV2StateConnectedSynchronizers = {
           params: {
             resource: '/v2/state/connected-synchronizers'
             requestMethod: 'get'
-            query: {
+            query?: {
 'party'?: string;
 'participantId'?: string;
 'identityProviderId'?: string;
@@ -674,7 +674,7 @@ export type GetV2StateLedgerEnd = {
           params: {
             resource: '/v2/state/ledger-end'
             requestMethod: 'get'
-            query: {
+            query?: {
 'synchronizer_id'?: Array<string>;
 }
 
@@ -698,7 +698,7 @@ export type PostV2Updates = {
             requestMethod: 'post'
             body: components['schemas']['GetUpdatesRequest']
             headers?: Record<string, string>
-            query: {
+            query?: {
 'limit'?: number;
 'stream_idle_timeout_ms'?: number;
 }
@@ -714,7 +714,7 @@ export type PostV2UpdatesFlats = {
             requestMethod: 'post'
             body: components['schemas']['GetUpdatesRequest']
             headers?: Record<string, string>
-            query: {
+            query?: {
 'limit'?: number;
 'stream_idle_timeout_ms'?: number;
 }
@@ -730,7 +730,7 @@ export type PostV2UpdatesTrees = {
             requestMethod: 'post'
             body: components['schemas']['GetUpdatesRequest']
             headers?: Record<string, string>
-            query: {
+            query?: {
 'limit'?: number;
 'stream_idle_timeout_ms'?: number;
 }
@@ -748,7 +748,7 @@ export type GetV2UpdatesTransactionTreeByOffsetOffset = {
 'offset': number;
 }
 
-            query: {
+            query?: {
 'parties'?: Array<string>;
 }
 
@@ -809,7 +809,7 @@ export type GetV2UpdatesTransactionTreeByIdUpdateId = {
 'update-id': string;
 }
 
-            query: {
+            query?: {
 'parties'?: Array<string>;
 }
 
@@ -844,7 +844,7 @@ export type GetV2Users = {
           params: {
             resource: '/v2/users'
             requestMethod: 'get'
-            query: {
+            query?: {
 'pageSize'?: number;
 'pageToken'?: string;
 }
@@ -873,7 +873,7 @@ export type GetV2UsersUserId = {
 'user-id': string;
 }
 
-            query: {
+            query?: {
 'identity-provider-id'?: string;
 }
 
@@ -914,7 +914,7 @@ export type GetV2AuthenticatedUser = {
           params: {
             resource: '/v2/authenticated-user'
             requestMethod: 'get'
-            query: {
+            query?: {
 'identity-provider-id'?: string;
 }
 
