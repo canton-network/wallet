@@ -3,11 +3,9 @@ title: "Token Namespace (v2)"
 description: "Manage token transfers, UTXOs, and allocations with Canton Token Standard v2 using sdk.token.v2."
 ---
 
-The `sdk.token.v2` namespace provides methods for token operations on the Canton Network that follow **Canton Token Standard v2** ([CIP-0112](https://github.com/canton-network/splice/tree/token-standard-v2-upcoming)): transfers, UTXOs, and allocations.
+The `sdk.token.v2` namespace provides methods for token operations on the Canton Network that follow Canton Token Standard v2: transfers, UTXOs, and allocations.
+Token Standard v2 is supported with wallet sdk >=1.6.0
 
-<Note>
-Don't confuse the two version numbers. **Wallet SDK v1** is the SDK release that replaced the v0 controllers. **Canton Token Standard v1 / v2** is the token standard the methods target. `sdk.token.v1` targets Token Standard v1 and `sdk.token.v2` targets Token Standard v2. Both are available in Wallet SDK v1.
-</Note>
 
 ## Availability and extensibility
 
@@ -33,7 +31,7 @@ const sdk = await basicSdk.extend({
 
 ## Concepts
 
-Token Standard v2 changes a few ideas that show up throughout the `sdk.token.v2` API.
+Token Standard v2 changes a few ideas that show up throughout the `sdk.token.v2` API  that follow **Canton Token Standard v2** ([CIP-0112](https://github.com/canton-foundation/cips/blob/main/cip-0112/cip-0112.md))
 
 **Accounts instead of parties.** A holding's location is now an `Account` with an optional `owner`, an optional `provider`, and an `id`, rather than a single party. A plain party is equivalent to a *basic account*: the owner only, no provider, and the empty string as `id`. Special ownerless accounts represent the source of a mint (`cip-112/mint`) and the destination of a burn (`cip-112/burn`).
 
