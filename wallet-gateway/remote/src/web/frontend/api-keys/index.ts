@@ -14,6 +14,7 @@ import { customElement, state } from 'lit/decorators.js'
 
 import { detectCurrentOrigin } from '../listeners.ts'
 import { setLocationHref } from '../navigation.ts'
+import { PAGE_HELP } from '../page-help.ts'
 import '../index.ts'
 import { createUserClient } from '../rpc-client.ts'
 import { stateManager } from '../state-manager.ts'
@@ -34,14 +35,6 @@ export class UserUiApiKeys extends BaseElement {
                 display: block;
                 max-width: 900px;
                 margin: 0 auto;
-            }
-
-            .page-header {
-                display: flex;
-                justify-content: space-between;
-                align-items: center;
-                gap: var(--wg-space-3);
-                margin-bottom: var(--wg-space-4);
             }
 
             .pagination-wrap {
@@ -128,9 +121,7 @@ export class UserUiApiKeys extends BaseElement {
 
     protected render() {
         return html`
-            <div class="page-header">
-                <h1 class="h4 fw-semibold mb-0">API Keys</h1>
-
+            <wg-page-header heading="API Keys" .help=${PAGE_HELP.apiKeys}>
                 <button
                     class="btn btn-primary btn-sm rounded-pill btn-add"
                     type="button"
@@ -140,14 +131,14 @@ export class UserUiApiKeys extends BaseElement {
                     <span aria-hidden="true">+</span>
                     Generate
                 </button>
-            </div>
+            </wg-page-header>
 
             ${
                 this.apiKeysSupported === false
                     ? html`<div class="alert alert-info" role="status">
-                          API keys can't be used on this network because it has
-                          no service account auth configured. An admin can add
-                          it on the Networks page.
+                          API keys don't work on this network yet because it has
+                          no service account auth. Ask your Wallet Gateway
+                          operator to add it.
                       </div>`
                     : ''
             }

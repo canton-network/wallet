@@ -5,9 +5,17 @@ import { css, html } from 'lit'
 import { customElement, property } from 'lit/decorators.js'
 
 import { BaseElement } from '../internal/base-element.ts'
+import './info-tip.ts'
+
+/** What a page is for, and where the docs explain it */
+export interface PageHelp {
+    info: string
+    docsUrl?: string
+}
 
 /**
- * The title row at the top of a page.
+ * The title row at the top of a page. With `help`, an info icon next to the
+ * title explains what the page is for and links to its docs.
  *
  * Slots:
  *  - default: actions at the end of the row, such as an add button or a back link
@@ -17,6 +25,7 @@ export
 @customElement('wg-page-header')
 class WgPageHeader extends BaseElement {
     @property() accessor heading = ''
+    @property({ attribute: false }) accessor help: PageHelp | undefined
 
     static styles = [
         BaseElement.styles,
@@ -50,6 +59,15 @@ class WgPageHeader extends BaseElement {
             <div class="page-header">
                 <div class="page-title-wrap">
                     <h1 class="h4 fw-semibold mb-0">${this.heading}</h1>
+                    ${
+                        this.help
+                            ? html`<wg-info-tip
+                                  .text=${this.help.info}
+                                  .docsUrl=${this.help.docsUrl ?? ''}
+                                  label="About this page"
+                              ></wg-info-tip>`
+                            : ''
+                    }
                     <slot name="title-suffix"></slot>
                 </div>
                 <slot></slot>

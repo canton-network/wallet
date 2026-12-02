@@ -5,7 +5,6 @@ import {
     BaseElement,
     type IdpFormSaveEvent,
     type IdpFormDeleteEvent,
-    chevronLeftIcon,
     handleErrorToast,
     toRelHref,
     toRelPath,
@@ -16,6 +15,7 @@ import { customElement, state } from 'lit/decorators.js'
 
 import { detectCurrentOrigin } from '../../listeners.ts'
 import { setLocationHref } from '../../navigation.ts'
+import { PAGE_HELP } from '../../page-help.ts'
 import { createUserClient } from '../../rpc-client.ts'
 import '../../index.ts'
 import { stateManager } from '../../state-manager.ts'
@@ -32,14 +32,6 @@ export class UserUiReviewIdp extends BaseElement {
                 display: block;
                 max-width: 900px;
                 margin: 0 auto;
-            }
-
-            .page-header {
-                display: flex;
-                align-items: center;
-                justify-content: space-between;
-                margin-bottom: var(--wg-space-4);
-                gap: var(--wg-space-3);
             }
 
             .form-wrap {
@@ -143,17 +135,12 @@ export class UserUiReviewIdp extends BaseElement {
         }
 
         return html`
-            <div class="page-header">
-                <h1 class="h4 fw-semibold mb-0">Review Identity Provider</h1>
-                <button
-                    class="btn btn-link btn-sm text-body text-decoration-none p-0 d-inline-flex align-items-center gap-1"
-                    type="button"
-                    @click=${this.navigateBack}
-                >
-                    ${chevronLeftIcon}
-                    <span>Back</span>
-                </button>
-            </div>
+            <wg-page-header
+                heading="Review Identity Provider"
+                .help=${PAGE_HELP.identityProviders}
+            >
+                <wg-back-link @click=${this.navigateBack}></wg-back-link>
+            </wg-page-header>
 
             <div class="form-wrap">
                 <idp-form

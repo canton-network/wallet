@@ -8,6 +8,7 @@ import {
 import {
     BaseElement,
     handleErrorToast,
+    type PageHelp,
     type SigningProviderChangeEvent,
     toRelHref,
 } from '@canton-network/core-wallet-ui-components'
@@ -28,6 +29,7 @@ import { showToast } from '../utils.ts'
 export abstract class UserUiAddOrEditParty extends BaseElement {
     protected abstract get form(): TemplateResult
     protected abstract pageTitle: string
+    protected abstract readonly help: PageHelp
     protected abstract get showToast(): boolean
 
     @state() protected accessor submitting = false
@@ -120,7 +122,7 @@ export abstract class UserUiAddOrEditParty extends BaseElement {
 
     protected render() {
         return html`
-            <wg-page-header heading=${this.pageTitle}>
+            <wg-page-header heading=${this.pageTitle} .help=${this.help}>
                 <wg-back-link @click=${this.navigateBack}></wg-back-link>
             </wg-page-header>
 
