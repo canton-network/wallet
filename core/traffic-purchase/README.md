@@ -24,6 +24,7 @@ is the sole signatory of both templates, so a buyer is not a stakeholder and can
 `createdEventBlob`s itself.
 
 The spec lives at `api-specs/traffic-purchase/v1/traffic-purchase-v1.yaml`
+The implementations of these endpoints are in [`traffic-paymaster-api.ts`](src/paymaster/traffic-paymaster-api.ts).
 
 `sdk.traffic.purchaseTraffic({ paymasterApiUrl, … })` is the consumer; without that URL it needs
 disclosed contracts data from the caller.
