@@ -5,6 +5,7 @@ import type { LedgerTypes } from '@canton-network/core-ledger-client-types'
 import type { Provider } from '@canton-network/core-splice-provider'
 import type { RpcTypes as DappSyncRpc } from '@canton-network/core-wallet-dapp-rpc-client'
 
+export type { DappSyncRpc }
 export type DappLedgerRpc = DappSyncRpc & LedgerTypes
 
 declare global {
