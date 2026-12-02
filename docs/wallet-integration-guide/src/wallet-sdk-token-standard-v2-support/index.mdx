@@ -176,6 +176,8 @@ const [withdrawCommand, disclosed3] = await sdk.token.v2.transfer.withdraw(
 
 **Example: two-step transfer**
 
+> See the full runnable script in [`18-two-step-transfer-v2/index.ts`](https://github.com/canton-network/wallet/blob/main/docs/wallet-integration-guide/examples/scripts/18-two-step-transfer-v2/index.ts).
+
 The sender creates a transfer, which becomes a pending transfer instruction. The receiver then accepts it.
 
 ```typescript
