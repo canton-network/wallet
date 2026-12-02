@@ -39,16 +39,10 @@ export class TrafficPurchaseApiError extends Error {
         this.name = 'TrafficPurchaseApiError'
     }
 
-    /** The message with the paymaster's response body appended, when it has one. */
+    /** Retains the response body as the cause and returns the message. */
     public messageDetails(): string {
-        if (this.body === undefined || this.body === null) {
-            return this.message
-        }
-        const details =
-            typeof this.body === 'string'
-                ? this.body
-                : JSON.stringify(this.body)
-        return `${this.message} ${details}`
+        this.cause = this.body
+        return this.message
     }
 }
 
