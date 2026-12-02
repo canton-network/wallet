@@ -66,7 +66,11 @@ vi.mock('./rpc-client.ts', () => ({
     createUserClient: mockCreateUserClient,
     attemptRemoveSession: mockAttemptRemoveSession,
 }))
-vi.mock('./utils.ts', () => ({ showToast, fetchDappApiUrl }))
+vi.mock('./utils.ts', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('./utils.ts')>()),
+    showToast,
+    fetchDappApiUrl,
+}))
 vi.mock('./state-manager.ts', () => ({
     stateManager: {
         accessToken: {
@@ -142,7 +146,8 @@ function setValidAuth(expiresInMs = 60 * 60 * 1000) {
 
 function mockSessionList(
     sessionId = 'session-1',
-    status: 'connected' | 'disconnected' = 'connected'
+    status: 'connected' | 'disconnected' = 'connected',
+    scopes?: string[]
 ) {
     mockRequest.mockImplementation(async ({ method }) => {
         if (method === 'listSessions') {
@@ -153,6 +158,7 @@ function mockSessionList(
                               id: sessionId,
                               network: { id: 'network1' },
                               status,
+                              ...(scopes && { scopes }),
                           },
                       ]
                     : [],
@@ -244,7 +250,7 @@ describe('addUserSession', () => {
             return undefined
         })
 
-        await addUserSession('token-abc', 'network1')
+        await addUserSession('token-abc', 'network1', [])
 
         expect(mockRequest).toHaveBeenCalledWith(
             expect.objectContaining({ method: 'addSession' })
@@ -557,6 +563,82 @@ describe('UserUIAuthRedirect', () => {
         expect(setLocationHref).toHaveBeenCalledWith(
             expect.stringContaining(DEFAULT_PAGE_REDIRECT)
         )
+    })
+
+    it('redirects when a connect request asks for the scopes of the existing session', async () => {
+        setValidAuth()
+        mockSessionList('session-1', 'connected', ['users:self', 'ledger:read'])
+        setPath('/login?scopes=ledger%3Aread&scopes=users%3Aself')
+
+        await fixture<UserUIAuthRedirect>(
+            html`<user-ui-auth-redirect></user-ui-auth-redirect>`
+        )
+        await waitUntil(() => setLocationHref.mock.calls.length > 0)
+
+        expect(setLocationHref).toHaveBeenCalledWith(
+            expect.stringContaining(DEFAULT_PAGE_REDIRECT)
+        )
+        expect(mockAttemptRemoveSession).not.toHaveBeenCalled()
+    })
+
+    it.each([
+        {
+            name: 'scopes for an unscoped session',
+            query: '?scopes=ledger%3Aread',
+            sessionScopes: undefined,
+        },
+        {
+            name: 'no scopes for a scoped session',
+            query: '?scopes=',
+            sessionScopes: ['ledger:read'],
+        },
+        {
+            name: 'fewer scopes than the session has',
+            query: '?scopes=ledger%3Aread',
+            sessionScopes: ['ledger:read', 'users:self'],
+        },
+    ])(
+        'ends the session when a connect request asks for $name',
+        async ({ query, sessionScopes }) => {
+            setValidAuth()
+            mockSessionList('session-1', 'connected', sessionScopes)
+            setPath(`/login${query}`)
+            showToast.mockClear()
+
+            await fixture<UserUIAuthRedirect>(
+                html`<user-ui-auth-redirect></user-ui-auth-redirect>`
+            )
+            await waitUntil(
+                () => mockAttemptRemoveSession.mock.calls.length > 0
+            )
+
+            expect(mockAttemptRemoveSession).toHaveBeenCalledWith(
+                'access-token'
+            )
+            expect(authState.accessToken).toBeUndefined()
+            expect(showToast).toHaveBeenCalledWith(
+                'Log in again',
+                expect.any(String),
+                'info'
+            )
+            expect(setLocationHref).not.toHaveBeenCalled()
+        }
+    )
+
+    it('keeps a scoped session when the login page is not a connect request', async () => {
+        setValidAuth()
+        mockSessionList('session-1', 'connected', ['ledger:read'])
+        setPath('/login')
+
+        await fixture<UserUIAuthRedirect>(
+            html`<user-ui-auth-redirect></user-ui-auth-redirect>`
+        )
+        await waitUntil(() => setLocationHref.mock.calls.length > 0)
+
+        expect(setLocationHref).toHaveBeenCalledWith(
+            expect.stringContaining(DEFAULT_PAGE_REDIRECT)
+        )
+        expect(mockAttemptRemoveSession).not.toHaveBeenCalled()
     })
 
     it('clears auth when login page has a token but no session', async () => {

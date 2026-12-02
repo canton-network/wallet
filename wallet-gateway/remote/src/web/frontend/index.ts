@@ -11,8 +11,9 @@ import {
     toRelHref,
     toRelPath,
 } from '@canton-network/core-wallet-ui-components'
-import { css, html, LitElement } from 'lit'
+import type { Session } from '@canton-network/core-wallet-user-rpc-client'
 import '@canton-network/core-wallet-ui-components'
+import { css, html, LitElement } from 'lit'
 import { customElement, state } from 'lit/decorators.js'
 
 import {
@@ -27,7 +28,12 @@ import { setLocationHref } from './navigation.ts'
 import { createUserClient, attemptRemoveSession } from './rpc-client.ts'
 import './listeners.ts'
 import { stateManager } from './state-manager.ts'
-import { fetchDappApiUrl, showToast } from './utils.ts'
+import {
+    fetchDappApiUrl,
+    getRequestedScopesFromUrl,
+    sameScopes,
+    showToast,
+} from './utils.ts'
 
 const globalPageResetStyle = document.createElement('style')
 globalPageResetStyle.textContent = `
@@ -231,7 +237,7 @@ const isUnavailable = (error: unknown): boolean =>
     error instanceof JsonRpcError &&
     error.code === errorCodes.rpc.resourceUnavailable
 
-const getSessionId = async (token: string): Promise<string | undefined> => {
+const getSession = async (token: string): Promise<Session | undefined> => {
     const userClient = await createUserClient(token)
     const sessions = await userClient
         .request({ method: 'listSessions' })
@@ -241,7 +247,7 @@ const getSessionId = async (token: string): Promise<string | undefined> => {
             }
             return null
         })
-    return sessions?.sessions?.[0]?.id ?? undefined
+    return sessions?.sessions?.[0] ?? undefined
 }
 
 export const shareConnection = (token: string, sessionId: string) => {
@@ -383,17 +389,30 @@ export class UserUIAuthRedirect extends LitElement {
     private async handleAuthenticatedOnLoginPage(
         accessToken: string
     ): Promise<AuthVerdict> {
-        const sessionId = await getSessionId(accessToken)
+        const session = await getSession(accessToken)
         const currentOrigin = await detectCurrentOrigin()
-        if (sessionId) {
+        // Only a dApp connect request carries requested scopes, other visits keep the session as it is
+        const requestedScopes = getRequestedScopesFromUrl()
+        const scopesChanged =
+            requestedScopes !== undefined &&
+            !sameScopes(requestedScopes, session?.scopes ?? [])
+
+        if (session && !scopesChanged) {
             this.setTokenExpirationTimeout(currentOrigin)
             await redirectToIntendedOrDefault()
-            shareConnection(accessToken, sessionId)
+            shareConnection(accessToken, session.id)
             return 'redirecting'
         }
 
         await attemptRemoveSession(accessToken)
         await stateManager.clearAuthState(currentOrigin)
+        if (session) {
+            showToast(
+                'Log in again',
+                'The dApp requested different permissions than your current session has.',
+                'info'
+            )
+        }
         return 'show-page'
     }
 
@@ -406,8 +425,8 @@ export class UserUIAuthRedirect extends LitElement {
             throw new Error('missing networkId in state manager')
         }
 
-        const sessionId = await getSessionId(accessToken)
-        if (!sessionId) {
+        const session = await getSession(accessToken)
+        if (!session) {
             await attemptRemoveSession(accessToken)
             await this.clearAuthStateAndPreserveIntendedPage()
             setLocationHref(toRelHref(LOGIN_PAGE_REDIRECT))
@@ -416,7 +435,7 @@ export class UserUIAuthRedirect extends LitElement {
 
         // Token is valid - set up expiration timeout
         this.setTokenExpirationTimeout(currentOrigin)
-        shareConnection(accessToken, sessionId)
+        shareConnection(accessToken, session.id)
 
         // Redirect to default page if on root path
         if ((getCurrentRoute(window.location.pathname) || '/') === '/') {
@@ -468,7 +487,7 @@ export class UserUIAuthRedirect extends LitElement {
 export const addUserSession = async (
     token: string,
     networkId: string,
-    scopes?: string[]
+    scopes: string[]
 ) => {
     const authenticatedUserClient = await createUserClient(token)
 
@@ -483,7 +502,7 @@ export const addUserSession = async (
         params: {
             origin: currentOrigin,
             networkId,
-            ...(scopes && { scopes }),
+            scopes,
         },
     })
 

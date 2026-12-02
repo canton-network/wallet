@@ -1150,6 +1150,7 @@ export const userController = ({
                     status: status.isConnected ? 'connected' : 'disconnected',
                     reason: status.reason ? status.reason : 'OK',
                     rights: rights,
+                    ...(params.scopes?.length ? { scopes: params.scopes } : {}),
                 }
             } catch (error) {
                 logger.error(error, 'Failed to add session')
@@ -1219,6 +1220,7 @@ export const userController = ({
                             : 'disconnected',
                         reason: status.reason ? status.reason : 'OK',
                         rights: rights,
+                        ...(session.scopes && { scopes: session.scopes }),
                     },
                 ],
             }

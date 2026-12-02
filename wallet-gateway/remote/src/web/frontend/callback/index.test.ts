@@ -245,7 +245,11 @@ describe('LoginCallback', () => {
             'net-1',
             expect.any(String)
         )
-        expect(mockAddUserSession).toHaveBeenCalledWith(accessToken, 'net-1')
+        expect(mockAddUserSession).toHaveBeenCalledWith(
+            accessToken,
+            'net-1',
+            []
+        )
         expect(sessionStorage.getItem('oauth-pkce-state-123')).toBeNull()
         expect(sessionStorage.getItem('oauth-network-state-123')).toBeNull()
         await waitUntil(

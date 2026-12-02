@@ -661,7 +661,8 @@ describe('UserUiSelfIssuedLogin', () => {
         expect(setLocationHref.mock.calls[0]![0]).not.toContain('?')
     })
 
-    it('keeps the requested scopes when Back returns to login', async () => {
+    // The login page restores the stored scopes, a scopes param would make it a new connect request
+    it('returns to login without a scopes param when scopes were requested', async () => {
         getLoginStateRequest.mockResolvedValue({
             mode: 'create',
             scopes: ['ledger:read', 'l:pkg:#pkg-one'],
@@ -688,10 +689,7 @@ describe('UserUiSelfIssuedLogin', () => {
             window.location.origin
         )
         expect(redirectUrl.pathname).toMatch(/\/login\/$/)
-        expect(redirectUrl.searchParams.getAll('scopes')).toEqual([
-            'ledger:read',
-            'l:pkg:#pkg-one',
-        ])
+        expect(redirectUrl.searchParams.has('scopes')).toBe(false)
     })
 
     describe('access token awaiting signing provider approval', () => {

@@ -26,7 +26,7 @@ import '../index.ts'
 import { setLocationHref } from '../navigation.ts'
 import { createUserClient } from '../rpc-client.ts'
 import { stateManager } from '../state-manager.ts'
-import { getScopesFromUrl } from '../utils.ts'
+import { getRequestedScopesFromUrl } from '../utils.ts'
 
 const PKCE_CODE_VERIFIER_LENGTH = 64
 
@@ -78,7 +78,11 @@ export class LoginUI extends BaseElement {
     @state()
     accessor origin = ''
 
-    private readonly scopes = getScopesFromUrl()
+    // Undefined when the page wasn't opened by a dApp connect request, e.g. after a redirect within the gateway
+    private readonly urlScopes = getRequestedScopesFromUrl()
+
+    @state()
+    accessor scopes: string[] = this.urlScopes ?? []
 
     private async loadNetworks() {
         const currentOrigin = await detectCurrentOrigin()
@@ -111,10 +115,20 @@ export class LoginUI extends BaseElement {
             this.networks = networks
             this.idps = idps
             this.origin = origin
+            this.loadRequestedScopes(origin)
         } catch (e) {
             handleErrorToast(e)
         } finally {
             this.loading = false
+        }
+    }
+
+    // A connect request sets the scopes for its origin. Other visits reuse the latest ones, so they survive redirects back to this page.
+    private loadRequestedScopes(origin: string) {
+        if (this.urlScopes) {
+            stateManager.requestedScopes.set(this.urlScopes, origin)
+        } else {
+            this.scopes = stateManager.requestedScopes.get(origin)
         }
     }
 
@@ -186,6 +200,14 @@ export class LoginUI extends BaseElement {
 
             if (selectedIdp.type === 'oauth') {
                 if (selectedNetwork.authMethod === 'authorization_code') {
+                    // The IdP issues the token, so it can't be restricted to the requested scopes
+                    if (this.scopes.length > 0) {
+                        await this.showLoginError(
+                            "This network can't limit the dApp's access to the requested permissions. Choose another network."
+                        )
+                        return
+                    }
+
                     const redirectUri = new URL(
                         toRelHref('/callback'),
                         window.location.origin
@@ -276,7 +298,7 @@ export class LoginUI extends BaseElement {
                 networkId,
                 clientId,
                 clientSecret,
-                ...(this.scopes && { scopes: this.scopes }),
+                scopes: this.scopes,
             },
         })
 

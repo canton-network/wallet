@@ -222,7 +222,7 @@ describe('dappController', () => {
                 isConnected: false,
                 isNetworkConnected: false,
                 networkReason: 'Unauthenticated',
-                userUrl: `${userUrl}/login/`,
+                userUrl: `${userUrl}/login/?scopes=`,
             })
         })
 
@@ -241,7 +241,7 @@ describe('dappController', () => {
                 isConnected: false,
                 isNetworkConnected: false,
                 networkReason: 'Unauthenticated',
-                userUrl: `${userUrl}/login/`,
+                userUrl: `${userUrl}/login/?scopes=`,
             })
         })
 
@@ -268,7 +268,7 @@ describe('dappController', () => {
             ])
         })
 
-        it('omits query string when requested scopes are empty', async () => {
+        it('adds an empty scopes param to userUrl when requested scopes are empty', async () => {
             const store = await createStore(logger, auth, {
                 withSession: false,
             })
@@ -281,7 +281,7 @@ describe('dappController', () => {
 
             const result = await controller.connect({ scopes: [] })
 
-            expect(result.userUrl).toBe(`${userUrl}/login/`)
+            expect(result.userUrl).toBe(`${userUrl}/login/?scopes=`)
         })
 
         it('adds requested scopes to userUrl when connected', async () => {
@@ -321,7 +321,7 @@ describe('dappController', () => {
                 reason: 'OK',
                 isNetworkConnected: true,
                 networkReason: 'OK',
-                userUrl: `${userUrl}/login/`,
+                userUrl: `${userUrl}/login/?scopes=`,
             })
             expect(mockNetworkStatus).toHaveBeenCalled()
             expect(emitSpy).toHaveBeenCalledWith(

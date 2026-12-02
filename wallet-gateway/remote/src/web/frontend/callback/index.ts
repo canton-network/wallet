@@ -108,7 +108,8 @@ export class LoginCallback extends LitElement {
             // Pages behind the login need the network in the localStorage
             stateManager.networkId.set(networkId, currentOrigin)
 
-            await addUserSession(tokenResponse.access_token, networkId)
+            // TODO implement scopes for oauth by comparing scopes retuned by IDP with requested, if different then display the difference to the user and ask for confirmation
+            await addUserSession(tokenResponse.access_token, networkId, [])
             await redirectToIntendedOrDefault()
         } catch (error) {
             this.hasError = true

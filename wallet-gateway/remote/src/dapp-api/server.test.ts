@@ -101,7 +101,9 @@ test.each([
         .set('Accept', 'application/json')
 
     expect(response.statusCode).toBe(200)
-    expect(response.body.result.userUrl).toBe('http://localhost:3030/login/')
+    expect(response.body.result.userUrl).toBe(
+        'http://localhost:3030/login/?scopes='
+    )
 })
 
 test('streams session & user notifications over SSE until logout', async () => {
