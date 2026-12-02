@@ -1409,12 +1409,10 @@ describe('Token standard service', () => {
             {
                 resource: '/v2/state/ledger-end',
                 requestMethod: 'get',
-                query: {},
             },
             {
                 resource: '/v2/updates',
                 requestMethod: 'post',
-                query: {},
                 body: {
                     updateFormat: {
                         includeTransactions: {

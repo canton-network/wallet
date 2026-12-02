@@ -287,7 +287,6 @@ export class SignedPartyCreationService {
                         resource: '/v2/parties/{party}',
                         requestMethod: 'get',
                         path: { party: partyId },
-                        query: {},
                     },
                 })
             return (
