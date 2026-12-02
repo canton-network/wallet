@@ -14,9 +14,9 @@ export interface PagePresence {
 }
 
 /**
- * Holds a port to the background while the page is loaded, so the
- * background sees the page unload and ends the approval prompts it
- * asked for. A service worker restart closes the port, and the prompts with
+ * Holds a port to the background while the page is loaded, a dApp's page
+ * for the content script or one of the extension's own, so the background
+ * sees the page unload and ends the approval prompts it asked for. A service worker restart closes the port, and the prompts with
  * it, so the next request opens it again.
  */
 export function createPagePresence(
