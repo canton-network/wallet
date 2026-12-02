@@ -76,6 +76,29 @@ export type AsyncCommonChannels = Union<
 >
 
 export type LedgerTypes = V3_6_provider.LedgerTypes | V3_7_provider.LedgerTypes
+
+/** The params of a `ledgerApi` call to any endpoint of the supported versions. */
+export type LedgerApiCallParams = LedgerTypes['ledgerApi']['params']
+
+/**
+ * The result of a `ledgerApi` call with params `P`. For a union of calls, the
+ * union of their results: each call's resource stays paired with its own
+ * request method.
+ */
+export type LedgerApiResultFor<P extends LedgerApiCallParams> = P extends {
+    resource: infer Resource
+    requestMethod: infer Method
+}
+    ? Extract<
+          LedgerTypes,
+          {
+              ledgerApi: {
+                  params: { resource: Resource; requestMethod: Method }
+              }
+          }
+      >['ledgerApi']['result']
+    : never
+
 export * as Provider from './generated-clients/openapi-3.7.2-provider-types.ts'
 export { V3_6_provider as V3_6Provider }
 export { V3_7_provider as V3_7Provider }
