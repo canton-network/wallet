@@ -105,7 +105,7 @@ const [command, disclosedContracts] = await sdk.token.v2.transfer.create({
 | `amount`         | `string`                     |                                                                    |
 | `instrumentId`   | `string`                     |                                                                    |
 | `registryUrl`    | `URLInput`                   |                                                                    |
-| `inputUtxos`     | `string[]` (optional)        | Specific holdings to spend. Defaults to `[]`, so the SDK picks them |
+| `inputUtxos`     | `string[]` (optional)        | Specific holdings to spend. Defaults to `[]`, so the SDK picks them|
 | `expirationDate` | `Date` (optional)            |                                                                    |
 | `meta`           | `Metadata` (optional)        |                                                                    |
 | `memo`           | `string` (optional)          |                                                                    |
@@ -220,12 +220,12 @@ The pending instruction can take a moment to become visible to the receiver, so 
 
 ### Differences from v1
 
-| Area                         | v1                                                        | v2                                                               |
-|------------------------------|-----------------------------------------------------------|------------------------------------------------------------------|
-| `accept`/`reject`/`withdraw` | One object: `{ transferInstructionCid, registryUrl }`    | Positional: `(cid, actors, registryUrl)`                         |
-| Actors                       | Not passed                                                | Required: the parties acting on the instruction                  |
-| `create` sender and recipient | `PartyId`                                                | `AccountRef`: a party id or a full account                       |
-| `create` actors              | Not available                                             | Optional `actors`                                                |
+| Area                          | v1                                                        | v2                                                               |
+|------------------------------ |-----------------------------------------------------------|------------------------------------------------------------------|
+| `accept`/`reject`/`withdraw`  | One object: `{ transferInstructionCid, registryUrl }`     | Positional: `(cid, actors, registryUrl)`                         |
+| Actors                        | Not passed                                                | Required: the parties acting on the instruction                  |
+| `create` sender and recipient | `PartyId`                                                 | `AccountRef`: a party id or a full account                       |
+| `create` actors               | Not available                                             | Optional `actors`                                                |
 
 ## UTXOs
 
@@ -608,20 +608,20 @@ Assets that support both standards implement the v1 and v2 interfaces on the sam
 
 ## Method reference
 
-| `sdk.token.v1`                                          | `sdk.token.v2`                                               |
-|---------------------------------------------------------|--------------------------------------------------------------|
-| `transfer.create`                                       | `transfer.create`                                            |
-| `transfer.accept` / `reject` / `withdraw` (object args) | `transfer.accept` / `reject` / `withdraw` (positional args)  |
-| `transfer.pending`                                      | `transfer.pending`                                           |
-| `utxos.list`                                            | `utxos.list`                                                 |
-| `utxos.merge`                                           | Not available                                                |
-| `allocation.pending`                                    | `allocation.pending`                                         |
-| `allocation.withdraw` / `cancel`                        | `allocation.withdraw` / `cancel`                             |
-| `allocation.execute`                                    | Not available                                                |
-| `allocation.scan` (by `partyId` and leg ids)            | `allocation.scan` (adds `settlement`; returns a list)        |
-| `allocation.context.*`                                  | `allocation.context.withdraw` / `cancel`                     |
-| (not in v1)                                             | `allocation.instruction.*`, `allocation.request.*`, `allocation.settlement.factory` |
-| `sdk.token.holdings`, `transactionsById`, `assets`, `find` | Same, not versioned                                       |
+| `sdk.token.v1`                                                | `sdk.token.v2`                                                                      |
+|---------------------------------------------------------------|-------------------------------------------------------------------------------------|
+| `transfer.create`                                             | `transfer.create`                                                                   |
+| `transfer.accept` / `reject` / `withdraw` (object args)       | `transfer.accept` / `reject` / `withdraw` (positional args)                         |
+| `transfer.pending`                                            | `transfer.pending`                                                                  |
+| `utxos.list`                                                  | `utxos.list`                                                                        |
+| `utxos.merge`                                                 | Not available                                                                       |
+| `allocation.pending`                                          | `allocation.pending`                                                                |
+| `allocation.withdraw` / `cancel`                              | `allocation.withdraw` / `cancel`                                                    |
+| `allocation.execute`                                          | Not available                                                                       |
+| `allocation.scan` (by `partyId` and leg ids)                  | `allocation.scan` (adds `settlement`; returns a list)                               |
+| `allocation.context.*`                                        | `allocation.context.withdraw` / `cancel`                                            |
+| (not in v1)                                                   | `allocation.instruction.*`, `allocation.request.*`, `allocation.settlement.factory` |
+| `sdk.token.holdings`, `transactionsById`, `assets`, `find`    | Same, not versioned                                                                 |
 
 ## See also
 
