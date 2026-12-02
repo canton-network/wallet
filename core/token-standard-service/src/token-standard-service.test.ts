@@ -83,11 +83,12 @@ const makeHolding = (
     amount: string,
     admin: string,
     instrumentId: string,
-    lock: HoldingView['lock'] = null
+    lock: HoldingView['lock'] = null,
+    owner = 'dummy'
 ): PrettyContract<HoldingView> => ({
     contractId: id,
     interfaceViewValue: {
-        owner: 'dummy',
+        owner,
         instrumentId: {
             admin: admin,
             id: instrumentId,
@@ -153,13 +154,27 @@ describe('CoreService', () => {
     })
 
     it('should fetch only unlocked holdings', async () => {
-        const lockedHolding = makeHolding('1', '20', 'admin:123', 'amulet', {
-            holders: [],
-            expiresAt: null,
-            expiresAfter: null,
-            context: null,
-        })
-        const unlockedHolding = makeHolding('2', '20', 'admin:123', 'amulet')
+        const lockedHolding = makeHolding(
+            '1',
+            '20',
+            'admin:123',
+            'amulet',
+            {
+                holders: [],
+                expiresAt: null,
+                expiresAfter: null,
+                context: null,
+            },
+            senderParty
+        )
+        const unlockedHolding = makeHolding(
+            '2',
+            '20',
+            'admin:123',
+            'amulet',
+            null,
+            senderParty
+        )
         const { service } = makeService()
         vi.spyOn(service.core, 'listContractsByInterface').mockResolvedValue([
             lockedHolding,
@@ -171,6 +186,47 @@ describe('CoreService', () => {
         })
         expect(result).toHaveLength(1)
         expect(result[0]).toEqual('2')
+    })
+
+    it('should only select holdings the sender owns', async () => {
+        // The instrument admin observes every holding of its instrument
+        const ownHolding = makeHolding(
+            'own',
+            '10',
+            instrumentAdmin,
+            instrumentId,
+            null,
+            instrumentAdmin
+        )
+        const othersHolding = makeHolding(
+            'others',
+            '25',
+            instrumentAdmin,
+            instrumentId,
+            null,
+            senderParty
+        )
+        const { service } = makeService()
+        vi.spyOn(service.core, 'listContractsByInterface').mockResolvedValue([
+            ownHolding,
+            othersHolding,
+        ])
+
+        await expect(
+            service.core.getInputHoldingsCids({
+                sender: instrumentAdmin,
+                instrumentAdmin,
+                instrumentId,
+            })
+        ).resolves.toEqual(['own'])
+        await expect(
+            service.core.getInputHoldingsCids({
+                sender: instrumentAdmin,
+                instrumentAdmin,
+                instrumentId,
+                amount: new Decimal(25),
+            })
+        ).rejects.toThrow("Sender doesn't have sufficient funds")
     })
 
     it('should not read account holdings until completion by default', async () => {
@@ -841,6 +897,7 @@ describe('Token standard service', () => {
                         totalSupply: '201.0',
                         totalSupplyAsOf: null,
                         decimals: 10,
+                        paused: false,
                         supportedApis: {
                             'splice-api-token-metadata-v1': 1,
                             'splice-api-token-transfer-instruction-v1': 1,
@@ -857,6 +914,7 @@ describe('Token standard service', () => {
                         totalSupply: '1300.0',
                         totalSupplyAsOf: null,
                         decimals: 10,
+                        paused: false,
                         supportedApis: {
                             'splice-api-token-metadata-v1': 1,
                             'splice-api-token-transfer-instruction-v1': 1,
@@ -890,6 +948,8 @@ describe('Token standard service', () => {
                 id: 'TestTokenExt',
                 registryUrl: new URL('https://fake/registry'),
                 symbol: 'TestTokenExt',
+                decimals: 10,
+                paused: false,
                 capabilities: {
                     allocation: ['v1'],
                     allocationInstruction: ['v1'],
@@ -904,6 +964,8 @@ describe('Token standard service', () => {
                 id: 'TestToken',
                 registryUrl: new URL('https://fake/registry'),
                 symbol: 'TestToken',
+                decimals: 10,
+                paused: false,
                 capabilities: {
                     allocation: ['v1'],
                     allocationInstruction: ['v1'],
@@ -958,6 +1020,8 @@ describe('Token standard service', () => {
                         id: 'first-token',
                         name: 'First Token',
                         symbol: 'FIRST',
+                        decimals: 10,
+                        paused: false,
                         supportedApis: {
                             'splice-api-token-transfer-instruction-v2': 1,
                             'splice-api-token-allocation-v1': 1,
@@ -980,6 +1044,8 @@ describe('Token standard service', () => {
                         id: 'second-token',
                         name: 'Second Token',
                         symbol: 'SECOND',
+                        decimals: 10,
+                        paused: false,
                         supportedApis: {
                             'splice-api-token-transfer-instruction-v2': 1,
                             'splice-api-token-allocation-v1': 1,
@@ -1016,6 +1082,8 @@ describe('Token standard service', () => {
                 id: 'first-token',
                 registryUrl,
                 symbol: 'FIRST',
+                decimals: 10,
+                paused: false,
                 capabilities: {
                     allocation: ['v1', 'v2'],
                     allocationInstruction: ['v1', 'v2'],
@@ -1030,6 +1098,8 @@ describe('Token standard service', () => {
                 id: 'second-token',
                 registryUrl,
                 symbol: 'SECOND',
+                decimals: 10,
+                paused: false,
                 capabilities: {
                     allocation: ['v1', 'v2'],
                     allocationInstruction: ['v1', 'v2'],
@@ -1204,6 +1274,7 @@ describe('Token standard service', () => {
                         totalSupply: '3235186.362102',
                         totalSupplyAsOf: null,
                         decimals: 10,
+                        paused: false,
                         supportedApis: {
                             'splice-api-token-metadata-v1': 1,
                             'splice-api-token-transfer-instruction-v1': 1,
@@ -1226,6 +1297,7 @@ describe('Token standard service', () => {
                         totalSupply: '201.0',
                         totalSupplyAsOf: null,
                         decimals: 10,
+                        paused: false,
                         supportedApis: {
                             'splice-api-token-metadata-v1': 1,
                             'splice-api-token-transfer-instruction-v1': 1,
@@ -1242,6 +1314,7 @@ describe('Token standard service', () => {
                         totalSupply: '1300.0',
                         totalSupplyAsOf: null,
                         decimals: 10,
+                        paused: true,
                         supportedApis: {
                             'splice-api-token-metadata-v1': 1,
                             'splice-api-token-transfer-instruction-v1': 1,
@@ -1273,6 +1346,8 @@ describe('Token standard service', () => {
                     holding: ['v1'],
                     transferInstruction: ['v1'],
                 },
+                decimals: 10,
+                paused: false,
             },
             {
                 admin: 'admin-b',
@@ -1280,6 +1355,8 @@ describe('Token standard service', () => {
                 id: 'TestTokenExt',
                 registryUrl: registry2,
                 symbol: 'TestTokenExt',
+                decimals: 10,
+                paused: false,
                 capabilities: {
                     allocation: ['v1'],
                     allocationInstruction: ['v1'],
@@ -1294,6 +1371,8 @@ describe('Token standard service', () => {
                 id: 'TestToken',
                 registryUrl: registry2,
                 symbol: 'TestToken',
+                decimals: 10,
+                paused: true,
                 capabilities: {
                     allocation: ['v1'],
                     allocationInstruction: ['v1'],
@@ -1330,12 +1409,10 @@ describe('Token standard service', () => {
             {
                 resource: '/v2/state/ledger-end',
                 requestMethod: 'get',
-                query: {},
             },
             {
                 resource: '/v2/updates',
                 requestMethod: 'post',
-                query: {},
                 body: {
                     updateFormat: {
                         includeTransactions: {

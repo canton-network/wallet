@@ -58,6 +58,7 @@
         "typescript/no-unnecessary-type-parameters": "off",
         "typescript/no-unsafe-enum-assignment": "off",
         "typescript/no-unsafe-enum-comparison": "off",
+        "typescript/no-unsafe-class-instance-assignment": "off",
         "typescript/no-unsafe-type-assertion": "off",
         "import/no-unassigned-import": "off",
         "no-new": "off",

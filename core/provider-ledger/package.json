@@ -1,6 +1,6 @@
 {
     "name": "@canton-network/core-provider-ledger",
-    "version": "1.19.0",
+    "version": "1.20.0",
     "description": "A Splice Provider implementation for direct ledger access.",
     "homepage": "https://github.com/canton-network/wallet/tree/main/core/provider-ledger#readme",
     "bugs": {

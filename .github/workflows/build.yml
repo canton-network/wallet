@@ -60,8 +60,24 @@ jobs:
               with:
                   daml_release_version: ${{ steps.affected.outputs.daml_release_version }}
 
+            # Daml codegen needs a few DARs from the localnet release. Without
+            # them, generate:all downloads the whole release (~900 MB).
+            - name: Restore localnet DARs
+              id: dars_cache
+              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: .localnet/dars
+                  key: ${{ runner.os }}-localnet-dars-${{ fromJSON(steps.affected.outputs.versions).devnet.splice.version }}
+
             - name: Generate all
               run: pnpm run generate:all
+
+            - name: Save localnet DARs
+              if: ${{ steps.dars_cache.outputs.cache-hit != 'true' }}
+              uses: ./.github/actions/save_cache_if_absent
+              with:
+                  path: .localnet/dars
+                  key: ${{ steps.dars_cache.outputs.cache-primary-key }}
 
             - name: Check generated code is up to date
               run: |

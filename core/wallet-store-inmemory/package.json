@@ -1,6 +1,6 @@
 {
     "name": "@canton-network/core-wallet-store-inmemory",
-    "version": "1.21.0",
+    "version": "1.22.0",
     "description": "In-memory implementation of the Store API",
     "homepage": "https://github.com/canton-network/wallet/tree/main/core/wallet-store-inmemory#readme",
     "bugs": {

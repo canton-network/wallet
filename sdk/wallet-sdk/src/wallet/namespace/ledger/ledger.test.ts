@@ -49,10 +49,6 @@ vi.doMock('@canton-network/core-acs-reader', () => ({
     ACSReader: MockACSReader,
 }))
 
-vi.doMock('../transactions/signed.ts', () => ({
-    SignedTransaction: MockSignedTransaction,
-}))
-
 vi.doMock('../transactions/prepared.ts', () => ({
     PreparedTransaction: MockPreparedTransaction,
 }))
@@ -97,7 +93,6 @@ describe('Ledger Namespace', () => {
             params: {
                 resource: '/v2/state/ledger-end',
                 requestMethod: 'get',
-                query: {},
             },
         })
         expect(result).toBe(150)
