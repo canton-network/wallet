@@ -55,8 +55,6 @@ export class TrafficPurchaseApiError extends Error {
  * create these disclosures themselves.
  */
 export class TrafficPurchaseClient {
-    // Private so `rollup-plugin-dts` elides the type rather than inlining the whole of
-    // `openapi-fetch` into this package's declaration bundle.
     private readonly client: Client<paths>
     private readonly logger = getLogger([
         'core',
