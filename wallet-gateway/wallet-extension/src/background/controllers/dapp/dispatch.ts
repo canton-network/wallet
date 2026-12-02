@@ -35,7 +35,10 @@ export interface DappDispatcher {
     ): Promise<JsonRpcResponse>
 }
 
-/** What the content script calls. The background adds the origin. */
+/**
+ * What the content script and the extension's own pages call. The
+ * background adds the origin.
+ */
 export interface DappService {
     request(request: JsonRpcRequest): Promise<JsonRpcResponse>
 }

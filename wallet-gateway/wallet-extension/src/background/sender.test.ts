@@ -3,8 +3,11 @@
 
 import { describe, expect, it } from 'vitest'
 import type { Browser } from 'wxt/browser'
+import { fakeBrowser } from 'wxt/testing/fake-browser'
 
-import { senderOrigin, senderTab } from './sender.ts'
+import { EXTENSION_ORIGIN } from '@/shared/auth-protocol.ts'
+
+import { dappSenderOrigin, senderOrigin, senderTab } from './sender.ts'
 
 describe('senderOrigin', () => {
     it.each([
@@ -23,6 +26,53 @@ describe('senderOrigin', () => {
         { sender: undefined, expected: undefined },
     ])('$sender gives $expected', ({ sender, expected }) => {
         expect(senderOrigin(sender)).toBe(expected)
+    })
+})
+
+describe('dappSenderOrigin', () => {
+    const id = fakeBrowser.runtime.id
+
+    it.each([
+        {
+            name: 'an extension page (Chrome)',
+            sender: {
+                id,
+                origin: EXTENSION_ORIGIN,
+                url: `${EXTENSION_ORIGIN}/app.html`,
+            },
+            expected: EXTENSION_ORIGIN,
+        },
+        {
+            name: 'an extension page (Firefox, URL only)',
+            sender: { id, url: `${EXTENSION_ORIGIN}/app.html` },
+            expected: EXTENSION_ORIGIN,
+        },
+        {
+            name: "a content script, which has its page's URL",
+            sender: { id, url: 'https://dapp.example/page' },
+            expected: 'https://dapp.example',
+        },
+        {
+            name: 'another extension',
+            sender: {
+                id: 'other-extension',
+                url: `${EXTENSION_ORIGIN}/app.html`,
+            },
+            expected: undefined,
+        },
+        {
+            name: 'another page of the extension',
+            sender: { id, url: `${EXTENSION_ORIGIN}/other.html` },
+            expected: undefined,
+        },
+        {
+            name: 'an origin that only starts like ours',
+            sender: { id, url: `${EXTENSION_ORIGIN}.example/app.html` },
+            expected: undefined,
+        },
+        { name: 'no sender', sender: undefined, expected: undefined },
+    ])('gives $expected for $name', ({ sender, expected }) => {
+        expect(dappSenderOrigin(sender)).toBe(expected)
     })
 })
 

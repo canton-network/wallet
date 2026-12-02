@@ -9,6 +9,8 @@ import { fakeBrowser } from 'wxt/testing/fake-browser'
 import { fakeAuthContext } from '@/__tests__/fake-auth-context.ts'
 import { asPort, type FakePort, fakePort } from '@/__tests__/fake-port.ts'
 import { jwt } from '@/__tests__/jwt.ts'
+import { appPageSender } from '@/__tests__/message-sender.ts'
+import { EXTENSION_ORIGIN } from '@/shared/auth-protocol.ts'
 import { logger } from '@/shared/logger.ts'
 
 import type { SignedInContext } from './auth-context.ts'
@@ -133,6 +135,21 @@ describe('handleNotificationPort', () => {
         await handleNotificationPort(asPort(port), service, resolve, sitePorts)
 
         expect(resolve).toHaveBeenCalledWith(origin)
+    })
+
+    it("resolves the wallet's own pages as EXTENSION_ORIGIN", async () => {
+        const appPort = fakePort(EXTENSION_ORIGIN)
+        appPort.sender = appPageSender()
+        const resolve = vi.fn(async () => subscriber)
+
+        await handleNotificationPort(
+            asPort(appPort),
+            service,
+            resolve,
+            sitePorts
+        )
+
+        expect(resolve).toHaveBeenCalledWith(EXTENSION_ORIGIN)
     })
 
     it('disconnects a port without a web origin', async () => {

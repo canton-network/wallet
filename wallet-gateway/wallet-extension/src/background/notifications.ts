@@ -24,7 +24,7 @@ import type {
     SignedInContext,
 } from './auth-context.ts'
 import type { StatusEvent } from './controllers/dapp/rpc-gen/typings.ts'
-import { senderOrigin } from './sender.ts'
+import { dappSenderOrigin } from './sender.ts'
 import { disconnectedStatusEvent } from './status.ts'
 import {
     type ApprovedSiteStore,
@@ -35,7 +35,8 @@ import { type Vault, VaultLockedError } from './vault/index.ts'
 type Port = Browser.runtime.Port
 
 /**
- * Delivers notifications to a content script over a `runtime.Port`.
+ * Delivers notifications to a content script or extension page over a
+ * `runtime.Port`.
  *
  * Encoding differs from the remote's SSE transport: SSE sends the full emit
  * argument list (`data: [args]`) and `DappAsyncProvider` spreads it, whereas the
@@ -301,7 +302,7 @@ export async function handleNotificationPort(
         disconnected = true
     })
 
-    const origin = senderOrigin(port.sender)
+    const origin = dappSenderOrigin(port.sender)
     if (origin === undefined) {
         port.disconnect()
         return
@@ -357,7 +358,8 @@ export async function handleNotificationPort(
 }
 
 /**
- * Accepts notification ports opened by content scripts. Must be called
+ * Accepts notification ports opened by content scripts and the extension's
+ * own pages. Must be called
  * synchronously during background start-up, so a connect that wakes the MV3
  * service worker is not missed.
  */

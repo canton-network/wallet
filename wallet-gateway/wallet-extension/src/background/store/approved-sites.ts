@@ -1,6 +1,8 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import { EXTENSION_ORIGIN } from '@/shared/auth-protocol.ts'
+
 import type { SignedInContext } from '../auth-context.ts'
 import type { Vault } from '../vault/index.ts'
 
@@ -19,9 +21,11 @@ export function sitePrincipal(context: SignedInContext): string {
 }
 
 /**
- * The sites each principal allowed to use the dApp API. Not per network: an
- * approval holds on every network of the same identity provider. Every method
- * throws `VaultLockedError` while the vault is locked.
+ * The sites each principal allowed to use the dApp API, plus the wallet's own
+ * pages ({@link EXTENSION_ORIGIN}), which count as approved without a stored
+ * grant. Not per network: an approval holds on every network of the same
+ * identity provider. Every method throws `VaultLockedError` while the vault
+ * is locked.
  */
 export interface ApprovedSiteStore {
     isApproved(principal: string, origin: string): Promise<boolean>
@@ -48,7 +52,11 @@ export function createApprovedSiteStore(
     // changes nothing.
     const store: ApprovedSiteStore = {
         async isApproved(principal, origin) {
-            return originsOf(await item.getValue(), principal).includes(origin)
+            const sites = await item.getValue()
+            return (
+                origin === EXTENSION_ORIGIN ||
+                originsOf(sites, principal).includes(origin)
+            )
         },
         async approve(principal, origin) {
             if (await store.isApproved(principal, origin)) return
