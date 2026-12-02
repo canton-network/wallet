@@ -2,15 +2,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { providerErrors } from '@canton-network/core-rpc-errors'
-import { jwtExpired } from '@canton-network/core-wallet-auth'
-import type { Store } from '@canton-network/core-wallet-store'
 import { browser, type Browser } from 'wxt/browser'
 
 import { logger } from '@/shared/logger.ts'
 import { siteApprovalPortId } from '@/shared/ports.ts'
 
-import type { AuthContextChanges, AuthContextStore } from './auth-context.ts'
-import type { PageConnection, PagePresence } from './page-presence.ts'
+import type { AuthContextChanges } from './auth-context.ts'
+import { rejected, sessionEnded, siteDisconnected } from './errors.ts'
+import type { KeepAlive } from './keep-alive.ts'
+import type { PagePresence, RequestTab } from './page-presence.ts'
+import type { SessionCheck } from './session-check.ts'
 import type { ApprovedSiteStore } from './store/approved-sites.ts'
 import { DEFAULT_POPUP, openTabPopup, type TabIcons } from './tab-icon.ts'
 import { isTrustedSender } from './trusted-service.ts'
@@ -30,19 +31,6 @@ export type SiteApprovalService = {
     decide(id: string, approved: boolean): Promise<void>
 }
 
-/** The browser tab of the page that sent a dApp request. */
-export interface SiteApprovalTab {
-    tabId: number
-    windowId: number
-    /** The document that sent it: `documentId`, or the tab and frame. */
-    page: string
-    /**
-     * The page's presence connection when the request arrived. None, or not
-     * live, means the page has gone.
-     */
-    connection: PageConnection | undefined
-}
-
 export interface SiteApprovalRequest {
     /** See `sitePrincipal`. */
     principal: string
@@ -50,7 +38,7 @@ export interface SiteApprovalRequest {
     /** The token of the session that asked. */
     accessToken: string
     /** Where the prompt is shown. Without one, it waits for the timeout. */
-    tab?: SiteApprovalTab
+    tab?: RequestTab
 }
 
 export interface SiteApprovals {
@@ -58,10 +46,9 @@ export interface SiteApprovals {
      * Points the toolbar icon of the request's tab at the approval page, and
      * resolves once the user has approved the origin. Rejects with error 4001
      * when the user rejects, closes the tab, the page that asked unloads or
-     * the user doesn't answer in time, and
-     * with 4100 when the session isn't current (expired, signed out, another
-     * account) or the vault locks. Closing the page leaves the request
-     * pending.
+     * the user doesn't answer in time, and with 4100 when the session isn't
+     * current (expired, signed out, another account), the site disconnects
+     * or the vault locks. Closing the page leaves the request pending.
      * Calls for a principal and origin that is already pending share its
      * answer, while the page that asked first is still there.
      */
@@ -72,31 +59,6 @@ export interface SiteApprovals {
      */
     cancel(principal: string, origin: string): void
     service: SiteApprovalService
-}
-
-/**
- * Whether `accessToken` is the signed-in user's, unexpired and has a session.
- * The same rule as the auth service's `getStatus`: an expired token counts as
- * signed out.
- */
-export type SessionCheck = (accessToken: string) => Promise<boolean>
-
-export function currentSessionCheck(
-    getStore: () => Promise<Pick<Store, 'getSession'>>,
-    authContext: Pick<AuthContextStore, 'load'>
-): SessionCheck {
-    return async (accessToken) => {
-        try {
-            const context = await authContext.load()
-            if (context?.accessToken !== accessToken) return false
-            if (jwtExpired(accessToken)) return false
-            const store = await getStore()
-            return (await store.getSession(accessToken)) !== undefined
-        } catch (error) {
-            if (error instanceof VaultLockedError) return false
-            throw error
-        }
-    }
 }
 
 interface PendingApproval extends SiteApprovalRequest {
@@ -118,23 +80,16 @@ export interface SiteApprovalsOptions {
     authContext: AuthContextChanges
     presence: Pick<PagePresence, 'onEnd'>
     tabIcons: TabIcons
+    keepAlive: KeepAlive
     isCurrent: SessionCheck
     sites: ApprovedSiteStore
     timeoutMs?: number
 }
 
-const rejected = (message: string) =>
-    providerErrors.userRejectedRequest({ message })
-
 const pageGone = () =>
     rejected('The page that asked for the site was closed or reloaded')
 
-export const sessionEnded = () =>
-    providerErrors.unauthorized({
-        message: 'The session that asked for the site approval has ended',
-    })
-
-export const siteDisconnected = () => rejected('The site disconnected')
+const approvalEnded = () => sessionEnded('the site approval')
 
 const approvalPopup = (id: string) =>
     `${DEFAULT_POPUP}#/approve-site?id=${encodeURIComponent(id)}`
@@ -163,6 +118,7 @@ export function createSiteApprovals({
     authContext,
     presence,
     tabIcons,
+    keepAlive,
     isCurrent,
     sites,
     timeoutMs = SITE_APPROVAL_TIMEOUT_MS,
@@ -188,7 +144,7 @@ export function createSiteApprovals({
         const newest = prompts.at(-1)
         return tabIcons.set(
             tabId,
-            'approval',
+            'site',
             newest && {
                 popup: approvalPopup(newest.id),
                 badge: String(prompts.length),
@@ -237,12 +193,12 @@ export function createSiteApprovals({
     authContext.onChange((context) => {
         for (const pending of byId.values()) {
             if (pending.accessToken !== context?.accessToken) {
-                finish(pending, sessionEnded())
+                finish(pending, approvalEnded())
             }
         }
         for (const pending of saving) {
             if (pending.accessToken !== context?.accessToken) {
-                pending.stale = sessionEnded()
+                pending.stale = approvalEnded()
             }
         }
     })
@@ -304,7 +260,7 @@ export function createSiteApprovals({
     ): Promise<Error | undefined> {
         const current = await isCurrent(pending.accessToken)
         // Read after the check, which may have let a change land.
-        return pending.stale ?? (current ? undefined : sessionEnded())
+        return pending.stale ?? (current ? undefined : approvalEnded())
     }
 
     function start(request: SiteApprovalRequest, key: string) {
@@ -318,6 +274,8 @@ export function createSiteApprovals({
             () => finish(pending, rejected('The site approval timed out')),
             timeoutMs
         )
+        // Until the answer is saved, not only while the prompt is shown.
+        const release = keepAlive.hold()
         const pending: PendingApproval = {
             ...request,
             id: crypto.randomUUID(),
@@ -325,6 +283,7 @@ export function createSiteApprovals({
             promise,
             settle: (error) => {
                 clearTimeout(timer)
+                release()
                 if (error) reject(error)
                 else resolve()
             },
@@ -343,10 +302,7 @@ export function createSiteApprovals({
         return pending
     }
 
-    function prompt(
-        { tabId, windowId }: SiteApprovalTab,
-        pending: PendingApproval
-    ) {
+    function prompt({ tabId, windowId }: RequestTab, pending: PendingApproval) {
         byTab.set(tabId, [...(byTab.get(tabId) ?? []), pending])
         void showTab(tabId).then(() => {
             // Settled in the meantime: the popup is the wallet again.
@@ -368,7 +324,7 @@ export function createSiteApprovals({
             const key = JSON.stringify([request.principal, request.origin])
             const pending = byKey.get(key)
             if (pending && pending.accessToken !== request.accessToken) {
-                finish(pending, sessionEnded())
+                finish(pending, approvalEnded())
             }
             const shared = byKey.get(key)
             return (

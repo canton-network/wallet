@@ -368,19 +368,31 @@ describe('handleNotificationPort', () => {
         expect(port.disconnect).not.toHaveBeenCalled()
     })
 
-    it("sends a site's transaction events to that site only", async () => {
+    it('sends transaction events only to the requesting site and session', async () => {
         const otherPort = fakePort('https://other.example')
+        const replacementPort = fakePort(origin)
         await subscribe(port)
         await subscribe(otherPort)
+        await handleNotificationPort(
+            asPort(replacementPort),
+            service,
+            async () => ({ ...subscriber, sessionId: 'session-2' }),
+            sitePorts
+        )
 
-        // Both sites share the session, so it must not carry them.
         service.getNotifier('session-1').emit('txChanged', { status: 'x' })
-        siteNotifier(sitePorts, origin).emit('txChanged', { status: 'pending' })
+        siteNotifier(sitePorts, origin, subscriber.sessionId).emit(
+            'txChanged',
+            {
+                status: 'pending',
+            }
+        )
 
         expect(port.postMessage.mock.calls).toEqual([
             [{ method: 'txChanged', params: { status: 'pending' } }],
         ])
         expect(otherPort.postMessage).not.toHaveBeenCalled()
+        expect(replacementPort.postMessage).not.toHaveBeenCalled()
     })
 
     it('disconnects the port when there is no authenticated session', async () => {
