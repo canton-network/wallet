@@ -866,9 +866,54 @@ describe('LoginUI', () => {
         expect(mockRedirectToIntendedOrDefault).not.toHaveBeenCalled()
     })
 
-    it('refuses the oauth authorization_code flow when scopes are requested', async () => {
+    it('requests only the network scope from the IdP when no scopes are requested', async () => {
+        await waitUntil(() => el.networks.length === 1)
+        vi.useFakeTimers({ shouldAdvanceTime: true })
+        stubOAuthConfigFetch()
+
+        dispatchConnect(el, oauthNetwork, oauthIdp, 'oauth-client-id')
+        await waitUntil(() => el.connectingMessage.includes('Redirecting to'))
+        vi.advanceTimersByTime(250)
+
+        const redirectUrl = new URL(setLocationHref.mock.calls[0]![0])
+        expect(redirectUrl.searchParams.get('scope')).toBe('openid profile')
+    })
+
+    it('adds the requested scopes to the network scope sent to the IdP', async () => {
         const originalUrl = window.location.href
-        window.history.replaceState(null, '', '?scopes=ledger%3Aread')
+        window.history.replaceState(
+            null,
+            '',
+            '?scopes=ledger%3Aread&scopes=openid&scopes=users%3Aself'
+        )
+        try {
+            const scopedEl = await fixture<LoginUI>(componentFixture)
+            await waitUntil(() => scopedEl.networks.length === 1)
+            vi.useFakeTimers({ shouldAdvanceTime: true })
+            stubOAuthConfigFetch()
+
+            dispatchConnect(scopedEl, oauthNetwork, oauthIdp, 'oauth-client-id')
+            await waitUntil(() =>
+                scopedEl.connectingMessage.includes('Redirecting to')
+            )
+            vi.advanceTimersByTime(250)
+
+            const redirectUrl = new URL(setLocationHref.mock.calls[0]![0])
+            expect(redirectUrl.searchParams.get('scope')).toBe(
+                'openid profile ledger:read users:self'
+            )
+        } finally {
+            window.history.replaceState(null, '', originalUrl)
+        }
+    })
+
+    it('refuses a requested scope with whitespace inside before redirecting to the IdP', async () => {
+        const originalUrl = window.location.href
+        window.history.replaceState(
+            null,
+            '',
+            '?scopes=ledger%3Aread%20daml_admin'
+        )
         stubOAuthConfigFetch()
         try {
             const scopedEl = await fixture<LoginUI>(componentFixture)
@@ -879,7 +924,7 @@ describe('LoginUI', () => {
 
             await waitUntil(() => getLoginForm(scopedEl)?.message)
             expect(getLoginForm(scopedEl)?.message).toBe(
-                "This network can't limit the dApp's access to the requested permissions. Choose another network."
+                'Scope "ledger:read daml_admin" must not contain whitespace'
             )
             expect(getLoginForm(scopedEl)?.messageType).toBe('error')
             expect(scopedEl.connecting).toBe(false)
