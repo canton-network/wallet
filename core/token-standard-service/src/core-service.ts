@@ -296,7 +296,6 @@ export class CoreService {
                         params: {
                             resource: '/v2/state/ledger-end',
                             requestMethod: 'get',
-                            query: {},
                         },
                     })
                 ).offset!

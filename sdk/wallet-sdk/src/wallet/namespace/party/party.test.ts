@@ -143,7 +143,6 @@ describe('Party namespace', () => {
                 params: {
                     requestMethod: 'get',
                     resource: '/v2/parties',
-                    query: {},
                 },
             })
 
@@ -467,7 +466,6 @@ describe('Party namespace', () => {
                         resource: '/v2/parties/{party}',
                         requestMethod: 'get',
                         path: { party: partyTransaction.partyId },
-                        query: {},
                     },
                 })
 

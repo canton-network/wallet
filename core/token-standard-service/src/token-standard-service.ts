@@ -285,7 +285,6 @@ export class TokenStandardService {
                         params: {
                             resource: '/v2/state/ledger-end',
                             requestMethod: 'get',
-                            query: {},
                         },
                     })
                 ).offset!
@@ -297,7 +296,6 @@ export class TokenStandardService {
                     params: {
                         resource: '/v2/updates',
                         requestMethod: 'post',
-                        query: {},
                         body: {
                             updateFormat: {
                                 includeTransactions: {
