@@ -158,7 +158,11 @@ export class LedgerProviderTypeGenerator {
                     content += `            path: ${this.generateParamSchemas(parameters.path)}\n`
                 }
                 if (parameters?.query) {
-                    content += `            query: ${this.generateParamSchemas(parameters.query)}\n`
+                    // Callers may leave it out when no query parameter is required
+                    const optional = Object.values(parameters.query).every(
+                        (param) => !param.required
+                    )
+                    content += `            query${optional ? '?' : ''}: ${this.generateParamSchemas(parameters.query)}\n`
                 }
                 content += `          }\n`
                 content += `        result: ${this.generateSchema(result)}\n`
