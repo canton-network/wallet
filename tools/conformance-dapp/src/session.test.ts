@@ -34,42 +34,55 @@ const { discovered, pickWalletMock, fakeWallet } = vi.hoisted(() => ({
     }),
 }))
 
-vi.mock('@canton-network/core-wallet-ui-components', () => ({
-    pickWallet: pickWalletMock,
-}))
-
-// Connects to whichever discovered wallet (or default adapter) the picker returns.
+// Connects to the one adapter given with skipPicker, or to whichever
+// discovered wallet the picker returns.
 vi.mock('@canton-network/dapp-sdk', () => ({
     DappSDK: class {
-        readonly #walletPicker: (entries: PickerEntry[]) => Promise<PickerEntry>
-        readonly #wallets = [...discovered]
+        #only: FakeWallet | undefined
         #connected: FakeWallet | undefined
-        constructor(options: {
-            walletPicker: (entries: PickerEntry[]) => Promise<PickerEntry>
+        async init(options?: {
+            defaultAdapters?: FakeWallet[]
+            skipPicker?: boolean
         }) {
-            this.#walletPicker = options.walletPicker
-        }
-        async init(options?: { defaultAdapters?: FakeWallet[] }) {
-            this.#wallets.push(...(options?.defaultAdapters ?? []))
+            if (options?.skipPicker) this.#only = options.defaultAdapters?.[0]
         }
         async connect() {
-            const { providerId } = await this.#walletPicker(
-                this.#wallets.map((wallet) => ({
-                    providerId: wallet.providerId,
-                }))
-            )
-            this.#connected = this.#wallets.find(
-                (wallet) => wallet.providerId === providerId
-            )
+            if (this.#only) {
+                if (!discovered.includes(this.#only)) {
+                    throw new Error(
+                        `Provider "${this.#only.providerId}" not found`
+                    )
+                }
+                this.#connected = this.#only
+            } else {
+                const { providerId } = await pickWalletMock(
+                    discovered.map((wallet) => ({
+                        providerId: wallet.providerId,
+                    }))
+                )
+                this.#connected = discovered.find(
+                    (wallet) => wallet.providerId === providerId
+                )
+            }
             return { isConnected: this.#connected?.connects ?? false }
         }
         getConnectedProvider() {
             return this.#connected?.provider
         }
     },
+    ExtensionAdapter: class {
+        constructor({ providerId }: { providerId: string }) {
+            return (
+                discovered.find((wallet) => wallet.providerId === providerId) ??
+                fakeWallet(providerId)
+            )
+        }
+    },
     RemoteAdapter: class {
         constructor({ rpcUrl }: { rpcUrl: string }) {
-            return fakeWallet(`remote:${rpcUrl}`)
+            const wallet = fakeWallet(`remote:${rpcUrl}`)
+            discovered.push(wallet)
+            return wallet
         }
     },
 }))
@@ -110,7 +123,7 @@ describe('createSession', () => {
                 configWith({ type: 'extension', target: 'missing' }),
                 manual
             )
-        ).rejects.toThrow('No wallet entry was selected')
+        ).rejects.toThrow('Provider "browser:ext:missing" not found')
     })
 
     it('connects to the configured remote gateway', async () => {
