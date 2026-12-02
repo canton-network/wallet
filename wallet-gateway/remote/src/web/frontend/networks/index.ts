@@ -21,6 +21,7 @@ import { PAGE_HELP } from '../page-help.ts'
 import '../index.ts'
 import { createUserClient } from '../rpc-client.ts'
 import { stateManager } from '../state-manager.ts'
+import { showChangeToast } from '../utils.ts'
 
 @customElement('user-ui-networks')
 export class UserUiNetworks extends BaseElement {
@@ -66,6 +67,7 @@ export class UserUiNetworks extends BaseElement {
 
     async connectedCallback(): Promise<void> {
         super.connectedCallback()
+        showChangeToast('Network')
         await this.loadData()
     }
 

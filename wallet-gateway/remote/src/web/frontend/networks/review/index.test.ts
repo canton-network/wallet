@@ -61,10 +61,6 @@ describe('UserUiReviewNetwork', () => {
         mockCreateUserClient.mockResolvedValue(createMockUserClient())
         mockReviewNetworkFlow({ id: 'net-review', name: 'Review Net' })
         history.replaceState({}, '', '?id=net-review')
-        vi.stubGlobal(
-            'confirm',
-            vi.fn(() => true)
-        )
         el = await fixture<UserUiReviewNetwork>(componentFixture)
     })
 
@@ -80,7 +76,7 @@ describe('UserUiReviewNetwork', () => {
         expect(
             el.shadowRoot?.querySelector<WgPageHeader>('wg-page-header')
                 ?.heading
-        ).toBe('Review network')
+        ).toBe('Edit network')
         expect(el.shadowRoot?.querySelector('network-form')).not.toBeNull()
     })
 
@@ -129,7 +125,7 @@ describe('UserUiReviewNetwork', () => {
         )
     })
 
-    it('calls removeNetwork when delete is confirmed', async () => {
+    it('calls removeNetwork when the form asks to delete', async () => {
         await waitUntil(() => el.network !== null)
 
         el.shadowRoot
@@ -236,21 +232,6 @@ describe('UserUiReviewNetwork', () => {
         expect(handleErrorToast).toHaveBeenCalled()
     })
 
-    it('does not delete when confirmation is declined', async () => {
-        await waitUntil(() => el.network !== null)
-        vi.mocked(confirm).mockReturnValue(false)
-
-        el.shadowRoot
-            ?.querySelector('network-form')
-            ?.dispatchEvent(
-                networkDeleteEvent({ id: 'net-review', name: 'Review Net' })
-            )
-
-        expect(
-            mockRequest.mock.calls.some((c) => c[0]?.method === 'removeNetwork')
-        ).toBe(false)
-    })
-
     it('calls handleErrorToast when delete fails', async () => {
         await waitUntil(() => el.network !== null)
 
@@ -315,5 +296,21 @@ describe('UserUiReviewNetwork', () => {
                 }),
             },
         })
+    })
+
+    it('confirms on the list page that the network was deleted', async () => {
+        await waitUntil(() => el.network !== null)
+
+        el.shadowRoot
+            ?.querySelector('network-form')
+            ?.dispatchEvent(
+                networkDeleteEvent({ id: 'net-review', name: 'Review Net' })
+            )
+
+        await waitUntil(() => setLocationHref.mock.calls.length > 0)
+
+        expect(setLocationHref).toHaveBeenCalledWith(
+            expect.stringContaining('?status=deleted')
+        )
     })
 })
