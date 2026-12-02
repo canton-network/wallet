@@ -5,6 +5,7 @@ import {
     IdpFormCancelEvent,
     IdpFormDeleteEvent,
     IdpFormSaveEvent,
+    type WgPageHeader,
 } from '@canton-network/core-wallet-ui-components'
 import { fixture, waitUntil } from '@open-wc/testing-helpers'
 import { html } from 'lit'
@@ -77,9 +78,10 @@ describe('UserUiReviewIdp', () => {
     it('loads and renders the review form for the idp in the URL', async () => {
         await waitUntil(() => el.idp?.id === 'idp-review')
 
-        expect(el.shadowRoot?.querySelector('h1')?.textContent).toBe(
-            'Review Identity Provider'
-        )
+        expect(
+            el.shadowRoot?.querySelector<WgPageHeader>('wg-page-header')
+                ?.heading
+        ).toBe('Review Identity Provider')
         expect(el.shadowRoot?.querySelector('idp-form')).not.toBeNull()
     })
 

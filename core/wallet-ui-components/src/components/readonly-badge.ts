@@ -22,8 +22,10 @@ class WgReadonlyBadge extends BaseElement {
         BaseElement.styles,
         cardStyles,
         css`
+            /* The title next to it wraps instead */
             :host {
                 display: inline-flex;
+                flex-shrink: 0;
                 background: transparent;
             }
 

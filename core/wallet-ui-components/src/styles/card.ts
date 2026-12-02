@@ -25,6 +25,12 @@ export const cardStyles = css`
         box-shadow: var(--wg-shadow-md);
     }
 
+    /* Read-only cards can't be opened, so don't highlight them */
+    .wg-card.readonly:hover {
+        border-color: var(--wg-border);
+        box-shadow: var(--wg-shadow-sm);
+    }
+
     .wg-badge {
         display: inline-flex;
         align-items: center;
@@ -33,6 +39,7 @@ export const cardStyles = css`
         font-size: var(--wg-font-size-xs);
         font-weight: var(--wg-font-weight-semibold);
         letter-spacing: 0.04em;
+        white-space: nowrap;
     }
 
     .network-card {

@@ -44,7 +44,7 @@ class WgPageHeader extends BaseElement {
 
             .page-title-wrap {
                 display: inline-flex;
-                align-items: center;
+                align-items: baseline;
                 gap: 0.15rem;
             }
 

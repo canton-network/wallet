@@ -13,6 +13,7 @@ import { customElement, state } from 'lit/decorators.js'
 
 import { detectCurrentOrigin } from '../../listeners.ts'
 import { setLocationHref } from '../../navigation.ts'
+import { PAGE_HELP } from '../../page-help.ts'
 import { createUserClient } from '../../rpc-client.ts'
 import '../../index.ts'
 import { stateManager } from '../../state-manager.ts'
@@ -28,14 +29,6 @@ export class UserUiAddIdp extends BaseElement {
                 display: block;
                 max-width: 900px;
                 margin: 0 auto;
-            }
-
-            .page-header {
-                display: flex;
-                align-items: center;
-                justify-content: space-between;
-                margin-bottom: var(--wg-space-4);
-                gap: var(--wg-space-3);
             }
 
             .form-wrap {
@@ -70,10 +63,12 @@ export class UserUiAddIdp extends BaseElement {
 
     protected render() {
         return html`
-            <div class="page-header">
-                <h1 class="h4 fw-semibold mb-0">Add a new identity provider</h1>
+            <wg-page-header
+                heading="Add a new identity provider"
+                .help=${PAGE_HELP.identityProviders}
+            >
                 <wg-back-link @click=${this.navigateBack}></wg-back-link>
-            </div>
+            </wg-page-header>
 
             <div class="form-wrap">
                 <idp-form mode="add" @idp-form-save=${this.onSave}></idp-form>
