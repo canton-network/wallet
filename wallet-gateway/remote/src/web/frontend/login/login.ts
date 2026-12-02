@@ -23,8 +23,9 @@ import { customElement, state } from 'lit/decorators.js'
 import { SESSION_EXPIRED_PARAM, SESSION_EXPIRED_TOAST } from '../constants.ts'
 import { redirectToIntendedOrDefault, addUserSession } from '../index.ts'
 import { detectCurrentOrigin } from '../listeners.ts'
-import '../index.ts'
 import { setLocationHref } from '../navigation.ts'
+import '../index.ts'
+import { PAGE_HELP } from '../page-help.ts'
 import { createUserClient } from '../rpc-client.ts'
 import { stateManager } from '../state-manager.ts'
 import { showToast } from '../utils.ts'
@@ -301,6 +302,7 @@ export class LoginUI extends BaseElement {
                 .idps=${this.idps}
                 .loading=${this.loading}
                 .connecting=${this.connecting}
+                .help=${PAGE_HELP.login}
                 @login-connect=${this.handleConnect}
             ></wg-login-form>
         `

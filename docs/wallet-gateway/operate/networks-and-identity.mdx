@@ -22,7 +22,7 @@ A network in `networks` must reference an IDP from `idps`. IDs must be unique wi
 
 ## Identity providers
 
-Every network references an IDP by `id`. The Wallet Gateway supports two IDP types.
+Every network references an IDP by `id`. The Wallet Gateway supports three IDP types.
 
 <Warning>
 
@@ -72,6 +72,28 @@ Generates JWTs locally using a secret. Convenient for development, not for produ
     ]
 }
 ```
+
+### Self-issued
+
+Users log in without an external provider: their authentication party signs its own access
+token, which the ledger accepts because the party is linked to their user. See
+[Self-issued access token](self-issued-authentication.mdx) for the ledger requirements and the
+login flow.
+
+- `id` (required): must match the `identityProviderId` referenced by networks.
+- `type` (required): `"self_issued"`.
+
+```json
+{
+    "idps": [
+        {
+            "id": "idp-self-issued",
+            "type": "self_issued"
+        }
+    ]
+}
+```
+
 ### Identity provider management
 This guide is only for parties with administrator access.
 1. Select the hamburger icon on the top right and click **Identity Providers**.

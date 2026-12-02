@@ -1,7 +1,10 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { NetworkEditCancelEvent } from '@canton-network/core-wallet-ui-components'
+import {
+    NetworkEditCancelEvent,
+    type WgPageHeader,
+} from '@canton-network/core-wallet-ui-components'
 import { fixture, waitUntil } from '@open-wc/testing-helpers'
 import { html } from 'lit'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -74,9 +77,10 @@ describe('UserUiReviewNetwork', () => {
     it('loads and renders the review form for the network in the URL', async () => {
         await waitUntil(() => el.network?.id === 'net-review')
 
-        expect(el.shadowRoot?.querySelector('h1')?.textContent).toBe(
-            'Review network'
-        )
+        expect(
+            el.shadowRoot?.querySelector<WgPageHeader>('wg-page-header')
+                ?.heading
+        ).toBe('Review network')
         expect(el.shadowRoot?.querySelector('network-form')).not.toBeNull()
     })
 

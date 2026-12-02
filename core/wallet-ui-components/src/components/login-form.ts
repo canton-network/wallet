@@ -8,11 +8,13 @@ import type {
 import { css, html, nothing, type PropertyValues } from 'lit'
 
 import './back-link.ts'
+import './info-tip.ts'
 import { customElement, property, state } from 'lit/decorators.js'
 
 import cantonLogo from '../../images/logos/canton-logo.png'
 import { chevronDownIcon } from '../icons/index.ts'
 import { BaseElement } from '../internal/base-element.ts'
+import type { PageHelp } from './page-header.ts'
 
 /** Emitted when the user clicks the Connect button */
 export class LoginConnectEvent extends Event {
@@ -54,6 +56,9 @@ class WgLoginForm extends BaseElement {
     @property({ type: String }) accessor backHref = '/'
 
     @property({ type: Boolean }) accessor displayTopBar = true
+
+    /** Explains the page in an info icon next to the title, if set */
+    @property({ attribute: false }) accessor help: PageHelp | undefined
 
     @state() accessor selectedNetwork: PublicNetwork | null = null
     @state() accessor message: string | null = null
@@ -356,7 +361,17 @@ class WgLoginForm extends BaseElement {
 
                 <div class="content">
                     <div class="title-row">
-                        <h3 class="h3 mb-0 fw-bold">Wallet Gateway</h3>
+                        <h3 class="h3 mb-0 fw-bold">
+                            Wallet Gateway
+                            ${
+                                this.help
+                                    ? html`<wg-info-tip
+                                          .text=${this.help.info}
+                                          .docsUrl=${this.help.docsUrl ?? ''}
+                                      ></wg-info-tip>`
+                                    : nothing
+                            }
+                        </h3>
                     </div>
 
                     <label

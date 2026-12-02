@@ -51,6 +51,11 @@ const meta = {
         onNetworkEditSave: fn(),
         onNetworkEditCancel: fn(),
         onNetworkDelete: fn(),
+        docsUrls: {
+            auth: 'https://docs.example.com/auth',
+            adminAuth: 'https://docs.example.com/admin-auth',
+            serviceAccountAuth: 'https://docs.example.com/service-account-auth',
+        },
     },
 } satisfies Meta<typeof NetworkForm>
 

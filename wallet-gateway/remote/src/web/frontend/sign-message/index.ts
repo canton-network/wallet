@@ -12,8 +12,9 @@ import { customElement, state } from 'lit/decorators.js'
 
 import { ACTIVITIES_PAGE_REDIRECT } from '../constants.ts'
 import { detectCurrentOrigin } from '../listeners.ts'
-import '../index.ts'
 import { setLocationHref } from '../navigation.ts'
+import '../index.ts'
+import { PAGE_HELP } from '../page-help.ts'
 import { createUserClient } from '../rpc-client.ts'
 import { stateManager } from '../state-manager.ts'
 import { showToast } from '../utils.ts'
@@ -277,6 +278,7 @@ export class UserUiSignMessage extends BaseElement {
                     : nothing
             }
             <wg-message-detail
+                .help=${PAGE_HELP.signMessage}
                 .messageId=${this.messageId}
                 .message=${this.message}
                 .status=${this.status}

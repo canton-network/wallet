@@ -47,7 +47,7 @@ export const Pending: Story = {
     play: async ({ args, canvasElement, userEvent }) => {
         await expect(
             await findByShadowRole(canvasElement, 'heading', {
-                name: 'Activity Details',
+                name: 'Activity details',
             })
         ).toBeInTheDocument()
         for (const text of [
