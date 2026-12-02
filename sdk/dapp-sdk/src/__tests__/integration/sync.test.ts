@@ -12,7 +12,6 @@ import {
 } from '@canton-network/core-types'
 import type {
     RpcTypes as DappRpcTypes,
-    LedgerApiParams,
     PrepareExecuteParams,
     SignMessageParams,
     StatusEvent,
@@ -523,10 +522,10 @@ describe('dApp SDK - sync', () => {
     })
 
     describe('ledgerApi', () => {
-        const params: LedgerApiParams = {
+        const params = {
             requestMethod: 'get',
-            resource: '/parties',
-        }
+            resource: '/v2/parties',
+        } as const
 
         it('delegates to provider.request', async () => {
             const sdk = await createIntegrationSdk()

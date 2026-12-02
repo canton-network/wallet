@@ -10,7 +10,12 @@
  * (e.g. `sdk.connect()`, `sdk.status()`).
  */
 
-import { providerErrors } from '@canton-network/core-rpc-errors'
+import type { LedgerApiResultFor } from '@canton-network/core-ledger-client-types'
+import {
+    providerErrors,
+    rpcErrors,
+    toJsonRpcError,
+} from '@canton-network/core-rpc-errors'
 import type {
     EventListener,
     Provider,
@@ -50,7 +55,7 @@ import {
 } from './adapter/remote-adapter.ts'
 import { requestAnnouncedProviders } from './announce-discovery.ts'
 import { CANTON_LOGO_PNG } from './assets.ts'
-import { DappClient } from './client.ts'
+import { DappClient, type DappLedgerApiCallParams } from './client.ts'
 import defaultGatewayList from './gateways.json'
 import * as storage from './storage.ts'
 import { clearAllLocalState } from './util.ts'
@@ -563,7 +568,18 @@ export class DappSDK {
         return this.requireClient().signMessage(params)
     }
 
+    /** See {@link DappClient.ledgerApi}. */
+    async ledgerApi<const P extends DappLedgerApiCallParams>(
+        params: P
+    ): Promise<LedgerApiResultFor<P>>
+    /**
+     * @deprecated Untyped, and also accepts malformed calls to known
+     * endpoints. Call a known endpoint with literal `resource` and
+     * `requestMethod` instead, so its params and result are typed.
+     */
+    async ledgerApi(params: LedgerApiParams): Promise<LedgerApiResult>
     async ledgerApi(params: LedgerApiParams): Promise<LedgerApiResult> {
+        // oxlint-disable-next-line typescript/no-deprecated -- forwards either overload
         return this.requireClient().ledgerApi(params)
     }
 
@@ -670,8 +686,20 @@ export const prepareExecuteAndWait = (
     params: PrepareExecuteParams
 ): Promise<PrepareExecuteAndWaitResult> => sdk.prepareExecuteAndWait(params)
 
-export const ledgerApi = (params: LedgerApiParams): Promise<LedgerApiResult> =>
-    sdk.ledgerApi(params)
+/** See {@link DappClient.ledgerApi}. */
+export function ledgerApi<const P extends DappLedgerApiCallParams>(
+    params: P
+): Promise<LedgerApiResultFor<P>>
+/**
+ * @deprecated Untyped, and also accepts malformed calls to known
+ * endpoints. Call a known endpoint with literal `resource` and
+ * `requestMethod` instead, so its params and result are typed.
+ */
+export function ledgerApi(params: LedgerApiParams): Promise<LedgerApiResult>
+export function ledgerApi(params: LedgerApiParams): Promise<LedgerApiResult> {
+    // oxlint-disable-next-line typescript/no-deprecated -- forwards either overload
+    return sdk.ledgerApi(params)
+}
 
 export const open = (): Promise<void> => sdk.open()
 
