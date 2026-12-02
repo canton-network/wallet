@@ -5,11 +5,9 @@ import { TokenStandardService } from '@canton-network/core-token-standard-servic
 import { describe, it, vi, beforeEach, expect } from 'vitest'
 
 import * as mock from '../../__tests__/mocks.ts'
-import { ParsedURL } from '../utils/url.ts'
-import {
-    TrafficAccountNamespace,
-    type TrafficPurchaseContext,
-} from './namespace.ts'
+import { SDKErrorHandler } from '../../error/handler.ts'
+import type { TrafficPurchaseContext } from './namespace.ts'
+import { TrafficAccountNamespace } from './namespace.ts'
 import type { PurchaseTrafficParams } from './types.ts'
 
 /**
@@ -18,14 +16,24 @@ import type { PurchaseTrafficParams } from './types.ts'
  */
 describe('TrafficAccountNamespace', () => {
     let namespace: TrafficAccountNamespace
+    const asset = {
+        id: 'Amulet',
+        displayName: 'Amulet',
+        symbol: 'AMULET',
+        admin: 'dso::1',
+        registryUrl: new URL('http://example.com'),
+        capabilities: mock.capabilities,
+    }
+
+    const emptyAccessTokenProvider = () => ({
+        getAccessToken: vi.fn(),
+        getAuthContext: vi.fn(),
+    })
 
     const emptyTokenStandardService = () =>
         new TokenStandardService(
             mock.ctx.ledgerProvider,
-            {
-                getAccessToken: vi.fn().mockResolvedValue('test-token'),
-                getAuthContext: vi.fn().mockResolvedValue(''),
-            },
+            emptyAccessTokenProvider(),
             false
         )
 
@@ -35,7 +43,7 @@ describe('TrafficAccountNamespace', () => {
             ...mock.ctx,
             tokenStandardService: emptyTokenStandardService(),
             registryUrls: [],
-            paymasterAuth: {} as any,
+            paymasterAuth: emptyAccessTokenProvider(),
         })
     })
 
@@ -115,42 +123,34 @@ describe('TrafficAccountNamespace', () => {
         // A registry stub that answers just enough for the purchase path: it
         // lists one asset, hands back a holding to spend, and settles the
         // payment as a one-step transfer.
-        const purchaseCtx = (): TrafficPurchaseContext => {
-            const tokenStandardService = {
-                registriesToAssets: vi.fn().mockResolvedValue([
-                    {
-                        id: 'Amulet',
-                        admin: 'dso::1',
-                        registryUrl: 'http://example.com',
-                    },
-                ]),
-                core: {
-                    getInputHoldingsCids: vi
-                        .fn()
-                        .mockResolvedValue(['holding-1']),
-                },
-                transfer: {
-                    fetchTransferFactoryChoiceContext: vi
-                        .fn()
-                        .mockResolvedValue({
-                            factoryId: 'factory-1',
-                            transferKind: 'transfer',
-                            choiceContext: {
-                                choiceContextData: { values: { k: 'v' } },
-                                disclosedContracts: [],
-                            },
-                        }),
-                },
-            } as unknown as TokenStandardService
-            return {
-                ...mock.ctx,
+        const purchaseCtx = () => {
+            const tokenStandardService = emptyTokenStandardService()
+            vi.spyOn(
                 tokenStandardService,
-                registryUrls: [new ParsedURL(mock.ctx, 'http://example.com')],
+                'registriesToAssets'
+            ).mockResolvedValue([asset])
+            vi.spyOn(
+                tokenStandardService.core,
+                'getInputHoldingsCids'
+            ).mockResolvedValue(['holding-1'])
+            vi.spyOn(
+                tokenStandardService.transfer,
+                'fetchTransferFactoryChoiceContext'
+            ).mockResolvedValue({
+                factoryId: 'factory-1',
+                transferKind: 'direct',
+                choiceContext: {
+                    choiceContextData: {},
+                    disclosedContracts: [],
+                },
+            })
+            return {
+                tokenStandardService,
+                registryUrls: ['http://example.com'],
             }
         }
 
-        // Without trafficAmount/conversionRate, i.e. "spend the holdings in full".
-        const spendAllParams: PurchaseTrafficParams = {
+        const params = {
             purchaser: 'buyer::1',
             trafficPurchaserCid: 'tp-cid',
             conversionRateCid: 'cr-cid',
@@ -158,16 +158,16 @@ describe('TrafficAccountNamespace', () => {
             instrumentId: 'Amulet',
             registryUrl: 'http://example.com',
             targetAccount: 'buyer::1',
-        }
-
-        const params: PurchaseTrafficParams = {
-            ...spendAllParams,
             trafficAmount: '1048576',
             conversionRate: '1048576',
-        }
+        } satisfies PurchaseTrafficParams
 
         it('builds the PurchaseCredits exercise command', async () => {
-            const extended = new TrafficAccountNamespace(purchaseCtx())
+            const extended = new TrafficAccountNamespace({
+                ...mock.ctx,
+                ...purchaseCtx(),
+                paymasterAuth: emptyAccessTokenProvider(),
+            })
 
             const [command, disclosed] = await extended.purchaseTraffic(params)
 
@@ -193,21 +193,49 @@ describe('TrafficAccountNamespace', () => {
                 false
             )
             const ctx = purchaseCtx()
-            ctx.tokenStandardService.listContractsByInterface = vi
-                .fn()
-                .mockResolvedValue([
-                    {
-                        contractId: 'holding-1',
-                        interfaceViewValue: {
-                            amount: '5',
-                            instrumentId: { id: 'Amulet', admin: 'dso::1' },
-                        },
+            vi.spyOn(
+                ctx.tokenStandardService,
+                'listContractsByInterface'
+            ).mockResolvedValue([
+                {
+                    contractId: 'holding-1',
+                    interfaceViewValue: {
+                        amount: '5',
+                        instrumentId: { id: 'Amulet', admin: 'dso::1' },
                     },
-                ])
+                    activeContract: {
+                        createdEvent: {
+                            contractId: 'holding-1',
+                            templateId: 'template',
+                            offset: 1,
+                            nodeId: 0,
+                            createArgument: undefined,
+                            witnessParties: ['buyer::1'],
+                            signatories: ['buyer::1'],
+                            createdAt: '2026-01-01T00:00:00Z',
+                            packageName: 'package',
+                            representativePackageId: 'package-id',
+                            acsDelta: true,
+                        },
+                        synchronizerId: 'synchronizer',
+                        reassignmentCounter: 0,
+                    },
+                },
+            ])
 
-            const extended = new TrafficAccountNamespace(ctx)
+            const extended = new TrafficAccountNamespace({
+                ...mock.ctx,
+                ...ctx,
+                paymasterAuth: emptyAccessTokenProvider(),
+            })
 
-            const [command] = await extended.purchaseTraffic(spendAllParams)
+            // Drop the amount fields so the "spend in full" branch is taken.
+            const {
+                trafficAmount: _trafficAmount,
+                conversionRate: _rate,
+                ...rest
+            } = params
+            const [command] = await extended.purchaseTraffic(rest)
 
             expect(command.ExerciseCommand.choiceArgument).toEqual(
                 expect.objectContaining({
@@ -230,45 +258,34 @@ describe('TrafficAccountNamespace', () => {
     })
 
     describe('purchaseTraffic error branches', () => {
-        const throwingError = {
-            throw: vi.fn((details: any) => {
-                const error = new Error(details.message)
-                ;(error as any).type = details.type
-                throw error
-            }),
-        } as any
-
         const purchaseCtx = () => {
-            const tokenStandardService = {
-                registriesToAssets: vi.fn().mockResolvedValue([
-                    {
-                        id: 'Amulet',
-                        admin: 'dso::1',
-                        registryUrl: 'http://example.com',
-                    },
-                ]),
-                core: {
-                    getInputHoldingsCids: vi
-                        .fn()
-                        .mockResolvedValue(['holding-1']),
+            const tokenStandardService = emptyTokenStandardService()
+            vi.spyOn(
+                tokenStandardService,
+                'registriesToAssets'
+            ).mockResolvedValue([asset])
+            vi.spyOn(
+                tokenStandardService.core,
+                'getInputHoldingsCids'
+            ).mockResolvedValue(['holding-1'])
+            vi.spyOn(
+                tokenStandardService.transfer,
+                'fetchTransferFactoryChoiceContext'
+            ).mockResolvedValue({
+                factoryId: 'factory-1',
+                transferKind: 'direct',
+                choiceContext: {
+                    choiceContextData: {},
+                    disclosedContracts: [],
                 },
-                transfer: {
-                    fetchTransferFactoryChoiceContext: vi
-                        .fn()
-                        .mockResolvedValue({
-                            factoryId: 'factory-1',
-                            transferKind: 'transfer',
-                            choiceContext: {
-                                choiceContextData: { values: {} },
-                                disclosedContracts: [],
-                            },
-                        }),
-                },
-                listContractsByInterface: vi.fn().mockResolvedValue([]),
-            } as any
+            })
+            vi.spyOn(
+                tokenStandardService,
+                'listContractsByInterface'
+            ).mockResolvedValue([])
             return {
                 tokenStandardService,
-                registryUrls: [new (URL as any)('http://example.com')],
+                registryUrls: [new URL('http://example.com')],
             }
         }
 
@@ -280,15 +297,16 @@ describe('TrafficAccountNamespace', () => {
             instrumentId: 'Amulet',
             registryUrl: 'http://example.com',
             targetAccount: 'buyer::1',
-        } as any
+        } satisfies PurchaseTrafficParams
 
-        const build = (ctxOverrides: any = {}) =>
+        const build = (ctxOverrides: Partial<TrafficPurchaseContext> = {}) =>
             new TrafficAccountNamespace({
                 ...mock.ctx,
-                error: throwingError,
+                error: new SDKErrorHandler(mock.mockLogger),
                 ...purchaseCtx(),
+                paymasterAuth: emptyAccessTokenProvider(),
                 ...ctxOverrides,
-            } as any)
+            })
 
         it('rejects a fractional traffic amount', async () => {
             const extended = build()
