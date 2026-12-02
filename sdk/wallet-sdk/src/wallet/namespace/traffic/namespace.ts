@@ -11,7 +11,7 @@ import type { TopUpTrafficParams, TrafficAccount } from './types.ts'
  * Traffic accounting on a Canton participant.
  *
  * The endpoints behind this are only served when the participant runs with
- * `traffic-enforcement.enabled = true`; against one that does not, they answer
+ * `traffic-enforcement.enabled = true`; otherwise, they receive
  * 404.
  */
 export class TrafficAccountNamespace {
