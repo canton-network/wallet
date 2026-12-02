@@ -8,7 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Browser } from 'wxt/browser'
 import { fakeBrowser } from 'wxt/testing/fake-browser'
 
-import { sendMessagesFrom } from '@/__tests__/message-sender.ts'
+import { appPageSender, sendMessagesFrom } from '@/__tests__/message-sender.ts'
+import { EXTENSION_ORIGIN } from '@/shared/auth-protocol.ts'
 import { DAPP_RPC_KEY } from '@/shared/service-keys.ts'
 
 import type { DappDispatcher } from './controllers/dapp/dispatch.ts'
@@ -88,10 +89,22 @@ describe('registerDappService', () => {
         )
     })
 
+    it("attributes the wallet's own pages to EXTENSION_ORIGIN", async () => {
+        sendMessagesFrom(appPageSender())
+
+        await createProxyService(DAPP_RPC_KEY).request(request)
+
+        expect(dispatcher.request).toHaveBeenCalledWith(
+            request,
+            EXTENSION_ORIGIN,
+            undefined
+        )
+    })
+
     it('refuses a sender without a web origin', async () => {
         sendMessagesFrom({
             id: fakeBrowser.runtime.id,
-            url: fakeBrowser.runtime.getURL('/app.html'),
+            url: 'file:///tmp/page.html',
         })
 
         await expect(

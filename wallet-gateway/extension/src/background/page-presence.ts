@@ -3,11 +3,15 @@
 
 import { browser } from 'wxt/browser'
 
+import { EXTENSION_ORIGIN } from '@/shared/auth-protocol.ts'
 import { PAGE_PRESENCE_PORT_NAME } from '@/shared/ports.ts'
 
-import { senderOrigin, senderTab } from './sender.ts'
+import { dappSenderOrigin, senderTab } from './sender.ts'
 
-/** One presence port of a dApp page, from connect to disconnect. */
+/**
+ * One presence port of a dApp page, or of one of the extension's own pages,
+ * from connect to disconnect.
+ */
 export interface PageConnection {
     /** See `RequestTab`. */
     readonly page: string
@@ -48,13 +52,16 @@ export interface PagePresence {
 }
 
 /**
- * Accepts the presence ports of content scripts. Must be created
+ * Accepts the presence ports of content scripts and of the extension's own
+ * pages in a tab. Must be created
  * synchronously during background start-up, as it adds a port listener.
  */
 export function createPagePresence(): PagePresence {
     const listeners = new Set<(connection: PageConnection) => void>()
     // The live connection of each tab and frame. Without a `documentId`, a
     // new document there has the same `page`, so only the newest counts.
+    // The wallet's own pages, which can report a dApp's tab, have frames of
+    // their own, so they never replace a dApp page's connection.
     const byFrame = new Map<
         string,
         { page: string; origin: string; live: boolean }
@@ -70,15 +77,18 @@ export function createPagePresence(): PagePresence {
 
     browser.runtime.onConnect.addListener((port) => {
         if (port.name !== PAGE_PRESENCE_PORT_NAME) return
-        // Only a dApp page unloads; an extension page could otherwise end
-        // a page's prompts.
+        // Only a page in a tab unloads, a dApp's or the wallet's own.
         const tab = senderTab(port.sender)
-        const origin = senderOrigin(port.sender)
+        const origin = dappSenderOrigin(port.sender)
         if (tab === undefined || origin === undefined) {
             port.disconnect()
             return
         }
-        const frame = JSON.stringify([tab.tabId, port.sender?.frameId ?? 0])
+        const frame = JSON.stringify([
+            tab.tabId,
+            port.sender?.frameId ?? 0,
+            ...(origin === EXTENSION_ORIGIN ? [origin] : []),
+        ])
         // The page before it may not have disconnected yet, and a request of
         // the new page must not join its prompts.
         end(frame)

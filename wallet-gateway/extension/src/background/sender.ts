@@ -3,15 +3,18 @@
 
 import type { Browser } from 'wxt/browser'
 
+import { EXTENSION_ORIGIN } from '@/shared/auth-protocol.ts'
+
 import type { RequestTab } from './page-presence.ts'
+import { isTrustedSender } from './trusted-service.ts'
 
 type Sender = Pick<Browser.runtime.MessageSender, 'origin' | 'url'>
 
 /**
  * The web origin of the page a message or port comes from, as the browser
  * reports it. Firefox has no `sender.origin`, so the URL is the fallback.
- * Anything but http and https is refused, extension pages included: they
- * have the user API.
+ * Anything but http and https is refused, extension pages included, see
+ * {@link dappSenderOrigin}.
  */
 export function senderOrigin(sender: Sender | undefined): string | undefined {
     const value = sender?.origin ?? sender?.url
@@ -25,6 +28,21 @@ export function senderOrigin(sender: Sender | undefined): string | undefined {
     return url.protocol === 'http:' || url.protocol === 'https:'
         ? url.origin
         : undefined
+}
+
+/**
+ * The origin a dApp request or port is attributed to: the web origin of a
+ * page, as {@link senderOrigin}, or {@link EXTENSION_ORIGIN} for the
+ * extension's popup or app page, the pages that may also use the user API
+ * (see {@link isTrustedSender}). A content script counts as its page.
+ */
+export function dappSenderOrigin(
+    sender:
+        | Pick<Browser.runtime.MessageSender, 'id' | 'origin' | 'url'>
+        | undefined
+): string | undefined {
+    if (sender && isTrustedSender(sender)) return EXTENSION_ORIGIN
+    return senderOrigin(sender)
 }
 
 /**
