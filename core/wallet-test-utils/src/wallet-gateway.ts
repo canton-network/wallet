@@ -786,7 +786,7 @@ export class WalletGateway {
         await expect(
             page.getByTestId('network-status-connected'),
             `the wallet gateway should be connected to ${networkId}`
-        ).toHaveAttribute('title', networkId)
+        ).toHaveText(networkId)
     }
 
     // Holds the first navigation away from the gateway until `whileAtIdp` ran
