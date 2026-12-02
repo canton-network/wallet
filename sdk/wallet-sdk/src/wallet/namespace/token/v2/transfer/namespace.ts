@@ -93,6 +93,11 @@ export class TransferNamespace {
                     ...(params.expirationDate !== undefined
                         ? { expirationDate: params.expirationDate }
                         : {}),
+                    ...(params.inputUtxos?.length
+                        ? { inputUtxos: params.inputUtxos }
+                        : {}),
+                    ...(params.meta !== undefined ? { meta: params.meta } : {}),
+                    ...(params.actors?.length ? { actors: params.actors } : {}),
                 },
                 asset.registryUrl
             )

@@ -39,7 +39,7 @@ Token Standard v2 changes a few ideas that show up throughout the `sdk.token.v2`
 
 **Actors.** Choices that the owner used to call alone now take `actors`: the party or parties that authorize the action. For a basic account this is the owner. For managed accounts, the registry decides whether the provider, or the owner and provider jointly, must act. That's why the v2 transfer and allocation methods take `actors`.
 
-**Available actions.** Transfer instructions, allocation instructions, and allocation requests report which groups of parties can take which action (for example accept, reject, or withdraw). The SDK uses this to check whether a party may act before it prepares a command.
+**Available actions.** Transfer instructions, allocation instructions, and allocation requests report which groups of parties can take which action (for example accept, reject, or withdraw). The allocation-request helpers for accepting and rejecting requests check availability when `actors` are omitted. Transfer and allocation-instruction methods forward the supplied actors without this check; applications should inspect the available actions before preparing those choices.
 
 **Settlements, legs, and executors.** A *settlement* is a set of *transfer legs*, each with a sender, a receiver, an instrument, and an amount. The settlement's *executors* are the parties responsible for executing it, and they guarantee atomicity across instrument admins. At a minimum, executors see every leg. A `SettlementInfo` identifies the settlement.
 
@@ -274,7 +274,7 @@ const utxos = await sdk.token.v2.utxos.list({
     partyId,
     includeLocked: false,
     limit: 100,
-    offset: 0,
+    // Omit offset for the current snapshot; it is a ledger offset, not a page index.
     continueUntilCompletion: false,
 })
 ```
