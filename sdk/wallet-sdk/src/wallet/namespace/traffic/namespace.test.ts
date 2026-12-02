@@ -5,7 +5,6 @@ import { describe, it, vi, beforeEach, expect } from 'vitest'
 
 import * as mock from '../../__tests__/mocks.ts'
 import { TrafficAccountNamespace } from './namespace.ts'
-/* eslint-disable @typescript-eslint/no-explicit-any */
 
 /**
  * Simple test inserted only to get some coverage for the traffic namespace.
