@@ -49,7 +49,7 @@ describe('TrafficAccountNamespace', () => {
                 accountId: 'acc-1',
                 balanceDelta: 50,
                 deduplicationId: 'dedup-1',
-            } as any)
+            })
 
             expect(mock.ledgerProvider.request).toHaveBeenCalledWith({
                 method: 'ledgerApi',
@@ -77,7 +77,7 @@ describe('TrafficAccountNamespace', () => {
             await namespace.topUpTraffic({
                 accountId: 'acc-1',
                 balanceDelta: 10,
-            } as any)
+            })
 
             expect(randomUUID).toHaveBeenCalled()
             expect(mock.ledgerProvider.request).toHaveBeenCalledWith(
