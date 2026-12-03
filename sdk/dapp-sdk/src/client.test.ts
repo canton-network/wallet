@@ -4,14 +4,15 @@
 import { WalletEvent } from '@canton-network/core-types'
 import type {
     LedgerApiParams,
+    LedgerApiResult,
     PrepareExecuteParams,
     SignMessageParams,
 } from '@canton-network/core-wallet-dapp-rpc-client'
 import { popup } from '@canton-network/core-wallet-ui-components'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, expectTypeOf, it, vi } from 'vitest'
 
 import { makeMockProvider } from './__tests__/test-utils.ts'
-import { DappClient } from './client.ts'
+import { DappClient, type DappLedgerApiCallParams } from './client.ts'
 import * as util from './util.ts'
 
 vi.mock('./util.ts', () => ({
@@ -27,10 +28,10 @@ vi.mock('@canton-network/core-wallet-ui-components', () => ({
 
 const prepareExecuteParams: PrepareExecuteParams = { commands: [] }
 const signMessageParams: SignMessageParams = { message: 'hello' }
-const ledgerApiParams: LedgerApiParams = {
+const ledgerApiParams = {
     requestMethod: 'get',
-    resource: '/v2/state/active-contracts',
-}
+    resource: '/v2/version',
+} as const
 
 describe('DappClient', () => {
     it('exposes the underlying provider', () => {
@@ -38,6 +39,45 @@ describe('DappClient', () => {
         const client = new DappClient(mock)
 
         expect(client.getProvider()).toBe(mock)
+    })
+
+    it('types ledgerApi results by endpoint, and loosely otherwise', () => {
+        const client = new DappClient(makeMockProvider())
+
+        expectTypeOf(
+            client.ledgerApi({ requestMethod: 'get', resource: '/v2/version' })
+        )
+            .resolves.toHaveProperty('version')
+            .toEqualTypeOf<string>()
+        const unknownEndpoint: LedgerApiParams = {
+            requestMethod: 'get',
+            resource: '/v2/unknown',
+        }
+        expectTypeOf(
+            // oxlint-disable-next-line typescript/no-deprecated -- the untyped fallback
+            client.ledgerApi(unknownEndpoint)
+        ).resolves.toEqualTypeOf<LedgerApiResult>()
+    })
+
+    describe('DappLedgerApiCallParams', () => {
+        type Call<Resource, Method> = Extract<
+            DappLedgerApiCallParams,
+            { resource: Resource; requestMethod: Method }
+        >
+
+        it('leaves out the octet-stream uploads', () => {
+            expectTypeOf<Call<'/v2/dars', 'post'>>().toBeNever()
+            expectTypeOf<Call<'/v2/dars/validate', 'post'>>().toBeNever()
+            expectTypeOf<Call<'/v2/packages', 'post'>>().toBeNever()
+        })
+
+        it('keeps JSON endpoints, without their headers', () => {
+            expectTypeOf<Call<'/v2/parties', 'post'>>().not.toBeNever()
+            expectTypeOf<Call<'/v2/parties', 'post'>>().toHaveProperty('body')
+            expectTypeOf<Call<'/v2/parties', 'post'>>().not.toHaveProperty(
+                'headers'
+            )
+        })
     })
 
     it('delegates RPC calls to the provider', async () => {

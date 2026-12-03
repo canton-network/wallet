@@ -14,8 +14,10 @@ import { Route as UnlockedRouteImport } from './routes/_unlocked'
 import { Route as OnboardingRouteImport } from './routes/onboarding'
 import { Route as UnlockRouteImport } from './routes/unlock'
 import { Route as UnlockedConnectedRouteImport } from './routes/_unlocked/_connected'
+import { Route as UnlockedApproveSiteRouteImport } from './routes/_unlocked/approve-site'
 import { Route as OnboardingIndexRouteImport } from './routes/onboarding/index'
 import { Route as OnboardingPasswordRouteImport } from './routes/onboarding/password'
+import { Route as UnlockedConnectedApproveTransactionRouteImport } from './routes/_unlocked/_connected/approve-transaction'
 import { Route as UnlockedConnectIndexRouteImport } from './routes/_unlocked/connect/index'
 import { Route as UnlockedConnectedAssetsIndexRouteImport } from './routes/_unlocked/_connected/assets/index'
 import { Route as UnlockedConnectedPartiesIndexRouteImport } from './routes/_unlocked/_connected/parties/index'
@@ -44,6 +46,11 @@ const UnlockedConnectedRoute = UnlockedConnectedRouteImport.update({
   id: '/_connected',
   getParentRoute: () => UnlockedRoute,
 } as any)
+const UnlockedApproveSiteRoute = UnlockedApproveSiteRouteImport.update({
+  id: '/approve-site',
+  path: '/approve-site',
+  getParentRoute: () => UnlockedRoute,
+} as any)
 const OnboardingIndexRoute = OnboardingIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -54,6 +61,12 @@ const OnboardingPasswordRoute = OnboardingPasswordRouteImport.update({
   path: '/password',
   getParentRoute: () => OnboardingRoute,
 } as any)
+const UnlockedConnectedApproveTransactionRoute =
+  UnlockedConnectedApproveTransactionRouteImport.update({
+    id: '/approve-transaction',
+    path: '/approve-transaction',
+    getParentRoute: () => UnlockedConnectedRoute,
+  } as any)
 const UnlockedConnectIndexRoute = UnlockedConnectIndexRouteImport.update({
   id: '/connect/',
   path: '/connect/',
@@ -82,8 +95,10 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/onboarding': typeof OnboardingRouteWithChildren
   '/unlock': typeof UnlockRoute
+  '/approve-site': typeof UnlockedApproveSiteRoute
   '/onboarding/password': typeof OnboardingPasswordRoute
   '/onboarding/': typeof OnboardingIndexRoute
+  '/approve-transaction': typeof UnlockedConnectedApproveTransactionRoute
   '/connect/': typeof UnlockedConnectIndexRoute
   '/parties/add': typeof UnlockedConnectedPartiesAddRoute
   '/assets/': typeof UnlockedConnectedAssetsIndexRoute
@@ -92,8 +107,10 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/unlock': typeof UnlockRoute
+  '/approve-site': typeof UnlockedApproveSiteRoute
   '/onboarding/password': typeof OnboardingPasswordRoute
   '/onboarding': typeof OnboardingIndexRoute
+  '/approve-transaction': typeof UnlockedConnectedApproveTransactionRoute
   '/connect': typeof UnlockedConnectIndexRoute
   '/parties/add': typeof UnlockedConnectedPartiesAddRoute
   '/assets': typeof UnlockedConnectedAssetsIndexRoute
@@ -106,8 +123,10 @@ export interface FileRoutesById {
   '/onboarding': typeof OnboardingRouteWithChildren
   '/unlock': typeof UnlockRoute
   '/_unlocked/_connected': typeof UnlockedConnectedRouteWithChildren
+  '/_unlocked/approve-site': typeof UnlockedApproveSiteRoute
   '/onboarding/password': typeof OnboardingPasswordRoute
   '/onboarding/': typeof OnboardingIndexRoute
+  '/_unlocked/_connected/approve-transaction': typeof UnlockedConnectedApproveTransactionRoute
   '/_unlocked/connect/': typeof UnlockedConnectIndexRoute
   '/_unlocked/_connected/parties/add': typeof UnlockedConnectedPartiesAddRoute
   '/_unlocked/_connected/assets/': typeof UnlockedConnectedAssetsIndexRoute
@@ -119,8 +138,10 @@ export interface FileRouteTypes {
     | '/'
     | '/onboarding'
     | '/unlock'
+    | '/approve-site'
     | '/onboarding/password'
     | '/onboarding/'
+    | '/approve-transaction'
     | '/connect/'
     | '/parties/add'
     | '/assets/'
@@ -129,8 +150,10 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/unlock'
+    | '/approve-site'
     | '/onboarding/password'
     | '/onboarding'
+    | '/approve-transaction'
     | '/connect'
     | '/parties/add'
     | '/assets'
@@ -142,8 +165,10 @@ export interface FileRouteTypes {
     | '/onboarding'
     | '/unlock'
     | '/_unlocked/_connected'
+    | '/_unlocked/approve-site'
     | '/onboarding/password'
     | '/onboarding/'
+    | '/_unlocked/_connected/approve-transaction'
     | '/_unlocked/connect/'
     | '/_unlocked/_connected/parties/add'
     | '/_unlocked/_connected/assets/'
@@ -194,6 +219,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof UnlockedConnectedRouteImport
       parentRoute: typeof UnlockedRoute
     }
+    '/_unlocked/approve-site': {
+      id: '/_unlocked/approve-site'
+      path: '/approve-site'
+      fullPath: '/approve-site'
+      preLoaderRoute: typeof UnlockedApproveSiteRouteImport
+      parentRoute: typeof UnlockedRoute
+    }
     '/onboarding/': {
       id: '/onboarding/'
       path: '/'
@@ -207,6 +239,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/onboarding/password'
       preLoaderRoute: typeof OnboardingPasswordRouteImport
       parentRoute: typeof OnboardingRoute
+    }
+    '/_unlocked/_connected/approve-transaction': {
+      id: '/_unlocked/_connected/approve-transaction'
+      path: '/approve-transaction'
+      fullPath: '/approve-transaction'
+      preLoaderRoute: typeof UnlockedConnectedApproveTransactionRouteImport
+      parentRoute: typeof UnlockedConnectedRoute
     }
     '/_unlocked/connect/': {
       id: '/_unlocked/connect/'
@@ -240,12 +279,15 @@ declare module '@tanstack/react-router' {
 }
 
 interface UnlockedConnectedRouteChildren {
+  UnlockedConnectedApproveTransactionRoute: typeof UnlockedConnectedApproveTransactionRoute
   UnlockedConnectedPartiesAddRoute: typeof UnlockedConnectedPartiesAddRoute
   UnlockedConnectedAssetsIndexRoute: typeof UnlockedConnectedAssetsIndexRoute
   UnlockedConnectedPartiesIndexRoute: typeof UnlockedConnectedPartiesIndexRoute
 }
 
 const UnlockedConnectedRouteChildren: UnlockedConnectedRouteChildren = {
+  UnlockedConnectedApproveTransactionRoute:
+    UnlockedConnectedApproveTransactionRoute,
   UnlockedConnectedPartiesAddRoute: UnlockedConnectedPartiesAddRoute,
   UnlockedConnectedAssetsIndexRoute: UnlockedConnectedAssetsIndexRoute,
   UnlockedConnectedPartiesIndexRoute: UnlockedConnectedPartiesIndexRoute,
@@ -256,11 +298,13 @@ const UnlockedConnectedRouteWithChildren =
 
 interface UnlockedRouteChildren {
   UnlockedConnectedRoute: typeof UnlockedConnectedRouteWithChildren
+  UnlockedApproveSiteRoute: typeof UnlockedApproveSiteRoute
   UnlockedConnectIndexRoute: typeof UnlockedConnectIndexRoute
 }
 
 const UnlockedRouteChildren: UnlockedRouteChildren = {
   UnlockedConnectedRoute: UnlockedConnectedRouteWithChildren,
+  UnlockedApproveSiteRoute: UnlockedApproveSiteRoute,
   UnlockedConnectIndexRoute: UnlockedConnectIndexRoute,
 }
 

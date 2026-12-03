@@ -102,8 +102,13 @@ export function LedgerSubmission(props: {
         if (!update || !('Transaction' in update)) {
             throw new Error('Expected transaction update')
         }
-        const contractId =
-            update.Transaction.value.events[0].CreatedEvent.contractId
+        const created = update.Transaction.value.events.find(
+            (event) => 'CreatedEvent' in event
+        )
+        if (!created) {
+            throw new Error('Expected the ping to be created')
+        }
+        const contractId = created.CreatedEvent.contractId
         sdk.prepareExecute(exercisePongCommand(contractId))
             .then(() => {
                 setLoading(false)

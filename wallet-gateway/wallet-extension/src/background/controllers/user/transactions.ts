@@ -3,8 +3,10 @@
 
 import { LedgerClient } from '@canton-network/core-ledger-client'
 import { errorCodes } from '@canton-network/core-rpc-errors'
+import type { HashingScheme } from '@canton-network/core-tx-hashing'
 import {
     assertConnected,
+    type AuthContext,
     AuthTokenProvider,
 } from '@canton-network/core-wallet-auth'
 import { TransactionService } from '@canton-network/core-wallet-services'
@@ -12,6 +14,7 @@ import type { Session, Store } from '@canton-network/core-wallet-store'
 
 import { logger } from '@/shared/logger.ts'
 
+import { siteNotifier } from '../../notifications.ts'
 import type { TxChangedFailedEvent } from '../dapp/rpc-gen/typings.ts'
 import { toSigningDrivers, type UserControllerDeps } from './deps.ts'
 import type { Methods } from './rpc-gen/index.ts'
@@ -22,6 +25,13 @@ import type {
     GetTransactionResult,
     SignParams,
 } from './rpc-gen/typings.ts'
+
+/**
+ * The hashing scheme `prepareExecute` asks the ledger to prepare with, the
+ * approval verifies the hash with, and execution submits with.
+ */
+export const HASHING_SCHEME =
+    'HASHING_SCHEME_VERSION_V3' satisfies HashingScheme
 
 async function requireSession(
     store: Store,
@@ -34,33 +44,35 @@ async function requireSession(
     return session
 }
 
-export const transactions = ({
-    getStore,
-    authContext,
+/**
+ * Signs and executes a transaction as `context`, reporting only to the
+ * requesting site. The user API and the transaction approvals share it.
+ */
+export function transactionSubmitter({
     signingDriver,
-    notificationService,
-}: UserControllerDeps): Pick<
-    Methods,
-    | 'sign'
-    | 'execute'
-    | 'getTransaction'
-    | 'listTransactions'
-    | 'deleteTransaction'
-    | 'getTransactionStatus'
-> => {
+    sitePorts,
+}: Pick<UserControllerDeps, 'signingDriver' | 'sitePorts'>) {
     const signingDrivers = toSigningDrivers(signingDriver)
-    const createTransactionService = (store: Store, sessionId: string) =>
+    // Its events go to the site that asked for the transaction only.
+    const createTransactionService = (
+        store: Store,
+        origin: string | null,
+        sessionId: string
+    ) =>
         new TransactionService(
             store,
             signingDrivers,
-            notificationService.getNotifier(sessionId),
-            'HASHING_SCHEME_VERSION_V3'
+            siteNotifier(sitePorts, origin, sessionId),
+            HASHING_SCHEME
         )
 
     return {
-        sign: async (signParams: SignParams) => {
-            const connectedContext = assertConnected(await authContext.load())
-            const store = await getStore()
+        async sign(
+            store: Store,
+            context: AuthContext,
+            sessionId: string,
+            signParams: SignParams
+        ) {
             const network = await store.getCurrentNetwork()
             if (network === undefined) {
                 throw new Error('No network session found')
@@ -74,32 +86,29 @@ export const transactions = ({
                 throw new Error('No primary wallet found')
             }
 
-            const session = await requireSession(
-                store,
-                connectedContext.accessToken
-            )
-            const transactionService = createTransactionService(
-                store,
-                session.id
-            )
-
             logger.info('Signing transaction', {
                 transactionId: signParams.transactionId,
             })
-            const response = await transactionService.sign(
-                connectedContext,
-                wallet,
-                signParams
+            const transaction = await store.getTransaction(
+                signParams.transactionId
             )
+            const response = await createTransactionService(
+                store,
+                transaction?.origin ?? null,
+                sessionId
+            ).sign(context, wallet, signParams)
             logger.info('Transaction signed', {
                 transactionId: signParams.transactionId,
             })
 
             return response
         },
-        execute: async (executeParams: ExecuteParams) => {
-            const connectedContext = assertConnected(await authContext.load())
-            const store = await getStore()
+        async execute(
+            store: Store,
+            context: AuthContext,
+            sessionId: string,
+            executeParams: ExecuteParams
+        ) {
             const wallets = await store.getWallets()
             const network = await store.getCurrentNetwork()
             const transaction = await store.getTransaction(
@@ -119,32 +128,27 @@ export const transactions = ({
                 throw new Error('No network session found')
             }
 
-            const session = await requireSession(
-                store,
-                connectedContext.accessToken
-            )
-
             const ledgerClient = new LedgerClient({
                 baseUrl: new URL(network.ledgerApi.baseUrl),
                 accessTokenProvider: AuthTokenProvider.fromToken(
-                    connectedContext.accessToken
+                    context.accessToken
                 ),
             })
-            const transactionService = createTransactionService(
-                store,
-                session.id
-            )
 
             logger.info('Executing transaction', {
                 transactionId: executeParams.transactionId,
             })
-            const response = await transactionService.execute(
-                connectedContext.userId,
+            const response = await createTransactionService(
+                store,
+                transaction.origin,
+                sessionId
+            ).execute(
+                context.userId,
                 wallet,
                 transaction,
                 executeParams,
                 ledgerClient,
-                connectedContext,
+                context,
                 network
             )
             logger.info('Transaction executed', {
@@ -152,6 +156,54 @@ export const transactions = ({
             })
 
             return response
+        },
+    }
+}
+
+export type TransactionSubmitter = ReturnType<typeof transactionSubmitter>
+
+/** The dApp transactions that wait for, or have, the user's answer. */
+export interface TxPrompts {
+    hasPrompt(transactionId: string): boolean
+}
+
+export const transactions = (
+    { getStore, authContext, signingDriver, sitePorts }: UserControllerDeps,
+    txPrompts: TxPrompts
+): Pick<
+    Methods,
+    | 'sign'
+    | 'execute'
+    | 'getTransaction'
+    | 'listTransactions'
+    | 'deleteTransaction'
+    | 'getTransactionStatus'
+> => {
+    const submitter = transactionSubmitter({ signingDriver, sitePorts })
+
+    // Only the approval prompt may settle it, so the dApp gets one outcome.
+    function refusePrompted(transactionId: string): void {
+        if (txPrompts.hasPrompt(transactionId)) {
+            throw new Error(
+                `Transaction ${transactionId} is waiting for its approval prompt`
+            )
+        }
+    }
+
+    return {
+        sign: async (signParams: SignParams) => {
+            refusePrompted(signParams.transactionId)
+            const context = assertConnected(await authContext.load())
+            const store = await getStore()
+            const session = await requireSession(store, context.accessToken)
+            return submitter.sign(store, context, session.id, signParams)
+        },
+        execute: async (executeParams: ExecuteParams) => {
+            refusePrompted(executeParams.transactionId)
+            const context = assertConnected(await authContext.load())
+            const store = await getStore()
+            const session = await requireSession(store, context.accessToken)
+            return submitter.execute(store, context, session.id, executeParams)
         },
         getTransaction: async (
             params: GetTransactionParams
@@ -196,6 +248,7 @@ export const transactions = ({
         deleteTransaction: async (
             params: DeleteTransactionParams
         ): Promise<null> => {
+            refusePrompted(params.transactionId)
             const connectedContext = assertConnected(await authContext.load())
             const store = await getStore()
             const transaction = await store.getTransaction(params.transactionId)
@@ -216,14 +269,17 @@ export const transactions = ({
             )
 
             await store.removeTransaction(transaction.id)
-            notificationService.getNotifier(session.id).emit('txChanged', {
-                status: 'failed',
-                commandId: transaction.commandId,
-                error: {
-                    code: errorCodes.provider.userRejectedRequest,
-                    message: 'Rejected by the user',
-                },
-            } satisfies TxChangedFailedEvent)
+            siteNotifier(sitePorts, transaction.origin, session.id).emit(
+                'txChanged',
+                {
+                    status: 'failed',
+                    commandId: transaction.commandId,
+                    error: {
+                        code: errorCodes.provider.userRejectedRequest,
+                        message: 'Rejected by the user',
+                    },
+                } satisfies TxChangedFailedEvent
+            )
             return null
         },
         getTransactionStatus: async () => {

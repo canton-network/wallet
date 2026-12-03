@@ -1,6 +1,6 @@
 {
     "name": "@canton-network/core-ledger-proto",
-    "version": "1.18.0",
+    "version": "1.19.0",
     "description": "Provides TypeScript protobuf bindings for Canton",
     "homepage": "https://github.com/canton-network/wallet/tree/main/core/ledger-proto#readme",
     "bugs": {

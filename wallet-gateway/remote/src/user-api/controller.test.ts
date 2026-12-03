@@ -2219,7 +2219,7 @@ describe('userController', () => {
         it('addSession keeps the session when the ledger is disconnected', async () => {
             mockNetworkStatus.mockResolvedValueOnce({
                 isConnected: false,
-                reason: 'Ledger unreachable: fetch failed',
+                reason: 'Ledger status check failed: fetch failed',
             })
             const authWithValidClaims = createAuthWithAddSessionClaims()
             const store = await createStore(logger, authWithValidClaims, {
@@ -2238,7 +2238,9 @@ describe('userController', () => {
             })
 
             expect(result.status).toBe('disconnected')
-            expect(result.reason).toBe('Ledger unreachable: fetch failed')
+            expect(result.reason).toBe(
+                'Ledger status check failed: fetch failed'
+            )
             expect(walletSyncMocks.syncWallets).not.toHaveBeenCalled()
             await expect(
                 store.getSession(authWithValidClaims.accessToken)
@@ -2498,7 +2500,7 @@ describe('userController', () => {
                 'alice',
                 false,
                 SigningProvider.WALLET_KERNEL,
-                undefined
+                {}
             )
             expect(walletSyncMocks.syncRights).toHaveBeenCalledOnce()
             expect(walletSyncMocks.syncWallets).not.toHaveBeenCalled()
@@ -2512,7 +2514,7 @@ describe('userController', () => {
             })
         })
 
-        it('passes auth context to wallet allocation service', async () => {
+        it('passes auth context and selected key to the wallet allocation service', async () => {
             const authWithEmail = { ...auth, email: 'direct@example.com' }
             const store = await createStore(logger, authWithEmail)
             walletAllocationMocks.createWallet.mockResolvedValue(primaryWallet)
@@ -2527,6 +2529,7 @@ describe('userController', () => {
             await controller.createWallet({
                 partyHint: 'bob',
                 signingProviderId: SigningProvider.WALLET_KERNEL,
+                keyName: 'key-1',
             })
 
             expect(walletAllocationMocks.createWallet).toHaveBeenCalledWith(
@@ -2534,7 +2537,7 @@ describe('userController', () => {
                 'bob',
                 false,
                 SigningProvider.WALLET_KERNEL,
-                undefined
+                { keyName: 'key-1' }
             )
         })
 

@@ -1,6 +1,6 @@
 {
     "name": "@canton-network/wallet-gateway-remote",
-    "version": "1.15.0",
+    "version": "1.16.0",
     "description": "A server-side Wallet Gateway implementation over HTTP",
     "homepage": "https://github.com/canton-network/wallet/tree/main/wallet-gateway/remote#readme",
     "bugs": {
@@ -45,6 +45,7 @@
     },
     "dependencies": {
         "@canton-network/core-ledger-client": "workspace:",
+        "@canton-network/core-ledger-proto": "workspace:",
         "@canton-network/core-rpc-errors": "workspace:",
         "@canton-network/core-rpc-transport": "workspace:",
         "@canton-network/core-signing-bitgo": "workspace:",

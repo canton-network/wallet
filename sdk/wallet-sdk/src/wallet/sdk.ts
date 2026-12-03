@@ -93,7 +93,6 @@ export class SDK {
                 params: {
                     requestMethod: 'get',
                     resource: '/v2/authenticated-user',
-                    query: {},
                 },
             })
             .catch((err) => {

@@ -10,6 +10,7 @@
  * (e.g. `sdk.connect()`, `sdk.status()`).
  */
 
+import type { LedgerApiResultFor } from '@canton-network/core-ledger-client-types'
 import { providerErrors } from '@canton-network/core-rpc-errors'
 import type {
     EventListener,
@@ -50,7 +51,7 @@ import {
 } from './adapter/remote-adapter.ts'
 import { requestAnnouncedProviders } from './announce-discovery.ts'
 import { CANTON_LOGO_PNG } from './assets.ts'
-import { DappClient } from './client.ts'
+import { DappClient, type DappLedgerApiCallParams } from './client.ts'
 import defaultGatewayList from './gateways.json'
 import * as storage from './storage.ts'
 import { clearAllLocalState } from './util.ts'
@@ -494,17 +495,23 @@ export class DappSDK {
     }
 
     async disconnect(): Promise<null> {
-        // This may result in double call to dapp-api with method `disconnect` and double event `statusChanged`
-        if (this.client) {
-            await this.client.disconnect()
-            this.client = null
-        }
-        if (this.discovery) {
-            try {
+        // A wallet can refuse to disconnect (the extension does while locked).
+        // The error still reaches the caller, but the dApp must forget the
+        // session, or the next page load restores it without the picker.
+        // Only one layer sends the request, so a refusal is never retried.
+        // The client stays until the request settles, so listeners removed
+        // meanwhile (React effect cleanups) still reach its provider.
+        const client = this.client
+        try {
+            if (this.discovery?.getActiveSession()) {
+                // Tears down the adapter and the saved choice even on failure.
                 await this.discovery.disconnect()
-            } catch {
-                // already cleaned up via DappClient.disconnect()
+            } else if (client) {
+                await client.disconnect()
             }
+        } finally {
+            if (this.client === client) this.client = null
+            if (client) clearAllLocalState({ closePopup: true })
         }
         return null
     }
@@ -557,7 +564,18 @@ export class DappSDK {
         return this.requireClient().signMessage(params)
     }
 
+    /** See {@link DappClient.ledgerApi}. */
+    async ledgerApi<const P extends DappLedgerApiCallParams>(
+        params: P
+    ): Promise<LedgerApiResultFor<P>>
+    /**
+     * @deprecated Untyped, and also accepts malformed calls to known
+     * endpoints. Call a known endpoint with literal `resource` and
+     * `requestMethod` instead, so its params and result are typed.
+     */
+    async ledgerApi(params: LedgerApiParams): Promise<LedgerApiResult>
     async ledgerApi(params: LedgerApiParams): Promise<LedgerApiResult> {
+        // oxlint-disable-next-line typescript/no-deprecated -- forwards either overload
         return this.requireClient().ledgerApi(params)
     }
 
@@ -664,8 +682,20 @@ export const prepareExecuteAndWait = (
     params: PrepareExecuteParams
 ): Promise<PrepareExecuteAndWaitResult> => sdk.prepareExecuteAndWait(params)
 
-export const ledgerApi = (params: LedgerApiParams): Promise<LedgerApiResult> =>
-    sdk.ledgerApi(params)
+/** See {@link DappClient.ledgerApi}. */
+export function ledgerApi<const P extends DappLedgerApiCallParams>(
+    params: P
+): Promise<LedgerApiResultFor<P>>
+/**
+ * @deprecated Untyped, and also accepts malformed calls to known
+ * endpoints. Call a known endpoint with literal `resource` and
+ * `requestMethod` instead, so its params and result are typed.
+ */
+export function ledgerApi(params: LedgerApiParams): Promise<LedgerApiResult>
+export function ledgerApi(params: LedgerApiParams): Promise<LedgerApiResult> {
+    // oxlint-disable-next-line typescript/no-deprecated -- forwards either overload
+    return sdk.ledgerApi(params)
+}
 
 export const open = (): Promise<void> => sdk.open()
 

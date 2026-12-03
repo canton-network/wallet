@@ -20,12 +20,18 @@ import type {
 import { html } from 'lit'
 import { customElement, state } from 'lit/decorators.js'
 
-import { redirectToIntendedOrDefault, addUserSession } from '../index.ts'
+import { SESSION_EXPIRED_PARAM, SESSION_EXPIRED_TOAST } from '../constants.ts'
+import {
+    redirectToIntendedOrDefault,
+    addUserSession,
+    type AuthSettledEvent,
+} from '../index.ts'
 import { detectCurrentOrigin } from '../listeners.ts'
 import '../index.ts'
 import { setLocationHref } from '../navigation.ts'
 import { createUserClient } from '../rpc-client.ts'
 import { stateManager } from '../state-manager.ts'
+import { showToast } from '../utils.ts'
 
 const PKCE_CODE_VERIFIER_LENGTH = 64
 
@@ -74,6 +80,15 @@ export class LoginUI extends BaseElement {
     @state()
     accessor connectingMessage = 'Connecting...'
 
+    // The form stays hidden until it is known that the user isn't logged in
+    // already. Otherwise it shows up briefly before the redirect to the wallet.
+    @state()
+    private accessor showForm = false
+
+    private handleAuthSettled(e: AuthSettledEvent) {
+        this.showForm = e.detail.verdict !== 'redirecting'
+    }
+
     private async loadNetworks() {
         const currentOrigin = await detectCurrentOrigin()
         const userClient = await createUserClient(
@@ -92,8 +107,19 @@ export class LoginUI extends BaseElement {
         return response.idps
     }
 
+    private showSessionExpiredToastIfNeeded() {
+        const url = new URL(window.location.href)
+        if (!url.searchParams.has(SESSION_EXPIRED_PARAM)) return
+
+        const { title, message, type } = SESSION_EXPIRED_TOAST
+        showToast(title, message, type)
+        url.searchParams.delete(SESSION_EXPIRED_PARAM)
+        window.history.replaceState({}, '', url.toString())
+    }
+
     async connectedCallback() {
         super.connectedCallback()
+        this.showSessionExpiredToastIfNeeded()
         try {
             // Connecting needs both, so fetch them together and publish them update once both are resolved
 
@@ -280,6 +306,15 @@ export class LoginUI extends BaseElement {
             return html`<wg-loading-state
                 .text=${this.connectingMessage}
             ></wg-loading-state>`
+        }
+
+        if (!this.showForm) {
+            return html`
+                <user-ui-auth-redirect
+                    @auth-settled=${this.handleAuthSettled}
+                ></user-ui-auth-redirect>
+                <wg-loading-state .text=${'Loading...'}></wg-loading-state>
+            `
         }
 
         return html`

@@ -1,7 +1,7 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest'
 
 import * as mock from '../../__tests__/mocks.ts'
 import { SDK } from '../../index.ts'
@@ -60,18 +60,18 @@ describe('plugin', () => {
         // @ts-expect-error array based registration must not allow untyped plugins
         arraySdk.registerPlugins([UntypedTestPlugin])
 
-        void (objectRegistration.plugin.name satisfies 'plugin')
-        void (arrayRegistration.plugin.name satisfies 'plugin')
+        expectTypeOf(objectRegistration.plugin.name).toExtend<'plugin'>()
+        expectTypeOf(arrayRegistration.plugin.name).toExtend<'plugin'>()
 
-        void objectRegistration.plugin
-        void objectRegistration.untyped
-        void arrayRegistration.plugin
+        expectTypeOf(objectRegistration.plugin)
+        expectTypeOf(objectRegistration.untyped)
+        expectTypeOf(arrayRegistration.plugin)
 
         // @ts-expect-error plugin2 must not be exposed by object registration
-        void objectRegistration.plugin2
+        expectTypeOf(objectRegistration.plugin2)
 
         // @ts-expect-error plugin2 must not be exposed by array registration
-        void arrayRegistration.plugin2
+        expectTypeOf(arrayRegistration.plugin2)
     })
 
     describe('record based registration (deprecated)', () => {
