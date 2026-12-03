@@ -3,4 +3,5 @@
 
 export * from './lock.ts'
 export * from './token-standard-service.ts'
+export * from './transaction-history.ts'
 export * from './types.ts'
