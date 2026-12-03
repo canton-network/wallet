@@ -12,13 +12,13 @@ import {
     postPaths as postPaths_v3_6,
 } from './generated-clients/openapi-3.6.4-paths.ts'
 import * as V3_6_provider from './generated-clients/openapi-3.6.4-provider-types.ts'
-import * as openapi_v3_6 from './generated-clients/openapi-3.6.4.ts'
+import type * as openapi_v3_6 from './generated-clients/openapi-3.6.4.ts'
 import {
     getPaths as getPaths_v3_7,
     postPaths as postPaths_v3_7,
 } from './generated-clients/openapi-3.7.2-paths.ts'
 import * as V3_7_provider from './generated-clients/openapi-3.7.2-provider-types.ts'
-import * as openapi_v3_7 from './generated-clients/openapi-3.7.2.ts'
+import type * as openapi_v3_7 from './generated-clients/openapi-3.7.2.ts'
 
 export * from './utils.ts'
 
@@ -27,11 +27,6 @@ export type LedgerApiVersion = (typeof supportedLedgerApiVersions)[number]
 
 export const supportedAsyncApiVersions = ['3.6', '3.7'] as const
 export type AsyncApiVersion = (typeof supportedAsyncApiVersions)[number]
-
-export const ledgerApiByVersion = {
-    '3.6': openapi_v3_6,
-    '3.7': openapi_v3_7,
-} as const
 
 export const asyncApiByVersion = {
     '3.6': asyncapi_v3_6,
