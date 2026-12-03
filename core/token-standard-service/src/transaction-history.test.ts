@@ -47,14 +47,17 @@ const parsed = (tx: JsTransaction): Transaction => ({
     events: [{} as Transaction['events'][number]],
 })
 
-/** A ledger holding one transaction at each offset. `/v2/updates` returns
- *  the transactions after `beginExclusive`, up to `query.limit`. */
+/** A ledger holding one transaction at each offset and an offset checkpoint
+ *  at each of `checkpoints`. `/v2/updates` returns the updates in
+ *  `(beginExclusive, endInclusive]`, up to `query.limit`. */
 function fakeLedger({
     offsets,
+    checkpoints = [],
     ledgerEnd,
     prunedUpTo = 0,
 }: {
     offsets: number[]
+    checkpoints?: number[]
     ledgerEnd: number
     prunedUpTo?: number
 }) {
@@ -65,16 +68,28 @@ function fakeLedger({
             case '/v2/state/latest-pruned-offsets':
                 return { participantPrunedUpToInclusive: prunedUpTo }
             case '/v2/updates':
-                return offsets
-                    .filter((offset) => offset > params.body.beginExclusive)
-                    .slice(0, params.query.limit)
-                    .map((offset) => ({
+                return [
+                    ...offsets.map((offset) => ({
+                        offset,
                         update: {
                             Transaction: {
                                 value: { offset, updateId: `update-${offset}` },
                             },
                         },
-                    }))
+                    })),
+                    ...checkpoints.map((offset) => ({
+                        offset,
+                        update: { OffsetCheckpoint: { value: { offset } } },
+                    })),
+                ]
+                    .filter(
+                        ({ offset }) =>
+                            offset > params.body.beginExclusive &&
+                            offset <= (params.body.endInclusive ?? Infinity)
+                    )
+                    .sort((a, b) => a.offset - b.offset)
+                    .slice(0, params.query.limit)
+                    .map(({ update }) => ({ update }))
             default:
                 throw new Error(`unexpected request ${params.resource}`)
         }
@@ -147,6 +162,19 @@ describe('fetchTransactionHistoryPage', () => {
         expect(
             updateRequests(provider).map((params) => params.body.beginExclusive)
         ).toEqual([744, 488, 600])
+    })
+
+    it('doubles past a window that holds only an offset checkpoint', async () => {
+        const provider = fakeLedger({
+            offsets: [600],
+            checkpoints: [900],
+            ledgerEnd: 1000,
+        })
+
+        const page = await fetchTransactionHistoryPage({ provider, partyId })
+
+        expect(offsetsOf(page.transactions)).toEqual([600])
+        expect(page.beginExclusive).toBe(488)
     })
 
     it('stops doubling at the pruned offset and marks the ledger start', async () => {
@@ -269,6 +297,7 @@ describe('fetchTransactionHistoryPage', () => {
             requestMethod: 'post',
             body: {
                 beginExclusive: 0,
+                endInclusive: 1,
                 updateFormat: {
                     includeTransactions: {
                         transactionShape: 'TRANSACTION_SHAPE_LEDGER_EFFECTS',
