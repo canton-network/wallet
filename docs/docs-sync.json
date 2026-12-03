@@ -17,6 +17,7 @@
     "docs/wallet-integration-guide/src/wallet-sdk-v1-migration-guide/party.mdx": "docs-main/sdks-tools/sdks/wallet-sdk/using-the-sdk/v0-to-v1-migration/party.mdx",
     "docs/wallet-integration-guide/src/wallet-sdk-v1-migration-guide/token.mdx": "docs-main/sdks-tools/sdks/wallet-sdk/using-the-sdk/v0-to-v1-migration/token.mdx",
     "docs/wallet-integration-guide/src/wallet-sdk-v1-migration-guide/user.mdx": "docs-main/sdks-tools/sdks/wallet-sdk/using-the-sdk/v0-to-v1-migration/user.mdx",
+    "docs/wallet-integration-guide/src/wallet-sdk-token-standard-v2-support/index.mdx": "docs-main/sdks-tools/sdks/wallet-sdk/wallet-sdk-token-standard-v2-support/index.mdx",
     "docs/wallet-integration-guide/src/wallet-sdk-overview/index.mdx": "docs-main/sdks-tools/sdks/wallet-sdk/overview.mdx",
     "docs/wallet-integration-guide/src/transfer-types/index.mdx": "docs-main/sdks-tools/sdks/wallet-sdk/guides/transfer-types.mdx",
     "docs/wallet-integration-guide/src/performing-a-cc-tap/index.mdx": "docs-main/sdks-tools/sdks/wallet-sdk/guides/performing-a-cc-tap.mdx",
