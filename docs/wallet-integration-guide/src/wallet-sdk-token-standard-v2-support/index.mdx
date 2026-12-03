@@ -113,8 +113,7 @@ const [command, disclosedContracts] = await sdk.token.v2.transfer.create({
 
 **Input UTXOs**
 
-If you don't pass `inputUtxos`, the SDK chooses which holdings to spend. In general it starts with the largest holding that is smaller than the amount, then adds smaller holdings until the amount is covered. Pass `inputUtxos` (holding contract ids) when you want specific holdings to be used instead of the automatic selection.
-
+ If you don't pass `inputUtxos`, the SDK first looks for a holding matching the amount exactly. Otherwise, it starts with the largest holding and adds the remaining holdings from smallest to largest until the amount is covered. Pass `inputUtxos` (holding contract ids) when you want specific holdings to be used instead of the automatic selection.
 **Accounts**
 
 `sender` and `recipient` are an `AccountRef`, which is either a party id or a full `Account`:
@@ -251,7 +250,7 @@ Each UTXO's `interfaceViewValue` has the holding's `instrumentId` (`admin` and `
 ```typescript
 import { Decimal } from 'decimal.js'
 
-const balance = (await sdk.token.v2.utxos.list({ partyId }))
+const balance = (await sdk.token.v2.utxos.list({ partyId,  continueUntilCompletion: true, }))
     .filter(
         (u) =>
             // Total this party's basic account; match the full tuple for a managed account.
