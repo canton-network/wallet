@@ -590,6 +590,34 @@ describe('DappSDK', () => {
             await expect(sdk.connect()).rejects.toThrow('User cancelled')
         })
 
+        it('reports a refused disconnect of a session whose connect failed', async () => {
+            const refusal = new Error('locked')
+            const provider = makeMockProvider()
+            const connected = provider.request.getMockImplementation()!
+            provider.request.mockImplementation(async (args) => {
+                if (args.method === 'status') throw new Error('unreachable')
+                if (args.method === 'disconnect') throw refusal
+                return connected(args)
+            })
+            const adapter = makeMockAdapter({ provider })
+            mockWaitForWalletPickerRetrySelection.mockRejectedValue(
+                new Error('User cancelled')
+            )
+            const sdk = new DappSDK({
+                walletPicker: async () => ({
+                    providerId: 'remote:test',
+                    name: 'Test Wallet',
+                    type: 'remote',
+                }),
+            })
+            await sdk.init({ defaultAdapters: [adapter] })
+            await expect(sdk.connect()).rejects.toThrow('User cancelled')
+
+            await expect(sdk.disconnect()).rejects.toBe(refusal)
+
+            expect(adapter.teardown).toHaveBeenCalled()
+        })
+
         it('supports the deprecated connect(options) entrypoint', async () => {
             const adapter = makeMockAdapter()
             const sdk = new DappSDK({
@@ -753,6 +781,32 @@ describe('DappSDK', () => {
             await expect(sdk.listAccounts()).rejects.toThrow(
                 'Not connected — call connect() first'
             )
+        })
+
+        it('keeps the request error and the other listeners when a listener throws', async () => {
+            const { sdk, provider } = await connectSdk()
+            const consoleError = vi
+                .spyOn(console, 'error')
+                .mockImplementation(() => {})
+            const throwing = vi.fn<EventListener<StatusEvent>>(() => {
+                throw new Error('listener bug')
+            })
+            const other = makeListener<StatusEvent>()
+            await sdk.onStatusChanged(throwing)
+            await sdk.onStatusChanged(other)
+            const expired = new JsonRpcError(
+                errorCodes.provider.unauthorized,
+                'expired'
+            )
+            provider.request
+                .mockRejectedValueOnce(expired)
+                .mockRejectedValueOnce(expired)
+
+            await expect(sdk.listAccounts()).rejects.toBe(expired)
+
+            expect(other).toHaveBeenCalledOnce()
+            expect(consoleError).toHaveBeenCalled()
+            consoleError.mockRestore()
         })
 
         it('keeps the session on other errors', async () => {

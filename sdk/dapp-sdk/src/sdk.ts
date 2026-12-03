@@ -389,7 +389,16 @@ export class DappSDK {
     }
 
     private emit<E extends SdkEvent>(event: E, args: SdkEvents[E][]): void {
-        for (const listener of this.listeners[event]) listener(...args)
+        // A copy, so a listener that adds itself again runs only once
+        for (const listener of Array.from(this.listeners[event])) {
+            // A throwing dApp listener must not hide the request's error
+            // or keep the other listeners from running
+            try {
+                listener(...args)
+            } catch (error) {
+                console.error(`Error in a ${event} listener`, error)
+            }
+        }
     }
 
     private addListener<E extends SdkEvent>(
@@ -655,12 +664,8 @@ export class DappSDK {
             } finally {
                 this.endSession(connection.client, 'Disconnected')
             }
-        } else if (this.discovery) {
-            try {
-                await this.discovery.disconnect()
-            } catch {
-                // the session is forgotten anyway
-            }
+        } else {
+            await this.discovery?.disconnect()
         }
         return null
     }
