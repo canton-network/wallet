@@ -36,6 +36,7 @@
             ],
             2
         ],
+        "typescript/consistent-type-exports": "error",
         "typescript/consistent-type-imports": [
             "error",
             {

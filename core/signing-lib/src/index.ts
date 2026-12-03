@@ -12,8 +12,8 @@ import type { Error as RpcError } from './rpc-gen/typings.ts'
 export { SigningProvider }
 
 export { default as buildController, type Methods } from './rpc-gen/index.ts'
-export * from './rpc-gen/typings.ts'
-export * from './SigningDriverStore.ts'
+export type * from './rpc-gen/typings.ts'
+export type * from './SigningDriverStore.ts'
 export * from './config/schema.ts'
 
 export const CC_COIN_TYPE = 6767

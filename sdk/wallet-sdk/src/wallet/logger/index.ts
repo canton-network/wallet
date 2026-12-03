@@ -2,5 +2,5 @@
 // SPDX-License-Identifier: Apache-2.0
 
 export * from './logger.ts'
-export * from './adapter/index.ts'
+export type * from './adapter/index.ts'
 export * from './types.ts'

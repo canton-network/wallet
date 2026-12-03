@@ -5,7 +5,7 @@ export * from './token-standard-client.ts'
 export * from './types.ts'
 export * from './interface-ids.const.ts'
 
-export * as OffLedger from './generated-clients/index.ts'
+export type * as OffLedger from './generated-clients/index.ts'
 
 export * from './models/index.ts'
 export * from './utils.ts'
