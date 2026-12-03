@@ -62,14 +62,23 @@ export const VERSIONS_CONFIG_PATH = path.join(
 )
 
 const versionConfigRaw = fs.readFileSync(VERSIONS_CONFIG_PATH, 'utf8')
+/** Canton release to extract a DAR from, and the sha256 of that DAR. */
+export type CantonDarPin = {
+    cantonVersion: string
+    hash: string
+}
+
 const versionConfig = JSON.parse(versionConfigRaw) as {
     DAML_RELEASE_VERSION: string
     SUPPORTED_VERSIONS: SupportedVersions
+    CANTON_TRAFFIC_CREDIT_DAR: CantonDarPin
 }
 
 export const DAML_RELEASE_VERSION = versionConfig.DAML_RELEASE_VERSION
 export const SUPPORTED_VERSIONS: SupportedVersions =
     versionConfig.SUPPORTED_VERSIONS
+export const CANTON_TRAFFIC_CREDIT_DAR: CantonDarPin =
+    versionConfig.CANTON_TRAFFIC_CREDIT_DAR
 
 // Every Canton version the repo supports, one per network, in the form generated filenames use:
 // "3.4.12", not the full "3.4.12-snapshot.20260318..." that mainnet pins.

@@ -6,6 +6,7 @@ import * as path from 'path'
 import { installDPM } from './install-dpm.ts'
 import {
     cleanGeneratedDamlJsPackages,
+    ensureCantonTrafficCreditDar,
     ensureLocalnetDars,
     runDamlBuild,
     runDamlCodegen,
@@ -26,6 +27,8 @@ async function main() {
     // The model data-depends on splice's published token-standard DARs; they
     // ship in the splice-node bundle that `script:fetch:localnet` downloads.
     ensureLocalnetDars()
+    // ...and on the `CreditV1` interface DAR that Canton itself publishes.
+    await ensureCantonTrafficCreditDar()
 
     const { destDir, packageName, version } = TRAFFIC_PURCHASE_CONFIG
 
