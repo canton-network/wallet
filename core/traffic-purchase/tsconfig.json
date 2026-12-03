@@ -11,8 +11,8 @@
             "@daml.js/traffic-purchase-models-1.0.0/*": [
                 "../../damljs/traffic-purchase-models/traffic-purchase-models-1.0.0/*"
             ],
-            "@daml.js/canton-traffic-credit-1.0.0/*": [
-                "../../damljs/traffic-purchase-models/canton-traffic-credit-1.0.0/*"
+            "@daml.js/canton-api-traffic-credit-v1-1.0.0/*": [
+                "../../damljs/traffic-purchase-models/canton-api-traffic-credit-v1-1.0.0/*"
             ]
         }
     },

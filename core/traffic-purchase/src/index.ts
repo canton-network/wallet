@@ -43,7 +43,7 @@ export type {
 export type {
     TrafficCreditReporter_PublishCredit,
     TrafficCreditReporterView,
-} from '@daml.js/canton-traffic-credit-1.0.0/lib/Canton/Api/Traffic/CreditV1/module.js'
+} from '@daml.js/canton-api-traffic-credit-v1-1.0.0/lib/Canton/Api/Traffic/CreditV1/module.js'
 
 /** Package id of the DAR these bindings were generated from. */
 export { packageId } from '@daml.js/traffic-purchase-models-1.0.0'
