@@ -303,6 +303,7 @@ export type PostV2CommandsSubmitAndWaitForReassignment = {
         result: components['schemas']['JsSubmitAndWaitForReassignmentResponse']
     }
   };
+/** @deprecated Deprecated since Canton 3.4: disabled by default since Canton 3.6 (re-enable temporarily with `canton.participants.<participant>.features.deprecated.enable-deprecated-endpoints-34 = true`) and will be removed in Canton 3.7. Use POST /v2/commands/submit-and-wait-for-transaction instead. */
 export type PostV2CommandsSubmitAndWaitForTransactionTree = {
       ledgerApi: {
           params: {
@@ -481,6 +482,7 @@ export type GetV2PackagesPackageIdStatus = {
         result: components['schemas']['GetPackageStatusResponse']
     }
   };
+/** @deprecated Deprecated since Canton 3.5: disabled by default since Canton 3.6 (re-enable temporarily with `canton.participants.<participant>.features.deprecated.enable-deprecated-endpoints-35 = true`) and will be removed in Canton 3.7. Use POST /v2/package-vetting/list instead. */
 export type GetV2PackageVetting = {
       ledgerApi: {
           params: {
@@ -492,6 +494,7 @@ export type GetV2PackageVetting = {
         result: components['schemas']['ListVettedPackagesResponse']
     }
   };
+/** @deprecated Deprecated since Canton 3.5: disabled by default since Canton 3.6 (re-enable temporarily with `canton.participants.<participant>.features.deprecated.enable-deprecated-endpoints-35 = true`) and will be removed in Canton 3.7. Use POST /v2/package-vetting/update instead. */
 export type PostV2PackageVetting = {
       ledgerApi: {
           params: {
@@ -632,6 +635,7 @@ export type PostV2StateActiveContracts = {
         result: Array<components['schemas']['JsGetActiveContractsResponse']>
     }
   };
+/** @deprecated Deprecated since Canton 3.5: disabled by default since Canton 3.6 (re-enable temporarily with `canton.participants.<participant>.features.deprecated.enable-deprecated-endpoints-35 = true`) and will be removed in Canton 3.7. Use POST /v2/state/active-contracts-page instead. */
 export type GetV2StateActiveContractsPage = {
       ledgerApi: {
           params: {
@@ -707,6 +711,7 @@ export type PostV2Updates = {
         result: Array<components['schemas']['JsGetUpdatesResponse']>
     }
   };
+/** @deprecated Deprecated since Canton 3.4: disabled by default since Canton 3.6 (re-enable temporarily with `canton.participants.<participant>.features.deprecated.enable-deprecated-endpoints-34 = true`) and will be removed in Canton 3.7. Use POST /v2/updates instead. */
 export type PostV2UpdatesFlats = {
       ledgerApi: {
           params: {
@@ -723,6 +728,7 @@ export type PostV2UpdatesFlats = {
         result: Array<components['schemas']['JsGetUpdatesResponse']>
     }
   };
+/** @deprecated Deprecated since Canton 3.4: disabled by default since Canton 3.6 (re-enable temporarily with `canton.participants.<participant>.features.deprecated.enable-deprecated-endpoints-34 = true`) and will be removed in Canton 3.7. Use POST /v2/updates instead. Notice: This endpoint should be used for small results set. When number of results exceeded node configuration limit (`http-list-max-elements-limit`) there will be an error (`413 Content Too Large`) returned. Increasing this limit may lead to performance issues and high memory consumption. Consider using websockets (asyncapi) for better efficiency with larger results. */
 export type PostV2UpdatesTrees = {
       ledgerApi: {
           params: {
@@ -739,6 +745,7 @@ export type PostV2UpdatesTrees = {
         result: Array<components['schemas']['JsGetUpdateTreesResponse']>
     }
   };
+/** @deprecated Deprecated since Canton 3.4: disabled by default since Canton 3.6 (re-enable temporarily with `canton.participants.<participant>.features.deprecated.enable-deprecated-endpoints-34 = true`) and will be removed in Canton 3.7. Use POST /v2/updates/update-by-offset instead. */
 export type GetV2UpdatesTransactionTreeByOffsetOffset = {
       ledgerApi: {
           params: {
@@ -756,6 +763,7 @@ export type GetV2UpdatesTransactionTreeByOffsetOffset = {
         result: components['schemas']['JsGetTransactionTreeResponse']
     }
   };
+/** @deprecated Deprecated since Canton 3.4: disabled by default since Canton 3.6 (re-enable temporarily with `canton.participants.<participant>.features.deprecated.enable-deprecated-endpoints-34 = true`) and will be removed in Canton 3.7. Use POST /v2/updates/update-by-offset instead. */
 export type PostV2UpdatesTransactionByOffset = {
       ledgerApi: {
           params: {
@@ -778,6 +786,7 @@ export type PostV2UpdatesUpdateByOffset = {
         result: components['schemas']['JsGetUpdateResponse']
     }
   };
+/** @deprecated Deprecated since Canton 3.4: disabled by default since Canton 3.6 (re-enable temporarily with `canton.participants.<participant>.features.deprecated.enable-deprecated-endpoints-34 = true`) and will be removed in Canton 3.7. Use POST /v2/updates/update-by-id instead. */
 export type PostV2UpdatesTransactionById = {
       ledgerApi: {
           params: {
@@ -800,6 +809,7 @@ export type PostV2UpdatesUpdateById = {
         result: components['schemas']['JsGetUpdateResponse']
     }
   };
+/** @deprecated Deprecated since Canton 3.4: disabled by default since Canton 3.6 (re-enable temporarily with `canton.participants.<participant>.features.deprecated.enable-deprecated-endpoints-34 = true`) and will be removed in Canton 3.7. Use POST /v2/updates/update-by-id instead. */
 export type GetV2UpdatesTransactionTreeByIdUpdateId = {
       ledgerApi: {
           params: {
@@ -1085,6 +1095,7 @@ export type PostV2InteractiveSubmissionExecuteAndWaitForTransaction = {
         result: components['schemas']['JsExecuteSubmissionAndWaitForTransactionResponse']
     }
   };
+/** @deprecated Deprecated since Canton 3.4: disabled by default since Canton 3.6 (re-enable temporarily with `canton.participants.<participant>.features.deprecated.enable-deprecated-endpoints-34 = true`) and will be removed in Canton 3.7. Use POST /v2/interactive-submission/preferred-packages instead. */
 export type GetV2InteractiveSubmissionPreferredPackageVersion = {
       ledgerApi: {
           params: {

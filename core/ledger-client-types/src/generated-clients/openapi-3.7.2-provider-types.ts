@@ -585,6 +585,7 @@ export type PostV2StateActiveContracts = {
         result: Array<components['schemas']['JsGetActiveContractsResponse']>
     }
   };
+/** @deprecated Use POST version of this endpoint */
 export type GetV2StateActiveContractsPage = {
       ledgerApi: {
           params: {
@@ -1053,6 +1054,7 @@ export type PostV2TrafficPrune = {
         result: components['schemas']['PruneResponse']
     }
   };
+/** @deprecated Deprecated since Canton 3.7, disabled by default in Canton 3.8 and removed in Canton 3.9 (disable it earlier with `canton.participants.<participant>.features.deprecated.enable-deprecated-endpoints-37 = false`). Use POST /v2/traffic/prune instead. NOTE: This endpoint is exposed only when traffic enforcement feature is enabled (canton.participants.participant1.traffic-enforcement.enabled = true) */
 export type PostV2TrafficEventsPrune = {
       ledgerApi: {
           params: {
