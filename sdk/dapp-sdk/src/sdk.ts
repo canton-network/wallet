@@ -11,11 +11,7 @@
  */
 
 import type { LedgerApiResultFor } from '@canton-network/core-ledger-client-types'
-import {
-    providerErrors,
-    rpcErrors,
-    toJsonRpcError,
-} from '@canton-network/core-rpc-errors'
+import { providerErrors } from '@canton-network/core-rpc-errors'
 import type {
     EventListener,
     Provider,
