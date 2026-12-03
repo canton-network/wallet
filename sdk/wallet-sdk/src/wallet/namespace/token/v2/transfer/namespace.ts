@@ -97,7 +97,9 @@ export class TransferNamespace {
                         ? { inputUtxos: params.inputUtxos }
                         : {}),
                     ...(params.meta !== undefined ? { meta: params.meta } : {}),
-                    ...(params.actors?.length ? { actors: params.actors } : {}),
+                    ...(params.actors !== undefined
+                        ? { actors: params.actors }
+                        : {}),
                 },
                 asset.registryUrl
             )
