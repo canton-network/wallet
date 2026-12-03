@@ -275,7 +275,7 @@ describe('token transfer namespace', () => {
                 expirationDate: params.expirationDate,
                 inputUtxos: params.inputUtxos,
                 actors: params.actors,
-                meta: params.memo,
+                meta: params.meta,
             },
             parsedRegistryUrl
         )
