@@ -3,13 +3,7 @@
 
 import { Decimal } from 'decimal.js'
 
-const toDecimalOrNull = (value: Decimal.Value): Decimal | null => {
-    try {
-        return new Decimal(value)
-    } catch {
-        return null
-    }
-}
+import { toDecimalOrNull } from './decimal.ts'
 
 // What a Daml decimal accepts: no sign, exponent, other base or separator.
 const PLAIN_DECIMAL = /^\d+(\.\d+)?$/
