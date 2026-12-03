@@ -5,7 +5,12 @@ import { TokenStandardService } from '@canton-network/core-token-standard-servic
 import { describe, it, vi, beforeEach, expect } from 'vitest'
 
 import * as mock from '../../__tests__/mocks.ts'
-import { TrafficAccountNamespace } from './namespace.ts'
+import { ParsedURL } from '../utils/url.ts'
+import {
+    TrafficAccountNamespace,
+    type TrafficPurchaseContext,
+} from './namespace.ts'
+import type { PurchaseTrafficParams } from './types.ts'
 
 /**
  * Simple test inserted only to get some coverage for the traffic namespace.
@@ -109,7 +114,7 @@ describe('TrafficAccountNamespace', () => {
         // A registry stub that answers just enough for the purchase path: it
         // lists one asset, hands back a holding to spend, and settles the
         // payment as a one-step transfer.
-        const purchaseCtx = () => {
+        const purchaseCtx = (): TrafficPurchaseContext => {
             const tokenStandardService = {
                 registriesToAssets: vi.fn().mockResolvedValue([
                     {
@@ -135,14 +140,16 @@ describe('TrafficAccountNamespace', () => {
                             },
                         }),
                 },
-            } as any
+            } as unknown as TokenStandardService
             return {
+                ...mock.ctx,
                 tokenStandardService,
-                registryUrls: ['http://example.com'],
+                registryUrls: [new ParsedURL(mock.ctx, 'http://example.com')],
             }
         }
 
-        const params = {
+        // Without trafficAmount/conversionRate, i.e. "spend the holdings in full".
+        const spendAllParams: PurchaseTrafficParams = {
             purchaser: 'buyer::1',
             trafficPurchaserCid: 'tp-cid',
             conversionRateCid: 'cr-cid',
@@ -150,15 +157,16 @@ describe('TrafficAccountNamespace', () => {
             instrumentId: 'Amulet',
             registryUrl: 'http://example.com',
             targetAccount: 'buyer::1',
+        }
+
+        const params: PurchaseTrafficParams = {
+            ...spendAllParams,
             trafficAmount: '1048576',
             conversionRate: '1048576',
-        } as any
+        }
 
         it('builds the PurchaseCredits exercise command', async () => {
-            const extended = new TrafficAccountNamespace({
-                ...mock.ctx,
-                ...purchaseCtx(),
-            } as any)
+            const extended = new TrafficAccountNamespace(purchaseCtx())
 
             const [command, disclosed] = await extended.purchaseTraffic(params)
 
@@ -196,16 +204,9 @@ describe('TrafficAccountNamespace', () => {
                     },
                 ])
 
-            const extended = new TrafficAccountNamespace({
-                ...mock.ctx,
-                ...ctx,
-            } as any)
+            const extended = new TrafficAccountNamespace(ctx)
 
-            // Drop the amount fields so the "spend in full" branch is taken.
-            const rest = { ...params }
-            delete rest.trafficAmount
-            delete rest.conversionRate
-            const [command] = await extended.purchaseTraffic(rest)
+            const [command] = await extended.purchaseTraffic(spendAllParams)
 
             expect(command.ExerciseCommand.choiceArgument).toEqual(
                 expect.objectContaining({
