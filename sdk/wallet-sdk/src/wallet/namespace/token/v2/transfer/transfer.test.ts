@@ -221,4 +221,63 @@ describe('token transfer namespace', () => {
             parsedRegistryUrl
         )
     })
+
+    it('should create transfer command with optional params', async () => {
+        const spy1 = mockTokenStandard.registriesToAssets
+        const spy2 = mockTokenStandard.v2.transfer.createTransfer
+
+        const params: TransferParamsV2 = {
+            sender: toBasicAccount('alice::abc'),
+            recipient: toBasicAccount('bob:def'),
+            amount: '100',
+            instrumentId: 'Amulet',
+            registryUrl,
+            memo: 'test-memo',
+            expirationDate: new Date(),
+            inputUtxos: ['cid-123'],
+            actors: ['carol:123'],
+            meta: { values: { type: 'checking' } },
+        }
+        spy1.mockResolvedValue([
+            {
+                admin: 'admin-a',
+                displayName: 'Amulet',
+                id: 'Amulet',
+                registryUrl: 'http://registry.com',
+                symbol: 'CC',
+            },
+            {
+                admin: 'admin-b',
+                displayName: 'TestTokenExt',
+                id: 'TestTokenExt',
+                registryUrl: 'http://registry2.com',
+                symbol: 'TestTokenExt',
+            },
+            {
+                admin: 'admin-b',
+                displayName: 'TestToken',
+                id: 'TestToken',
+                registryUrl: 'http://registry2.com',
+                symbol: 'TestToken',
+            },
+        ])
+        spy2.mockResolvedValue(mockCreateCommandResponse)
+        await transfer.create(params)
+        expect(spy1).toHaveBeenCalledExactlyOnceWith([parsedRegistryUrl])
+        expect(spy2).toHaveBeenCalledExactlyOnceWith(
+            {
+                amount: params.amount,
+                instrumentAdmin: 'admin-a',
+                instrumentId: 'Amulet',
+                receiver: params.recipient,
+                sender: params.sender,
+                memo: 'test-memo',
+                expirationDate: new Date(),
+                inputUtxos: ['cid-123'],
+                actors: ['carol:123'],
+                meta: { values: { type: 'checking' } },
+            },
+            parsedRegistryUrl
+        )
+    })
 })
