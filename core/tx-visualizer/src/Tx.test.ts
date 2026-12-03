@@ -17,6 +17,7 @@ import { expect, test, it, describe } from 'vitest'
 
 import createPingFixture from './__tests__/fixtures/create_ping_prepared_response.json'
 import generateTopology372 from './__tests__/fixtures/generate-topology-3.7.2.json'
+import tokenTransfer from './__tests__/fixtures/token-transfer.json'
 import {
     type DecodeOptions,
     decodePreparedTransaction,
@@ -358,6 +359,17 @@ describe('decodeTopologyTransaction', () => {
         )
 
         expect(() => decodeTopologyTransaction(unwrapped)).toThrow()
+    })
+})
+
+describe('parsePreparedTransaction', () => {
+    it('reads the choice and amount of a token standard transfer', () => {
+        expect(
+            parsePreparedTransaction(tokenTransfer.preparedTransaction)
+        ).toMatchObject({
+            choiceId: 'TransferFactory_Transfer',
+            amount: '2000.0000000000',
+        })
     })
 })
 
