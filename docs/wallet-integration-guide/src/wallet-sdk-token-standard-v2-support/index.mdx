@@ -341,8 +341,7 @@ const allocations = await sdk.token.v2.allocation.scan({
 })
 ```
 
-With `requireBothSides: true`, a leg counts as covered only when both its `SenderSide` and `ReceiverSide` allocations are visible. That's the condition for a settlement to be settleable. Set it to `false` to accept either side.
-
+With `requireBothSides: true`, a leg counts as covered only when both its `SenderSide` and `ReceiverSide` allocations are visible. This is a visibility check, not a guarantee that settlement will succeed: validate the allocations' amounts and accounts against the intended transfer legs before settling. Set it to `false` to accept either side.
 Use `scan` as an executor before settling, because allocations created by other parties can take a moment to become visible.
 
 ### Allocation instructions
@@ -406,7 +405,7 @@ const { allocate, accept, skipped } =
 - `accept` is the prepared accept command, or `null` if any instrument admin was skipped.
 - `skipped` lists instrument admins that no configured registry serves. When it's not empty, the request can't be fully accepted, so `accept` is `null`.
 
-You can pass `actors` to override the acting parties, and `skipSpec` to leave out specific allocation specifications. Without `actors`, `acceptForParty` throws if the party isn't allowed to accept the request.
+You can pass `skipSpec` to leave out specific allocation specifications. `acceptForParty` currently creates allocations only for specifications whose authorizer owner is `partyId`, and uses `[partyId]` as the actors for both allocation and acceptance. Passing `actors` bypasses the availability check but does not override the actors in the generated commands, so this helper does not support provider-only or joint-actor acceptance. Without `actors`, it throws if the party isn't allowed to accept the request.
 
 If the accept failed after the party's allocations were already created, use `prepareAccept` to retry. It prepares only the accept command and doesn't select input holdings:
 
