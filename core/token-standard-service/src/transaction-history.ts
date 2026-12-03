@@ -69,7 +69,9 @@ export async function fetchTransactionHistoryPage({
         includeWildcard: true,
     })
 
-    // Widen the window until it holds updates or reaches the ledger start.
+    // Widen the window until it holds a transaction or reaches the ledger
+    // start. Offset checkpoints don't count: a quiet party on a busy ledger
+    // would otherwise stop at a window with nothing to show.
     let window = HISTORY_WINDOW
     let beginExclusive = Math.max(ledgerStart, end - window)
     let range = await readRange({
@@ -79,7 +81,7 @@ export async function fetchTransactionHistoryPage({
         beginExclusive,
         endInclusive: end,
     })
-    while (range.updateCount === 0 && beginExclusive > ledgerStart) {
+    while (range.transactionCount === 0 && beginExclusive > ledgerStart) {
         window *= 2
         beginExclusive = Math.max(ledgerStart, end - window)
         range = await readRange({
@@ -136,8 +138,8 @@ async function readRange({
     eventFormat: EventFormat
     beginExclusive: number
     endInclusive: number
-}): Promise<{ updateCount: number; transactions: Transaction[] }> {
-    let updateCount = 0
+}): Promise<{ transactionCount: number; transactions: Transaction[] }> {
+    let transactionCount = 0
     const transactions: Transaction[] = []
     for await (const updates of paginateUpdates({
         provider,
@@ -145,12 +147,12 @@ async function readRange({
         beginExclusive,
         endInclusive,
     })) {
-        updateCount += updates.length
         const jsTransactions = updates.flatMap((update) =>
             update.update && 'Transaction' in update.update
                 ? [update.update.Transaction.value]
                 : []
         )
+        transactionCount += jsTransactions.length
         const parsed = await parseTransactions(
             provider,
             partyId,
@@ -158,7 +160,7 @@ async function readRange({
         )
         transactions.push(...parsed.filter((tx) => tx.events.length > 0))
     }
-    return { updateCount, transactions }
+    return { transactionCount, transactions }
 }
 
 /** Yields the updates in `(beginExclusive, endInclusive]`, one request at a
@@ -183,6 +185,7 @@ async function* paginateUpdates({
                 requestMethod: 'post',
                 body: {
                     beginExclusive,
+                    endInclusive,
                     updateFormat: {
                         includeTransactions: {
                             // Tap transfers have tx-kind metadata on
