@@ -40,6 +40,7 @@
         "test:integration": "vitest run --project browser-integration"
     },
     "dependencies": {
+        "@canton-network/core-ledger-client-types": "workspace:",
         "@canton-network/core-provider-dapp": "workspace:",
         "@canton-network/core-rpc-errors": "workspace:",
         "@canton-network/core-rpc-transport": "workspace:",

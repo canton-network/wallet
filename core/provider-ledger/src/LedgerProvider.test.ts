@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import type { AuthTokenProvider } from '@canton-network/core-wallet-auth'
-import { vi, describe, it, expect } from 'vitest'
+import { vi, describe, it, expect, expectTypeOf } from 'vitest'
 
 import type { Ops } from './index.ts'
 
@@ -85,6 +85,25 @@ describe('LedgerProvider', () => {
             },
         })
 
+        expect(result.version).toBe(MOCK_LEDGER_VERSION)
+    })
+
+    it('infers the result type from the params', async () => {
+        const LPM = await import('./LedgerProvider.ts')
+        const provider = new LPM.LedgerProvider({
+            baseUrl: 'https://example.com',
+            accessTokenProvider: tokenProvider,
+        })
+
+        const result = await provider.request({
+            method: 'ledgerApi',
+            params: {
+                requestMethod: 'get',
+                resource: '/v2/version',
+            },
+        })
+
+        expectTypeOf(result.version).toEqualTypeOf<string>()
         expect(result.version).toBe(MOCK_LEDGER_VERSION)
     })
 

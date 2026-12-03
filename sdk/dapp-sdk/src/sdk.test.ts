@@ -9,7 +9,6 @@ import type {
 import type {
     AccountsChangedEvent,
     ConnectResult,
-    LedgerApiParams,
     LedgerApiResult,
     ListAccountsResult,
     MessageSignatureEvent,
@@ -176,10 +175,10 @@ type MockProvider = {
 
 const prepareExecuteParams: PrepareExecuteParams = { commands: [] }
 const signMessageParams: SignMessageParams = { message: 'hello' }
-const ledgerApiParams: LedgerApiParams = {
+const ledgerApiParams = {
     requestMethod: 'get',
-    resource: '/v2/state',
-}
+    resource: '/v2/version',
+} as const
 
 const connectedStatus = (
     overrides: Partial<StatusEvent> = {}
