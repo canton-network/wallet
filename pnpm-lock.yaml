@@ -2823,6 +2823,9 @@ importers:
 
   sdk/dapp-sdk:
     dependencies:
+      '@canton-network/core-ledger-client-types':
+        specifier: 'workspace:'
+        version: link:../../core/ledger-client-types
       '@canton-network/core-provider-dapp':
         specifier: 'workspace:'
         version: link:../../core/provider-dapp
@@ -3167,6 +3170,9 @@ importers:
       '@canton-network/core-ledger-client':
         specifier: 'workspace:'
         version: link:../../core/ledger-client
+      '@canton-network/core-ledger-proto':
+        specifier: 'workspace:'
+        version: link:../../core/ledger-proto
       '@canton-network/core-rpc-errors':
         specifier: 'workspace:'
         version: link:../../core/rpc-errors
@@ -3345,9 +3351,15 @@ importers:
       '@canton-network/core-token-standard-v2':
         specifier: 'workspace:'
         version: link:../../core/token-standard-v2
+      '@canton-network/core-tx-hashing':
+        specifier: 'workspace:'
+        version: link:../../core/tx-hashing
       '@canton-network/core-tx-parser':
         specifier: 'workspace:'
         version: link:../../core/tx-parser
+      '@canton-network/core-tx-visualizer':
+        specifier: 'workspace:'
+        version: link:../../core/tx-visualizer
       '@canton-network/core-types':
         specifier: 'workspace:'
         version: link:../../core/types
