@@ -324,7 +324,7 @@ export class DappSDK {
                     : undefined,
         })
 
-        // Its keys are complete, as the type requires every event
+        // listeners has a key for every event, as its type requires
         const events = Object.keys(this.listeners) as SdkEvent[]
         const stops = events.map((event) => {
             const forward = (...args: unknown[]) => {
@@ -436,7 +436,10 @@ export class DappSDK {
         try {
             return await send(client)
         } catch (error) {
-            if (isUnauthorized(error) && !(await this.accepts(client))) {
+            if (
+                isUnauthorized(error) &&
+                !(await this.isSessionAccepted(client))
+            ) {
                 this.endSession(client, 'Session ended by the wallet')
             }
             throw error
@@ -444,7 +447,7 @@ export class DappSDK {
     }
 
     /** Whether the wallet still accepts the session, unless it says it doesn't. */
-    private async accepts(client: DappClient): Promise<boolean> {
+    private async isSessionAccepted(client: DappClient): Promise<boolean> {
         try {
             return (await client.status()).connection.isConnected
         } catch (error) {

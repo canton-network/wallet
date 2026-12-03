@@ -928,8 +928,14 @@ describe('DappSDK', () => {
         })
     })
 
-    it('accepts listeners before connecting', async () => {
+    it('tells listeners added before connect() about events sent while connecting', async () => {
         const provider = makeMockProvider()
+        const answer = provider.request.getMockImplementation()!
+        provider.request.mockImplementation(async (args) => {
+            if (args.method === 'status')
+                provider.emit('statusChanged', connectedStatus())
+            return answer(args)
+        })
         const sdk = new DappSDK({
             walletPicker: async () => ({
                 providerId: 'remote:test',
@@ -944,7 +950,6 @@ describe('DappSDK', () => {
             defaultAdapters: [makeMockAdapter({ provider })],
         })
         await sdk.connect()
-        provider.emit('statusChanged', connectedStatus())
 
         expect(statusListener).toHaveBeenCalledWith(connectedStatus())
     })
