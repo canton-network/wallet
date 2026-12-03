@@ -141,6 +141,9 @@ export class LedgerProviderTypeGenerator {
                     op.responses?.['200']?.content?.['application/json']
                         ?.schema || null
 
+                if (op.deprecated) {
+                    content += deprecatedDoc(op.description)
+                }
                 content += `export type ${typeName} = {\n`
                 content += `      ledgerApi: {\n`
                 content += `          params: {\n`
@@ -345,4 +348,24 @@ export async function generateLedgerProviderTypes(
 
     await fs.mkdir(path.dirname(output), { recursive: true })
     await fs.writeFile(output, fileContent)
+}
+
+/**
+ * A `@deprecated` JSDoc for a deprecated operation, so that lint flags code
+ * naming its type. Keeps the spec's "Deprecated since …" part of the
+ * description, or else the description without its leading "Deprecated".
+ */
+function deprecatedDoc(description = ''): string {
+    const since = description.search(/deprecated since/i)
+    const reason =
+        (since >= 0
+            ? description.slice(since)
+            : description.replace(/^\s*deprecated\.?\s*/i, '')
+        )
+            .replaceAll('*/', '*\\/')
+            .split('\n')
+            .map((line) => line.trim())
+            .filter(Boolean)
+            .join(' ') || 'Deprecated in the Ledger API.'
+    return `/** @deprecated ${reason} */\n`
 }
