@@ -271,11 +271,11 @@ describe('token transfer namespace', () => {
                 instrumentId: 'Amulet',
                 receiver: params.recipient,
                 sender: params.sender,
-                memo: 'test-memo',
-                expirationDate: new Date(),
-                inputUtxos: ['cid-123'],
-                actors: ['carol:123'],
-                meta: { values: { type: 'checking' } },
+                memo: params.memo,
+                expirationDate: params.expirationDate,
+                inputUtxos: params.inputUtxos,
+                actors: params.actors,
+                meta: params.memo,
             },
             parsedRegistryUrl
         )
