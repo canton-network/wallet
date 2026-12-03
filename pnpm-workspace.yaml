@@ -10,7 +10,6 @@ packages:
     - core/**
     - docs/wallet-integration-guide/examples
     - examples/**
-    - example-scripts
     - sdk/**
     - scripts
     - mock-oauth2
