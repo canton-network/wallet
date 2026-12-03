@@ -93,7 +93,6 @@ export class UserNamespace {
             params: {
                 requestMethod: 'get',
                 resource: '/v2/users',
-                query: {},
             },
         })
     }

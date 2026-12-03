@@ -1,6 +1,6 @@
 {
     "name": "@canton-network/core-amulet-service",
-    "version": "2.5.0",
+    "version": "2.6.0",
     "description": "A service layer for interacting with non-token-standard Amulet operations on Canton.",
     "homepage": "https://github.com/canton-network/wallet/tree/main/core/amulet-service#readme",
     "bugs": {

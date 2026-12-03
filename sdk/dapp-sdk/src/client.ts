@@ -2,6 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import type {
+    LedgerApiCallParams,
+    LedgerApiResultFor,
+} from '@canton-network/core-ledger-client-types'
+import type {
     Provider,
     EventListener,
 } from '@canton-network/core-splice-provider'
@@ -32,6 +36,29 @@ export interface DappClientOptions {
     /** Optional routing key for extension open messages. */
     target?: string | undefined
 }
+
+/**
+ * Leaves out a call that needs headers, and drops the optional `headers` of
+ * the others. Distributes over a union of calls.
+ */
+type WithoutHeaders<P> = P extends { headers: unknown }
+    ? never
+    : Omit<P, 'headers'>
+
+/**
+ * The `ledgerApi` params a dApp can send through a CIP-103 wallet.
+ *
+ * CIP-103's `ledgerApi` request has `requestMethod`, `resource`, `path`,
+ * `query` and a JSON `body`, but no headers, so this leaves out:
+ * - the octet-stream uploads (POST `/v2/dars`, `/v2/dars/validate` and
+ *   `/v2/packages`), whose params require a binary body and a
+ *   `Content-Type: application/octet-stream` header, and
+ * - the optional `headers` of every other endpoint, which the wallet would
+ *   drop anyway.
+ *
+ * `LedgerProvider`, which talks to the Ledger API directly, takes them all.
+ */
+export type DappLedgerApiCallParams = WithoutHeaders<LedgerApiCallParams>
 
 /**
  * DappClient is a thin convenience wrapper around a connected
@@ -93,6 +120,19 @@ export class DappClient {
         return this.provider.request({ method: 'signMessage', params })
     }
 
+    /**
+     * Calls the Ledger API through the wallet. The params and result are
+     * typed by the resource and request method of `params`.
+     */
+    async ledgerApi<const P extends DappLedgerApiCallParams>(
+        params: P
+    ): Promise<LedgerApiResultFor<P>>
+    /**
+     * @deprecated Untyped, and also accepts malformed calls to known
+     * endpoints. Call a known endpoint with literal `resource` and
+     * `requestMethod` instead, so its params and result are typed.
+     */
+    async ledgerApi(params: LedgerApiParams): Promise<LedgerApiResult>
     async ledgerApi(params: LedgerApiParams): Promise<LedgerApiResult> {
         return this.provider.request({ method: 'ledgerApi', params })
     }

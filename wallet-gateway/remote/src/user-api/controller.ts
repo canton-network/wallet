@@ -644,7 +644,7 @@ export const userController = ({
                 partyHint,
                 primary ?? false,
                 signingProviderId as SigningProvider,
-                params.keyName
+                { ...(params.keyName && { keyName: params.keyName }) }
             )
 
             const ledgerClient = new LedgerClient({
@@ -1093,7 +1093,7 @@ export const userController = ({
                                 networkId: network.id,
                                 reason: status.reason,
                             },
-                            'Skipping initial wallet sync because the ledger is unavailable'
+                            'Skipping initial wallet sync because the ledger status check failed'
                         )
                     } else {
                         try {

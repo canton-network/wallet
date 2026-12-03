@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import type { LedgerTypes } from '@canton-network/core-ledger-client-types'
+import type { DappSyncRpc } from '@canton-network/core-provider-dapp'
 import type { Provider } from '@canton-network/core-splice-provider'
 import type { TokenProviderConfig } from '@canton-network/core-wallet-auth'
 
@@ -43,7 +44,13 @@ export type BasicSDKOptions<L extends LedgerTypes> = Readonly<
         synchronizerId?: SynchronizerIdOption
     } & (
         | { auth: TokenProviderConfig; ledgerClientUrl: URL | string }
-        | { ledgerProvider: Provider<L> }
+        | {
+              /**
+               * A ledger provider, or a CIP-103 dApp provider, whose
+               * `ledgerApi` method reaches the same Ledger API.
+               */
+              ledgerProvider: Provider<L> | Provider<DappSyncRpc>
+          }
     )
 >
 

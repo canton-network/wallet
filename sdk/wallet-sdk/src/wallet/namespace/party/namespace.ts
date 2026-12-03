@@ -55,7 +55,6 @@ export class PartyNamespace {
                     params: {
                         requestMethod: 'get',
                         resource: '/v2/parties',
-                        query: {},
                     },
                 })
             return parties

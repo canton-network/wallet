@@ -280,9 +280,13 @@ export const toSession = (table: SessionTable): Session => {
 }
 
 export const fromWallet = (wallet: Wallet, userId: UserId): WalletTable => {
-    const { externalTxId, topologyTransactions, rights, isAuthParty, ...rest } =
-        wallet
-    void rights
+    const {
+        externalTxId,
+        topologyTransactions,
+        rights: _rights,
+        isAuthParty,
+        ...rest
+    } = wallet
     return {
         ...rest,
         primary: wallet.primary ? 1 : 0,

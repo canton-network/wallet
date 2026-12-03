@@ -1,6 +1,6 @@
 {
     "name": "@canton-network/core-wallet-discovery",
-    "version": "1.19.0",
+    "version": "1.20.0",
     "description": "Wallet discovery, adapter pattern, and session management for the Canton Network.",
     "homepage": "https://github.com/canton-network/wallet/tree/main/core/wallet-discovery#readme",
     "bugs": {

@@ -156,6 +156,12 @@ export function startMockRemoteGateway(port: number): Promise<{
         const url = new URL(req.url ?? '/', baseUrl)
         const method = req.method
 
+        if (method === 'OPTIONS') {
+            res.writeHead(204, cors)
+            res.end()
+            return
+        }
+
         if (method !== 'GET' && method !== 'POST') {
             sendText(res, 404, 'not found')
             return

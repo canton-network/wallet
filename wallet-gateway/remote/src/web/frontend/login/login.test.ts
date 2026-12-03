@@ -27,6 +27,7 @@ const {
     mockNetworkIdGet,
     mockOnboardingSessionIdSet,
     setLocationHref,
+    showToast,
 } = vi.hoisted(() => ({
     mockCreateUserClient: vi.fn(),
     handleErrorToast: vi.fn(),
@@ -38,6 +39,7 @@ const {
     mockNetworkIdGet: vi.fn(() => 'net-1'),
     mockOnboardingSessionIdSet: vi.fn(),
     setLocationHref: vi.fn(),
+    showToast: vi.fn(),
 }))
 
 const defaultAccessToken =
@@ -69,6 +71,7 @@ vi.mock('../state-manager.ts', () => ({
         currentOrigin: { get: vi.fn(), set: vi.fn(), clear: vi.fn() },
     },
 }))
+vi.mock('../utils.ts', () => ({ showToast }))
 vi.mock('@canton-network/core-wallet-ui-components', async (importOriginal) => {
     const actual =
         await importOriginal<
@@ -77,7 +80,9 @@ vi.mock('@canton-network/core-wallet-ui-components', async (importOriginal) => {
     return { ...actual, handleErrorToast }
 })
 
+import { SESSION_EXPIRED_TOAST } from '../constants.ts'
 import './login.ts'
+import type { AuthVerdict } from '../index.ts'
 import type { LoginUI } from './login.ts'
 
 const selfSignedNetwork = makePublicNetwork({
@@ -121,6 +126,16 @@ function dispatchConnect(
                 username
             )
         )
+}
+
+// Stands in for <user-ui-auth-redirect>, which is mocked away with ../index.js
+async function settleAuth(el: LoginUI, verdict: AuthVerdict) {
+    el.shadowRoot
+        ?.querySelector('user-ui-auth-redirect')
+        ?.dispatchEvent(
+            new CustomEvent('auth-settled', { detail: { verdict } })
+        )
+    await el.updateComplete
 }
 
 function getLoginForm(el: LoginUI): WgLoginForm | null {
@@ -181,6 +196,7 @@ describe('LoginUI', () => {
             return undefined
         })
         el = await fixture<LoginUI>(componentFixture)
+        await settleAuth(el, 'show-page')
     })
 
     afterEach(() => {
@@ -190,6 +206,52 @@ describe('LoginUI', () => {
         vi.unstubAllGlobals()
         vi.restoreAllMocks()
         vi.useRealTimers()
+    })
+
+    it('says why when an open page logged the user out', async () => {
+        showToast.mockClear()
+        history.replaceState({}, '', '/login?sessionExpired')
+
+        await fixture<LoginUI>(html`<user-ui-login></user-ui-login>`)
+
+        expect(showToast).toHaveBeenCalledWith(
+            SESSION_EXPIRED_TOAST.title,
+            SESSION_EXPIRED_TOAST.message,
+            SESSION_EXPIRED_TOAST.type
+        )
+        // Not again after a reload
+        expect(window.location.search).toBe('')
+    })
+
+    it('shows no toast without a reason', async () => {
+        showToast.mockClear()
+        history.replaceState({}, '', '/login')
+
+        await fixture<LoginUI>(html`<user-ui-login></user-ui-login>`)
+
+        expect(showToast).not.toHaveBeenCalled()
+    })
+
+    it('hides the login form until the user is known not to be logged in', async () => {
+        const pending = await fixture<LoginUI>(componentFixture)
+        expect(getLoginForm(pending)).toBeNull()
+
+        await settleAuth(pending, 'redirecting')
+        expect(getLoginForm(pending)).toBeNull()
+        expect(
+            pending.shadowRoot?.querySelector('wg-loading-state')
+        ).not.toBeNull()
+
+        await settleAuth(pending, 'show-page')
+        expect(getLoginForm(pending)).not.toBeNull()
+    })
+
+    it('shows the login form when the session could not be verified', async () => {
+        const pending = await fixture<LoginUI>(componentFixture)
+
+        await settleAuth(pending, 'unavailable')
+
+        expect(getLoginForm(pending)).not.toBeNull()
     })
 
     it('renders the login form with loaded networks and idps', async () => {

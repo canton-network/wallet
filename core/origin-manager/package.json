@@ -1,6 +1,6 @@
 {
     "name": "@canton-network/core-origin-manager",
-    "version": "1.10.0",
+    "version": "1.11.0",
     "description": "Secure cross-window origin handshake and guarded postMessage helpers.",
     "homepage": "https://github.com/canton-network/wallet/tree/main/core/origin-manager#readme",
     "bugs": {

@@ -20,6 +20,9 @@ import {
     type PrettyTransactions,
     type Transaction,
     type TransferObject,
+    ALL_TOKEN_STANDARD_VERSIONS,
+    getTokenStandardInterfaces,
+    type TokenStandardVersion,
 } from '@canton-network/core-tx-parser'
 import type { PartyId } from '@canton-network/core-types'
 import type { AccessTokenProvider } from '@canton-network/core-wallet-auth'
@@ -185,16 +188,7 @@ export class TokenStandardService {
         })
     }
 
-    async instrumentsToAsset(registryUrl: URL): Promise<
-        {
-            id: string
-            displayName: string
-            symbol: string
-            registryUrl: URL
-            admin: PartyId
-            capabilities: AssetCapabilities
-        }[]
-    > {
+    async instrumentsToAsset(registryUrl: URL): Promise<AssetBody[]> {
         let instrumentsResponse = await this.listInstruments(registryUrl)
         const instruments = [...instrumentsResponse.instruments]
 
@@ -217,18 +211,16 @@ export class TokenStandardService {
             capabilities: resolveCapabilities({
                 supportedApis: instrument.supportedApis,
             }),
+            decimals: instrument.decimals,
+            paused: instrument.paused,
+            ...(instrument.pauseInfo !== undefined && {
+                pauseInfo: instrument.pauseInfo,
+            }),
         }))
     }
 
     async registriesToAssets(registryUrls: URL[]): Promise<AssetBody[]> {
-        const allInstruments: {
-            id: string
-            displayName: string
-            symbol: string
-            registryUrl: URL
-            admin: PartyId
-            capabilities: AssetCapabilities
-        }[] = []
+        const allInstruments: AssetBody[] = []
         for (const registryUrl of registryUrls) {
             const instruments = await this.instrumentsToAsset(registryUrl)
             allInstruments.push(...instruments)
@@ -282,7 +274,6 @@ export class TokenStandardService {
                         params: {
                             resource: '/v2/state/ledger-end',
                             requestMethod: 'get',
-                            query: {},
                         },
                     })
                 ).offset!
@@ -294,7 +285,6 @@ export class TokenStandardService {
                     params: {
                         resource: '/v2/updates',
                         requestMethod: 'post',
-                        query: {},
                         body: {
                             updateFormat: {
                                 includeTransactions: {
@@ -330,12 +320,16 @@ export class TokenStandardService {
 
     async getTransactionById(
         updateId: string,
-        partyId: PartyId
+        partyId: PartyId,
+        options: { tokenStandardVersions?: TokenStandardVersion[] } = {}
     ): Promise<Transaction> {
+        const versions =
+            options.tokenStandardVersions ?? ALL_TOKEN_STANDARD_VERSIONS
+
         const updateFormat: UpdateFormat = {
             includeTransactions: {
                 eventFormat: EventFilterBySetup({
-                    interfaceIds: TokenStandardTransactionInterfaces,
+                    interfaceIds: getTokenStandardInterfaces(versions),
                     isMasterUser: this.isMasterUser,
                     partyId: partyId,
                     includeWildcard: true,

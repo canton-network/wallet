@@ -156,7 +156,7 @@ export function createAuthService({
             await serialized(async () => {
                 signal.throwIfAborted() // check inside the lock, right before writing
                 const previous = await authContext.load()
-                await authContext.store(token)
+                await authContext.store(token, network.identityProviderId)
                 try {
                     await sessions(deps).addSession({
                         origin: EXTENSION_ORIGIN,
@@ -164,7 +164,10 @@ export function createAuthService({
                     })
                 } catch (error) {
                     await (previous
-                        ? authContext.store(previous.accessToken)
+                        ? authContext.store(
+                              previous.accessToken,
+                              previous.identityProviderId
+                          )
                         : authContext.clear())
                     throw error
                 }

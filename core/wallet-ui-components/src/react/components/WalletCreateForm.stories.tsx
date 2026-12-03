@@ -20,10 +20,10 @@ const keys: Key[] = [
 ]
 
 const partyHintInput = (canvasElement: HTMLElement) =>
-    findByShadowRole(canvasElement, 'textbox', { name: /^Party ID Hint/ })
+    findByShadowRole(canvasElement, 'textbox', { name: /^Party hint/ })
 
 const signingProviderSelect = (canvasElement: HTMLElement) =>
-    findByShadowRole(canvasElement, 'combobox', { name: /^Signing Provider/ })
+    findByShadowRole(canvasElement, 'combobox', { name: /^Signing provider/ })
 
 const vaultSelect = (canvasElement: HTMLElement) =>
     findByShadowRole(canvasElement, 'combobox', { name: /^Vault name/ })
