@@ -23,6 +23,8 @@ describe('TrafficAccountNamespace', () => {
         admin: 'dso::1',
         registryUrl: new URL('http://example.com'),
         capabilities: mock.capabilities,
+        decimals: 10,
+        paused: false,
     }
 
     const emptyAccessTokenProvider = () => ({
