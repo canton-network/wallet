@@ -97,17 +97,10 @@
                     "generate:daml-setup"
                 ]
             },
-            "generate:canton-traffic-credit": {
-                "command": "tsx ./scripts/src/generate-canton-traffic-credit.ts",
-                "dependsOn": [
-                    "generate:daml-setup"
-                ]
-            },
             "generate:traffic-purchase": {
                 "command": "tsx ./scripts/src/generate-traffic-purchase.ts",
                 "dependsOn": [
-                    "generate:daml-setup",
-                    "generate:canton-traffic-credit"
+                    "generate:daml-setup"
                 ]
             },
             "generate:all": {
@@ -121,7 +114,6 @@
                     "generate:asyncapi",
                     "generate:tokenstandard",
                     "generate:codegen",
-                    "generate:canton-traffic-credit",
                     "generate:traffic-purchase"
                 ]
             }

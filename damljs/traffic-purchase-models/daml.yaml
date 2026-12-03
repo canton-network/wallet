@@ -1,10 +1,12 @@
-sdk-version: 3.5.11
+sdk-version: 3.6.4
 build-options:
     - -Wno-upgrade-interfaces
-    # Required: the SDK defaults to LF 2.2, while splice's
-    # token-standard DARs and splice-amulet are all LF 2.1. Dropping this still
-    # compiles but silently emits LF 2.2 and changes the package id.
-    - --target=2.1
+    # Required: Canton's canton-api-traffic-credit-v1 DAR is LF 2.2, and a
+    # package cannot depend on a higher LF version than its own. Pinned
+    # explicitly so an SDK with a different default cannot silently change the
+    # package id. SDK 3.5.x cannot read that DAR's daml-stdlib (3.7.0); 3.6.4
+    # (DAML_RELEASE_VERSION) can.
+    - --target=2.2
 name: traffic-purchase-models
 source: daml
 version: 1.0.0
@@ -19,6 +21,7 @@ data-dependencies:
     - ../../.localnet/dars/splice-api-token-metadata-v1-current.dar
     - ../../.localnet/dars/splice-api-token-holding-v1-current.dar
     - ../../.localnet/dars/splice-api-token-transfer-instruction-v1-current.dar
-    # The credit contract TEA ingests. Built by `pnpm generate:canton-traffic-credit`,
-    # which must run first.
-    - ../canton-traffic-credit/.daml/dist/canton-traffic-credit-1.0.0.dar
+    # The `Canton.Api.Traffic.CreditV1` interface TEA ingests credits through, as
+    # published by Canton (CANTON_TRAFFIC_CREDIT_DAR in version-config.json).
+    # Extracted from that Canton release by `pnpm generate:traffic-purchase`.
+    - ../canton-api-traffic-credit-v1/canton-api-traffic-credit-v1-1.0.0.dar
