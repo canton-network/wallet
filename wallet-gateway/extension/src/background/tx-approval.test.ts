@@ -333,6 +333,44 @@ describe('createTxApprovals', () => {
         await expectRestored()
     })
 
+    it("signs and executes an extension page's transaction without a prompt, tab or not", async () => {
+        const { request, outcome } = await prompt({
+            origin: EXTENSION_ORIGIN,
+            tab: undefined,
+        })
+
+        await expect(outcome).resolves.toEqual({
+            status: 'executed',
+            commandId: request.commandId,
+            payload: executed,
+        })
+        expect(events).toEqual([
+            {
+                status: 'pending',
+                commandId: request.commandId,
+                id: request.transactionId,
+                origin: EXTENSION_ORIGIN,
+            },
+        ])
+        expect(openPopup).not.toHaveBeenCalled()
+        expect(popups.size).toBe(0)
+        expect(approvals.hasPrompt(request.transactionId)).toBe(false)
+    })
+
+    it("rejects an extension page's transaction when signing fails", async () => {
+        sign.mockRejectedValueOnce(new Error('signing failed'))
+        const { request, outcome } = await prompt({
+            origin: EXTENSION_ORIGIN,
+            tab: undefined,
+        })
+
+        await expect(outcome).rejects.toMatchObject({
+            code: errorCodes.rpc.transactionRejected,
+        })
+        expect(execute).not.toHaveBeenCalled()
+        await expect(stored(request.transactionId)).resolves.toBeUndefined()
+    })
+
     it('deletes the transaction and rejects with 4001 when the user rejects it', async () => {
         const { request, outcome } = await prompt()
 
