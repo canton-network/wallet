@@ -58,6 +58,19 @@ export {
 } from './transfer-version.ts'
 export { transferAmountError } from './transfer-amount.ts'
 export {
+    FILTER_LABEL_BY_FILTER,
+    createTransactionHistoryEntries,
+    filterTransactionHistoryEntries,
+    formatDisplayAmount,
+    getEmptyMessage,
+    getTransactionDisplay,
+    type BalanceEffect,
+    type TransactionDirection,
+    type TransactionDisplay,
+    type TransactionFilter,
+    type TransactionHistoryEntry,
+} from './transaction-history.ts'
+export {
     canAct,
     incomingTransfers,
     outgoingTransfers,
