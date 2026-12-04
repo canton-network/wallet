@@ -174,6 +174,7 @@ class WgWalletCard extends BaseElement {
 
             .party-id-value {
                 max-width: min(15rem, 100%);
+                justify-self: end;
             }
 
             .meta-value-wrap {
