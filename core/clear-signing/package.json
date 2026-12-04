@@ -1,0 +1,64 @@
+{
+    "name": "@canton-network/core-clear-signing",
+    "version": "1.0.0",
+    "description": "Describe the root operations of a Canton prepared transaction with clear-signing descriptors",
+    "homepage": "https://github.com/canton-network/wallet/tree/main/core/clear-signing#readme",
+    "bugs": {
+        "url": "https://github.com/canton-network/wallet/issues"
+    },
+    "license": "Apache-2.0",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/canton-network/wallet.git",
+        "directory": "core/clear-signing"
+    },
+    "files": [
+        "dist/**"
+    ],
+    "type": "module",
+    "sideEffects": false,
+    "main": "dist/index.cjs",
+    "module": "dist/index.js",
+    "types": "dist/index.d.ts",
+    "exports": {
+        ".": {
+            "types": "./dist/index.d.ts",
+            "import": "./dist/index.js",
+            "require": "./dist/index.cjs",
+            "default": "./dist/index.js"
+        },
+        "./testing": {
+            "types": "./dist/testing/index.d.ts",
+            "import": "./dist/testing/index.js",
+            "require": "./dist/testing/index.cjs",
+            "default": "./dist/testing/index.js"
+        }
+    },
+    "publishConfig": {
+        "access": "public"
+    },
+    "scripts": {
+        "build": "tsdown --onSuccess \"tsc -p tsconfig.lib.json\"",
+        "dev": "tsdown --watch --onSuccess \"tsc -p tsconfig.lib.json\"",
+        "flatpack": "pnpm pack --pack-destination \"$FLATPACK_OUTDIR\"",
+        "clean": "rm -rf dist"
+    },
+    "dependencies": {
+        "@canton-network/core-clear-signing-lib": "workspace:",
+        "@canton-network/core-ledger-proto": "workspace:",
+        "@canton-network/core-tx-hashing": "workspace:",
+        "zod": "catalog:"
+    },
+    "devDependencies": {
+        "@types/node": "catalog:",
+        "@vitest/browser-playwright": "catalog:",
+        "@vitest/coverage-v8": "catalog:",
+        "ajv": "catalog:",
+        "ajv-formats": "catalog:",
+        "playwright": "catalog:",
+        "tsdown": "catalog:",
+        "typescript": "catalog:",
+        "vite": "catalog:",
+        "vitest": "catalog:"
+    }
+}

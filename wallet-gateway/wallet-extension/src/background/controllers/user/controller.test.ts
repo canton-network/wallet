@@ -33,6 +33,12 @@ import {
 import { fakeBrowser } from 'wxt/testing/fake-browser'
 
 import { fakeAuthContext } from '@/__tests__/fake-auth-context.ts'
+import {
+    preparedTransaction,
+    preparedTransactionHash,
+    secondPreparedTransaction,
+    secondPreparedTransactionHash,
+} from '@/__tests__/prepared-transactions.ts'
 
 import type { SitePorts } from '../../notifications.ts'
 import { createWalletStore, loadAuthedStore } from '../../store/index.ts'
@@ -123,8 +129,6 @@ describe('userController.addSession', () => {
 
 describe('userController transactions', () => {
     const keyPair = createKeyPair()
-    // Base64 of a 32-byte hash, as signed by the wallet-kernel driver
-    const preparedTransactionHash = btoa('h'.repeat(32))
     const ledgerResult = { updateId: 'update-1', completionOffset: 42 }
 
     const wallet: Wallet = {
@@ -143,7 +147,7 @@ describe('userController transactions', () => {
         id: 'tx-1',
         commandId: 'cmd-1',
         status: 'pending',
-        preparedTransaction: 'prepared-tx',
+        preparedTransaction,
         preparedTransactionHash,
         origin: 'https://dapp.example',
         createdAt: new Date('2026-01-01T00:00:00.000Z'),
@@ -151,6 +155,7 @@ describe('userController transactions', () => {
     const params = {
         transactionId: pendingTransaction.id,
         partyId: wallet.partyId,
+        preparedTransactionHash,
     }
 
     let service: NotificationService
@@ -323,8 +328,8 @@ describe('userController transactions', () => {
             ...pendingTransaction,
             id: 'tx-2',
             commandId: 'cmd-2',
-            preparedTransaction: 'prepared-tx-2',
-            preparedTransactionHash: btoa('i'.repeat(32)),
+            preparedTransaction: secondPreparedTransaction,
+            preparedTransactionHash: secondPreparedTransactionHash,
         }
         await store.setTransaction({ ...secondTransaction })
         const secondParams = { ...params, transactionId: secondTransaction.id }
