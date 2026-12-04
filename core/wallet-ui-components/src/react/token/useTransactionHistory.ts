@@ -21,6 +21,8 @@ type HistoryData = InfiniteData<TransactionHistoryPage, HistoryPageParam>
  * A party's token standard history, newest first, a page at a time. Each
  * page ends where the previous one began, so the pages don't overlap.
  * `isLoading`, `isError` and `error` include the token client's.
+ * `clientError` is the token client's error alone: no history read can
+ * recover from it, so a caller can tell it apart from a failed read.
  */
 export const useTransactionHistory = (partyId: string | undefined) => {
     const {
@@ -56,6 +58,7 @@ export const useTransactionHistory = (partyId: string | undefined) => {
         isLoading: isClientLoading || query.isLoading,
         isError: !!clientError || query.isError,
         error: clientError ?? query.error,
+        clientError,
     }
 }
 
