@@ -69,7 +69,6 @@ class WgWalletCard extends BaseElement {
             .party-card {
                 padding: var(--wg-space-3);
                 gap: var(--wg-space-3);
-                min-height: 13em;
             }
 
             .badge {
