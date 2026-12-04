@@ -277,6 +277,7 @@ describe('LoginUI', () => {
         )
         try {
             const scopedEl = await fixture<LoginUI>(componentFixture)
+            await settleAuth(scopedEl, 'show-page')
             await waitUntil(() => scopedEl.networks.length === 1)
 
             expect(getLoginForm(scopedEl)?.scopes).toEqual([
@@ -291,6 +292,7 @@ describe('LoginUI', () => {
     it('passes the current origin to the login form', async () => {
         mockDetectCurrentOrigin.mockResolvedValue('https://dapp.example')
         const dappEl = await fixture<LoginUI>(componentFixture)
+        await settleAuth(dappEl, 'show-page')
         await waitUntil(() => dappEl.networks.length === 1)
 
         expect(getLoginForm(dappEl)?.origin).toBe('https://dapp.example')
