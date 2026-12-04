@@ -13,8 +13,8 @@
 // transfer preapproval needs the DSO's AmuletRules and open mining round, which this participant
 // cannot read, and the choices on AmuletRules itself are not a root of any capture here.
 
+import type { OperationDescription } from '@canton-network/core-clear-signing-lib'
 import type { Identifier } from '@canton-network/core-ledger-proto'
-import type { OperationDescription } from '@canton-network/core-tx-clear-signing-lib'
 import { describe, expect, it } from 'vitest'
 
 import { choiceOf, described, isComplete } from './__tests__/helpers.ts'
@@ -68,8 +68,10 @@ async function boundTo(preparedTransaction: string): Promise<Descriptor[]> {
         spliceDescriptors
             .filter(
                 (d) =>
-                    d.context.template.moduleName === moduleName &&
-                    d.context.template.entityName === entityName
+                    d.context.preparedTransaction.template.moduleName ===
+                        moduleName &&
+                    d.context.preparedTransaction.template.entityName ===
+                        entityName
             )
             .map((d) => rebind(d, packageId))
     )
@@ -236,9 +238,15 @@ describe('reference descriptors', () => {
         ) =>
             `${template.moduleName}:${template.entityName} ${choice} ${iface?.moduleName ?? ''}`
         const expected = tokenDescriptors.flatMap((d) => [
-            ...(d.display.create ? [key(d.context.template, 'create')] : []),
-            ...(d.display.exercises ?? []).map((e) =>
-                key(d.context.template, e.choice, e.interface)
+            ...(d.display.formats.create
+                ? [key(d.context.preparedTransaction.template, 'create')]
+                : []),
+            ...(d.display.formats.exercises ?? []).map((e) =>
+                key(
+                    d.context.preparedTransaction.template,
+                    e.choice,
+                    e.interface
+                )
             ),
         ])
         const covered = new Set(
@@ -285,10 +293,10 @@ describe('reference descriptors', () => {
             'Utility.Registry.V0.Holding.AllocationV2:AllocationV2',
         ]
         const withCreate = spliceDescriptors
-            .filter((d) => d.display.create !== undefined)
+            .filter((d) => d.display.formats.create !== undefined)
             .map(
                 (d) =>
-                    `${d.context.template.moduleName}:${d.context.template.entityName}`
+                    `${d.context.preparedTransaction.template.moduleName}:${d.context.preparedTransaction.template.entityName}`
             )
         expect(withCreate.filter((t) => childOnly.includes(t))).toEqual([])
     })

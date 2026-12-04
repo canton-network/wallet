@@ -4,7 +4,7 @@
 import type {
     ClearSigningError,
     ClearSigningErrorCode,
-} from '@canton-network/core-tx-clear-signing-lib'
+} from '@canton-network/core-clear-signing-lib'
 
 /**
  * The error `clearSign` rejects with. `cause` is the error of the layer that failed, when there is

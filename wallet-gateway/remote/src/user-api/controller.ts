@@ -1520,7 +1520,7 @@ export const userController = ({
                 })
             }
             const { packageId, moduleName, entityName } =
-                parsed.context.template
+                parsed.context.preparedTransaction.template
             await store.setClearSigningDescriptor({
                 packageId,
                 moduleName,

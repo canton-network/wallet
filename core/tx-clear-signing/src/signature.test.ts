@@ -16,13 +16,15 @@ import { REFERENCE_PRIVATE_KEY } from './testing/reference-key.ts'
 import { REFERENCE_SIGNER, TRUSTED_KEYS } from './trusted-keys.ts'
 
 const descriptor = {
-    $schema: 'https://example.org/canton-clear-signing/v1/schema.json',
+    $schema: 'https://example.org/canton-clear-signing/0.1.0/schema.json',
     $comment: 'a note',
     context: {
-        template: { packageId: 'ab', moduleName: 'M', entityName: 'E' },
+        preparedTransaction: {
+            template: { packageId: 'ab', moduleName: 'M', entityName: 'E' },
+        },
     },
     metadata: { version: '1.0.0', publisher: 'test', name: 'Example' },
-    display: { create: { intent: 'Create it' } },
+    display: { formats: { create: { intent: 'Create it' } } },
 }
 
 async function otherKey(): Promise<JsonWebKey> {
@@ -64,8 +66,8 @@ describe('descriptor signatures', () => {
         const verified = await verifySignatures(resigned, TRUSTED_KEYS)
         expect(verified.ok).toBe(false)
 
-        const withSignature = await signingMessage(signed)
-        const withoutSignature = await signingMessage(descriptor)
+        const withSignature = signingMessage(signed)
+        const withoutSignature = signingMessage(descriptor)
         expect(withSignature).toEqual(withoutSignature)
         expect(withoutSignature).toEqual(
             new TextEncoder().encode(canonicalize(descriptor))
@@ -80,9 +82,7 @@ describe('descriptor signatures', () => {
             $comment: descriptor.$comment,
             $schema: descriptor.$schema,
         }
-        expect(await signingMessage(descriptor)).toEqual(
-            await signingMessage(reversed)
-        )
+        expect(signingMessage(descriptor)).toEqual(signingMessage(reversed))
     })
 
     it('rejects a tampered signature', async () => {
@@ -205,7 +205,7 @@ describe('descriptor signatures', () => {
         const first = await signDescriptor(descriptor, REFERENCE_PRIVATE_KEY)
         const second = await signDescriptor(first, REFERENCE_PRIVATE_KEY)
         const entries = signaturesOf(second)
-        const swapped = { ...second, signatures: [...entries].reverse() }
+        const swapped = { ...second, signatures: entries.toReversed() }
         await expect(verifySignatures(swapped, TRUSTED_KEYS)).resolves.toEqual({
             ok: true,
             signers: [REFERENCE_SIGNER, REFERENCE_SIGNER],

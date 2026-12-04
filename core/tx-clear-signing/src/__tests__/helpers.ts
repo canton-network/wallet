@@ -2,6 +2,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {
+    SigningPayloadKind,
+    type ClearSigningResult,
+    type DescribedField,
+    type HashingSchemeVersion as SchemeName,
+    type OperationDescription,
+    type SigningPayload,
+} from '@canton-network/core-clear-signing-lib'
+import {
     HashingSchemeVersion,
     PreparedTransaction,
     type Create,
@@ -10,16 +18,11 @@ import {
     type Identifier,
     type Rollback,
 } from '@canton-network/core-ledger-proto'
-import type {
-    ClearSigningResult,
-    DescribedField,
-    OperationDescription,
-} from '@canton-network/core-tx-clear-signing-lib'
 import { computePreparedTransactionHash } from '@canton-network/core-tx-hashing'
 
 import { toBase64 } from '../bytes.ts'
 import { clearSign } from '../clear-sign.ts'
-import { type Descriptor, parseDescriptor } from '../descriptor.ts'
+import { type Descriptor, parseDescriptor, SCHEMA_ID } from '../descriptor.ts'
 import { signWithReferenceKey } from '../testing/reference-key.ts'
 
 /** Package of the templates in the core-tx-hashing vectors copied to fixtures/. */
@@ -33,16 +36,18 @@ export const OTHER =
 /** A descriptor for a template of the hash-vector fixtures. */
 export function vectorDescriptor(
     entityName: string,
-    display: unknown,
+    formats: unknown,
     enums?: Record<string, Record<string, string>>
 ): Descriptor {
     return parseDescriptor({
-        $schema: 'https://example.org/canton-clear-signing/v1/schema.json',
+        $schema: SCHEMA_ID,
         context: {
-            template: {
-                packageId: VECTOR_PACKAGE,
-                moduleName: 'HashVectors',
-                entityName,
+            preparedTransaction: {
+                template: {
+                    packageId: VECTOR_PACKAGE,
+                    moduleName: 'HashVectors',
+                    entityName,
+                },
             },
         },
         metadata: {
@@ -51,7 +56,7 @@ export function vectorDescriptor(
             name: entityName,
             ...(enums && { enums }),
         },
-        display,
+        display: { formats },
     })
 }
 
@@ -81,20 +86,40 @@ export function rootNodeType(tx: PreparedTransaction): V1NodeType {
     return versioned.v1.nodeType
 }
 
-/** A hash of the transaction under the first scheme that can hash it, V3 then V2. */
-export async function hashEither(tx: string): Promise<string> {
+const SCHEMES = [
+    ['HASHING_SCHEME_VERSION_V3', HashingSchemeVersion.V3],
+    ['HASHING_SCHEME_VERSION_V2', HashingSchemeVersion.V2],
+] as const
+
+/**
+ * The payload of a transaction, with its hash under the first scheme that can hash it, V3 then V2.
+ * The fixtures hold transactions of both LF versions.
+ */
+export async function payloadOf(tx: string): Promise<SigningPayload> {
     let last: unknown
-    const schemes = [HashingSchemeVersion.V3, HashingSchemeVersion.V2] as const
-    for (const hashingScheme of schemes) {
+    for (const [name, scheme] of SCHEMES) {
         try {
-            return toBase64(
-                await computePreparedTransactionHash(tx, hashingScheme)
-            )
+            const digest = await computePreparedTransactionHash(tx, scheme)
+            return payloadClaiming(tx, toBase64(digest), name)
         } catch (err) {
             last = err
         }
     }
     throw last
+}
+
+/** The payload of a transaction that claims `hash` under `scheme`, which may not be its hash. */
+export function payloadClaiming(
+    tx: string,
+    hash: string,
+    scheme: SchemeName = 'HASHING_SCHEME_VERSION_V3'
+): SigningPayload {
+    return {
+        kind: SigningPayloadKind.CantonPreparedTransaction,
+        preparedTransaction: tx,
+        preparedTransactionHash: hash,
+        hashingSchemeVersion: scheme,
+    }
 }
 
 /**
@@ -108,9 +133,8 @@ export async function described(
 ): Promise<ClearSigningResult> {
     const signed = await Promise.all(descriptors.map(attest))
     return clearSign({
-        preparedTransaction: tx,
+        payload: await payloadOf(tx),
         descriptors: signed.map((value) => JSON.stringify(value)),
-        preparedTransactionHash: await hashEither(tx),
     })
 }
 

@@ -1,7 +1,7 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import type { ClearSigningResult } from '@canton-network/core-tx-clear-signing-lib'
+import type { ClearSigningResult } from '@canton-network/core-clear-signing-lib'
 import { signWithReferenceKey } from '@canton-network/core-tx-clear-signing/testing'
 import { PartyLevelRight } from '@canton-network/core-wallet-store'
 import {
@@ -36,13 +36,15 @@ function isComplete(result: ClearSigningResult | null | undefined): boolean {
 // outside its TypeScript program. Signed with the reference key, which clearSign trusts.
 const pingDescriptor = JSON.stringify(
     await signWithReferenceKey({
-        $schema: 'https://example.org/canton-clear-signing/v1/schema.json',
+        $schema: 'https://example.org/canton-clear-signing/0.1.0/schema.json',
         context: {
-            template: {
-                packageId:
-                    'de2cc2f90eb523414ff54e899951dadd8789a4c07e0f71f6d6c9eaf57d412a54',
-                moduleName: 'Canton.Internal.Ping',
-                entityName: 'Ping',
+            preparedTransaction: {
+                template: {
+                    packageId:
+                        'de2cc2f90eb523414ff54e899951dadd8789a4c07e0f71f6d6c9eaf57d412a54',
+                    moduleName: 'Canton.Internal.Ping',
+                    entityName: 'Ping',
+                },
             },
         },
         metadata: {
@@ -51,58 +53,69 @@ const pingDescriptor = JSON.stringify(
             name: 'Canton ping',
         },
         display: {
-            create: {
-                intent: 'Ping',
-                interpolatedIntent: 'Ping {id} from {initiator} to {responder}',
-                fields: [
-                    { path: 'id', label: 'Ping ID', format: 'string' },
-                    { path: 'initiator', label: 'Initiator', format: 'party' },
-                    { path: 'responder', label: 'Responder', format: 'party' },
+            formats: {
+                create: {
+                    intent: 'Ping',
+                    interpolatedIntent:
+                        'Ping {#.id} from {#.initiator} to {#.responder}',
+                    fields: [
+                        { path: '#.id', label: 'Ping ID', format: 'string' },
+                        {
+                            path: '#.initiator',
+                            label: 'Initiator',
+                            format: 'party',
+                        },
+                        {
+                            path: '#.responder',
+                            label: 'Responder',
+                            format: 'party',
+                        },
+                    ],
+                },
+                exercises: [
+                    {
+                        choice: 'Respond',
+                        intent: 'Respond to ping',
+                        interpolatedIntent:
+                            'Respond to ping {@.contract.id} from {@.contract.initiator}',
+                        fields: [
+                            {
+                                path: '@.contract.id',
+                                label: 'Ping ID',
+                                format: 'string',
+                            },
+                            {
+                                path: '@.contract.initiator',
+                                label: 'Initiator',
+                                format: 'party',
+                            },
+                        ],
+                    },
+                    {
+                        choice: 'AbortPing',
+                        intent: 'Abort ping',
+                        interpolatedIntent:
+                            'Abort ping {@.contract.id} from {@.contract.initiator}, as {#.anyone}',
+                        fields: [
+                            {
+                                path: '@.contract.id',
+                                label: 'Ping ID',
+                                format: 'string',
+                            },
+                            {
+                                path: '@.contract.initiator',
+                                label: 'Initiator',
+                                format: 'party',
+                            },
+                            {
+                                path: '#.anyone',
+                                label: 'Aborted by',
+                                format: 'party',
+                            },
+                        ],
+                    },
                 ],
             },
-            exercises: [
-                {
-                    choice: 'Respond',
-                    intent: 'Respond to ping',
-                    interpolatedIntent:
-                        'Respond to ping {@.contract.id} from {@.contract.initiator}',
-                    fields: [
-                        {
-                            path: '@.contract.id',
-                            label: 'Ping ID',
-                            format: 'string',
-                        },
-                        {
-                            path: '@.contract.initiator',
-                            label: 'Initiator',
-                            format: 'party',
-                        },
-                    ],
-                },
-                {
-                    choice: 'AbortPing',
-                    intent: 'Abort ping',
-                    interpolatedIntent:
-                        'Abort ping {@.contract.id} from {@.contract.initiator}, as {anyone}',
-                    fields: [
-                        {
-                            path: '@.contract.id',
-                            label: 'Ping ID',
-                            format: 'string',
-                        },
-                        {
-                            path: '@.contract.initiator',
-                            label: 'Initiator',
-                            format: 'party',
-                        },
-                        {
-                            path: 'anyone',
-                            label: 'Aborted by',
-                            format: 'party',
-                        },
-                    ],
-                },
-            ],
         },
     })
 )

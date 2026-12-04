@@ -10,7 +10,7 @@ import {
     parseDescriptorText,
 } from './descriptor.ts'
 
-// The examples of the meta-schema in core-tx-clear-signing-lib. The parser must agree with the schema on every one.
+// The examples of the meta-schema in core-clear-signing-lib. The parser must agree with the schema on every one.
 // No type argument: see core/tx-hashing/src/__tests__/helpers/load-vectors.ts.
 const valid = {
     ...import.meta.glob('../examples/descriptors/*.json', {
@@ -22,11 +22,23 @@ const valid = {
         import: 'default',
     }),
 } as Record<string, unknown>
-const invalid = import.meta.glob('../examples/descriptors/invalid/*.json', {
-    eager: true,
-    import: 'default',
-    query: '?raw',
-}) as Record<string, string>
+// `beyond-schema` holds descriptors the schema accepts and the parser rejects: the schema checks
+// only the root of a path, and cannot relate a placeholder to its field.
+const invalid = {
+    ...import.meta.glob('../examples/descriptors/invalid/*.json', {
+        eager: true,
+        import: 'default',
+        query: '?raw',
+    }),
+    ...import.meta.glob(
+        '../examples/descriptors/invalid/beyond-schema/*.json',
+        {
+            eager: true,
+            import: 'default',
+            query: '?raw',
+        }
+    ),
+} as Record<string, string>
 
 describe('parseDescriptor', () => {
     it('has the schema examples', () => {
@@ -52,7 +64,8 @@ describe('parseDescriptor', () => {
         expect(() =>
             parseDescriptor({
                 ...ping,
-                $schema: '../canton-clear-signing-v1.schema.json',
+                $schema:
+                    'https://example.org/canton-clear-signing/v1/schema.json',
             })
         ).toThrow('unsupported schema')
     })
@@ -64,14 +77,17 @@ describe('parseDescriptor', () => {
         expect(() =>
             parseDescriptor({
                 ...ping,
-                display: { exercises: [{ choice, intent: 'Poke' }] },
+                display: {
+                    formats: { exercises: [{ choice, intent: 'Poke' }] },
+                },
             })
-        ).toThrow('display.exercises.0.choice')
+        ).toThrow('display.formats.exercises.0.choice')
     })
 
     it.each([
         '$.context.template.packageId',
         '$.metadata.constants.network',
+        'id',
         '@.foo',
         '@.consuming',
         '@.actingParties',
@@ -82,7 +98,11 @@ describe('parseDescriptor', () => {
             expect(() =>
                 parseDescriptor({
                     ...ping,
-                    display: { create: { intent: 'Ping', fields: [{ path }] } },
+                    display: {
+                        formats: {
+                            create: { intent: 'Ping', fields: [{ path }] },
+                        },
+                    },
                 })
             ).toThrow('path')
         }
@@ -98,7 +118,9 @@ describe('parseDescriptor', () => {
         expect(() =>
             parseDescriptor({
                 ...ping,
-                display: { create: { intent: 'Ping', fields: [{ path }] } },
+                display: {
+                    formats: { create: { intent: 'Ping', fields: [{ path }] } },
+                },
             })
         ).not.toThrow()
     })
@@ -106,8 +128,8 @@ describe('parseDescriptor', () => {
     it.each([
         [
             'an undeclared placeholder',
-            { create: { intent: 'Ping', interpolatedIntent: 'Ping {id}' } },
-            "placeholder 'id' has no field with that path",
+            { create: { intent: 'Ping', interpolatedIntent: 'Ping {#.id}' } },
+            "placeholder '#.id' has no field with that path",
         ],
         [
             'a contract placeholder in create',
@@ -115,7 +137,7 @@ describe('parseDescriptor', () => {
                 create: {
                     intent: 'Ping',
                     interpolatedIntent: '{@.contract.id}',
-                    fields: [{ path: 'id' }],
+                    fields: [{ path: '#.id' }],
                 },
             },
             "placeholder '@.contract.id' has no field with that path",
@@ -128,12 +150,12 @@ describe('parseDescriptor', () => {
                     fields: [{ path: '@.contract.id' }],
                 },
             },
-            'display.create.fields.0.path',
+            'display.formats.create.fields.0.path',
         ],
         [
             'a contract placeholder without a field in its exercise',
             {
-                create: { intent: 'Ping', fields: [{ path: 'owner' }] },
+                create: { intent: 'Ping', fields: [{ path: '#.owner' }] },
                 exercises: [
                     {
                         choice: 'Respond',
@@ -151,7 +173,7 @@ describe('parseDescriptor', () => {
                     intent: 'Ping',
                     fields: [
                         {
-                            path: 'side',
+                            path: '#.side',
                             format: 'enum',
                             params: { $ref: '$.metadata.enums.side' },
                         },
@@ -166,7 +188,7 @@ describe('parseDescriptor', () => {
                 create: {
                     intent: 'Ping',
                     interpolatedIntent: 'Ping {id',
-                    fields: [{ path: 'id' }],
+                    fields: [{ path: '#.id' }],
                 },
             },
             'unterminated placeholder',
@@ -177,7 +199,7 @@ describe('parseDescriptor', () => {
                 create: {
                     intent: 'Ping',
                     interpolatedIntent: 'Ping id}',
-                    fields: [{ path: 'id' }],
+                    fields: [{ path: '#.id' }],
                 },
             },
             "unmatched '}'",
@@ -187,24 +209,66 @@ describe('parseDescriptor', () => {
             {
                 create: {
                     intent: 'Ping',
-                    fields: [{ path: 'id' }, { path: 'id', format: 'string' }],
+                    fields: [
+                        { path: '#.id' },
+                        { path: '#.id', format: 'string' },
+                    ],
                 },
             },
-            "field 'id' is declared more than once",
+            "field '#.id' is declared more than once",
         ],
-    ])('rejects %s', (_, display, problem) => {
-        expect(() => parseDescriptor({ ...ping, display })).toThrow(problem)
+        [
+            'a placeholder that selects every element',
+            {
+                create: {
+                    intent: 'Ping',
+                    interpolatedIntent: 'Ping {#.legs[]}',
+                    fields: [{ path: '#.legs[]' }],
+                },
+            },
+            "placeholder '#.legs[]' selects several values",
+        ],
+        [
+            'a placeholder that selects a slice',
+            {
+                create: {
+                    intent: 'Ping',
+                    interpolatedIntent: 'Ping {#.legs[1:].amount}',
+                    fields: [{ path: '#.legs[1:].amount' }],
+                },
+            },
+            "placeholder '#.legs[1:].amount' selects several values",
+        ],
+    ])('rejects %s', (_, formats, problem) => {
+        expect(() =>
+            parseDescriptor({ ...ping, display: { formats } })
+        ).toThrow(problem)
     })
 
     it('treats doubled braces as literal text', () => {
-        const display = {
+        const formats = {
             create: {
                 intent: 'Ping',
-                interpolatedIntent: '{{id}} is {id}',
-                fields: [{ path: 'id' }],
+                interpolatedIntent: '{{id}} is {#.id}',
+                fields: [{ path: '#.id' }],
             },
         }
-        expect(() => parseDescriptor({ ...ping, display })).not.toThrow()
+        expect(() =>
+            parseDescriptor({ ...ping, display: { formats } })
+        ).not.toThrow()
+    })
+
+    it('accepts a placeholder that selects one list element', () => {
+        const formats = {
+            create: {
+                intent: 'Ping',
+                interpolatedIntent: 'Ping {#.legs[0].amount} and {#.legs[-1]}',
+                fields: [{ path: '#.legs[0].amount' }, { path: '#.legs[-1]' }],
+            },
+        }
+        expect(() =>
+            parseDescriptor({ ...ping, display: { formats } })
+        ).not.toThrow()
     })
 
     it('allows an optional field, and rejects a non-boolean', () => {
@@ -212,9 +276,11 @@ describe('parseDescriptor', () => {
             parseDescriptor({
                 ...ping,
                 display: {
-                    create: {
-                        intent: 'Ping',
-                        fields: [{ path: 'id', optional: true }],
+                    formats: {
+                        create: {
+                            intent: 'Ping',
+                            fields: [{ path: '#.id', optional: true }],
+                        },
                     },
                 },
             })
@@ -223,9 +289,11 @@ describe('parseDescriptor', () => {
             parseDescriptor({
                 ...ping,
                 display: {
-                    create: {
-                        intent: 'Ping',
-                        fields: [{ path: 'id', optional: 'yes' }],
+                    formats: {
+                        create: {
+                            intent: 'Ping',
+                            fields: [{ path: '#.id', optional: 'yes' }],
+                        },
                     },
                 },
             })
@@ -234,7 +302,7 @@ describe('parseDescriptor', () => {
 
     it('accepts an interface package ID, and rejects one that is not a package ID', () => {
         const iface = {
-            packageId: ping.context.template.packageId,
+            packageId: ping.context.preparedTransaction.template.packageId,
             moduleName: 'Canton.Internal.Ping',
             entityName: 'Asset',
         }
@@ -242,13 +310,15 @@ describe('parseDescriptor', () => {
             parseDescriptor({
                 ...ping,
                 display: {
-                    exercises: [
-                        {
-                            choice: 'Respond',
-                            intent: 'Respond',
-                            interface: iface,
-                        },
-                    ],
+                    formats: {
+                        exercises: [
+                            {
+                                choice: 'Respond',
+                                intent: 'Respond',
+                                interface: iface,
+                            },
+                        ],
+                    },
                 },
             })
         ).not.toThrow()
@@ -256,22 +326,39 @@ describe('parseDescriptor', () => {
             parseDescriptor({
                 ...ping,
                 display: {
-                    exercises: [
-                        {
-                            choice: 'Respond',
-                            intent: 'Respond',
-                            interface: { ...iface, packageId: '55ba4deb' },
-                        },
-                    ],
+                    formats: {
+                        exercises: [
+                            {
+                                choice: 'Respond',
+                                intent: 'Respond',
+                                interface: { ...iface, packageId: '55ba4deb' },
+                            },
+                        ],
+                    },
                 },
             })
         ).toThrow('packageId')
     })
 
     it('needs create or exercises', () => {
+        expect(() =>
+            parseDescriptor({ ...ping, display: { formats: {} } })
+        ).toThrow('formats needs create or exercises')
         expect(() => parseDescriptor({ ...ping, display: {} })).toThrow(
-            'display needs create or exercises'
+            'display.formats'
         )
+    })
+
+    it('rejects the v1 shape of context and display', () => {
+        expect(() =>
+            parseDescriptor({
+                ...ping,
+                context: ping.context.preparedTransaction,
+            })
+        ).toThrow('context')
+        expect(() =>
+            parseDescriptor({ ...ping, display: ping.display.formats })
+        ).toThrow('display')
     })
 
     it('rejects two entries for the same choice and interface', () => {
@@ -283,18 +370,20 @@ describe('parseDescriptor', () => {
             parseDescriptor({
                 ...ping,
                 display: {
-                    exercises: [
-                        {
-                            choice: 'Respond',
-                            intent: 'Respond',
-                            interface: iface,
-                        },
-                        {
-                            choice: 'Respond',
-                            intent: 'Respond',
-                            interface: iface,
-                        },
-                    ],
+                    formats: {
+                        exercises: [
+                            {
+                                choice: 'Respond',
+                                intent: 'Respond',
+                                interface: iface,
+                            },
+                            {
+                                choice: 'Respond',
+                                intent: 'Respond',
+                                interface: iface,
+                            },
+                        ],
+                    },
                 },
             })
         ).toThrow('the same choice and interface is already described')
@@ -302,34 +391,38 @@ describe('parseDescriptor', () => {
             parseDescriptor({
                 ...ping,
                 display: {
-                    exercises: [
-                        { choice: 'Respond', intent: 'Respond' },
-                        {
-                            choice: 'Respond',
-                            intent: 'Respond through Asset',
-                            interface: iface,
-                        },
-                    ],
+                    formats: {
+                        exercises: [
+                            { choice: 'Respond', intent: 'Respond' },
+                            {
+                                choice: 'Respond',
+                                intent: 'Respond through Asset',
+                                interface: iface,
+                            },
+                        ],
+                    },
                 },
             })
         ).not.toThrow()
-        const packageId = ping.context.template.packageId
+        const packageId = ping.context.preparedTransaction.template.packageId
         expect(() =>
             parseDescriptor({
                 ...ping,
                 display: {
-                    exercises: [
-                        {
-                            choice: 'Respond',
-                            intent: 'Respond',
-                            interface: { ...iface, packageId },
-                        },
-                        {
-                            choice: 'Respond',
-                            intent: 'Respond again',
-                            interface: { ...iface, packageId },
-                        },
-                    ],
+                    formats: {
+                        exercises: [
+                            {
+                                choice: 'Respond',
+                                intent: 'Respond',
+                                interface: { ...iface, packageId },
+                            },
+                            {
+                                choice: 'Respond',
+                                intent: 'Respond again',
+                                interface: { ...iface, packageId },
+                            },
+                        ],
+                    },
                 },
             })
         ).toThrow('the same choice and interface is already described')
@@ -337,18 +430,20 @@ describe('parseDescriptor', () => {
             parseDescriptor({
                 ...ping,
                 display: {
-                    exercises: [
-                        {
-                            choice: 'Respond',
-                            intent: 'Respond',
-                            interface: iface,
-                        },
-                        {
-                            choice: 'Respond',
-                            intent: 'Respond for this package',
-                            interface: { ...iface, packageId },
-                        },
-                    ],
+                    formats: {
+                        exercises: [
+                            {
+                                choice: 'Respond',
+                                intent: 'Respond',
+                                interface: iface,
+                            },
+                            {
+                                choice: 'Respond',
+                                intent: 'Respond for this package',
+                                interface: { ...iface, packageId },
+                            },
+                        ],
+                    },
                 },
             })
         ).not.toThrow()
@@ -361,17 +456,19 @@ describe('parseDescriptor', () => {
                 parseDescriptor({
                     ...ping,
                     display: {
-                        create: {
-                            intent: 'Ping',
-                            fields: [
-                                {
-                                    path: 'id',
-                                    format: 'enum',
-                                    params: {
-                                        $ref: `$.metadata.enums.${name}`,
+                        formats: {
+                            create: {
+                                intent: 'Ping',
+                                fields: [
+                                    {
+                                        path: '#.id',
+                                        format: 'enum',
+                                        params: {
+                                            $ref: `$.metadata.enums.${name}`,
+                                        },
                                     },
-                                },
-                            ],
+                                ],
+                            },
                         },
                     },
                 })
@@ -388,17 +485,19 @@ describe('parseDescriptor', () => {
                     enums: { constructor: { Yes: 'yes' } },
                 },
                 display: {
-                    create: {
-                        intent: 'Ping',
-                        fields: [
-                            {
-                                path: 'id',
-                                format: 'enum',
-                                params: {
-                                    $ref: '$.metadata.enums.constructor',
+                    formats: {
+                        create: {
+                            intent: 'Ping',
+                            fields: [
+                                {
+                                    path: '#.id',
+                                    format: 'enum',
+                                    params: {
+                                        $ref: '$.metadata.enums.constructor',
+                                    },
                                 },
-                            },
-                        ],
+                            ],
+                        },
                     },
                 },
             })
@@ -421,7 +520,7 @@ describe('parseDescriptor', () => {
         const parsed = parseDescriptor({
             ...ping,
             metadata: { ...ping.metadata, enums: named },
-            display: { create: { intent: 'Ping' } },
+            display: { formats: { create: { intent: 'Ping' } } },
         })
         expect(Object.keys(parsed.metadata.enums ?? {})).toEqual([])
 
@@ -429,7 +528,7 @@ describe('parseDescriptor', () => {
         const withTable = parseDescriptor({
             ...ping,
             metadata: { ...ping.metadata, enums: { Side: table } },
-            display: { create: { intent: 'Ping' } },
+            display: { formats: { create: { intent: 'Ping' } } },
         })
         expect(withTable.metadata.enums?.Side).toEqual({ Yes: 'yes' })
     })
@@ -441,29 +540,72 @@ describe('parseDescriptor', () => {
         ['a non-ASCII character', '["café"]'],
         ['a chain of keys and names', '["a"]["b"].c["d"]'],
     ])('accepts a map key path with %s', (_, steps) => {
-        const path = `values${steps}`
+        const path = `#.values${steps}`
         expect(() =>
             parseDescriptor({
                 ...ping,
-                display: { create: { intent: 'Ping', fields: [{ path }] } },
+                display: {
+                    formats: { create: { intent: 'Ping', fields: [{ path }] } },
+                },
             })
         ).not.toThrow()
     })
 
     it.each([
-        ['an unescaped quote', 'values["a"b"]'],
-        ['a bad escape', 'values["a\\xb"]'],
-        ['a raw control character', 'values["a\u0007b"]'],
-        ['an unterminated key', 'values["a'],
-        ['a dot before a key', 'values.["a"]'],
-        ['a leading key', '["a"]'],
+        ['every element', '#.legs[]'],
+        ['one element', '#.legs[0]'],
+        ['an element from the end', '#.legs[-1].amount'],
+        ['a slice', '#.legs[1:3]'],
+        ['a slice without an end', '#.legs[1:]'],
+        ['a slice without a start', '#.legs[:-1]'],
+        ['nested list steps', '#.legs[].amounts[0:2]'],
+        ['a key after an element', '#.legs[0]["a"]'],
+        ['a list step on the exercised contract', '@.contract.legs[0]'],
+    ])('accepts a path with %s', (_, path) => {
+        expect(() =>
+            parseDescriptor({
+                ...ping,
+                display: {
+                    formats: {
+                        exercises: [
+                            {
+                                choice: 'Respond',
+                                intent: 'Ping',
+                                fields: [{ path }],
+                            },
+                        ],
+                    },
+                },
+            })
+        ).not.toThrow()
+    })
+
+    it.each([
+        ['an unescaped quote', '#.values["a"b"]'],
+        ['a bad escape', '#.values["a\\xb"]'],
+        ['a raw control character', '#.values["a\u0007b"]'],
+        ['an unterminated key', '#.values["a'],
+        ['a dot before a key', '#.values.["a"]'],
+        ['a leading key', '#.["a"]'],
+        ['no root', 'values'],
+        ['a leading list step', '#.[0]'],
+        ['a dot before a list step', '#.legs.[0]'],
+        ['an empty slice', '#.legs[:]'],
+        ['minus zero', '#.legs[-0]'],
+        ['a leading zero', '#.legs[01]'],
+        ['a non-integer index', '#.legs[a]'],
+        ['an unterminated list step', '#.legs[0'],
+        ['two colons', '#.legs[1:2:3]'],
+        ['a step after a container value', '@.signatories[0]'],
     ])('rejects a path with %s', (_, path) => {
         expect(() =>
             parseDescriptor({
                 ...ping,
-                display: { create: { intent: 'Ping', fields: [{ path }] } },
+                display: {
+                    formats: { create: { intent: 'Ping', fields: [{ path }] } },
+                },
             })
-        ).toThrow('display.create.fields.0.path')
+        ).toThrow('display.formats.create.fields.0.path')
     })
 
     it.each(['', ' ', '\t\n'])('rejects blank display text %j', (text) => {
@@ -479,17 +621,19 @@ describe('parseDescriptor', () => {
         expect(() =>
             parseDescriptor({
                 ...ping,
-                display: { create: { intent: 'Ping {id}' } },
+                display: { formats: { create: { intent: 'Ping {id}' } } },
             })
-        ).toThrow('display.create.intent')
+        ).toThrow('display.formats.create.intent')
         expect(() =>
             parseDescriptor({
                 ...ping,
                 display: {
-                    create: {
-                        intent: 'Ping',
-                        interpolatedIntent: 'Ping {id}',
-                        fields: [{ path: 'id' }],
+                    formats: {
+                        create: {
+                            intent: 'Ping',
+                            interpolatedIntent: 'Ping {#.id}',
+                            fields: [{ path: '#.id' }],
+                        },
                     },
                 },
             })

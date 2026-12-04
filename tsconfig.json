@@ -174,9 +174,6 @@
             "path": "./core/signing-dsrv"
         },
         {
-            "path": "./core/tx-clear-signing-lib"
-        },
-        {
             "path": "./core/tx-clear-signing"
         }
     ]

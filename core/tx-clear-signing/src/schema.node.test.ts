@@ -1,7 +1,7 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import schema from '@canton-network/core-tx-clear-signing-lib/canton-clear-signing-v1.schema.json'
+import schema from '@canton-network/core-clear-signing-lib/canton-clear-signing.schema.json'
 import addFormats from 'ajv-formats'
 import Ajv2020 from 'ajv/dist/2020.js'
 import { describe, expect, it } from 'vitest'
@@ -14,6 +14,7 @@ import {
     parseDescriptor,
     parseDescriptorText,
     PATH_PATTERN,
+    SCHEMA_ID,
 } from './descriptor.ts'
 import {
     EXERCISE_ONLY_CONTAINER_FIELDS,
@@ -22,6 +23,7 @@ import {
 import {
     ED25519_PUBLIC_KEY_PATTERN,
     ED25519_SIGNATURE_PATTERN,
+    SIGNATURE_SCHEME,
 } from './signature.ts'
 import { parseJsonStrict } from './strict-json.ts'
 
@@ -40,6 +42,12 @@ const invalid = import.meta.glob('../examples/descriptors/invalid/*.json', {
     import: 'default',
     query: '?raw',
 }) as Record<string, string>
+// The schema checks only the root of a path, and cannot relate a placeholder to its field, so it
+// accepts these. A processor must reject them.
+const beyondSchema = import.meta.glob(
+    '../examples/descriptors/invalid/beyond-schema/*.json',
+    { eager: true, import: 'default' }
+) as Record<string, unknown>
 
 const ajv = new Ajv2020({
     allErrors: true,
@@ -80,21 +88,35 @@ describe('schema conformance', () => {
         }
     })
 
+    it.each(Object.entries(beyondSchema))(
+        'leaves %s to the parser',
+        (name, json) => {
+            expect(validate(json), name).toBe(true)
+            expect(() => parseDescriptor(json)).toThrow()
+        }
+    )
+
     it('accepts an optional interface package ID', () => {
         const json = {
             ...ping,
             display: {
-                exercises: [
-                    {
-                        choice: 'Respond',
-                        intent: 'Respond to ping',
-                        interface: {
-                            packageId: ping.context.template.packageId,
-                            moduleName: ping.context.template.moduleName,
-                            entityName: 'Ping',
+                formats: {
+                    exercises: [
+                        {
+                            choice: 'Respond',
+                            intent: 'Respond to ping',
+                            interface: {
+                                packageId:
+                                    ping.context.preparedTransaction.template
+                                        .packageId,
+                                moduleName:
+                                    ping.context.preparedTransaction.template
+                                        .moduleName,
+                                entityName: 'Ping',
+                            },
                         },
-                    },
-                ],
+                    ],
+                },
             },
         }
         expect(validate(json), JSON.stringify(validate.errors)).toBe(true)
@@ -118,11 +140,11 @@ describe('schema conformance', () => {
         expect(entry?.publicKey?.pattern).toBe(
             ED25519_PUBLIC_KEY_PATTERN.source
         )
-        expect(entry).not.toHaveProperty('scheme.const')
+        expect(entry).toHaveProperty('scheme.const', SIGNATURE_SCHEME)
         expect(entry).not.toHaveProperty('hashAlgorithm.const')
     })
 
-    it('accepts a scheme other than ed25519', () => {
+    it('rejects a scheme other than ed25519', () => {
         const json = {
             ...ping,
             signatures: [
@@ -134,8 +156,20 @@ describe('schema conformance', () => {
                 },
             ],
         }
+        expect(validate(json)).toBe(false)
+        expect(() => parseDescriptor(json)).toThrow('signatures.0.scheme')
+    })
+
+    it('does not pin the value of $schema', () => {
+        // A processor reads `$schema` before it validates, and ignores a schema it does not support.
+        const json = {
+            ...ping,
+            $schema:
+                'https://example.org/canton-clear-signing/9.9.9/schema.json',
+        }
         expect(validate(json), JSON.stringify(validate.errors)).toBe(true)
-        expect(() => parseDescriptor(json)).not.toThrow()
+        expect(() => parseDescriptor(json)).toThrow('unsupported schema')
+        expect((schema as { $id?: string }).$id).toBe(SCHEMA_ID)
     })
 
     it('accepts a descriptor with no signatures', () => {

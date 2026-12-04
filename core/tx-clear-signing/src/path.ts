@@ -3,7 +3,10 @@
 
 import type { Value } from '@canton-network/core-ledger-proto'
 
-/** The prefix of a path that reads the exercised contract's create argument. */
+/** The root of a path into the create argument, or the choice argument of an exercise. */
+export const ARGUMENT_PREFIX = '#.'
+
+/** The root of a path into the create argument of the contract an exercise acts on. */
 export const CONTRACT_PREFIX = '@.contract.'
 
 /** Container fields of the prepared transaction, shared by create and exercise. */
@@ -42,18 +45,6 @@ export type ContainerFields =
           choiceObservers: readonly string[]
           consuming: boolean
       })
-
-/**
- * The name of a container path such as `@.contractId`. `@.contract.<path>` is not one: that prefix
- * reads the exercised contract.
- */
-export function containerFieldName(path: string): string | undefined {
-    if (!path.startsWith('@.') || path.startsWith(CONTRACT_PREFIX)) {
-        return undefined
-    }
-    const name = path.slice(2)
-    return /^[A-Za-z_][A-Za-z0-9_]*$/.test(name) ? name : undefined
-}
 
 /**
  * The value a container path names. An exercise-only field on a create, or an unknown name, fails.
@@ -112,7 +103,18 @@ function contractIdValue(id: string): Value {
     return { sum: { oneofKind: 'contractId', contractId: id } }
 }
 
-export type Step = { kind: 'name'; name: string } | { kind: 'key'; key: string }
+/** One step of a data path, after its root. */
+export type Step =
+    | { kind: 'name'; name: string }
+    | { kind: 'key'; key: string }
+    | { kind: 'index'; index: number }
+    | { kind: 'all' }
+    | { kind: 'slice'; start?: number; end?: number }
+
+/** A parsed path: a data root and its steps, or a container value of the prepared transaction. */
+export type Path =
+    | { kind: 'data'; root: 'argument' | 'contract'; steps: Step[] }
+    | { kind: 'container'; name: string }
 
 export class PathError extends Error {
     constructor(message: string) {
@@ -122,34 +124,102 @@ export class PathError extends Error {
 }
 
 const NAME = /^[A-Za-z_][A-Za-z0-9_]*/
+// "0", or an optional minus, then a digit from 1 to 9 and further digits. "-0" is not an int.
+const INT = /^(?:0|-?[1-9][0-9]*)/
 
 /**
- * Parses a path into its steps. The path starts at the value it is resolved against; `@.contract.`
- * is stripped by the caller, which also picks that value.
+ * Parses a path. A data path starts at `#.` or `@.contract.` and is followed by a name and further
+ * steps: `.name`, `["key"]`, `[]`, `[n]` or a slice `[a:b]` with at least one bound. A container
+ * path is `@.` and a name, with no further steps. Whether the container name exists, and on which
+ * node, is checked when the path is resolved and when the descriptor is validated.
+ *
+ * @throws PathError when the path does not follow the syntax
  */
-export function parsePath(path: string): Step[] {
-    const steps: Step[] = []
-    let pos = 0
-    for (;;) {
-        const name = NAME.exec(path.slice(pos))?.[0]
-        if (name === undefined) {
-            throw new PathError(`invalid path '${path}' at offset ${pos}`)
+export function parsePath(path: string): Path {
+    if (path.startsWith(ARGUMENT_PREFIX)) {
+        return dataPath(path, 'argument', ARGUMENT_PREFIX.length)
+    }
+    if (path.startsWith(CONTRACT_PREFIX)) {
+        return dataPath(path, 'contract', CONTRACT_PREFIX.length)
+    }
+    if (path.startsWith('@.')) {
+        const name = path.slice(2)
+        if (NAME.exec(name)?.[0] === name) {
+            return { kind: 'container', name }
         }
-        steps.push({ kind: 'name', name })
-        pos += name.length
-        while (path.startsWith('["', pos)) {
+    }
+    throw new PathError(
+        `invalid path '${path}': it starts with '#.', '@.contract.' or names an '@.' value`
+    )
+}
+
+function dataPath(
+    path: string,
+    root: 'argument' | 'contract',
+    start: number
+): Path {
+    const steps: Step[] = []
+    let pos = start
+    const first = NAME.exec(path.slice(pos))?.[0]
+    if (first === undefined) {
+        throw invalidAt(path, pos)
+    }
+    steps.push({ kind: 'name', name: first })
+    pos += first.length
+    while (pos < path.length) {
+        if (path[pos] === '.') {
+            const name = NAME.exec(path.slice(pos + 1))?.[0]
+            if (name === undefined) throw invalidAt(path, pos + 1)
+            steps.push({ kind: 'name', name })
+            pos += 1 + name.length
+        } else if (path.startsWith('["', pos)) {
             const end = quotedKeyEnd(path, pos + 1)
             steps.push({ kind: 'key', key: mapKey(path, pos + 1, end) })
             pos = end + 2
+        } else if (path[pos] === '[') {
+            const close = path.indexOf(']', pos)
+            if (close < 0) throw invalidAt(path, pos)
+            steps.push(listStep(path, pos + 1, close))
+            pos = close + 1
+        } else {
+            throw invalidAt(path, pos)
         }
-        if (pos === path.length) {
-            return steps
-        }
-        if (path[pos] !== '.') {
-            throw new PathError(`invalid path '${path}' at offset ${pos}`)
-        }
-        pos++
     }
+    return { kind: 'data', root, steps }
+}
+
+function invalidAt(path: string, pos: number): PathError {
+    return new PathError(`invalid path '${path}' at offset ${pos}`)
+}
+
+// The text between `[` and `]`: empty, an int, or a slice with at least one bound.
+function listStep(path: string, start: number, end: number): Step {
+    const inner = path.slice(start, end)
+    if (inner === '') return { kind: 'all' }
+    const colon = inner.indexOf(':')
+    if (colon < 0) {
+        return { kind: 'index', index: intAt(path, start, inner) }
+    }
+    const from = inner.slice(0, colon)
+    const to = inner.slice(colon + 1)
+    if (from === '' && to === '') {
+        throw new PathError(
+            `invalid path '${path}': a slice needs at least one bound`
+        )
+    }
+    return {
+        kind: 'slice',
+        ...(from !== '' && { start: intAt(path, start, from) }),
+        ...(to !== '' && { end: intAt(path, start + colon + 1, to) }),
+    }
+}
+
+function intAt(path: string, pos: number, text: string): number {
+    const n = Number(text)
+    if (INT.exec(text)?.[0] !== text || !Number.isSafeInteger(n)) {
+        throw invalidAt(path, pos)
+    }
+    return n
 }
 
 // Returns the offset of the closing quote of the JSON string starting at `start`, which must be
@@ -179,40 +249,94 @@ function mapKey(path: string, start: number, end: number): string {
     throw new PathError(`invalid map key in '${path}'`)
 }
 
-export interface Resolved {
-    value: Value
-    /**
-     * Set when a record has no field labelled as the path names. The ledger leaves trailing `None`
-     * fields out of a record, and upgrades only append optional fields, so such a field is taken to
-     * be `None`. A mistyped path looks the same.
-     */
-    absentField?: string
+/** Whether a path can select several values: it has a `[]` or a slice step. */
+export function selectsMany(path: Path): boolean {
+    return (
+        path.kind === 'data' &&
+        path.steps.some((s) => s.kind === 'all' || s.kind === 'slice')
+    )
 }
+
+/**
+ * One value a path selects, or why it cannot be selected. `indices` holds the index, in its list, of
+ * the element each `[]` or slice step selected on the way, outermost first.
+ */
+export type Selected =
+    | {
+          indices: number[]
+          value: Value
+          /**
+           * Set when a record has no field labelled as the path names. The ledger leaves trailing
+           * `None` fields out of a record, and upgrades only append optional fields, so such a
+           * field is taken to be `None`. A mistyped path looks the same.
+           */
+          absentField?: string
+      }
+    | { indices: number[]; error: PathError }
 
 const NONE: Value = { sum: { oneofKind: 'optional', optional: {} } }
 
 /**
- * Resolves the steps of a path against a Daml value. A name step selects a record field by label, or
- * the payload of a variant with that constructor. `Some` is unwrapped at every step. A `None` at any
- * step, or a record field that is not in the record, resolves the whole path to `None`; for a
- * missing field, `absentField` is set. A final `length` step on a list or text map yields its number
- * of elements as an int64.
- *
- * @throws PathError when a step does not resolve
+ * Resolves the steps of a data path against a Daml value. A name step selects a record field by
+ * label, or the payload of a variant with that constructor. `Some` is unwrapped at every step, list
+ * elements included. A `None` at any step, or a record field that is not in the record, makes the
+ * value `None`; for a missing field, `absentField` is set. A final `length` step on a list or text
+ * map yields its number of elements as an int64. `[n]` selects one element, counting from the end
+ * when negative. `[]` and a slice select several, so the result has one entry per selected element,
+ * in list order, and is empty when none is selected. A step that fails gives an entry with an
+ * `error`, which does not stop the other elements.
  */
-export function resolvePath(root: Value, steps: Step[]): Resolved {
-    let current = root
-    for (const [i, step] of steps.entries()) {
+export function resolvePath(root: Value, steps: readonly Step[]): Selected[] {
+    return resolveFrom(root, steps, 0, [])
+}
+
+function resolveFrom(
+    start: Value,
+    steps: readonly Step[],
+    from: number,
+    indices: number[]
+): Selected[] {
+    let current = start
+    for (let i = from; i < steps.length; i++) {
+        const step = steps[i]
         const v = unwrapSome(current)
         if (isNone(v)) {
-            return { value: NONE }
+            return [{ indices, value: NONE }]
         }
         if (step.kind === 'name' && lacksField(v, step.name)) {
-            return { value: NONE, absentField: step.name }
+            return [{ indices, value: NONE, absentField: step.name }]
         }
-        current = applyStep(v, step, i === steps.length - 1)
+        try {
+            if (step.kind === 'all' || step.kind === 'slice') {
+                const elements = listElements(v, step)
+                return selectedIndices(elements.length, step).flatMap((n) =>
+                    resolveFrom(present(elements[n]), steps, i + 1, [
+                        ...indices,
+                        n,
+                    ])
+                )
+            }
+            current = applyStep(v, step, i === steps.length - 1)
+        } catch (err) {
+            if (!(err instanceof PathError)) throw err
+            return [{ indices, error: err }]
+        }
     }
-    return { value: unwrapSome(current) }
+    return [{ indices, value: unwrapSome(current) }]
+}
+
+function selectedIndices(
+    length: number,
+    step: Extract<Step, { kind: 'all' | 'slice' }>
+): number[] {
+    if (step.kind === 'all') {
+        return Array.from({ length }, (_, n) => n)
+    }
+    const clamp = (bound: number) =>
+        Math.min(length, Math.max(0, bound < 0 ? length + bound : bound))
+    const start = clamp(step.start ?? 0)
+    const end = clamp(step.end ?? length)
+    return Array.from({ length: Math.max(0, end - start) }, (_, n) => start + n)
 }
 
 function lacksField(v: Value, name: string): boolean {
@@ -226,7 +350,11 @@ export function isNone(v: Value): boolean {
     return v.sum.oneofKind === 'optional' && !v.sum.optional.value
 }
 
-function applyStep(v: Value, step: Step, isLast: boolean): Value {
+function applyStep(
+    v: Value,
+    step: Exclude<Step, { kind: 'all' | 'slice' }>,
+    isLast: boolean
+): Value {
     const sum = v.sum
     switch (step.kind) {
         case 'key': {
@@ -241,8 +369,42 @@ function applyStep(v: Value, step: Step, isLast: boolean): Value {
             }
             return present(entry.value)
         }
+        case 'index': {
+            const elements = listElements(v, step)
+            const n = step.index < 0 ? elements.length + step.index : step.index
+            if (n < 0 || n >= elements.length) {
+                throw new PathError(
+                    `index ${step.index} is outside a list of ${elements.length}`
+                )
+            }
+            return present(elements[n])
+        }
         case 'name':
             return selectName(v, step.name, isLast)
+    }
+}
+
+function listElements(v: Value, step: Step): readonly Value[] {
+    if (v.sum.oneofKind !== 'list') {
+        throw new PathError(
+            `list step '${showStep(step)}' applied to ${describeKind(v)}`
+        )
+    }
+    return v.sum.list.elements
+}
+
+function showStep(step: Step): string {
+    switch (step.kind) {
+        case 'all':
+            return '[]'
+        case 'index':
+            return `[${step.index}]`
+        case 'slice':
+            return `[${step.start ?? ''}:${step.end ?? ''}]`
+        case 'key':
+            return JSON.stringify([step.key])
+        case 'name':
+            return step.name
     }
 }
 
@@ -250,7 +412,7 @@ function selectName(v: Value, name: string, isLast: boolean): Value {
     const sum = v.sum
     switch (sum.oneofKind) {
         case 'record': {
-            // resolvePath handles a missing field before it gets here
+            // resolveFrom handles a missing field before it gets here
             const field = sum.record.fields.find((f) => f.label === name)
             return present(field?.value)
         }

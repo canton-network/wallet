@@ -1,6 +1,7 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import type { TemplateRef } from '@canton-network/core-clear-signing-lib'
 import {
     PreparedTransaction,
     type Create,
@@ -8,7 +9,6 @@ import {
     type Identifier,
     type Value,
 } from '@canton-network/core-ledger-proto'
-import type { TemplateRef } from '@canton-network/core-tx-clear-signing-lib'
 
 import { fromBase64 } from './bytes.ts'
 import { ClearSignError, causeMessage } from './errors.ts'
@@ -35,11 +35,11 @@ export interface ContractSet {
 }
 
 function malformed(message: string, cause?: unknown): ClearSignError {
-    return new ClearSignError('MALFORMED_TRANSACTION', message, cause)
+    return new ClearSignError('MALFORMED_PAYLOAD', message, cause)
 }
 
 // Unknown fields could carry content the user is never shown, so decoding refuses them.
-/** @throws ClearSignError `MALFORMED_TRANSACTION` when the bytes are not a prepared transaction. */
+/** @throws ClearSignError `MALFORMED_PAYLOAD` when the bytes are not a prepared transaction. */
 export function decode(tx: string): PreparedTransaction {
     try {
         return PreparedTransaction.fromBinary(fromBase64(tx), {
@@ -57,7 +57,7 @@ export function decode(tx: string): PreparedTransaction {
  * The root nodes of the transaction, in order. A root that is not a create or an exercise is
  * returned as `other`, so one such root does not stop the others being described.
  *
- * @throws ClearSignError `MALFORMED_TRANSACTION` when the transaction has no tree
+ * @throws ClearSignError `MALFORMED_PAYLOAD` when the transaction has no tree
  */
 export function rootNodes(tx: PreparedTransaction): RootNode[] {
     const transaction = tx.transaction

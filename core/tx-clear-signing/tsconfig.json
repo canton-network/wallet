@@ -10,7 +10,7 @@
             "path": "../ledger-proto"
         },
         {
-            "path": "../tx-clear-signing-lib"
+            "path": "../clear-signing-lib"
         },
         {
             "path": "../tx-hashing"

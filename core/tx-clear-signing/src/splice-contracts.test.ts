@@ -5,8 +5,8 @@
 // optionals, tuples, maps and V1/V2 interface choices with the same name. Each test pins what the
 // wallet shows, including the fields that fail.
 
+import type { OperationDescription } from '@canton-network/core-clear-signing-lib'
 import { HashingSchemeVersion } from '@canton-network/core-ledger-proto'
-import type { OperationDescription } from '@canton-network/core-tx-clear-signing-lib'
 import { computePreparedTransactionHash } from '@canton-network/core-tx-hashing'
 import { describe, expect, it } from 'vitest'
 

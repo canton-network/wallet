@@ -1,7 +1,7 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import type { ClearSigningResult } from '@canton-network/core-tx-clear-signing-lib'
+import type { ClearSigningResult } from '@canton-network/core-clear-signing-lib'
 import type { ParsedTransactionInfo } from '@canton-network/core-tx-visualizer'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import {
@@ -487,8 +487,11 @@ export const ClearSigningFailed: Story = {
 export const ClearSignedComplete: Story = {
     args: {
         clearSigning: {
+            // Complete: described, and no row has an error.
             operations: clearSigning.operations.filter(
-                (op) => op.status === 'described'
+                (op) =>
+                    op.status === 'described' &&
+                    op.fields.every((f) => 'value' in f)
             ),
         },
     },

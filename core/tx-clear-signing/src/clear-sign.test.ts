@@ -1,6 +1,7 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import type { SigningPayload } from '@canton-network/core-clear-signing-lib'
 import {
     Exercise,
     PreparedTransaction,
@@ -23,8 +24,9 @@ import {
     choiceOf,
     described,
     encode,
-    hashEither,
     intentText,
+    payloadClaiming,
+    payloadOf,
     isComplete,
     rootNodeType,
     shown,
@@ -37,12 +39,16 @@ import { MISMATCH_INTENT, clearSign } from './clear-sign.ts'
 import {
     DescriptorError,
     parseDescriptor,
+    SCHEMA_ID,
     type Descriptor,
 } from './descriptor.ts'
 import { decode } from './roots.ts'
 import { signDescriptor } from './signature.ts'
 import { signWithReferenceKey } from './testing/reference-key.ts'
 const ping = parseDescriptor(pingJson)
+// The opening of a descriptor bound to the Ping template, for descriptor texts written by hand.
+const SCHEMA = JSON.stringify(SCHEMA_ID)
+const CONTEXT = JSON.stringify(ping.context)
 const ALICE =
     'v1-01-alice::1220ee2624190834dddf28f194685acee8f00cbde9ee0d211dae277f4d799884f289'
 const PING_ID = '04d887dd-15b8-4954-8b79-a853811ce7cf'
@@ -122,9 +128,8 @@ describe('clearSign', () => {
         )
         await expect(
             clearSign({
-                preparedTransaction: tx,
+                payload: payloadClaiming(tx, 'bm90LWEgaGFzaA=='),
                 descriptors: [],
-                preparedTransactionHash: 'bm90LWEgaGFzaA==',
             })
         ).rejects.toMatchObject({
             code: 'HASH_UNVERIFIABLE',
@@ -138,7 +143,7 @@ describe('clearSign', () => {
             operations: [
                 {
                     kind: 'create',
-                    template: ping.context.template,
+                    template: ping.context.preparedTransaction.template,
                     descriptor: PING_DESCRIPTOR,
                     status: 'described',
                     // Text read from the transaction is quoted, so it cannot pass as wording.
@@ -201,7 +206,7 @@ describe('clearSign', () => {
     it('reports an exercise without an operation as undescribed', async () => {
         const createsOnly = parseDescriptor({
             ...pingJson,
-            display: { create: pingJson.display.create },
+            display: { formats: { create: pingJson.display.formats.create } },
         })
         const [op] = (await described(encode(exercisePing()), [createsOnly]))
             .operations
@@ -413,17 +418,21 @@ describe('clearSign', () => {
             const viaAsset = parseDescriptor({
                 ...pingJson,
                 display: {
-                    exercises: pingJson.display.exercises.map((entry) =>
-                        entry.choice === 'Respond'
-                            ? {
-                                  ...entry,
-                                  interface: {
-                                      moduleName: 'Canton.Internal.Ping',
-                                      entityName: 'Asset',
-                                  },
-                              }
-                            : entry
-                    ),
+                    formats: {
+                        exercises: pingJson.display.formats.exercises.map(
+                            (entry) =>
+                                entry.choice === 'Respond'
+                                    ? {
+                                          ...entry,
+                                          interface: {
+                                              moduleName:
+                                                  'Canton.Internal.Ping',
+                                              entityName: 'Asset',
+                                          },
+                                      }
+                                    : entry
+                        ),
+                    },
                 },
             })
             const [op] = (await described(encode(exercisePing()), [viaAsset]))
@@ -497,11 +506,11 @@ describe('clearSign', () => {
         expect(result.operations[0]).toMatchObject({
             status: 'unfilled',
             intent: MISMATCH_INTENT,
-            reason: "placeholder '{anyone}' failed: 'anyone' is None",
+            reason: "placeholder '{#.anyone}' failed: '#.anyone' is None",
             fields: [
                 { value: `"${PING_ID}"` },
                 { value: ALICE },
-                { error: "'anyone' is None" },
+                { error: "'#.anyone' is None" },
             ],
         })
     })
@@ -544,8 +553,8 @@ describe('clearSign', () => {
         const plain = vectorDescriptor('Plain', {
             create: {
                 intent: 'Create a plain contract',
-                interpolatedIntent: 'Create a plain contract for {owner}',
-                fields: [{ path: 'owner', format: 'party' }],
+                interpolatedIntent: 'Create a plain contract for {#.owner}',
+                fields: [{ path: '#.owner', format: 'party' }],
             },
             exercises: [
                 {
@@ -571,8 +580,8 @@ describe('clearSign', () => {
         const plain = vectorDescriptor('Plain', {
             create: {
                 intent: 'Create a plain contract',
-                interpolatedIntent: 'Create a plain contract for {owner}',
-                fields: [{ path: 'owner', format: 'party' }],
+                interpolatedIntent: 'Create a plain contract for {#.owner}',
+                fields: [{ path: '#.owner', format: 'party' }],
             },
         })
         const result = await described(createAndExercise.preparedTransaction, [
@@ -593,9 +602,10 @@ describe('clearSign', () => {
                 {
                     choice: 'NestedCreates',
                     intent: 'Create nested contracts',
-                    interpolatedIntent: 'Create contracts {depth} levels deep',
+                    interpolatedIntent:
+                        'Create contracts {#.depth} levels deep',
                     fields: [
-                        { path: 'depth', label: 'Depth', format: 'number' },
+                        { path: '#.depth', label: 'Depth', format: 'number' },
                     ],
                 },
             ],
@@ -616,34 +626,34 @@ describe('clearSign', () => {
                 create: {
                     intent: 'All kinds',
                     fields: [
-                        { path: 'values.boolValue', format: 'boolean' },
-                        { path: 'values.int64Value', format: 'number' },
-                        { path: 'values.numericValue', format: 'number' },
-                        { path: 'values.textValue', format: 'string' },
-                        { path: 'values.timestampValue', format: 'dateTime' },
-                        { path: 'values.dateValue', format: 'dateTime' },
-                        { path: 'values.partyValue', format: 'party' },
+                        { path: '#.values.boolValue', format: 'boolean' },
+                        { path: '#.values.int64Value', format: 'number' },
+                        { path: '#.values.numericValue', format: 'number' },
+                        { path: '#.values.textValue', format: 'string' },
+                        { path: '#.values.timestampValue', format: 'dateTime' },
+                        { path: '#.values.dateValue', format: 'dateTime' },
+                        { path: '#.values.partyValue', format: 'party' },
                         {
-                            path: 'values.contractIdValue',
+                            path: '#.values.contractIdValue',
                             format: 'contractId',
                         },
-                        { path: 'values.optionalValue', format: 'number' },
-                        { path: 'values.listValue', format: 'raw' },
-                        { path: 'values.textMapValue', format: 'raw' },
-                        { path: 'values.genMapValue', format: 'raw' },
-                        { path: 'values.recordValue.name', format: 'string' },
+                        { path: '#.values.optionalValue', format: 'number' },
+                        { path: '#.values.listValue', format: 'raw' },
+                        { path: '#.values.textMapValue', format: 'raw' },
+                        { path: '#.values.genMapValue', format: 'raw' },
+                        { path: '#.values.recordValue.name', format: 'string' },
                         {
-                            path: 'values.variantValue.Circle',
+                            path: '#.values.variantValue.Circle',
                             format: 'number',
                         },
-                        { path: 'values.variantValue', format: 'raw' },
+                        { path: '#.values.variantValue', format: 'raw' },
                         {
-                            path: 'values.enumValue',
+                            path: '#.values.enumValue',
                             format: 'enum',
                             params: { $ref: '$.metadata.enums.color' },
                         },
-                        { path: 'values.recordValue' },
-                        { path: 'values.unitValue', format: 'raw' },
+                        { path: '#.values.recordValue' },
+                        { path: '#.values.unitValue', format: 'raw' },
                     ],
                 },
             },
@@ -680,13 +690,13 @@ describe('clearSign', () => {
             create: {
                 intent: 'Maps',
                 interpolatedIntent:
-                    'alpha is {textMap["alpha"]} of {textMap.length} entries; inner is {nestedMap["outer"]["inner"]}',
+                    'alpha is {#.textMap["alpha"]} of {#.textMap.length} entries; inner is {#.nestedMap["outer"]["inner"]}',
                 fields: [
-                    { path: 'textMap["alpha"]', format: 'number' },
-                    { path: 'textMap.length', format: 'number' },
-                    { path: 'nestedMap["outer"]["inner"]', format: 'string' },
-                    { path: 'genMap.length', format: 'number' },
-                    { path: 'textMap["missing"]', format: 'number' },
+                    { path: '#.textMap["alpha"]', format: 'number' },
+                    { path: '#.textMap.length', format: 'number' },
+                    { path: '#.nestedMap["outer"]["inner"]', format: 'string' },
+                    { path: '#.genMap.length', format: 'number' },
+                    { path: '#.textMap["missing"]', format: 'number' },
                 ],
             },
         })
@@ -708,11 +718,11 @@ describe('clearSign', () => {
             create: {
                 intent: 'Variants',
                 interpolatedIntent:
-                    '{colors.length} colors, the first is {colors.Red}',
+                    '{#.colors.length} colors, the first is {#.colors.Red}',
                 fields: [
-                    { path: 'colors.length', format: 'number' },
-                    { path: 'colors.Red', format: 'string' },
-                    { path: 'colors', format: 'raw' },
+                    { path: '#.colors.length', format: 'number' },
+                    { path: '#.colors.Red', format: 'string' },
+                    { path: '#.colors', format: 'raw' },
                 ],
             },
         })
@@ -724,7 +734,7 @@ describe('clearSign', () => {
         expect(result.operations[0]).toMatchObject({
             status: 'unfilled',
             intent: MISMATCH_INTENT,
-            reason: "placeholder '{colors.Red}' failed: 'Red' applied to list",
+            reason: "placeholder '{#.colors.Red}' failed: 'Red' applied to list",
             fields: [
                 { value: '2' },
                 { error: "'Red' applied to list" },
@@ -738,7 +748,7 @@ describe('clearSign', () => {
         const wrongFormat = vectorDescriptor('Plain', {
             create: {
                 intent: 'Plain',
-                fields: [{ path: 'owner', format: 'string' }],
+                fields: [{ path: '#.owner', format: 'string' }],
             },
         })
         const [op] = (
@@ -822,9 +832,11 @@ describe('clearSign', () => {
         const descriptor = parseDescriptor({
             ...pingJson,
             display: {
-                create: {
-                    intent: 'Ping',
-                    fields: [{ path: 'initiator', format: 'party' }],
+                formats: {
+                    create: {
+                        intent: 'Ping',
+                        fields: [{ path: '#.initiator', format: 'party' }],
+                    },
                 },
             },
         })
@@ -845,10 +857,12 @@ describe('clearSign', () => {
                 name: `Ping${FILLER}`,
             },
             display: {
-                create: {
-                    intent: `Ping${RLO}`,
-                    interpolatedIntent: `Ping${RLO} {id}`,
-                    fields: [{ path: 'id', format: 'string' }],
+                formats: {
+                    create: {
+                        intent: `Ping${RLO}`,
+                        interpolatedIntent: `Ping${RLO} {#.id}`,
+                        fields: [{ path: '#.id', format: 'string' }],
+                    },
                 },
             },
         })
@@ -863,7 +877,7 @@ describe('clearSign', () => {
 
         const stable = parseDescriptor({
             ...pingJson,
-            display: { create: { intent: `Ping${RLO}` } },
+            display: { formats: { create: { intent: `Ping${RLO}` } } },
         })
         const [plain] = (await described(builtinPingCreate, [stable]))
             .operations
@@ -872,12 +886,10 @@ describe('clearSign', () => {
 
     it('reports a descriptor with no trusted signature as unverified', async () => {
         const { signatures: _removed, ...unsigned } = pingJson
-        const hash = await hashEither(builtinPingCreate)
         const [op] = (
             await clearSign({
-                preparedTransaction: builtinPingCreate,
+                payload: await payloadOf(builtinPingCreate),
                 descriptors: [JSON.stringify(unsigned)],
-                preparedTransactionHash: hash,
             })
         ).operations
         expect(op).toMatchObject({
@@ -899,9 +911,8 @@ describe('clearSign', () => {
         )
         const [untrusted] = (
             await clearSign({
-                preparedTransaction: builtinPingCreate,
+                payload: await payloadOf(builtinPingCreate),
                 descriptors: [JSON.stringify(foreign)],
-                preparedTransactionHash: hash,
             })
         ).operations
         expect(untrusted).toMatchObject({
@@ -913,12 +924,11 @@ describe('clearSign', () => {
 
     it('reports a descriptor nested beyond the parser as invalid, not as a crash', async () => {
         const deep = '['.repeat(1_000_000) + ']'.repeat(1_000_000)
-        const text = `{"context":{"template":${JSON.stringify(ping.context.template)}},"deep":${deep}}`
+        const text = `{"$schema":${SCHEMA},"context":${CONTEXT},"deep":${deep}}`
         const [op] = (
             await clearSign({
-                preparedTransaction: builtinPingCreate,
+                payload: await payloadOf(builtinPingCreate),
                 descriptors: [text],
-                preparedTransactionHash: await hashEither(builtinPingCreate),
             })
         ).operations
         expect(op).toMatchObject({
@@ -932,12 +942,11 @@ describe('clearSign', () => {
     it('escapes a bidirectional character in an invalid reason', async () => {
         const rlo = String.fromCodePoint(0x202e)
         const key = JSON.stringify(`bad${rlo}name`)
-        const text = `{"context":{"template":${JSON.stringify(ping.context.template)}},${key}:1,${key}:2}`
+        const text = `{"$schema":${SCHEMA},"context":${CONTEXT},${key}:1,${key}:2}`
         const [op] = (
             await clearSign({
-                preparedTransaction: builtinPingCreate,
+                payload: await payloadOf(builtinPingCreate),
                 descriptors: [text],
-                preparedTransactionHash: await hashEither(builtinPingCreate),
             })
         ).operations
         expect(op?.status).toBe('invalid')
@@ -960,9 +969,8 @@ describe('clearSign', () => {
         signatures[0] = { ...entry, [`note${rlo}`]: 'x' }
         const [op] = (
             await clearSign({
-                preparedTransaction: builtinPingCreate,
+                payload: await payloadOf(builtinPingCreate),
                 descriptors: [JSON.stringify(signed)],
-                preparedTransactionHash: await hashEither(builtinPingCreate),
             })
         ).operations
         expect(op?.status).toBe('unverified')
@@ -971,13 +979,11 @@ describe('clearSign', () => {
     })
 
     it('reports a duplicate key on the root it binds to', async () => {
-        const template = JSON.stringify(ping.context.template)
-        const text = `{"context":{"template":${template}},"context":{"template":${template}},"metadata":{"version":"1.0.0","publisher":"t","name":"n"},"display":{"create":{"intent":"Ping"}}}`
+        const text = `{"$schema":${SCHEMA},"context":${CONTEXT},"context":${CONTEXT},"metadata":{"version":"1.0.0","publisher":"t","name":"n"},"display":{"formats":{"create":{"intent":"Ping"}}}}`
         const [op] = (
             await clearSign({
-                preparedTransaction: builtinPingCreate,
+                payload: await payloadOf(builtinPingCreate),
                 descriptors: [text],
-                preparedTransactionHash: await hashEither(builtinPingCreate),
             })
         ).operations
         expect(op).toMatchObject({
@@ -990,27 +996,27 @@ describe('clearSign', () => {
     })
 
     it('ignores a duplicate-key descriptor that binds to no root', async () => {
-        const other =
-            '{"context":{"template":{"packageId":"aa","moduleName":"M","entityName":"Other"}},"context":{"template":{"packageId":"aa","moduleName":"M","entityName":"Other"}}}'
+        const elsewhere =
+            '{"preparedTransaction":{"template":{"packageId":"aa","moduleName":"M","entityName":"Other"}}}'
+        const other = `{"$schema":${SCHEMA},"context":${elsewhere},"context":${elsewhere}}`
         const result = await clearSign({
-            preparedTransaction: builtinPingCreate,
+            payload: await payloadOf(builtinPingCreate),
             descriptors: [
                 other,
                 JSON.stringify(await signWithReferenceKey(ping)),
             ],
-            preparedTransactionHash: await hashEither(builtinPingCreate),
         })
         expect(isComplete(result)).toBe(true)
     })
 
     it('reports an unsigned malformed descriptor as unverified', async () => {
         const { signatures: _removed, ...unsigned } = pingJson
-        const hash = await hashEither(builtinPingCreate)
         const [op] = (
             await clearSign({
-                preparedTransaction: builtinPingCreate,
-                descriptors: [JSON.stringify({ ...unsigned, display: {} })],
-                preparedTransactionHash: hash,
+                payload: await payloadOf(builtinPingCreate),
+                descriptors: [
+                    JSON.stringify({ ...unsigned, display: { formats: {} } }),
+                ],
             })
         ).operations
         expect(op).toMatchObject({
@@ -1023,20 +1029,21 @@ describe('clearSign', () => {
         const other = {
             ...pingJson,
             context: {
-                template: {
-                    ...pingJson.context.template,
-                    entityName: 'Other',
+                preparedTransaction: {
+                    template: {
+                        ...pingJson.context.preparedTransaction.template,
+                        entityName: 'Other',
+                    },
                 },
             },
             signatures: [],
         }
         const result = await clearSign({
-            preparedTransaction: builtinPingCreate,
+            payload: await payloadOf(builtinPingCreate),
             descriptors: [
                 JSON.stringify(other),
                 JSON.stringify(await signWithReferenceKey(ping)),
             ],
-            preparedTransactionHash: await hashEither(builtinPingCreate),
         })
         expect(isComplete(result)).toBe(true)
     })
@@ -1045,15 +1052,17 @@ describe('clearSign', () => {
         const { signatures: _removed, ...unsigned } = pingJson
         await expect(
             clearSign({
-                preparedTransaction: builtinPingCreate,
+                payload: payloadClaiming(builtinPingCreate, 'bm90LWEgaGFzaA=='),
                 descriptors: [JSON.stringify(unsigned)],
-                preparedTransactionHash: 'bm90LWEgaGFzaA==',
             })
         ).rejects.toMatchObject({ code: 'HASH_MISMATCH' })
     })
 
     it('reports an invalid descriptor on the root it binds to', async () => {
-        const invalid = { ...pingJson, display: {} } as unknown as Descriptor
+        const invalid = {
+            ...pingJson,
+            display: { formats: {} },
+        } as unknown as Descriptor
         const result = await described(builtinPingCreate, [invalid])
         expect(isComplete(result)).toBe(false)
         expect(result.operations[0]).toMatchObject({
@@ -1064,7 +1073,7 @@ describe('clearSign', () => {
         // An invalid descriptor's metadata is not shown as a claim of authorship.
         expect(result.operations[0]).not.toHaveProperty('descriptor')
         expect(result.operations[0]?.reason).toContain(
-            'display needs create or exercises'
+            'formats needs create or exercises'
         )
     })
 
@@ -1082,9 +1091,8 @@ describe('clearSign', () => {
     it('rejects a transaction that does not have the expected hash', async () => {
         await expect(
             clearSign({
-                preparedTransaction: builtinPingCreate,
+                payload: payloadClaiming(builtinPingCreate, 'bm90LWEgaGFzaA=='),
                 descriptors: [JSON.stringify(ping)],
-                preparedTransactionHash: 'bm90LWEgaGFzaA==',
             })
         ).rejects.toMatchObject({ code: 'HASH_MISMATCH' })
     })
@@ -1109,22 +1117,24 @@ describe('clearSign', () => {
             context: pingJson.context,
             metadata: pingJson.metadata,
             display: {
-                exercises: [
-                    {
-                        choice: 'Respond',
-                        intent: 'Respond to ping',
-                        interpolatedIntent:
-                            'Contract {@.contractId} on {@.synchronizerId}, consuming {@.consuming}',
-                        fields: [
-                            { path: '@.contractId', format: 'contractId' },
-                            { path: '@.actingParties', format: 'raw' },
-                            { path: '@.consuming', format: 'boolean' },
-                            { path: '@.synchronizerId', format: 'string' },
-                            { path: '@.choiceObservers', format: 'raw' },
-                            { path: '@.actAs', format: 'raw' },
-                        ],
-                    },
-                ],
+                formats: {
+                    exercises: [
+                        {
+                            choice: 'Respond',
+                            intent: 'Respond to ping',
+                            interpolatedIntent:
+                                'Contract {@.contractId} on {@.synchronizerId}, consuming {@.consuming}',
+                            fields: [
+                                { path: '@.contractId', format: 'contractId' },
+                                { path: '@.actingParties', format: 'raw' },
+                                { path: '@.consuming', format: 'boolean' },
+                                { path: '@.synchronizerId', format: 'string' },
+                                { path: '@.choiceObservers', format: 'raw' },
+                                { path: '@.actAs', format: 'raw' },
+                            ],
+                        },
+                    ],
+                },
             },
         })
         const [op] = (await described(encode(tx), [descriptor])).operations
@@ -1154,12 +1164,14 @@ describe('clearSign', () => {
             context: pingJson.context,
             metadata: pingJson.metadata,
             display: {
-                create: {
-                    intent: 'Create',
-                    fields: [
-                        { path: '@.signatories', format: 'raw' },
-                        { path: '@.contractId', format: 'contractId' },
-                    ],
+                formats: {
+                    create: {
+                        intent: 'Create',
+                        fields: [
+                            { path: '@.signatories', format: 'raw' },
+                            { path: '@.contractId', format: 'contractId' },
+                        ],
+                    },
                 },
             },
         })
@@ -1182,9 +1194,13 @@ describe('clearSign', () => {
                 context: pingJson.context,
                 metadata: pingJson.metadata,
                 display: {
-                    create: {
-                        intent: 'Create',
-                        fields: [{ path: '@.consuming', format: 'boolean' }],
+                    formats: {
+                        create: {
+                            intent: 'Create',
+                            fields: [
+                                { path: '@.consuming', format: 'boolean' },
+                            ],
+                        },
                     },
                 },
             })
@@ -1197,9 +1213,8 @@ describe('clearSign', () => {
         const unseeded = encode(tx)
         await expect(
             clearSign({
-                preparedTransaction: unseeded,
+                payload: payloadClaiming(unseeded, 'bm90LWEgaGFzaA=='),
                 descriptors: [JSON.stringify(ping)],
-                preparedTransactionHash: 'bm90LWEgaGFzaA==',
             })
         ).rejects.toMatchObject({
             code: 'HASH_UNVERIFIABLE',
@@ -1223,19 +1238,19 @@ describe('optional fields', () => {
         const result = await describeAllKinds(
             [
                 {
-                    path: 'values.optionalValue',
+                    path: '#.values.optionalValue',
                     label: 'Optional',
                     format: 'number',
                     optional: true,
                 },
                 {
-                    path: 'values.missingValue',
+                    path: '#.values.missingValue',
                     label: 'Missing',
                     format: 'number',
                     optional: true,
                 },
             ],
-            'It is {values.optionalValue}; missing is {values.missingValue}'
+            'It is {#.values.optionalValue}; missing is {#.values.missingValue}'
         )
         const [op] = result.operations
         expect(op?.fields).toEqual([
@@ -1249,7 +1264,7 @@ describe('optional fields', () => {
     it('fails an optional whose format does not accept the value', async () => {
         const result = await describeAllKinds([
             {
-                path: 'values.optionalValue',
+                path: '#.values.optionalValue',
                 format: 'string',
                 optional: true,
             },
@@ -1262,14 +1277,14 @@ describe('optional fields', () => {
 
     it('fails a missing field that is not marked optional, and falls back', async () => {
         const result = await describeAllKinds(
-            [{ path: 'values.missingValue', format: 'number' }],
-            'It is {values.missingValue}'
+            [{ path: '#.values.missingValue', format: 'number' }],
+            'It is {#.values.missingValue}'
         )
         const [op] = result.operations
         expect(op?.status).toBe('unfilled')
         expect(op?.intent).toBe(MISMATCH_INTENT)
         expect(op?.reason).toBe(
-            "placeholder '{values.missingValue}' failed: 'missingValue' is not in the transaction"
+            "placeholder '{#.values.missingValue}' failed: 'missingValue' is not in the transaction"
         )
         expect(shown(op?.fields[0])).toBe(
             "'missingValue' is not in the transaction"
@@ -1285,7 +1300,7 @@ describe('optional fields', () => {
                     intent: 'All kinds',
                     fields: [
                         {
-                            path: 'values.enumValue',
+                            path: '#.values.enumValue',
                             format: 'enum',
                             params: { $ref: '$.metadata.enums.color' },
                         },
@@ -1298,8 +1313,191 @@ describe('optional fields', () => {
             await described(allValues.preparedTransaction, [descriptor])
         ).operations
         expect(op?.fields[0]).toEqual({
-            label: 'values.enumValue',
+            label: '#.values.enumValue',
             value: 'green',
         })
+    })
+})
+
+describe('the payload', () => {
+    it('rejects a payload kind it does not support', async () => {
+        const payload = {
+            ...(await payloadOf(builtinPingCreate)),
+            kind: 'ethereum-transaction',
+        } as unknown as SigningPayload
+        await expect(
+            clearSign({ payload, descriptors: [] })
+        ).rejects.toMatchObject({
+            code: 'UNSUPPORTED_PAYLOAD',
+            message: expect.stringContaining('ethereum-transaction'),
+        })
+    })
+
+    it('rejects a hashing scheme it does not support before it checks the hash', async () => {
+        const payload = {
+            ...payloadClaiming(builtinPingCreate, 'bm90LWEgaGFzaA=='),
+            hashingSchemeVersion: 'HASHING_SCHEME_VERSION_UNSPECIFIED',
+        } as unknown as SigningPayload
+        await expect(
+            clearSign({ payload, descriptors: [] })
+        ).rejects.toMatchObject({ code: 'UNSUPPORTED_PAYLOAD' })
+    })
+
+    it('hashes under the scheme the payload names, and no other', async () => {
+        // The fixture's own hash is its V2 hash, as hex.
+        const v2Hash = btoa(
+            String.fromCharCode(
+                ...(createAndExercise.expected.hash.match(/../g) ?? []).map(
+                    (byte) => Number.parseInt(byte, 16)
+                )
+            )
+        )
+        const asV2 = payloadClaiming(
+            createAndExercise.preparedTransaction,
+            v2Hash,
+            'HASHING_SCHEME_VERSION_V2'
+        )
+        const { operations } = await clearSign({
+            payload: asV2,
+            descriptors: [],
+        })
+        expect(operations.length).toBeGreaterThan(0)
+        await expect(
+            clearSign({
+                payload: {
+                    ...asV2,
+                    hashingSchemeVersion: 'HASHING_SCHEME_VERSION_V3',
+                },
+                descriptors: [],
+            })
+        ).rejects.toMatchObject({ code: 'HASH_MISMATCH' })
+    })
+})
+
+describe('the $schema of a descriptor', () => {
+    it('ignores a descriptor without $schema, rather than finding it invalid', async () => {
+        const { $schema: _removed, ...schemaless } = pingJson
+        const [op] = (await described(builtinPingCreate, [schemaless]))
+            .operations
+        expect(op).toMatchObject({ status: 'undescribed' })
+        expect(op).not.toHaveProperty('reason')
+    })
+
+    it('ignores a descriptor of another schema, so it cannot clash with one it supports', async () => {
+        const v1 = {
+            $schema: 'https://example.org/canton-clear-signing/v1/schema.json',
+            context: { template: ping.context.preparedTransaction.template },
+            metadata: pingJson.metadata,
+            display: pingJson.display.formats,
+        }
+        const [alone] = (await described(builtinPingCreate, [v1])).operations
+        expect(alone).toMatchObject({ status: 'undescribed' })
+
+        const [both] = (await described(builtinPingCreate, [v1, ping]))
+            .operations
+        expect(both).toMatchObject({
+            status: 'described',
+            descriptor: PING_DESCRIPTOR,
+        })
+    })
+
+    it('ignores a descriptor text that does not parse and names no schema', async () => {
+        const result = await clearSign({
+            payload: await payloadOf(builtinPingCreate),
+            descriptors: [
+                'not json',
+                JSON.stringify(await signWithReferenceKey(ping)),
+            ],
+        })
+        expect(isComplete(result)).toBe(true)
+    })
+})
+
+describe('list fields', () => {
+    const describeList = async (
+        fields: unknown[],
+        interpolatedIntent?: string
+    ) => {
+        const descriptor = vectorDescriptor('AllKinds', {
+            create: { intent: 'All kinds', interpolatedIntent, fields },
+        })
+        const [op] = (
+            await described(allValues.preparedTransaction, [descriptor])
+        ).operations
+        return op
+    }
+
+    it('gives one row per element, labelled with its index', async () => {
+        const op = await describeList([
+            { path: '#.values.listValue[]', label: 'Item', format: 'string' },
+        ])
+        expect(op?.status).toBe('described')
+        expect(op?.fields).toEqual([
+            { label: 'Item [0]', value: '"first"' },
+            { label: 'Item [1]', value: '"second"' },
+        ])
+    })
+
+    it('labels the rows with the path when the field has no label', async () => {
+        const op = await describeList([
+            { path: '#.values.listValue[1:]', format: 'string' },
+        ])
+        expect(op?.fields).toEqual([
+            { label: '#.values.listValue[1:] [1]', value: '"second"' },
+        ])
+    })
+
+    it('gives one row [] when the path selects no element', async () => {
+        const op = await describeList([
+            { path: '#.values.listValue[5:]', label: 'Rest', format: 'string' },
+        ])
+        expect(op?.fields).toEqual([{ label: 'Rest', value: '[]' }])
+    })
+
+    it('fills a placeholder from one element', async () => {
+        const op = await describeList(
+            [
+                {
+                    path: '#.values.listValue[-1]',
+                    label: 'Last',
+                    format: 'string',
+                },
+            ],
+            'The last is {#.values.listValue[-1]}'
+        )
+        expect(op).toMatchObject({
+            status: 'described',
+            intent: 'The last is "second"',
+            fields: [{ label: 'Last', value: '"second"' }],
+        })
+    })
+
+    it('fails each row its format does not accept, and stays described', async () => {
+        const op = await describeList([
+            { path: '#.values.listValue[]', label: 'Item', format: 'number' },
+        ])
+        expect(op?.status).toBe('described')
+        expect(op?.fields).toEqual([
+            {
+                label: 'Item [0]',
+                error: "format 'number' does not accept text",
+            },
+            {
+                label: 'Item [1]',
+                error: "format 'number' does not accept text",
+            },
+        ])
+    })
+
+    it('fails a list step on a text map', async () => {
+        const op = await describeList([
+            { path: '#.values.textMapValue[]', label: 'Entries' },
+        ])
+        expect(op?.fields).toEqual([
+            {
+                label: 'Entries',
+                error: "list step '[]' applied to textMap",
+            },
+        ])
     })
 })

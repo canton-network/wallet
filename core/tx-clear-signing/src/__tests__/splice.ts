@@ -52,7 +52,12 @@ export async function rebind(
     const copy = {
         ...descriptor,
         context: {
-            template: { ...descriptor.context.template, packageId },
+            preparedTransaction: {
+                template: {
+                    ...descriptor.context.preparedTransaction.template,
+                    packageId,
+                },
+            },
         },
     }
     delete copy.signatures

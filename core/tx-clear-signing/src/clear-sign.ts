@@ -1,23 +1,25 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import {
+    SigningPayloadKind,
+    type ClearSigner,
+    type ClearSigningResult,
+    type ClearSignRequest,
+    type DescribedField,
+    type OperationDescription,
+    type TemplateRef,
+} from '@canton-network/core-clear-signing-lib'
 import type {
     Identifier,
     Metadata,
     Value,
 } from '@canton-network/core-ledger-proto'
-import type {
-    ClearSigner,
-    ClearSigningResult,
-    ClearSignRequest,
-    DescribedField,
-    OperationDescription,
-    TemplateRef,
-} from '@canton-network/core-tx-clear-signing-lib'
 
 import {
     DescriptorError,
     parseDescriptor,
+    SCHEMA_ID,
     type Descriptor,
     type Exercise,
     type Field,
@@ -30,17 +32,17 @@ import {
     sanitize,
     type EnumTables,
 } from './format.ts'
-import { hashesTo } from './hash.ts'
+import { hashesTo, hashingScheme } from './hash.ts'
 import { parseIntent } from './intent.ts'
 import {
-    CONTRACT_PREFIX,
-    containerFieldName,
     containerValue,
     isNone,
     parsePath,
     PathError,
     resolvePath,
     type ContainerFields,
+    type Path,
+    type Selected,
 } from './path.ts'
 import {
     contractArgument,
@@ -63,26 +65,42 @@ export const MISMATCH_INTENT = 'The descriptor does not match this transaction.'
  * Describes each root node of a prepared transaction with the descriptor bound to its template.
  * Child nodes are consequences of their root's choice, which the root's descriptor words.
  *
- * A descriptor binds to a root by package ID, module and entity. Descriptors that bind to no root
- * are ignored. A bound descriptor is used only when every signature on it verifies against
- * {@link TRUSTED_KEYS}, the keys bundled from `trusted-keys.json`. Otherwise that root is
- * `unverified` and its wording is not shown. The description is only as trustworthy as its binding
- * to what is signed, so the transaction is described only when it hashes to `expectedHash`.
+ * A descriptor whose `$schema` is missing or is not {@link SCHEMA_ID} is ignored. A descriptor
+ * binds to a root by package ID, module and entity. Descriptors that bind to no root are ignored. A
+ * bound descriptor is used only when every signature on it verifies against {@link TRUSTED_KEYS},
+ * the keys bundled from `trusted-keys.json`. Otherwise that root is `unverified` and its wording is
+ * not shown. The description is only as trustworthy as its binding to what is signed, so the
+ * transaction is described only when it hashes to `preparedTransactionHash` under
+ * `hashingSchemeVersion`.
  *
- * @throws ClearSignError `HASH_MISMATCH` when the transaction does not hash to
- * `preparedTransactionHash`, `HASH_UNVERIFIABLE` when it cannot be hashed, and
- * `MALFORMED_TRANSACTION` when it hashes and cannot be read
+ * @throws ClearSignError `UNSUPPORTED_PAYLOAD` when the payload is not a
+ * `canton-prepared-transaction` or names a hashing scheme that is not supported, `HASH_MISMATCH`
+ * when the transaction does not hash to `preparedTransactionHash`, `HASH_UNVERIFIABLE` when it
+ * cannot be hashed, and `MALFORMED_PAYLOAD` when it hashes and cannot be read
  */
 export async function clearSign({
-    preparedTransaction: tx,
-    preparedTransactionHash: expectedHash,
+    payload,
     descriptors,
 }: ClearSignRequest): Promise<ClearSigningResult> {
-    const matches = await hashesTo(tx, expectedHash)
+    // Checked at run time too: a JavaScript caller, or a newer interface, can pass another kind.
+    const kind: unknown = (payload as { kind?: unknown } | undefined)?.kind
+    if (kind !== SigningPayloadKind.CantonPreparedTransaction) {
+        throw new ClearSignError(
+            'UNSUPPORTED_PAYLOAD',
+            `payload kind ${JSON.stringify(kind)} is not supported; expected '${SigningPayloadKind.CantonPreparedTransaction}'`
+        )
+    }
+    const {
+        preparedTransaction: tx,
+        preparedTransactionHash: expectedHash,
+        hashingSchemeVersion,
+    } = payload
+    const scheme = hashingScheme(hashingSchemeVersion)
+    const matches = await hashesTo(tx, expectedHash, scheme)
     if (!matches) {
         throw new ClearSignError(
             'HASH_MISMATCH',
-            `prepared transaction does not hash to '${expectedHash}'`
+            `prepared transaction does not hash to '${expectedHash}' under ${hashingSchemeVersion}`
         )
     }
     const prepared = decode(tx)
@@ -118,6 +136,9 @@ async function bindDescriptors(
     )
     const bindings = new Map<string, Binding>()
     for (const text of descriptors) {
+        // `$schema` is read first. A descriptor of another schema, or of none, is ignored rather
+        // than invalid, so one list can hold descriptors for several schemas and payload kinds.
+        if (!supportsSchema(lenientJson(text))) continue
         let json: unknown
         try {
             json = parseJsonStrict(text)
@@ -152,6 +173,10 @@ function setBinding(
     bindings.set(key, binding)
 }
 
+function supportsSchema(json: unknown): boolean {
+    return (json as { $schema?: unknown } | null)?.$schema === SCHEMA_ID
+}
+
 function lenientJson(text: string): unknown {
     try {
         return JSON.parse(text)
@@ -174,17 +199,38 @@ async function bind(json: unknown): Promise<Binding> {
 
 /**
  * The template a descriptor text names, read leniently: it is found even when the text does not
- * parse strictly or the document is invalid. Undefined when no template can be read.
+ * parse strictly, the document is invalid or its schema is not supported. Undefined when no
+ * template can be read. A descriptor stored under the earlier v1 schema names its template at
+ * `context.template`, which is read too, so such a descriptor can still be found and removed.
  */
 export function readDescriptorTemplate(text: string): TemplateRef | undefined {
-    return readTemplate(lenientJson(text))
+    const json = lenientJson(text)
+    return readTemplate(json) ?? templateFields(legacyTemplate(json))
 }
 
-/** `context.template`, read leniently, so an invalid descriptor can still be bound and reported. */
+/**
+ * `context.preparedTransaction.template`, read leniently, so an invalid descriptor can still be
+ * bound and reported.
+ */
 function readTemplate(json: unknown): TemplateRef | undefined {
-    const template = (
-        json as { context?: { template?: Record<string, unknown> } } | null
-    )?.context?.template
+    return templateFields(
+        (
+            json as {
+                context?: {
+                    preparedTransaction?: { template?: unknown }
+                }
+            } | null
+        )?.context?.preparedTransaction?.template
+    )
+}
+
+function legacyTemplate(json: unknown): unknown {
+    return (json as { context?: { template?: unknown } } | null)?.context
+        ?.template
+}
+
+function templateFields(value: unknown): TemplateRef | undefined {
+    const template = value as Record<string, unknown> | null | undefined
     const packageId = nonEmpty(template?.packageId)
     const moduleName = nonEmpty(template?.moduleName)
     const entityName = nonEmpty(template?.entityName)
@@ -248,11 +294,12 @@ function describeNode(
         ...generic,
         descriptor: descriptorInfo(descriptor),
     }
+    const { formats } = descriptor.display
     const operation =
         node.kind === 'create'
-            ? descriptor.display.create
+            ? formats.create
             : exerciseEntry(
-                  descriptor.display.exercises,
+                  formats.exercises,
                   node.exercise.choiceId,
                   header.kind === 'exercise' ? header.interface : undefined
               )
@@ -484,11 +531,13 @@ function describeOperation(
     enums: EnumTables
 ): Pick<OperationDescription, 'status' | 'intent' | 'reason' | 'fields'> {
     const declared = op.fields ?? []
-    const fields = declared.map((f) => describeField(f, args, enums))
+    const rows = declared.map((f) => describeField(f, args, enums))
+    const fields = rows.flat()
     if (op.interpolatedIntent === undefined) {
         return { status: 'described', intent: sanitize(op.intent), fields }
     }
-    const byPath = new Map(declared.map((f, i) => [f.path, fields[i]]))
+    // A placeholder names a field that selects one value, so that field has exactly one row.
+    const byPath = new Map(declared.map((f, i) => [f.path, rows[i]?.[0]]))
     const intent = interpolate(op.interpolatedIntent, byPath)
     if (intent === undefined) {
         return {
@@ -535,52 +584,92 @@ function interpolate(
     return intent
 }
 
+/**
+ * The rows of a field. A path that selects one value gives one row. A path with `[]` or a slice
+ * gives one row per selected element, labelled with the element's index in each list it was
+ * selected from, such as `Amount [0][2]`, or one row whose value is `[]` when it selects none.
+ */
 function describeField(
     field: Field,
     args: Arguments,
     enums: EnumTables
-): DescribedField {
-    const label = sanitize(field.label ?? field.path)
+): DescribedField[] {
+    const label = field.label ?? field.path
+    let path: Path
     try {
-        return { label, value: fieldValue(field, args, enums) }
+        path = parsePath(field.path)
+    } catch (err) {
+        return [row(label, () => rethrow(err))]
+    }
+    if (path.kind === 'container') {
+        const { name } = path
+        return [
+            row(label, () =>
+                formatValue(containerValue(name, args.container), field, enums)
+            ),
+        ]
+    }
+    const start = path.root === 'contract' ? args.contract : args.argument
+    if (!start) {
+        return [
+            row(label, () => {
+                throw new PathError(
+                    `'${field.path}' has no value to start from`
+                )
+            }),
+        ]
+    }
+    const selected = resolvePath(start, path.steps)
+    if (selected.length === 0) {
+        return [{ label: sanitize(label), value: '[]' }]
+    }
+    return selected.map((s) =>
+        row(indexedLabel(label, s.indices), () =>
+            selectedValue(s, field, enums)
+        )
+    )
+}
+
+function indexedLabel(label: string, indices: readonly number[]): string {
+    if (indices.length === 0) return label
+    return `${label} ${indices.map((n) => `[${n}]`).join('')}`
+}
+
+/** A row with the value `value` returns, or with the error it throws when it is a field failure. */
+function row(label: string, value: () => string): DescribedField {
+    const shown = sanitize(label)
+    try {
+        return { label: shown, value: value() }
     } catch (err) {
         if (!(err instanceof PathError || err instanceof FormatError)) throw err
-        return { label, error: sanitize(err.message) }
+        return { label: shown, error: sanitize(err.message) }
     }
 }
 
+function rethrow(err: unknown): never {
+    throw err
+}
+
 /**
- * Resolves and formats a field. `None`, whether the ledger kept it or left the field out, fails the
- * field unless it is `optional`; then it is shown as `None`. A mistyped path looks the same as a
- * field the ledger left out.
+ * Formats one selected value. `None`, whether the ledger kept it or left the field out, fails the
+ * row unless the field is `optional`; then it is shown as `None`. A mistyped path looks the same as
+ * a field the ledger left out.
  */
-function fieldValue(field: Field, args: Arguments, enums: EnumTables): string {
-    const container = containerFieldName(field.path)
-    if (container !== undefined) {
-        return formatValue(
-            containerValue(container, args.container),
-            field,
-            enums
-        )
-    }
-    const readsContract = field.path.startsWith(CONTRACT_PREFIX)
-    const start = readsContract ? args.contract : args.argument
-    if (!start) {
-        throw new PathError(`'${field.path}' has no value to start from`)
-    }
-    const path = readsContract
-        ? field.path.slice(CONTRACT_PREFIX.length)
-        : field.path
-    const resolved = resolvePath(start, parsePath(path))
-    if (!isNone(resolved.value)) {
-        return formatValue(resolved.value, field, enums)
+function selectedValue(
+    selected: Selected,
+    field: Field,
+    enums: EnumTables
+): string {
+    if ('error' in selected) throw selected.error
+    if (!isNone(selected.value)) {
+        return formatValue(selected.value, field, enums)
     }
     if (field.optional) {
         return 'None'
     }
     throw new PathError(
-        resolved.absentField === undefined
+        selected.absentField === undefined
             ? `'${field.path}' is None`
-            : `'${resolved.absentField}' is not in the transaction`
+            : `'${selected.absentField}' is not in the transaction`
     )
 }

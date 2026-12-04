@@ -10,7 +10,7 @@ import { BaseElement } from '@canton-network/core-wallet-ui-components'
 import { css, html, nothing } from 'lit'
 import { customElement, state } from 'lit/decorators.js'
 
-import '../index'
+import '../index.ts'
 import {
     addDescriptor,
     listDescriptors,
@@ -323,12 +323,17 @@ export class UserUiDescriptors extends BaseElement {
                 version?: string
                 publisher?: string
             }
-            context?: { template?: Descriptor['context']['template'] }
-            display?: { create?: unknown; exercises?: unknown }
+            context?: {
+                preparedTransaction?: {
+                    template?: Descriptor['context']['preparedTransaction']['template']
+                }
+            }
+            display?: { formats?: { create?: unknown; exercises?: unknown } }
         }
         const metadata = shown.metadata
-        const template = shown.context?.template
-        const exercises = shown.display?.exercises
+        const template = shown.context?.preparedTransaction?.template
+        const formats = shown.display?.formats
+        const exercises = formats?.exercises
         const choices = Array.isArray(exercises)
             ? exercises.flatMap((entry) => {
                   const label = choiceLabel(entry)
@@ -358,9 +363,7 @@ export class UserUiDescriptors extends BaseElement {
                     <dt>Package</dt>
                     <dd class="identifier">${template?.packageId ?? ''}</dd>
                     <dt>Create</dt>
-                    <dd>
-                        ${shown.display?.create ? 'described' : 'not described'}
-                    </dd>
+                    <dd>${formats?.create ? 'described' : 'not described'}</dd>
                     <dt>Choices</dt>
                     <dd class="identifier">
                         ${choices.length ? choices.join(', ') : 'none'}

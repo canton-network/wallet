@@ -10,6 +10,8 @@ import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { SigningPayloadKind } from '@canton-network/core-clear-signing-lib'
+
 import { builtinPingCreate } from '../src/__tests__/fixtures/ping.ts'
 import { clearSign } from '../src/index.ts'
 
@@ -18,6 +20,9 @@ const ping = readFileSync(resolve(here, 'descriptors/ping.json'), 'utf8')
 
 /** Base64 prepared transaction, as `/v2/interactive-submission/prepare` returns it. */
 export const preparedTransaction = builtinPingCreate
+
+/** The scheme `preparedTransactionHash` is computed under, as prepare returns it. */
+export const hashingSchemeVersion = 'HASHING_SCHEME_VERSION_V3'
 
 /** The hash of `preparedTransaction`. `clearSign` describes it only when it hashes to this. */
 export const preparedTransactionHash =
@@ -28,9 +33,13 @@ export const intent =
 
 export function describePing() {
     return clearSign({
-        preparedTransaction: preparedTransaction,
+        payload: {
+            kind: SigningPayloadKind.CantonPreparedTransaction,
+            preparedTransaction,
+            preparedTransactionHash,
+            hashingSchemeVersion,
+        },
         descriptors: [ping],
-        preparedTransactionHash: preparedTransactionHash,
     })
 }
 

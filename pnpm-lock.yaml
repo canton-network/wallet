@@ -1732,12 +1732,12 @@ importers:
 
   core/tx-clear-signing:
     dependencies:
+      '@canton-network/core-clear-signing-lib':
+        specifier: 'workspace:'
+        version: link:../clear-signing-lib
       '@canton-network/core-ledger-proto':
         specifier: 'workspace:'
         version: link:../ledger-proto
-      '@canton-network/core-tx-clear-signing-lib':
-        specifier: 'workspace:'
-        version: link:../tx-clear-signing-lib
       '@canton-network/core-tx-hashing':
         specifier: 'workspace:'
         version: link:../tx-hashing
@@ -1772,24 +1772,6 @@ importers:
       vite:
         specifier: 'catalog:'
         version: 8.4.0(@types/node@25.9.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)
-      vitest:
-        specifier: 'catalog:'
-        version: 5.1.2(@types/node@25.9.12)(@vitest/browser-playwright@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(vite@8.4.0(@types/node@25.9.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
-
-  core/tx-clear-signing-lib:
-    devDependencies:
-      '@types/node':
-        specifier: 'catalog:'
-        version: 25.9.12
-      '@vitest/coverage-v8':
-        specifier: 'catalog:'
-        version: 5.1.2(@vitest/browser@5.1.2)(vitest@5.1.2)
-      tsdown:
-        specifier: 'catalog:'
-        version: 0.23.7(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.31(@typescript/typescript6@6.0.2))(oxc-resolver@11.24.2)(tsx@4.23.15)
-      typescript:
-        specifier: 'catalog:'
-        version: '@typescript/typescript6@6.0.2'
       vitest:
         specifier: 'catalog:'
         version: 5.1.2(@types/node@25.9.12)(@vitest/browser-playwright@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(vite@8.4.0(@types/node@25.9.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
@@ -2262,12 +2244,12 @@ importers:
 
   core/wallet-ui-components:
     dependencies:
+      '@canton-network/core-clear-signing-lib':
+        specifier: 'workspace:'
+        version: link:../clear-signing-lib
       '@canton-network/core-rpc-errors':
         specifier: 'workspace:'
         version: link:../rpc-errors
-      '@canton-network/core-tx-clear-signing-lib':
-        specifier: 'workspace:'
-        version: link:../tx-clear-signing-lib
       '@canton-network/core-tx-visualizer':
         specifier: 'workspace:'
         version: link:../tx-visualizer
@@ -3261,6 +3243,9 @@ importers:
 
   wallet-gateway/remote:
     dependencies:
+      '@canton-network/core-clear-signing-lib':
+        specifier: 'workspace:'
+        version: link:../../core/clear-signing-lib
       '@canton-network/core-ledger-client':
         specifier: 'workspace:'
         version: link:../../core/ledger-client
@@ -3306,9 +3291,6 @@ importers:
       '@canton-network/core-tx-clear-signing':
         specifier: 'workspace:'
         version: link:../../core/tx-clear-signing
-      '@canton-network/core-tx-clear-signing-lib':
-        specifier: 'workspace:'
-        version: link:../../core/tx-clear-signing-lib
       '@canton-network/core-tx-hashing':
         specifier: 'workspace:'
         version: link:../../core/tx-hashing

@@ -1,10 +1,10 @@
 # @canton-network/core-tx-clear-signing
 
-Describes a Canton prepared transaction in words, before it is signed. `clearSign` takes the prepared-transaction bytes, the hash the user is asked to approve, and any number of clear-signing descriptors. It returns one operation per root node, in root order. A descriptor can word a create or an exercise. Every other root is still returned.
+Describes a Canton prepared transaction in words, before it is signed. `clearSign` takes a `canton-prepared-transaction` signing payload (the prepared-transaction bytes, the hash the user is asked to approve, and the hashing scheme of that hash) and any number of clear-signing descriptors. It returns one operation per root node, in root order. A descriptor can word a create or an exercise. Every other root is still returned.
 
-This package implements `ClearSigner`, the interface of [@canton-network/core-tx-clear-signing-lib](../tx-clear-signing-lib/README.md). That package defines the types of the request, the result and the errors, and the meta-schema of the descriptor. This README describes how this implementation behaves, including the choices the interface leaves to an implementation: which signatures it trusts, and what it checks beyond the schema.
+This package implements `ClearSigner`, the interface of [@canton-network/core-clear-signing-lib](../clear-signing-lib/README.md). That package defines the types of the request, the result and the errors, and the meta-schema of the descriptor, and its README is the specification of the descriptor. This README describes how this implementation behaves, including the choices the interface leaves to an implementation: which signatures it trusts, and what it checks beyond the schema.
 
-A descriptor is one JSON document bound to one Daml template, by package ID, module and entity. It has a stable sentence, an optional sentence with placeholders, and typed fields. The format is the v1 Canton Clear Signing Descriptor, modelled on ERC-7730, and is described under [The descriptor document](#the-descriptor-document).
+A descriptor is one JSON document bound to one Daml template, by package ID, module and entity. It has a stable sentence, an optional sentence with placeholders, and typed fields. The format is the 0.1.0 Canton Clear Signing Descriptor, modelled on ERC-7730, and is described under [The descriptor document](#the-descriptor-document).
 
 ## Example descriptors
 
@@ -59,23 +59,23 @@ Other Splice roots:
 - [otc-trade-proposal.json](examples/descriptors/splice/otc-trade-proposal.json) — `Splice.Testing.Apps.TradingApp:OTCTradeProposal`.
 - [batching-utility.json](examples/descriptors/splice/batching-utility.json) — `Splice.Util.Token.Wallet.BatchingUtilityV2:BatchingUtility`.
 
-[examples/descriptors/invalid](examples/descriptors/invalid) holds descriptors the schema rejects. The parser rejects each of them too. The file name is the rejection. The tests run every example through the schema and through the parser `clearSign` uses.
+[examples/descriptors/invalid](examples/descriptors/invalid) holds descriptors the schema rejects. The parser rejects each of them too. [examples/descriptors/invalid/beyond-schema](examples/descriptors/invalid/beyond-schema) holds descriptors the schema accepts and the parser rejects, because the schema checks only the root of a path and cannot relate a placeholder to its field. The file name is the rejection. The tests run every example through the schema and through the parser `clearSign` uses.
 
 ## The descriptor document
 
-A descriptor is one JSON object. [canton-clear-signing-v1.schema.json](../tx-clear-signing-lib/canton-clear-signing-v1.schema.json), in `@canton-network/core-tx-clear-signing-lib`, is the specification of that object. Every field the schema defines is described there. This section is the map of the document: what the top-level keys are, and what each one holds. [examples/descriptors/ping.json](examples/descriptors/ping.json) is a complete example.
+A descriptor is one JSON object. [canton-clear-signing.schema.json](../clear-signing-lib/canton-clear-signing.schema.json), in `@canton-network/core-clear-signing-lib`, checks its structure, and [that package's README](../clear-signing-lib/README.md#the-meta-schema) is the specification. This section is the map of the document: what the top-level keys are, and what each one holds. [examples/descriptors/ping.json](examples/descriptors/ping.json) is a complete example.
 
 A descriptor must be I-JSON (RFC 7493): no duplicate member names on any level, well-formed Unicode, and numbers an IEEE 754 double represents, so integers are limited to 53 bits. A processor must reject a descriptor that is not, and `clearSign` does. No Unicode normalization is mandated: a processor must not normalize, or decode and re-encode, in a way that changes code points.
 
 The object has two keys that are not sections, `$schema` and `$comment`, and four sections: `context`, `metadata`, `display` and `signatures`.
 
-`$schema` is required. Its value is the `$id` of the schema file, `https://example.org/canton-clear-signing/v1/schema.json`. A descriptor that names another schema is rejected.
+`$schema` is required. Its value is the `$id` of the schema file, `https://example.org/canton-clear-signing/0.1.0/schema.json`. `clearSign` reads it first, and ignores a descriptor whose `$schema` is missing or names another schema, such as the earlier `v1`: that descriptor binds to nothing, so it is not `invalid`. `parseDescriptor` and an upload to the gateway reject it.
 
 `$comment` is optional. It is a note for a person reading the file. `clearSign` ignores it.
 
 ### `context`
 
-`context` says which Daml template this descriptor is about. The section has a single field, `template`, and `template` has three fields, all required:
+`context` says what this descriptor binds to. It has one member, whose name is the kind of binding. The only binding is `preparedTransaction`, and it has a single field, `template`, which has three fields, all required:
 
 - `packageId`, the package ID as 64 lowercase hex digits.
 - `moduleName`, the dotted module name, such as `Canton.Internal.Ping`.
@@ -95,7 +95,7 @@ A descriptor binds to a root only when all three equal that root's template ID. 
 
 ### `display`
 
-`display` is how a root of the bound template is shown. It has two fields:
+`display` is how a root of the bound template is shown. It has one field, `formats`, which has two fields:
 
 - `create`, one operation, used when the root is a create.
 - `exercises`, a list of one or more exercise entries, used when the root is an exercise.
@@ -105,7 +105,7 @@ At least one of the two must be present. A create root whose descriptor has no `
 An operation, whether `create` or `exercise`, has:
 
 - `intent`, required. The sentence used when `interpolatedIntent` is absent. It cannot contain `{` or `}`, so it cannot contain a placeholder.
-- `interpolatedIntent`, optional. The same kind of sentence with `{path}` placeholders. Each placeholder is the `path` of a field of this same operation, and is replaced by that field's formatted value. `{{` and `}}` are a literal brace. When this field is absent, `clearSign` shows `intent`. When it is present and a placeholder cannot be filled, the sentence is "The descriptor does not match this transaction." and the status is `unfilled`.
+- `interpolatedIntent`, optional. The same kind of sentence with `{path}` placeholders, such as `{#.amount}`. Each placeholder is the `path` of a field of this same operation that selects one value, and is replaced by that field's formatted value. `{{` and `}}` are a literal brace. When this field is absent, `clearSign` shows `intent`. When it is present and a placeholder cannot be filled, the sentence is "The descriptor does not match this transaction." and the status is `unfilled`.
 - `fields`, optional. The ordered rows that accompany the sentence. Omitting it means the operation shows a sentence and no rows. Each row is resolved from the prepared transaction and rendered with its `format`. A path that is missing, or a value the format refuses, gives that row an error. When the field is a placeholder in `interpolatedIntent`, the status is `unfilled`. When it is not, the status stays `described` and the description is not complete.
 
 An exercise entry has those three, plus:
@@ -119,21 +119,31 @@ No two exercise entries may share a choice and the same interface. A set `packag
 
 Each element of `fields` is one value to show.
 
-`path` is required. It names the value, as described under Paths. `label` is the text in front of the value. When `label` is omitted, the path is shown. `format` selects how the value is rendered. When `format` is omitted, the value is shown with `raw`. `optional` is a boolean. Set it when the path may be `None`: `None` is then the word `None`, and a `Some` is shown with `format`. Without `optional`, `None` fails the field.
+`path` is required. It names the value, as described under Paths. `label` is the text in front of the value. When `label` is omitted, the path is shown. `format` selects how the value is rendered. When `format` is omitted, the value is shown with `raw`. `optional` is a boolean. Set it when the path may be `None`: `None` is then the word `None`, and a `Some` is shown with `format`. Without `optional`, `None` fails the field. For a path that selects several values, `optional` and `format` apply to each element.
 
 `params` is allowed only when `format` is `enum`, and then it is required. It has one field, `$ref`, whose value is `$.metadata.enums.` followed by the table's name.
 
 ### Paths
 
-A path is a sequence of steps.
+A path starts with a root:
 
-A path with no prefix starts at the create argument, or at the choice argument of an exercise. `@.contract.` is valid on an exercise only. It starts at the create argument of the contract being exercised, and must continue with at least one step.
+- `#.` starts at the create argument, or at the choice argument of an exercise, such as `#.amount`. Every data path starts with it.
+- `@.contract.` starts at the create argument of the contract being exercised. It is valid on an exercise only.
+- `@.contractId`, `@.signatories`, `@.stakeholders`, `@.synchronizerId` and `@.actAs` read the prepared transaction on both a create and an exercise. `@.actingParties`, `@.choiceObservers` and `@.consuming` exist only on an exercise. They take no further steps. A party list is shown with `raw`.
 
-A step that is a name selects the record field of that name, or the payload of a variant whose constructor is that name. A different constructor fails the field. `["key"]` after a name selects that entry of a text map. The key is a JSON string, so a quote or a backslash inside it is written with a JSON escape. A final step `length` on a list or a text map is the number of elements, as an integer. There is no step that picks one element of a list, or every element of a list or map: a list or map of variable size is shown whole, with `raw`.
+After `#.` or `@.contract.` comes a name, then any number of steps:
 
-`Some` is unwrapped at every step, including several `Some`s wrapped around each other. `None` at any step makes the whole path `None`. The ledger also leaves a trailing `None` field out of a record, and a field that is not in the record is treated as `None`. A mistyped path looks the same.
+- `.name` selects the record field of that name, or the payload of a variant whose constructor is that name. A different constructor fails the field.
+- `["key"]` selects that entry of a text map. The key is a JSON string, so a quote or a backslash inside it is written with a JSON escape.
+- `[n]` selects element `n` of a list, counting from 0, and `[-n]` the `n`th element from the end. An index outside the list fails the field.
+- `[]` selects every element of a list, and `[a:b]` the elements from `a` up to but not including `b`. A bound that is left out is the start or the end of the list, a negative bound counts from the end, and bounds are clamped to the list. `[:]` is not a step.
+- A final `length` on a list or a text map is the number of elements, as an integer.
 
-Five paths read the prepared transaction on both a create and an exercise: `@.contractId`, `@.signatories`, `@.stakeholders`, `@.synchronizerId` and `@.actAs`. Three more exist only on an exercise: `@.actingParties`, `@.choiceObservers` and `@.consuming`. A party list is shown with `raw`.
+A list step follows the previous step directly, as `#.legs[0]`, never `#.legs.[0]`. It applies to lists only: on a text map, or anything else, it fails the field.
+
+`Some` is unwrapped at every step, including several `Some`s wrapped around each other, and list elements. `None` at any step makes the value `None`. The ledger also leaves a trailing `None` field out of a record, and a field that is not in the record is treated as `None`. A mistyped path looks the same.
+
+A path with `[]` or a slice selects several values. It gives one row per selected element, as [Output](#output) describes, and it cannot be a placeholder. `[n]` selects one value and can be.
 
 ### Formats
 
@@ -159,13 +169,13 @@ JSON Schema cannot express the I-JSON rules above. [src/strict-json.ts](src/stri
 
 The format has no limit on length, size or nesting, as ERC-7730 has none. The parser and the canonicalizer recurse, so a document nested deeper than the JavaScript stack is reported as `nesting is too deep for this parser` instead of crashing. That is a limit of this implementation, not of the format.
 
-[src/descriptor.ts](src/descriptor.ts) rejects a document the schema rejects. It then rejects a document the schema accepts when one of these is true: a path is declared twice in one operation, a `{path}` placeholder does not equal the path of a field of that operation, an enum reference does not name a table in `metadata`, or two exercise entries share a choice and interface. A descriptor that fails and still names a root's template leaves that root `invalid`. The other roots are still described.
+[src/descriptor.ts](src/descriptor.ts) rejects a document the schema rejects. It then rejects a document the schema accepts when one of these is true: a path does not follow the syntax under Paths (the schema checks only its root), a path is declared twice in one operation, a `{path}` placeholder does not equal the path of a field of that operation, a placeholder's path selects several values, an enum reference does not name a table in `metadata`, or two exercise entries share a choice and interface. A descriptor that fails and still names a root's template leaves that root `invalid`. The other roots are still described.
 
 ### `signatures`
 
 `signatures` is optional in the format and required by this implementation. It is an array of signatures over the descriptor with this array removed. Omitting it and sending an empty array mean the same: the descriptor has no signature. Each entry is an object:
 
-- `scheme`, required. A string. The reference implementation verifies `ed25519` and rejects any other value.
+- `scheme`, required. The schema allows only `ed25519`. A signature with any other value is not verified.
 - `hashAlgorithm`, optional. A string. It is not supported. A signature that sets it fails verification. When it is omitted, the signature is over the canonical bytes. Ed25519 hashes internally.
 - `signature`, required. The Ed25519 signature, standard base64 of 64 bytes.
 - `publicKey`, required. The Ed25519 public key, standard base64 of 32 bytes.
@@ -232,7 +242,7 @@ In this implementation, the trusted keys are in a config file, [src/trusted-keys
 }
 ```
 
-A deployment trusts the signer of a descriptor when the signer's public key is in that file. Removing a key is how a signature from it stops being accepted. v1 has no expiry and no revocation record.
+A deployment trusts the signer of a descriptor when the signer's public key is in that file. Removing a key is how a signature from it stops being accepted. There is no expiry and no revocation record.
 
 The module is born with its keys:
 
@@ -247,18 +257,23 @@ This implementation ships with a fixed private key in [src/testing/reference-key
 ## Usage
 
 ```typescript
+import { SigningPayloadKind } from '@canton-network/core-clear-signing-lib'
 import { clearSign } from '@canton-network/core-tx-clear-signing'
 
-// Both strings are base64, as /v2/interactive-submission/prepare returns them.
+// The three payload values are as /v2/interactive-submission/prepare returns them.
 // descriptors is any number of descriptor documents, as JSON text.
 const { operations } = await clearSign({
-    preparedTransaction,
-    preparedTransactionHash,
+    payload: {
+        kind: SigningPayloadKind.CantonPreparedTransaction,
+        preparedTransaction,
+        preparedTransactionHash,
+        hashingSchemeVersion,
+    },
     descriptors,
 })
 ```
 
-The request is described under [Input](#input), the result under [Output](#output), and the errors under [Errors](#errors). The types are those of `@canton-network/core-tx-clear-signing-lib`: `ClearSignRequest`, `ClearSigningResult`, `OperationDescription` and `ClearSigningError`.
+The request is described under [Input](#input), the result under [Output](#output), and the errors under [Errors](#errors). The types are those of `@canton-network/core-clear-signing-lib`: `ClearSignRequest`, `SigningPayload`, `ClearSigningResult`, `OperationDescription` and `ClearSigningError`.
 
 The package exports:
 
@@ -302,23 +317,25 @@ pnpm exec tsx core/tx-clear-signing/examples/sign-descriptors.ts
 
 ## Input
 
-`clearSign({ preparedTransaction, preparedTransactionHash, descriptors })`.
+`clearSign({ payload, descriptors })`. `payload.kind` must be `SigningPayloadKind.CantonPreparedTransaction`. Any other kind is `UNSUPPORTED_PAYLOAD`, checked before anything else.
 
 ### The transaction
 
-`preparedTransaction` is the prepared transaction, base64, as `/v2/interactive-submission/prepare` returns `preparedTransaction`. The bytes are a protobuf `PreparedTransaction`.
+`payload.preparedTransaction` is the prepared transaction, base64, as `/v2/interactive-submission/prepare` returns `preparedTransaction`. The bytes are a protobuf `PreparedTransaction`.
 
 The hasher refuses a message that contains a field number its definition does not have. That error is a `TxHashingError` with code `UNKNOWN_FIELD`. `clearSign` rejects with `HASH_UNVERIFIABLE`, carrying it as `cause`, before any sentence is produced. Decoding the bytes after the hash matches refuses the same fields. The codes the hasher can throw are listed in [the tx-hashing README](../tx-hashing/README.md).
 
-A transaction with no `transaction` message, or with no roots, is refused by the hasher. A create, exercise, fetch, or query-by-key root whose template ID is missing is `MALFORMED_TRANSACTION`, thrown while the roots are read, and no operation is returned.
+A transaction with no `transaction` message, or with no roots, is refused by the hasher. A create, exercise, fetch, or query-by-key root whose template ID is missing is `MALFORMED_PAYLOAD`, thrown while the roots are read, and no operation is returned.
 
 ### The descriptors
 
 `descriptors` is any number of JSON texts, valid or not. A text is parsed when it names a root. They are texts and not parsed documents because a descriptor is signed as text, and a duplicate member name is only visible there.
 
-Each text is parsed strictly first. A duplicate member name, a lone surrogate, or text that is not JSON leaves a bound root `invalid`. `reason` is that problem. `JSON.parse` is used only to find which root the bad text would have bound to. A text that cannot be read, or that names no root, is ignored.
+`$schema` is read first, leniently. A text whose `$schema` is missing or is not `https://example.org/canton-clear-signing/0.1.0/schema.json`, or that cannot be read as JSON at all, is ignored: it does not bind, and it does not count towards `more than one descriptor`. A root it would have bound to is `undescribed`, so ignoring fails closed.
 
-A document binds to a root when `context.template.packageId`, `moduleName` and `entityName` are non-empty strings and all three equal that root's template ID. The comparison is exact, including the package ID. The key is `packageId:moduleName:entityName`.
+Each remaining text is parsed strictly. A duplicate member name, a lone surrogate, or text that is not JSON leaves a bound root `invalid`. `reason` is that problem. `JSON.parse` is used only to find which root the bad text would have bound to. A text that cannot be read, or that names no root, is ignored.
+
+A document binds to a root when `context.preparedTransaction.template.packageId`, `moduleName` and `entityName` are non-empty strings and all three equal that root's template ID. The comparison is exact, including the package ID. The key is `packageId:moduleName:entityName`.
 
 A document is ignored when those three strings are missing or empty, or when no root has that template. A descriptor for a template that appears only as a child is ignored.
 
@@ -328,31 +345,32 @@ A second document for the same three strings replaces that binding. The root is 
 
 ### The hash
 
-`preparedTransactionHash` is the hash the user is asked to approve: base64 of the 32-byte digest.
+`payload.preparedTransactionHash` is the hash the user is asked to approve: base64 of the 32-byte digest. `payload.hashingSchemeVersion` is the scheme it was computed under, as prepare returns it: `HASHING_SCHEME_VERSION_V2`, `HASHING_SCHEME_VERSION_V3` or `HASHING_SCHEME_VERSION_V4`. Any other value is `UNSUPPORTED_PAYLOAD`, before the transaction is hashed.
 
-[src/hash.ts](src/hash.ts) hashes the bytes with `@canton-network/core-tx-hashing` under scheme V3, then under scheme V2. A digest that equals `preparedTransactionHash` selects that scheme. V2 runs when the V3 digest differs. When both schemes can hash the transaction, the digests differ, so the hash the caller passes selects one of them.
+[src/hash.ts](src/hash.ts) hashes the bytes with `@canton-network/core-tx-hashing` under that scheme only. When the digest differs from `preparedTransactionHash`, `clearSign` rejects with `HASH_MISMATCH`. The message is `prepared transaction does not hash to '<preparedTransactionHash>' under <hashingSchemeVersion>`. The hash of the same transaction under another scheme does not match.
 
-When both schemes produce a digest and neither equals `preparedTransactionHash`, `clearSign` rejects with `HASH_MISMATCH`. The message is `prepared transaction does not hash to '<preparedTransactionHash>'`.
+When the scheme refuses the transaction, `clearSign` rejects with `HASH_UNVERIFIABLE`. The hasher's own `TxHashingError` is the `cause`. A transaction with a contract key, for example, is refused by V2 with `cause` code `FIELD_NOT_COVERED_BY_SCHEME`.
 
-When a scheme refuses the transaction, `clearSign` rejects with `HASH_UNVERIFIABLE` and the later scheme is not tried. The hasher's own `TxHashingError` is the `cause`. V3 runs first, so a refusal from V3 ends the call. A transaction that V3 can hash and V2 refuses, such as one with a contract key, is `HASH_UNVERIFIABLE` with `cause` code `FIELD_NOT_COVERED_BY_SCHEME` when the V3 digest differs from `preparedTransactionHash`.
+Under V4 the hash also covers each exercise's `external_call_results`. No path reaches them. Like child nodes, they are taken as worded by the root's descriptor.
 
 ## Errors
 
 `clearSign` rejects with a `ClearSignError`. Its `code` is one of the interface's `ClearSigningErrorCode`s:
 
-| `code`                  | When                                                                                                              |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `HASH_MISMATCH`         | Neither scheme's digest equals `preparedTransactionHash`.                                                         |
-| `HASH_UNVERIFIABLE`     | A hashing scheme refuses the transaction. `cause` is the hasher's `TxHashingError`.                               |
-| `MALFORMED_TRANSACTION` | The hash matched and the bytes cannot be read: unknown fields, no `transaction`, or a root without a template ID. |
+| `code`                | When                                                                                                              |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `UNSUPPORTED_PAYLOAD` | The payload's `kind` is not `canton-prepared-transaction`, or its `hashingSchemeVersion` is not V2, V3 or V4.     |
+| `HASH_MISMATCH`       | The digest under `hashingSchemeVersion` does not equal `preparedTransactionHash`.                                 |
+| `HASH_UNVERIFIABLE`   | The hashing scheme refuses the transaction. `cause` is the hasher's `TxHashingError`.                             |
+| `MALFORMED_PAYLOAD`   | The hash matched and the bytes cannot be read: unknown fields, no `transaction`, or a root without a template ID. |
 
-With the first two, no description is produced, and the transaction must not be approved on the strength of one. With the third, the hash is confirmed and only the description is missing. Every other problem is reported per root, in the result.
+They are checked in that order. With the first three, no description is produced, and the transaction must not be approved on the strength of one. With the last, the hash is confirmed and only the description is missing. Every other problem is reported per root, in the result.
 
 ## Output
 
 The result is one sentence and its rows for each root, in root order. Values are rendered as Formats describes, in the sentence and in the row. A `Text` is a JSON string literal, so the value stays distinct from the descriptor's own words.
 
-The types are the interface's, in [@canton-network/core-tx-clear-signing-lib](../tx-clear-signing-lib/README.md). `ClearSigningResult` is `{ operations: OperationDescription[] }`. An operation is a create, an exercise or another root, told apart by `kind`. `choiceId` and `interface` exist only on an exercise. The result has no completeness flag: it is complete when every operation is `described` and no row has an `error`.
+The types are the interface's, in [@canton-network/core-clear-signing-lib](../clear-signing-lib/README.md). `ClearSigningResult` is `{ operations: OperationDescription[] }`. An operation is a create, an exercise or another root, told apart by `kind`. `choiceId` and `interface` exist only on an exercise. The result has no completeness flag: it is complete when every operation is `described` and no row has an `error`.
 
 `kind`, `template`, and for an exercise `choiceId` and `interface`, are read from the transaction. A descriptor does not change which action is reported. Their strings, the generic intent built from them, and a `reason` that quotes the transaction are escaped as transaction values are, so a bidirectional or invisible character in a choice or module name is shown as `\u{...}`. The descriptor is bound with the unescaped names.
 
@@ -360,7 +378,7 @@ The types are the interface's, in [@canton-network/core-tx-clear-signing-lib](..
 
 `descriptor` is set when a valid descriptor is bound to the template: a `described` root, an `unfilled` root, an `undescribed` root whose descriptor has no matching entry, and an `indescribable` exercise whose contract cannot be read. It is absent when no descriptor binds, and when the bound document is `invalid`. `name`, `publisher` and `version` are the descriptor's own metadata, and `url` is present when the descriptor has one. The signature covers them, so a verified descriptor's `publisher` is the one it was signed with. Whether the signing key belongs to that publisher is for the trusted-key list, as [Verification](#verification) describes.
 
-`fields` is empty for `undescribed`, `invalid`, and `indescribable`. For `described` and `unfilled` there is one row per field, in the order the descriptor lists them. A resolved row is `{ label, value }`. A failed row is `{ label, error }`. `label` is the field's label, or its path when the label is omitted.
+`fields` is empty for `undescribed`, `invalid`, and `indescribable`. For `described` and `unfilled` the rows follow the fields, in the order the descriptor lists them. A field gives one row. A field whose path has `[]` or a slice gives one row per selected element, in list order, labelled with the field's label and the element's index in each list it was selected from, such as `Amount [0]` or `Amount [0][2]`; `[n]` adds no index. When it selects no element, it gives one row whose value is `[]`. When its path is `None` before the list is reached, it gives one row, as a single value would. A resolved row is `{ label, value }`. A failed row is `{ label, error }`, and one failed element does not fail the others. `label` is the field's label, or its path when the label is omitted.
 
 A field error on a `described` operation leaves the status `described`, and `clearSign` still returns the result.
 
@@ -404,21 +422,21 @@ The signing provider signs the hash of the prepared-transaction bytes. The sente
 
 ### The remote approval page
 
-The remote gateway's `/approve` page, [wallet-gateway/remote/src/web/frontend/approve/index.ts](../../wallet-gateway/remote/src/web/frontend/approve/index.ts), loads the stored prepared transaction and its stored hash, and the descriptor texts stored for the logged-in user. When the descriptor load throws, the list is empty. The page then calls `clearSign` with the stored bytes, that list, and the stored hash. With an empty list, each create and each exercise comes back `undescribed`.
+The remote gateway's `/approve` page, [wallet-gateway/remote/src/web/frontend/approve/index.ts](../../wallet-gateway/remote/src/web/frontend/approve/index.ts), loads the stored prepared transaction and its stored hash, and the descriptor texts stored for the logged-in user. When the descriptor load throws, the list is empty. The page then calls `clearSign` with the stored bytes, that list, and the stored hash. The stored transaction does not record the scheme it was prepared with, so the page passes the first of V3 and V2 under which the bytes hash to the stored hash, or V3 when neither does, and `clearSign` then reports the mismatch. With an empty list, each create and each exercise comes back `undescribed`.
 
 An upload on `/descriptors` sends the file text unchanged. The gateway keeps it only when the text parses strictly, the document is valid against the schema, and every signature verifies against the public key it contains. The signatures are checked on the strictly parsed JSON, as `clearSign` checks them. Deleting a stored descriptor reads its template leniently (`readDescriptorTemplate`), so a row that a later version of the parser rejects can still be deleted. Its card shows the parse error and a Delete button.
 
 "What you are signing" renders `operations`. Each operation shows its `intent` and its rows. When the description is not complete, the section warns "Parts of this transaction are not described. Review the transaction JSON before approving." Below the operations is a checkbox, "I have reviewed the raw transaction and want to approve it anyway". Approve is disabled until it is ticked. It is cleared whenever the description changes. The same page shows the decoded transaction.
 
-When `clearSign` rejects with `HASH_MISMATCH` or `HASH_UNVERIFIABLE`, approval is disabled. The page says "The transaction shown does not match the hash that would be signed. Approval is disabled."
+When `clearSign` rejects with `UNSUPPORTED_PAYLOAD`, `HASH_MISMATCH` or `HASH_UNVERIFIABLE`, approval is disabled. The page says "The transaction shown does not match the hash that would be signed. Approval is disabled."
 
 A root whose descriptor is `unverified` or `invalid` keeps the generic sentence. The description is not complete, so the page warns that parts of the transaction are not described, and Approve waits for the checkbox. The untrusted wording is not shown.
 
-When the hash matches and a later read of the transaction rejects with `MALFORMED_TRANSACTION`, the section reports that the transaction could not be described, quotes the error, and tells the user to review the transaction JSON. Approve waits for the same checkbox.
+When the hash matches and a later read of the transaction rejects with `MALFORMED_PAYLOAD`, the section reports that the transaction could not be described, quotes the error, and tells the user to review the transaction JSON. Approve waits for the same checkbox.
 
 Approve submits the hash `clearSign` accepted. That is the stored hash.
 
-A preview on the same page is a description of pasted bytes, and approval stays disabled. A preview has no hash from a participant, so the page hashes the bytes under V3 and passes that digest to `clearSign`. The notice is "This is a preview, not a transaction to sign. Nothing is submitted."
+A preview on the same page is a description of pasted bytes, and approval stays disabled. A preview has no hash from a participant, so the page hashes the bytes under V3 and passes that digest and scheme to `clearSign`. The notice is "This is a preview, not a transaction to sign. Nothing is submitted."
 
 ### Signing
 
@@ -443,12 +461,12 @@ The extension approval page, [wallet-gateway/extension/entrypoints/approve/index
 
 [src/clear-sign.ts](src/clear-sign.ts) does the following, in order.
 
-1. **Hash** the bytes, as Input describes. The implementation is [src/hash.ts](src/hash.ts).
+1. **Check the payload** kind and hashing scheme, then **hash** the bytes, as Input describes. The implementation is [src/hash.ts](src/hash.ts).
 2. **Decode** the same bytes to a `PreparedTransaction`, in [src/roots.ts](src/roots.ts). What throws here is listed under [The transaction](#the-transaction).
 3. **Read the roots**, `transaction.roots` in order. Roots that are not a create or an exercise are kept, as [`indescribable`](#indescribable) lists.
 4. **Index the contracts** an exercise can read. The index holds the v1 input contracts and every v1 create node in the transaction, root or child. A contract ID that occurs more than once is recorded and left out of the index. A later root can exercise a contract an earlier node created.
 5. **Bind** each root template to its descriptor, as [The descriptors](#the-descriptors) describes. Its signatures are checked as [Verification](#verification) describes, and then [src/descriptor.ts](src/descriptor.ts) checks the schema.
-6. **Select the entry.** A create uses `display.create`. An exercise uses the `exercises` entry, selected as the descriptor document describes.
+6. **Select the entry.** A create uses `display.formats.create`. An exercise uses the `display.formats.exercises` entry, selected as the descriptor document describes.
 7. **Resolve** each field in [src/path.ts](src/path.ts) and **format** it in [src/format.ts](src/format.ts), using the paths and formats above. **Interpolate** the sentence in [src/intent.ts](src/intent.ts). When `interpolatedIntent` is absent, the sentence is `intent`, and the fields are still resolved.
 
 ### The exercised contract

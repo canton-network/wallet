@@ -1,11 +1,13 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import {
+    SigningPayloadKind,
+    type ClearSigningErrorCode,
+    type ClearSigningResult,
+    type HashingSchemeVersion,
+} from '@canton-network/core-clear-signing-lib'
 import { clearSign } from '@canton-network/core-tx-clear-signing'
-import type {
-    ClearSigningErrorCode,
-    ClearSigningResult,
-} from '@canton-network/core-tx-clear-signing-lib'
 import { computePreparedTransactionHash } from '@canton-network/core-tx-hashing'
 import {
     type ParsedTransactionInfo,
@@ -132,6 +134,8 @@ export class ApproveUi extends BaseElement {
         this.externalTxId = result.externalTxId || null
         this.failureReason = result.failureReason || null
         await this.describeTransaction(result.preparedTransactionHash)
+        // Describing hashes the transaction, so the page may have been removed meanwhile.
+        if (!this.isConnected) return
 
         const wallets = await userClient.request({
             method: 'listWallets',
@@ -390,8 +394,15 @@ export class ApproveUi extends BaseElement {
         }
         try {
             this.clearSigning = await clearSign({
-                preparedTransaction: this.tx,
-                preparedTransactionHash: claimedHash,
+                payload: {
+                    kind: SigningPayloadKind.CantonPreparedTransaction,
+                    preparedTransaction: this.tx,
+                    preparedTransactionHash: claimedHash,
+                    hashingSchemeVersion: await claimedScheme(
+                        this.tx,
+                        claimedHash
+                    ),
+                },
                 descriptors,
             })
             this.clearSigningError = null
@@ -483,7 +494,10 @@ export class ApproveUi extends BaseElement {
     }
 }
 
+// UNSUPPORTED_PAYLOAD is one too: clearSign did not check the hash, so nothing ties a description to
+// what would be signed.
 const HASH_FAILURES: readonly ClearSigningErrorCode[] = [
+    'UNSUPPORTED_PAYLOAD',
     'HASH_MISMATCH',
     'HASH_UNVERIFIABLE',
 ]
@@ -494,16 +508,49 @@ function isHashFailure(error: unknown): boolean {
     return HASH_FAILURES.some((failure) => failure === code)
 }
 
+// The schemes the gateway can be configured to prepare with, V3 being the default.
+const SCHEMES: readonly HashingSchemeVersion[] = [
+    'HASHING_SCHEME_VERSION_V3',
+    'HASHING_SCHEME_VERSION_V2',
+]
+
 /**
- * The scheme V3 hash of a prepared transaction, base64. A preview has no hash from a participant.
- * `clearSign` tries V3 first, so this is the hash it accepts.
+ * The scheme `claimedHash` was computed under: the first of V3 and V2 under which the transaction
+ * hashes to it. The stored transaction does not record the scheme it was prepared with, so it is
+ * recovered from the hash. When neither matches, or the transaction cannot be hashed, V3 is
+ * returned and `clearSign` reports the failure.
  */
-async function previewTransactionHash(
-    preparedTransaction: string
+async function claimedScheme(
+    preparedTransaction: string,
+    claimedHash: string
+): Promise<HashingSchemeVersion> {
+    for (const scheme of SCHEMES) {
+        try {
+            if (
+                (await transactionHash(preparedTransaction, scheme)) ===
+                claimedHash
+            ) {
+                return scheme
+            }
+        } catch {
+            break
+        }
+    }
+    return 'HASHING_SCHEME_VERSION_V3'
+}
+
+/** The scheme V3 hash of a prepared transaction, base64. A preview has no hash from a participant. */
+function previewTransactionHash(preparedTransaction: string): Promise<string> {
+    return transactionHash(preparedTransaction, 'HASHING_SCHEME_VERSION_V3')
+}
+
+async function transactionHash(
+    preparedTransaction: string,
+    scheme: HashingSchemeVersion
 ): Promise<string> {
     const digest = await computePreparedTransactionHash(
         preparedTransaction,
-        'HASHING_SCHEME_VERSION_V3'
+        scheme
     )
     let binary = ''
     for (let i = 0; i < digest.byteLength; i++) {

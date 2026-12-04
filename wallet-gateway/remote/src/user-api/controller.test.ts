@@ -1500,16 +1500,19 @@ describe('userController', () => {
         const PKG_2 = '22'.repeat(32)
         const PKG_3 = '33'.repeat(32)
         const descriptor = (packageId: string, name: string) => ({
-            $schema: 'https://example.org/canton-clear-signing/v1/schema.json',
+            $schema:
+                'https://example.org/canton-clear-signing/0.1.0/schema.json',
             context: {
-                template: {
-                    packageId,
-                    moduleName: 'Mod',
-                    entityName: 'Ent',
+                preparedTransaction: {
+                    template: {
+                        packageId,
+                        moduleName: 'Mod',
+                        entityName: 'Ent',
+                    },
                 },
             },
             metadata: { version: '1.0.0', publisher: 'test', name },
-            display: { create: { intent: 'Create it' } },
+            display: { formats: { create: { intent: 'Create it' } } },
         })
 
         it('keeps descriptor text through param validation', () => {
@@ -1624,7 +1627,7 @@ describe('userController', () => {
                 logger,
                 auth
             )
-            const text = `{"context":{"template":{"packageId":"${PKG_1}","moduleName":"Mod","entityName":"Ent"}},"context":{"template":{"packageId":"${PKG_1}","moduleName":"Mod","entityName":"Ent"}}}`
+            const text = `{"$schema":"https://example.org/canton-clear-signing/0.1.0/schema.json","context":{"preparedTransaction":{"template":{"packageId":"${PKG_1}","moduleName":"Mod","entityName":"Ent"}}},"context":{"preparedTransaction":{"template":{"packageId":"${PKG_1}","moduleName":"Mod","entityName":"Ent"}}}}`
 
             await expect(
                 controller.setClearSigningDescriptor({ descriptor: text })

@@ -14,6 +14,8 @@ import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { SigningPayloadKind } from '@canton-network/core-clear-signing-lib'
+
 import showcaseTransaction from '../src/__tests__/fixtures/showcase-transaction.json'
 import { clearSign } from '../src/index.ts'
 
@@ -30,6 +32,9 @@ const amuletAllocationV2 = readFileSync(
 /** Base64 prepared transaction. */
 export const preparedTransaction = showcaseTransaction.preparedTransaction
 
+/** The scheme `preparedTransactionHash` is computed under, as prepare returns it. */
+export const hashingSchemeVersion = 'HASHING_SCHEME_VERSION_V3'
+
 /** The hash of `preparedTransaction`. `clearSign` describes it only when it hashes to this. */
 export const preparedTransactionHash =
     showcaseTransaction.preparedTransactionHash
@@ -45,9 +50,13 @@ const descriptors = [externalPartyAmuletRules, amuletAllocationV2]
 
 export function describeShowcase() {
     return clearSign({
-        preparedTransaction: preparedTransaction,
+        payload: {
+            kind: SigningPayloadKind.CantonPreparedTransaction,
+            preparedTransaction,
+            preparedTransactionHash,
+            hashingSchemeVersion,
+        },
         descriptors: descriptors,
-        preparedTransactionHash: preparedTransactionHash,
     })
 }
 

@@ -42,16 +42,18 @@ function template(
     name = entityName
 ): string {
     return JSON.stringify({
-        $schema: 'https://example.org/canton-clear-signing/v1/schema.json',
+        $schema: 'https://example.org/canton-clear-signing/0.1.0/schema.json',
         context: {
-            template: {
-                packageId,
-                moduleName: 'Canton.Internal.Ping',
-                entityName,
+            preparedTransaction: {
+                template: {
+                    packageId,
+                    moduleName: 'Canton.Internal.Ping',
+                    entityName,
+                },
             },
         },
         metadata: { version: '1.0.0', publisher: 'test', name },
-        display: { create: { intent: 'Create it' } },
+        display: { formats: { create: { intent: 'Create it' } } },
     })
 }
 
@@ -83,11 +85,14 @@ describe('descriptors store', () => {
                 if (method === 'setClearSigningDescriptor') {
                     const descriptor = params?.descriptor
                     if (!descriptor) throw new Error('missing descriptor')
-                    const key = parseDescriptorText(descriptor).context.template
+                    const key =
+                        parseDescriptorText(descriptor).context
+                            .preparedTransaction.template
                     stored = [
                         ...stored.filter((item) => {
                             const template =
-                                parseDescriptorText(item).context.template
+                                parseDescriptorText(item).context
+                                    .preparedTransaction.template
                             return (
                                 template.packageId !== key.packageId ||
                                 template.moduleName !== key.moduleName ||
@@ -146,15 +151,19 @@ describe('descriptors store', () => {
     })
 
     it('removes a stored descriptor that the parser now rejects', async () => {
-        // Stored before the parser rejected an invisible label: it no longer parses strictly.
+        // Stored under the v1 schema, before 0.1.0: it no longer parses, and its template is at
+        // `context.template`, where readDescriptorTemplate still finds it.
         const stale = JSON.stringify({
-            ...JSON.parse(template(PKG_1, 'Ping', 'stale')),
-            display: {
-                create: {
-                    intent: 'Create it',
-                    fields: [{ path: 'id', label: '\u3164' }],
+            $schema: 'https://example.org/canton-clear-signing/v1/schema.json',
+            context: {
+                template: {
+                    packageId: PKG_1,
+                    moduleName: 'Canton.Internal.Ping',
+                    entityName: 'Ping',
                 },
             },
+            metadata: { version: '1.0.0', publisher: 'test', name: 'stale' },
+            display: { create: { intent: 'Create it' } },
         })
         expect(() => parseDescriptorText(stale)).toThrow()
         stored = [stale]

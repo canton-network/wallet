@@ -31,19 +31,21 @@ function named(
     packageId: string,
     entityName: string,
     name: string,
-    display: unknown = { create: { intent: 'Create it' } }
+    formats: unknown = { create: { intent: 'Create it' } }
 ): string {
     return JSON.stringify({
-        $schema: 'https://example.org/canton-clear-signing/v1/schema.json',
+        $schema: 'https://example.org/canton-clear-signing/0.1.0/schema.json',
         context: {
-            template: {
-                packageId,
-                moduleName: 'Canton.Internal.Ping',
-                entityName,
+            preparedTransaction: {
+                template: {
+                    packageId,
+                    moduleName: 'Canton.Internal.Ping',
+                    entityName,
+                },
             },
         },
         metadata: { version: '1.0.0', publisher: 'test', name },
-        display,
+        display: { formats },
     })
 }
 
@@ -115,11 +117,14 @@ describe('descriptors page', () => {
                 if (method === 'setClearSigningDescriptor') {
                     const descriptor = params?.descriptor
                     if (!descriptor) throw new Error('missing descriptor')
-                    const key = parseDescriptorText(descriptor).context.template
+                    const key =
+                        parseDescriptorText(descriptor).context
+                            .preparedTransaction.template
                     stored = [
                         ...stored.filter((item) => {
                             const template =
-                                parseDescriptorText(item).context.template
+                                parseDescriptorText(item).context
+                                    .preparedTransaction.template
                             return (
                                 template.packageId !== key.packageId ||
                                 template.moduleName !== key.moduleName ||
@@ -175,13 +180,25 @@ describe('descriptors page', () => {
     })
 
     it('deletes a stored descriptor that no longer parses', async () => {
-        // An invisible label, accepted before the parser rejected it.
+        // Stored under the v1 schema, before 0.1.0. It no longer parses, and its template is at
+        // `context.template`, where readDescriptorTemplate still finds it.
         stored = [
-            named(PONG, 'Pong', 'Stale pong', {
-                create: {
-                    intent: 'Create it',
-                    fields: [{ path: 'id', label: '\u3164' }],
+            JSON.stringify({
+                $schema:
+                    'https://example.org/canton-clear-signing/v1/schema.json',
+                context: {
+                    template: {
+                        packageId: PONG,
+                        moduleName: 'Canton.Internal.Ping',
+                        entityName: 'Pong',
+                    },
                 },
+                metadata: {
+                    version: '1.0.0',
+                    publisher: 'test',
+                    name: 'Stale pong',
+                },
+                display: { create: { intent: 'Create it' } },
             }),
         ]
         const el = await render()
@@ -216,7 +233,7 @@ describe('descriptors page', () => {
         const el = await render()
         await paste(
             el,
-            `{"context":{"template":{"packageId":"${PONG}","moduleName":"Canton.Internal.Ping","entityName":"Pong"}},"context":{"template":{"packageId":"${PONG}","moduleName":"Canton.Internal.Ping","entityName":"Pong"}}}`
+            `{"$schema":"https://example.org/canton-clear-signing/0.1.0/schema.json","context":{"preparedTransaction":{"template":{"packageId":"${PONG}","moduleName":"Canton.Internal.Ping","entityName":"Pong"}}},"context":{"preparedTransaction":{"template":{"packageId":"${PONG}","moduleName":"Canton.Internal.Ping","entityName":"Pong"}}}}`
         )
 
         expect(el.problems.join('\n')).toContain("duplicate key 'context'")

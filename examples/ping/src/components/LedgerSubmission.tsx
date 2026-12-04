@@ -197,14 +197,8 @@ export function LedgerSubmission(props: {
             throw new Error('Expected transaction update')
         }
         const events = update.Transaction.value.events ?? []
-        return events.flatMap(
-            (event: {
-                CreatedEvent?: { contractId: string; templateId: string }
-            }) => {
-                const created = event.CreatedEvent
-                if (!created) return []
-                return [created]
-            }
+        return events.flatMap((event) =>
+            'CreatedEvent' in event ? [event.CreatedEvent] : []
         )
     }
 

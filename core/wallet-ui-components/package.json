@@ -60,8 +60,8 @@
         "dev": "storybook dev -p 6006 --no-open"
     },
     "dependencies": {
+        "@canton-network/core-clear-signing-lib": "workspace:",
         "@canton-network/core-rpc-errors": "workspace:",
-        "@canton-network/core-tx-clear-signing-lib": "workspace:",
         "@canton-network/core-tx-visualizer": "workspace:",
         "@canton-network/core-types": "workspace:",
         "@canton-network/core-wallet-store": "workspace:",

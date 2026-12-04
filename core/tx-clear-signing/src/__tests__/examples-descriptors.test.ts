@@ -13,7 +13,7 @@ import {
 import { REFERENCE_SIGNER, TRUSTED_KEYS } from '../trusted-keys.ts'
 import { builtinPingCreate } from './fixtures/ping.ts'
 import allocateOnLocalNet from './fixtures/token-standard/amulet-v2-allocation-factory-allocate.json'
-import { hashEither, intentText, isComplete, shown } from './helpers.ts'
+import { payloadOf, intentText, isComplete, shown } from './helpers.ts'
 
 /** splice-amulet 0.1.25, which the example ExternalPartyAmuletRules descriptor is bound to. */
 const AMULET_0_1_25 =
@@ -42,9 +42,8 @@ function exampleDescriptors(): Descriptor[] {
 
 async function described(tx: string) {
     return clearSign({
-        preparedTransaction: tx,
+        payload: await payloadOf(tx),
         descriptors: Object.values(descriptorFiles),
-        preparedTransactionHash: await hashEither(tx),
     })
 }
 
@@ -67,10 +66,10 @@ describe('example descriptors', () => {
 
     it('fully describes the builtin Ping create', async () => {
         const descriptor = exampleDescriptors().find(
-            (d) => d.context.template.entityName === 'Ping'
+            (d) => d.context.preparedTransaction.template.entityName === 'Ping'
         )
 
-        expect(descriptor?.context.template).toEqual({
+        expect(descriptor?.context.preparedTransaction.template).toEqual({
             packageId: pingPackageId,
             moduleName: 'Canton.Internal.Ping',
             entityName: 'Ping',

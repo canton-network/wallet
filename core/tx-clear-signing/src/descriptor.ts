@@ -7,7 +7,11 @@ import { ENUM_REF_PREFIX } from './format.ts'
 import { parseIntent } from './intent.ts'
 import {
     EXERCISE_ONLY_CONTAINER_FIELDS,
+    parsePath,
+    PathError,
+    selectsMany,
     SHARED_CONTAINER_FIELDS,
+    type Path,
 } from './path.ts'
 import {
     ED25519_PUBLIC_KEY_PATTERN,
@@ -15,33 +19,65 @@ import {
 } from './signature.ts'
 import { parseJsonStrict, StrictJsonError } from './strict-json.ts'
 
-// The patterns are those of the meta-schema in core-tx-clear-signing-lib. The conformance test runs
+// The patterns are those of the meta-schema in core-clear-signing-lib. The conformance test runs
 // the schema and this parser on the same examples.
-const SCHEMA_ID = 'https://example.org/canton-clear-signing/v1/schema.json'
+/** The `$id` of the meta-schema this parser implements, as a descriptor names it in `$schema`. */
+export const SCHEMA_ID =
+    'https://example.org/canton-clear-signing/0.1.0/schema.json'
 
 const NAME = '[A-Za-z_][A-Za-z0-9_]*'
-// A map key is a JSON string: no unescaped quote, backslash or control character, and the JSON escapes.
-const MAP_KEY = String.raw`\["(?:[^"\\\x00-\x1f]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*"\]`
-// A name, then map keys and further names. There is no step for every element of a list or map: a
-// field shows a list or map of variable size as a whole, with the raw format.
-const STEPS = `${NAME}(?:${MAP_KEY}|\\.${NAME})*`
 
 const identifier = new RegExp(`^${NAME}$`)
 const dottedName = new RegExp(`^${NAME}(?:\\.${NAME})*$`)
 const packageId = /^[0-9a-f]{64}$/
-const SHARED_CONTAINER = SHARED_CONTAINER_FIELDS.join('|')
-const EXERCISE_CONTAINER = [
+const SHARED_CONTAINER = new Set<string>(SHARED_CONTAINER_FIELDS)
+const EXERCISE_CONTAINER = new Set<string>([
     ...SHARED_CONTAINER_FIELDS,
     ...EXERCISE_ONLY_CONTAINER_FIELDS,
-].join('|')
-/** A path of an exercise field: the choice argument, the exercised contract, or a container field. */
+])
+
+const SHARED_CONTAINER_NAMES = SHARED_CONTAINER_FIELDS.join('|')
+const EXERCISE_CONTAINER_NAMES = [...EXERCISE_CONTAINER].join('|')
+/**
+ * The root of a path of an exercise field: the choice argument, the exercised contract, or a
+ * container value. As in the meta-schema, it checks the root only; {@link pathProblem} checks the
+ * rest.
+ */
 export const PATH_PATTERN = new RegExp(
-    `^(?:(?:@\\.contract\\.)?${STEPS}|@\\.(?:${EXERCISE_CONTAINER}))$`
+    `^(?:(?:#|@\\.contract)\\..+|@\\.(?:${EXERCISE_CONTAINER_NAMES}))$`
 )
-/** A path of a create field: the create argument, or a container field shared with exercises. */
+/** The root of a path of a create field: the create argument, or a container value of a create. */
 export const CREATE_PATH_PATTERN = new RegExp(
-    `^(?:${STEPS}|@\\.(?:${SHARED_CONTAINER}))$`
+    `^(?:#\\..+|@\\.(?:${SHARED_CONTAINER_NAMES}))$`
 )
+
+/**
+ * Why `path` is not a path of a field of a create or an exercise, or undefined when it is one. A
+ * create has no exercised contract and no exercise-only container value.
+ */
+export function pathProblem(
+    path: string,
+    on: 'create' | 'exercise'
+): string | undefined {
+    let parsed: Path
+    try {
+        parsed = parsePath(path)
+    } catch (err) {
+        if (!(err instanceof PathError)) throw err
+        return err.message
+    }
+    if (parsed.kind === 'container') {
+        const names = on === 'create' ? SHARED_CONTAINER : EXERCISE_CONTAINER
+        return names.has(parsed.name)
+            ? undefined
+            : `'${path}' is not a container value of ${on === 'create' ? 'a create' : 'an exercise'}`
+    }
+    if (parsed.root === 'contract' && on === 'create') {
+        return `'${path}' reads the exercised contract, which a create does not have`
+    }
+    return undefined
+}
+
 const enumRef = new RegExp(`^\\$\\.metadata\\.enums\\.${NAME}$`)
 const semver =
     /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/
@@ -72,10 +108,21 @@ export interface Field {
     optional?: boolean | undefined
 }
 
-function fieldSchema(path: RegExp) {
+function fieldSchema(on: 'create' | 'exercise') {
+    const root = on === 'create' ? CREATE_PATH_PATTERN : PATH_PATTERN
     return z
         .strictObject({
-            path: z.string().regex(path),
+            path: z
+                .string()
+                .regex(root)
+                .superRefine((path, ctx) => {
+                    // A path that fails the root pattern is already reported.
+                    if (!root.test(path)) return
+                    const problem = pathProblem(path, on)
+                    if (problem !== undefined) {
+                        ctx.addIssue({ code: 'custom', message: problem })
+                    }
+                }),
             label: z.string().regex(DISPLAY_TEXT).optional(),
             format: z.enum(FORMATS).optional(),
             params: z
@@ -90,9 +137,9 @@ function fieldSchema(path: RegExp) {
 }
 
 /** A field of a create: an argument path, or a container field shared with exercises. */
-const ArgumentFieldSchema: z.ZodType<Field> = fieldSchema(CREATE_PATH_PATTERN)
+const ArgumentFieldSchema: z.ZodType<Field> = fieldSchema('create')
 /** A field of an exercise: its path may read the exercised contract. */
-const ExerciseFieldSchema: z.ZodType<Field> = fieldSchema(PATH_PATTERN)
+const ExerciseFieldSchema: z.ZodType<Field> = fieldSchema('exercise')
 
 function operationSchema(field: z.ZodType<Field>) {
     return z.strictObject({
@@ -140,7 +187,9 @@ const DescriptorSchema = z.strictObject({
     }),
     $comment: z.string().optional(),
     context: z.strictObject({
-        template: TemplateIdSchema,
+        preparedTransaction: z.strictObject({
+            template: TemplateIdSchema,
+        }),
     }),
     metadata: z.strictObject({
         version: z.string().regex(semver),
@@ -151,18 +200,21 @@ const DescriptorSchema = z.strictObject({
             .record(z.string().regex(identifier), EnumTableSchema)
             .optional(),
     }),
-    display: z
-        .strictObject({
-            create: CreateSchema.optional(),
-            exercises: z.array(ExerciseSchema).min(1).optional(),
-        })
-        .refine((d) => d.create !== undefined || d.exercises !== undefined, {
-            message: 'display needs create or exercises',
-        }),
+    display: z.strictObject({
+        formats: z
+            .strictObject({
+                create: CreateSchema.optional(),
+                exercises: z.array(ExerciseSchema).min(1).optional(),
+            })
+            .refine(
+                (f) => f.create !== undefined || f.exercises !== undefined,
+                { message: 'formats needs create or exercises' }
+            ),
+    }),
     signatures: z
         .array(
             z.strictObject({
-                scheme: z.string(),
+                scheme: z.literal('ed25519'),
                 hashAlgorithm: z.string().optional(),
                 signature: z.string().regex(ED25519_SIGNATURE_PATTERN),
                 publicKey: z.string().regex(ED25519_PUBLIC_KEY_PATTERN),
@@ -172,6 +224,8 @@ const DescriptorSchema = z.strictObject({
 })
 
 export type Descriptor = z.infer<typeof DescriptorSchema>
+/** How the bound root nodes are shown: `create`, `exercises`, or both. */
+export type Formats = Descriptor['display']['formats']
 export type Operation = z.infer<typeof CreateSchema>
 /** An exercise entry: an operation for one choice, and the interface it is exercised through. */
 export type Exercise = z.infer<typeof ExerciseSchema>
@@ -200,10 +254,10 @@ export function parseDescriptorText(text: string): Descriptor {
 }
 
 /**
- * Validates descriptor JSON against the v1 schema, and then against the rules a JSON Schema cannot
- * express: an operation declares each path once, every placeholder equals the path of a field of the
- * same operation, every enum reference names a table, and no two exercise entries name the same
- * choice and interface.
+ * Validates descriptor JSON against the 0.1.0 schema, and then against the rules a JSON Schema
+ * cannot express: every path follows the path syntax, an operation declares each path once, every
+ * placeholder equals the path of a field of the same operation that selects one value, every enum
+ * reference names a table, and no two exercise entries name the same choice and interface.
  *
  * A descriptor that fails and still names a root template leaves that root `invalid`; the other
  * roots are still described.
@@ -228,10 +282,10 @@ export function parseDescriptor(json: unknown): Descriptor {
 }
 
 function crossReferenceProblems(d: Descriptor): string[] {
-    const create = d.display.create
+    const { create, exercises } = d.display.formats
     const problems = create ? operationProblems(d, 'create', create) : []
     const seen = new Set<string>()
-    for (const [i, exercise] of (d.display.exercises ?? []).entries()) {
+    for (const [i, exercise] of (exercises ?? []).entries()) {
         const key = exerciseKey(exercise)
         if (seen.has(key)) {
             problems.push(
@@ -275,13 +329,28 @@ function operationProblems(
     }
     const paths = fieldPaths(op)
     for (const segment of segments) {
-        if (segment.kind === 'placeholder' && !paths.includes(segment.path)) {
+        if (segment.kind !== 'placeholder') continue
+        if (!paths.includes(segment.path)) {
             problems.push(
                 `${where}: placeholder '${segment.path}' has no field with that path`
+            )
+        } else if (isMultiPath(segment.path)) {
+            problems.push(
+                `${where}: placeholder '${segment.path}' selects several values`
             )
         }
     }
     return problems
+}
+
+// The schema has already checked the path, so a parse failure is not reported again here.
+function isMultiPath(path: string): boolean {
+    try {
+        return selectsMany(parsePath(path))
+    } catch (err) {
+        if (!(err instanceof PathError)) throw err
+        return false
+    }
 }
 
 // Checks that a list of fields declares each path once, and that every enum reference names a table.

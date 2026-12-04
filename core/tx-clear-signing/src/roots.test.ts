@@ -123,13 +123,13 @@ describe('malformed transactions', () => {
         // Field 1 is a length-delimited message that claims more bytes than follow.
         const truncated = btoa(String.fromCharCode(0x0a, 0x7f))
         expect(() => decode(truncated)).toThrow(
-            expect.objectContaining({ code: 'MALFORMED_TRANSACTION' })
+            expect.objectContaining({ code: 'MALFORMED_PAYLOAD' })
         )
     })
 
     it('refuses a transaction with no transaction', () => {
         expect(() => rootNodes(PreparedTransaction.create({}))).toThrow(
-            expect.objectContaining({ code: 'MALFORMED_TRANSACTION' })
+            expect.objectContaining({ code: 'MALFORMED_PAYLOAD' })
         )
     })
 
@@ -140,7 +140,7 @@ describe('malformed transactions', () => {
         })
         expect(() => rootNodes(tx)).toThrow(
             expect.objectContaining({
-                code: 'MALFORMED_TRANSACTION',
+                code: 'MALFORMED_PAYLOAD',
                 message: "node '0' has no template ID",
             })
         )

@@ -3,6 +3,7 @@
 
 import { expect, test } from 'vitest'
 
+import { up } from '../../../migrations/023-add-clear-signing-descriptors.ts'
 import {
     columnNames,
     forEachDialect,
@@ -51,6 +52,32 @@ forEachDialect('migration 023 - clear-signing descriptors', ({ getDb }) => {
         expect(byName.get('entity_name')?.nullable).toBe(false)
         expect(byName.get('descriptor')?.nullable).toBe(false)
         expect(byName.get('created_at')?.nullable).toBe(false)
+    })
+
+    test('keeps an existing table, created when this migration was 022', async () => {
+        const db = getDb()
+        await migrateUpToBefore(db, TARGET)
+        // What 022-add-clear-signing-descriptors left behind before the merge renumbered it.
+        await up(db)
+        await db
+            .insertInto('clearSigningDescriptors')
+            .values({
+                userId: 'user-1',
+                packageId: 'pkg',
+                moduleName: 'Mod',
+                entityName: 'Ent',
+                descriptor: '{}',
+                createdAt: '2026-05-08T13:00:00.000Z',
+            })
+            .execute()
+
+        await migrateUpThrough(db, TARGET)
+
+        const rows = await db
+            .selectFrom('clearSigningDescriptors')
+            .select(['userId', 'descriptor'])
+            .execute()
+        expect(rows).toEqual([{ userId: 'user-1', descriptor: '{}' }])
     })
 
     test('down drops clear_signing_descriptors', async () => {

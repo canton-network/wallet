@@ -4,7 +4,7 @@
 import type {
     ClearSigningResult,
     TemplateRef,
-} from '@canton-network/core-tx-clear-signing-lib'
+} from '@canton-network/core-clear-signing-lib'
 import type { ParsedTransactionInfo } from '@canton-network/core-tx-visualizer'
 import { html, css, nothing, type PropertyValues } from 'lit'
 

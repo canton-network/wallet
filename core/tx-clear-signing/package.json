@@ -1,9 +1,21 @@
 {
     "name": "@canton-network/core-tx-clear-signing",
     "version": "1.0.0",
-    "type": "module",
     "description": "Describe the root operations of a Canton prepared transaction with clear-signing descriptors",
+    "homepage": "https://github.com/canton-network/wallet/tree/main/core/tx-clear-signing#readme",
+    "bugs": {
+        "url": "https://github.com/canton-network/wallet/issues"
+    },
     "license": "Apache-2.0",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/canton-network/wallet.git",
+        "directory": "core/tx-clear-signing"
+    },
+    "files": [
+        "dist/**"
+    ],
+    "type": "module",
     "sideEffects": false,
     "main": "dist/index.cjs",
     "module": "dist/index.js",
@@ -22,11 +34,20 @@
             "default": "./dist/testing/index.js"
         }
     },
+    "publishConfig": {
+        "access": "public"
+    },
     "scripts": {
         "build": "tsdown --onSuccess \"tsc -p tsconfig.lib.json\"",
         "dev": "tsdown --watch --onSuccess \"tsc -p tsconfig.lib.json\"",
         "flatpack": "pnpm pack --pack-destination \"$FLATPACK_OUTDIR\"",
         "clean": "rm -rf dist"
+    },
+    "dependencies": {
+        "@canton-network/core-clear-signing-lib": "workspace:",
+        "@canton-network/core-ledger-proto": "workspace:",
+        "@canton-network/core-tx-hashing": "workspace:",
+        "zod": "catalog:"
     },
     "devDependencies": {
         "@types/node": "catalog:",
@@ -39,26 +60,5 @@
         "typescript": "catalog:",
         "vite": "catalog:",
         "vitest": "catalog:"
-    },
-    "dependencies": {
-        "@canton-network/core-ledger-proto": "workspace:",
-        "@canton-network/core-tx-clear-signing-lib": "workspace:",
-        "@canton-network/core-tx-hashing": "workspace:",
-        "zod": "catalog:"
-    },
-    "files": [
-        "dist/**"
-    ],
-    "publishConfig": {
-        "access": "public"
-    },
-    "repository": {
-        "type": "git",
-        "url": "git+https://github.com/canton-network/wallet.git",
-        "directory": "core/tx-clear-signing"
-    },
-    "homepage": "https://github.com/canton-network/wallet/tree/main/core/tx-clear-signing#readme",
-    "bugs": {
-        "url": "https://github.com/canton-network/wallet/issues"
     }
 }
