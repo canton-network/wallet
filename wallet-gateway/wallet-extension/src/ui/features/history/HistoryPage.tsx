@@ -141,27 +141,34 @@ function History({ partyId }: { partyId: string }) {
                 </Tooltip>
             </Stack>
 
-            {history.isError && (
-                <Alert
-                    severity="error"
-                    action={
-                        <Button
-                            color="inherit"
-                            size="small"
-                            disabled={history.isFetching}
-                            onClick={() =>
-                                void (history.isFetchNextPageError
-                                    ? handleLoadMore()
-                                    : history.refetch())
-                            }
-                        >
-                            Retry
-                        </Button>
-                    }
-                >
+            {history.clientError ? (
+                <Alert severity="error">
                     Couldn't load the transaction history.{' '}
-                    {history.error?.message}
+                    {history.clientError.message}
                 </Alert>
+            ) : (
+                history.isError && (
+                    <Alert
+                        severity="error"
+                        action={
+                            <Button
+                                color="inherit"
+                                size="small"
+                                disabled={history.isFetching}
+                                onClick={() =>
+                                    void (history.isFetchNextPageError
+                                        ? handleLoadMore()
+                                        : history.refetch())
+                                }
+                            >
+                                Retry
+                            </Button>
+                        }
+                    >
+                        Couldn't load the transaction history.{' '}
+                        {history.error?.message}
+                    </Alert>
+                )
             )}
 
             {!history.data ? (
