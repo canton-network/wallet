@@ -1237,6 +1237,34 @@ describe('createTokenService', () => {
             })
         })
 
+        it('refuses when the extension’s session is on another network than the wallet’s', async () => {
+            const tokenService = service()
+            // The store takes the network from the first session with the
+            // token: the dApp's.
+            await store.setSession({
+                id: 'dapp-session',
+                origin: 'https://dapp.example',
+                network: 'canton:local-oauth',
+                accessToken: context.accessToken,
+            })
+            await store.setSession({
+                id: 'session-1',
+                origin: EXTENSION_ORIGIN,
+                network: networkId,
+                accessToken: context.accessToken,
+            })
+            await store.addWallet({ ...wallet })
+            await store.addWallet({
+                ...wallet,
+                networkId: 'canton:local-oauth',
+            })
+
+            await expect(
+                tokenService.token.history.page({ partyId: wallet.partyId })
+            ).rejects.toThrow('The extension is connected to canton:localnet')
+            expect(fetchHistoryPage).not.toHaveBeenCalled()
+        })
+
         it('turns the ledger’s JSON rejection into an Error', async () => {
             const tokenService = await signedIn()
             fetchHistoryPage.mockRejectedValueOnce({
