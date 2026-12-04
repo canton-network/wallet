@@ -635,8 +635,6 @@ export class DappSDK {
                     const message = this.formatConnectionErrorMessage(error)
                     notifyWalletPickerError(message)
 
-                    this.dropConnection()
-
                     try {
                         const retrySelection =
                             await waitForWalletPickerRetrySelection()
@@ -670,7 +668,6 @@ export class DappSDK {
         try {
             return await this.connectTo(discovery, adapter.providerId)
         } catch (error) {
-            this.dropConnection()
             throw toJsonRpcError(error)
         }
     }
@@ -689,27 +686,39 @@ export class DappSDK {
             throw new Error('Connection succeeded but no active session')
         }
 
-        const info = session.adapter.getInfo()
+        try {
+            const info = session.adapter.getInfo()
 
-        const client = this.startSession(session)
-        const s = await client.status()
+            const client = this.startSession(session)
+            const s = await client.status()
 
-        if (s.connection.isConnected) {
-            if (info.type === 'remote' && info.url) {
-                storage.setKernelDiscovery({
-                    walletType: 'remote',
-                    url: info.url,
-                })
-                this.saveRecentGateway(info.name, info.url)
-            } else if (info.type === 'browser') {
-                storage.setKernelDiscovery({
-                    walletType: 'extension',
-                    providerId: info.providerId,
-                })
+            if (s.connection.isConnected) {
+                if (info.type === 'remote' && info.url) {
+                    storage.setKernelDiscovery({
+                        walletType: 'remote',
+                        url: info.url,
+                    })
+                    this.saveRecentGateway(info.name, info.url)
+                } else if (info.type === 'browser') {
+                    storage.setKernelDiscovery({
+                        walletType: 'extension',
+                        providerId: info.providerId,
+                    })
+                }
             }
-        }
 
-        return s.connection
+            return s.connection
+        } catch (error) {
+            // Forget the session the wallet just opened, or getConnectedProvider()
+            // and the next init() would still use it. Leave a session that
+            // another connect() opened meanwhile alone.
+            if (discovery.getActiveSession() === session) {
+                this.dropConnection()
+                discovery.endSession(session)
+                clearAllLocalState()
+            }
+            throw error
+        }
     }
 
     async disconnect(): Promise<null> {
