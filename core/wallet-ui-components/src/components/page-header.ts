@@ -18,8 +18,8 @@ export interface PageHelp {
  * title explains what the page is for and links to its docs.
  *
  * Slots:
- *  - default: actions at the end of the row, such as an add button or a back link
- *  - `title-suffix`: content right next to the title, such as a refresh button
+ *  - default: actions at the end of the row, such as a refresh button, an add
+ *    button or a back link
  */
 export
 @customElement('wg-page-header')
@@ -48,6 +48,12 @@ class WgPageHeader extends BaseElement {
                 gap: 0.15rem;
             }
 
+            .page-actions {
+                display: inline-flex;
+                align-items: center;
+                gap: var(--wg-space-2);
+            }
+
             .page-title-wrap > h1 {
                 line-height: 1.2;
             }
@@ -68,9 +74,8 @@ class WgPageHeader extends BaseElement {
                               ></wg-info-tip>`
                             : ''
                     }
-                    <slot name="title-suffix"></slot>
                 </div>
-                <slot></slot>
+                <div class="page-actions"><slot></slot></div>
             </div>
         `
     }

@@ -38,8 +38,8 @@ class WgWalletsSync extends BaseElement {
                 display: inline-flex;
                 align-items: center;
                 justify-content: center;
-                width: 1.4rem;
-                height: 1.4rem;
+                width: 2rem;
+                height: 2rem;
                 padding: 0;
                 line-height: 1;
                 border-radius: var(--wg-radius-full);
@@ -49,8 +49,15 @@ class WgWalletsSync extends BaseElement {
                     transform 0.2s ease;
             }
 
+            /* Neutral, so the accent color only means there are changes */
             .sync-button:hover:not(:disabled) {
+                color: var(--wg-text);
+                background: var(--wg-icon-bg);
+            }
+
+            .sync-button.out-of-sync:hover:not(:disabled) {
                 color: var(--wg-accent);
+                background: rgba(var(--wg-accent-rgb), 0.1);
             }
 
             .sync-button:disabled {
@@ -63,8 +70,8 @@ class WgWalletsSync extends BaseElement {
             }
 
             .sync-icon {
-                width: 0.9rem;
-                height: 0.9rem;
+                width: 1rem;
+                height: 1rem;
                 display: inline-flex;
                 align-items: center;
                 justify-content: center;

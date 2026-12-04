@@ -92,7 +92,6 @@ export class UserUiParties extends BaseElement {
         return html`
             <wg-page-header heading="Parties" .help=${PAGE_HELP.parties}>
                 <wg-wallets-sync
-                    slot="title-suffix"
                     ?syncNeeded=${this.syncNeeded}
                     ?syncing=${this.syncing}
                     @wallets-sync=${this._onWalletsSync}
