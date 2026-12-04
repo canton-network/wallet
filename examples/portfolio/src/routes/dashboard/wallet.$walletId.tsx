@@ -1,4 +1,7 @@
-import { useWalletHoldings } from '@canton-network/core-wallet-ui-components/react/token'
+import {
+    refreshTransactionHistory,
+    useWalletHoldings,
+} from '@canton-network/core-wallet-ui-components/react/token'
 import { CopyableIdentifier } from '@components/copyable-identifier'
 import { PrimaryBadge } from '@components/dashboard/primary-badge'
 import { TransactionHistory } from '@components/dashboard/transaction-history'
@@ -11,6 +14,10 @@ import { createFileRoute } from '@tanstack/react-router'
 import { useState } from 'react'
 
 export const Route = createFileRoute('/dashboard/wallet/$walletId')({
+    // Each visit reads the newest chunk again, without waiting for it.
+    loader: ({ context }) => {
+        void refreshTransactionHistory(context.queryClient)
+    },
     component: RouteComponent,
 })
 
