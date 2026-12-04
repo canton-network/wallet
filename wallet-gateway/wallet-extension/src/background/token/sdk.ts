@@ -21,16 +21,24 @@ export interface TokenSdkConfig {
     registries: string[]
 }
 
+/** The network's ledger API, called with the user's token. */
+export function createLedgerProvider({
+    network,
+    accessToken,
+}: Pick<TokenSdkConfig, 'network' | 'accessToken'>): LedgerProvider {
+    return new LedgerProvider({
+        baseUrl: network.ledgerApi.baseUrl,
+        accessTokenProvider: AuthTokenProvider.fromToken(accessToken),
+    })
+}
+
 /** Builds the wallet SDK for a network and user. */
 export async function createTokenSdk({
     network,
     accessToken,
     registries,
 }: TokenSdkConfig): Promise<TokenSdk> {
-    const ledgerProvider = new LedgerProvider({
-        baseUrl: network.ledgerApi.baseUrl,
-        accessTokenProvider: AuthTokenProvider.fromToken(accessToken),
-    })
+    const ledgerProvider = createLedgerProvider({ network, accessToken })
     // The type arguments say the provider speaks the ledger API, where the
     // default is the dApp API, and that `token` is configured.
     return SDK.create<LedgerTypes, SDKOptions<'token'>>({

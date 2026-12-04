@@ -1,6 +1,8 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import type { AbstractLedgerProvider } from '@canton-network/core-provider-ledger'
+import { fetchTransactionHistoryPage } from '@canton-network/core-token-standard-service'
 import type { PartyId } from '@canton-network/core-types'
 import {
     resolveTransferVersion,
@@ -8,6 +10,7 @@ import {
     type TokenClient,
     type TransferChoiceParams,
 } from '@canton-network/core-wallet-ui-components/react/token'
+import * as dappSdk from '@canton-network/dapp-sdk'
 import type { PreparedCommand } from '@canton-network/wallet-sdk'
 import { submitViaProvider } from '@lib/submit'
 import { resolveAllocationAsset } from '@utils/allocation'
@@ -120,6 +123,19 @@ export function createPortfolioTokenClient({
                 accept: exercise('accept'),
                 reject: exercise('reject'),
                 withdraw: exercise('withdraw'),
+            },
+            history: {
+                page({ partyId, endInclusive }) {
+                    const provider = dappSdk.getConnectedProvider()
+                    if (!provider) {
+                        throw new Error('Dapp provider is not available')
+                    }
+                    return fetchTransactionHistoryPage({
+                        provider: provider as unknown as AbstractLedgerProvider,
+                        partyId,
+                        endInclusive,
+                    })
+                },
             },
             allocation: {
                 async create({ partyId, allocationSpecification }) {

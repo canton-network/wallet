@@ -7,6 +7,7 @@ export type {
     ListHoldingsParams,
     TokenClient,
     TokenStandardVersion,
+    TransactionHistoryPageParams,
     TransferChoiceParams,
     WithdrawAllocationParams,
 } from './client.ts'
@@ -70,6 +71,11 @@ export {
     type TransactionFilter,
     type TransactionHistoryEntry,
 } from './transaction-history.ts'
+export {
+    joinHistoryPages,
+    refreshTransactionHistory,
+    useTransactionHistory,
+} from './useTransactionHistory.ts'
 export {
     canAct,
     incomingTransfers,

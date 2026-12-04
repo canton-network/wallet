@@ -8,6 +8,7 @@ import type {
     HoldingView,
     TransferInstructionView,
 } from '@canton-network/core-token-standard'
+import type { TransactionHistoryPage } from '@canton-network/core-token-standard-service'
 import type {
     HoldingView as HoldingViewV2,
     TransferInstructionView as TransferInstructionViewV2,
@@ -54,6 +55,12 @@ export interface WithdrawAllocationParams {
     instrumentId: { admin: PartyId; id: string }
 }
 
+/** A page of `partyId`'s history, ending at `endInclusive` (the ledger end when absent). */
+export interface TransactionHistoryPageParams {
+    partyId: PartyId
+    endInclusive?: number | undefined
+}
+
 export interface ListHoldingsParams {
     partyId: PartyId
     includeLocked?: boolean
@@ -73,6 +80,11 @@ export interface TokenClient {
             withdraw(params: TransferChoiceParams): Promise<void>
             accept(params: TransferChoiceParams): Promise<void>
             reject(params: TransferChoiceParams): Promise<void>
+        }
+        history: {
+            page(
+                params: TransactionHistoryPageParams
+            ): Promise<TransactionHistoryPage>
         }
         allocation: {
             create(params: CreateAllocationParams): Promise<void>
