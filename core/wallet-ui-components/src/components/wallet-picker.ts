@@ -1186,7 +1186,7 @@ export class WalletPicker extends HTMLElement {
 
         const infoTooltip = this.el(
             'div',
-            'Wallet not listed above? Enter its Wallet API. The wallet must support CIP-103.',
+            'Using a remote wallet? Enter its Wallet API URL. The wallet must support CIP-103. If it\'s a Wallet Gateway, you can copy the URL from its menu ("dApp API URL").',
             {
                 class: 'info-tooltip',
                 role: 'tooltip',
