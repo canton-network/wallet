@@ -20,11 +20,16 @@ type HistoryData = InfiniteData<TransactionHistoryPage, HistoryPageParam>
 /**
  * A party's token standard history, newest first, a page at a time. Each
  * page ends where the previous one began, so the pages don't overlap.
+ * `isLoading`, `isError` and `error` include the token client's.
  */
 export const useTransactionHistory = (partyId: string | undefined) => {
-    const { client } = useTokenContext()
+    const {
+        client,
+        isLoading: isClientLoading,
+        error: clientError,
+    } = useTokenContext()
 
-    return useInfiniteQuery({
+    const query = useInfiniteQuery({
         queryKey: tokenQueryKeys.history.forParty(partyId),
         enabled: !!client && !!partyId,
         initialPageParam: undefined as HistoryPageParam,
@@ -39,8 +44,19 @@ export const useTransactionHistory = (partyId: string | undefined) => {
         },
         getNextPageParam: (lastPage): HistoryPageParam =>
             lastPage.beginIsLedgerStart ? undefined : lastPage.beginExclusive,
+        // A refetch rereads every loaded page, so the history doesn't poll.
+        // It refreshes after the token writes and on `txChanged` instead.
         staleTime: Infinity,
+        refetchInterval: false,
+        refetchOnWindowFocus: false,
     })
+
+    return {
+        ...query,
+        isLoading: isClientLoading || query.isLoading,
+        isError: !!clientError || query.isError,
+        error: clientError ?? query.error,
+    }
 }
 
 /** The transactions of the loaded pages, newest first. */
@@ -51,10 +67,13 @@ export const joinHistoryPages = (
 /**
  * Refetches the newest page of every history query. The older pages are
  * dropped first, so a refresh reads one page instead of every loaded one.
+ * A read in flight is cancelled first: it may have started before the
+ * change, and the refetch would otherwise reuse it.
  */
-export function refreshTransactionHistory(
+export async function refreshTransactionHistory(
     queryClient: QueryClient
 ): Promise<void> {
+    await queryClient.cancelQueries({ queryKey: tokenQueryKeys.history.all })
     queryClient.setQueriesData<HistoryData>(
         { queryKey: tokenQueryKeys.history.all },
         (data) =>
