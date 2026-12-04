@@ -30,12 +30,16 @@ interface TransactionHistoryContentProps {
     entries: TransactionHistoryEntry[]
     totalLoadedTransactions: number
     isLoading: boolean
+    /** The first read is paused until the browser is back online. */
+    isWaitingForConnection: boolean
+    /** The token client failed. No history read can recover from it. */
+    clientError: Error | null
     isError: boolean
     error: Error | null
     /** Loading older rows failed. The rows loaded before stay visible. */
     isFetchNextPageError: boolean
-    /** Reads the history again. Without it, no Retry is offered. */
-    onRetry?: () => void
+    /** Reads the history again. */
+    onRetry: () => void
     hasNextPage: boolean
     /** Any history read is running, a refresh included. */
     isFetching: boolean
@@ -74,6 +78,8 @@ export function TransactionHistoryContent({
     entries,
     totalLoadedTransactions,
     isLoading,
+    isWaitingForConnection,
+    clientError,
     isError,
     error,
     isFetchNextPageError,
@@ -99,15 +105,18 @@ export function TransactionHistoryContent({
         },
     })
 
-    if (isError && !isFetchNextPageError) {
+    if (clientError) {
+        return <Alert severity="error">{clientError.message}</Alert>
+    }
+
+    // Rows stay visible only when there are rows to keep.
+    const isOlderRowsError = isFetchNextPageError && totalLoadedTransactions > 0
+
+    if (isError && !isOlderRowsError) {
         return (
             <Alert
                 severity="error"
-                action={
-                    onRetry && (
-                        <RetryButton disabled={isFetching} onClick={onRetry} />
-                    )
-                }
+                action={<RetryButton disabled={isFetching} onClick={onRetry} />}
             >
                 {error?.message ?? 'Unable to load transaction history.'}
             </Alert>
@@ -157,6 +166,10 @@ export function TransactionHistoryContent({
                     <TableBody>
                         {isLoading ? (
                             <TransactionHistorySkeletonRows />
+                        ) : isWaitingForConnection ? (
+                            <TransactionHistoryMessageRow muted>
+                                Waiting for a connection…
+                            </TransactionHistoryMessageRow>
                         ) : entries.length === 0 ? (
                             <TransactionHistoryMessageRow>
                                 {getEmptyMessage({
@@ -196,7 +209,7 @@ export function TransactionHistoryContent({
                 </Table>
             </TableContainer>
 
-            {isFetchNextPageError && (
+            {isOlderRowsError && (
                 <Alert
                     severity="error"
                     action={

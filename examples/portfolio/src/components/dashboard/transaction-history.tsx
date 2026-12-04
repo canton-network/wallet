@@ -69,13 +69,15 @@ export function TransactionHistory({ walletId }: TransactionHistoryProps) {
                     entries={visibleEntries}
                     totalLoadedTransactions={entries.length}
                     isLoading={history.isLoading && entries.length === 0}
+                    // Offline, the first read pauses instead of loading.
+                    isWaitingForConnection={
+                        history.isPending && history.isPaused
+                    }
+                    clientError={history.clientError}
                     isError={history.isError}
                     error={history.error}
                     isFetchNextPageError={history.isFetchNextPageError}
-                    // A token client error leaves no history read to retry.
-                    onRetry={
-                        history.status === 'error' ? handleRetry : undefined
-                    }
+                    onRetry={handleRetry}
                     hasNextPage={history.hasNextPage ?? false}
                     isFetching={history.isFetching}
                     isFetchingNextPage={history.isFetchingNextPage}
