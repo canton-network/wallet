@@ -888,6 +888,7 @@ describe('LoginUI', () => {
         )
         try {
             const scopedEl = await fixture<LoginUI>(componentFixture)
+            await settleAuth(scopedEl, 'show-page')
             await waitUntil(() => scopedEl.networks.length === 1)
             vi.useFakeTimers({ shouldAdvanceTime: true })
             stubOAuthConfigFetch()
@@ -902,6 +903,15 @@ describe('LoginUI', () => {
             expect(redirectUrl.searchParams.get('scope')).toBe(
                 'openid profile ledger:read users:self'
             )
+            const { stateId } = JSON.parse(
+                atob(redirectUrl.searchParams.get('state')!)
+            )
+            expect(
+                JSON.parse(sessionStorage.getItem(`oauth-scopes-${stateId}`)!)
+            ).toEqual({
+                requested: ['ledger:read', 'openid', 'users:self'],
+                networkScope: 'openid profile',
+            })
         } finally {
             window.history.replaceState(null, '', originalUrl)
         }
