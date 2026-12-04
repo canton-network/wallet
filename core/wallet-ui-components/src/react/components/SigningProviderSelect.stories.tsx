@@ -111,10 +111,12 @@ export const DisabledProviders: Story = {
     play: async ({ canvas }) => {
         // Listed, but can't be chosen
         await expect(
-            canvas.getByRole('option', { name: 'participant' })
+            canvas.getByRole('option', { name: 'Participant node' })
         ).toBeDisabled()
         await expect(
-            canvas.getByRole('option', { name: 'wallet-kernel' })
+            canvas.getByRole('option', {
+                name: 'Wallet Gateway (test keys only)',
+            })
         ).toBeEnabled()
     },
 }

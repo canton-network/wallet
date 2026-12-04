@@ -6,6 +6,7 @@ import { css, html, nothing } from 'lit'
 import { customElement, property } from 'lit/decorators.js'
 
 import { BaseElement } from '../internal/base-element.ts'
+import { signingProviderLabel } from '../signing-providers.ts'
 import { cardStyles } from '../styles/card.ts'
 import './copy-button.ts'
 
@@ -282,7 +283,7 @@ class WgWalletCard extends BaseElement {
                         class="meta-value"
                         title=${this.wallet.signingProviderId}
                     >
-                        ${this.wallet.signingProviderId}
+                        ${signingProviderLabel(this.wallet.signingProviderId)}
                     </p>
                 </div>
 

@@ -3,6 +3,11 @@
 
 import { TextField } from '@mui/material'
 
+import {
+    signingProviderHint,
+    signingProviderLabel,
+} from '../../signing-providers.ts'
+
 interface SigningProviderSelectProps {
     /** The signing provider ids to choose from. `undefined` while they are loading, which disables the select */
     signingProviders?: string[] | undefined
@@ -35,6 +40,7 @@ export const SigningProviderSelect = ({
             required
             fullWidth
             value={value}
+            helperText={signingProviderHint(value)}
             disabled={disabled || loading || hasNoProviders}
             onChange={(e) => onChange(e.target.value)}
             // A native select: it is what screen readers and e2e tests expect
@@ -56,7 +62,7 @@ export const SigningProviderSelect = ({
                     value={providerId}
                     disabled={disabledProviders.includes(providerId)}
                 >
-                    {providerId}
+                    {signingProviderLabel(providerId)}
                 </option>
             ))}
         </TextField>
