@@ -98,6 +98,9 @@ const awaitWalletPickerSelection = (
     })
 }
 
+export const isWalletPickerOpen = (): boolean =>
+    activeWalletPickerWindow !== undefined && !activeWalletPickerWindow.closed
+
 export const waitForWalletPickerRetrySelection =
     async (): Promise<WalletPickerResult> => {
         const win = activeWalletPickerWindow
