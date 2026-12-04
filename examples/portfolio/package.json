@@ -25,7 +25,6 @@
         "otc-trade": "tsx ./scripts/otc-trade.ts"
     },
     "dependencies": {
-        "@canton-network/core-ledger-client-types": "workspace:",
         "@canton-network/core-provider-ledger": "workspace:",
         "@canton-network/core-token-standard": "workspace:",
         "@canton-network/core-token-standard-service": "workspace:",

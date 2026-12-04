@@ -2,6 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {
+    getEmptyMessage,
+    type TransactionFilter,
+    type TransactionHistoryEntry,
+} from '@canton-network/core-wallet-ui-components/react/token'
+import {
     Alert,
     Box,
     Skeleton,
@@ -17,11 +22,6 @@ import { useState } from 'react'
 import { useInView } from 'react-intersection-observer'
 
 import { TransactionHistoryRow } from './transaction-history-row.tsx'
-import {
-    getEmptyMessage,
-    type TransactionFilter,
-    type TransactionHistoryEntry,
-} from './transaction-history-utils.ts'
 
 interface TransactionHistoryContentProps {
     filter: TransactionFilter

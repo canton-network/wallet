@@ -1,10 +1,7 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import type { LedgerProvider } from '@canton-network/core-provider-ledger'
-import * as dappSdk from '@canton-network/dapp-sdk'
 import { logger } from '@lib/logger'
-import { TransactionHistoryService } from '@services/transaction-history-service'
 import { queryOptions, type QueryClient } from '@tanstack/react-query'
 
 import { usePortfolioConfig } from '../contexts/PortfolioConfigContext.tsx'
@@ -52,28 +49,6 @@ export const utilityOperatorQueryOptions = ({
         // The operator party for a registry is fixed, so cache it forever and
         // let consumers re-fetch on demand when a lookup previously failed.
         staleTime: Infinity,
-    })
-
-export const transactionHistoryServiceQueryOptions = (partyId: string) =>
-    queryOptions({
-        queryKey:
-            queryKeys.walletConnection.transactionHistoryService.forParty(
-                partyId
-            ),
-        queryFn: () => {
-            const provider = dappSdk.getConnectedProvider()
-            if (!provider) {
-                throw new Error('Dapp provider is not available')
-            }
-
-            return new TransactionHistoryService({
-                logger,
-                provider: provider as unknown as LedgerProvider,
-                party: partyId,
-            })
-        },
-        staleTime: Infinity,
-        gcTime: Infinity,
     })
 
 export const useIsDevNetQueryOptions = () => {

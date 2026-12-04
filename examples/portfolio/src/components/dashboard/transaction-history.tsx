@@ -2,20 +2,18 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {
-    deduplicateTransactionHistory,
-    useTransactionHistoryForParty,
-} from '@hooks/useTransactionHistory'
+    createTransactionHistoryEntries,
+    FILTER_LABEL_BY_FILTER,
+    filterTransactionHistoryEntries,
+    joinHistoryPages,
+    useTransactionHistory,
+    type TransactionFilter,
+} from '@canton-network/core-wallet-ui-components/react/token'
 import { Box } from '@mui/material'
 import { useCallback, useMemo, useState } from 'react'
 
 import { TransactionHistoryContent } from './transaction-history-content.tsx'
 import { TransactionHistoryTabs } from './transaction-history-tabs.tsx'
-import {
-    createTransactionHistoryEntries,
-    FILTER_LABEL_BY_FILTER,
-    filterTransactionHistoryEntries,
-    type TransactionFilter,
-} from './transaction-history-utils.ts'
 
 interface TransactionHistoryProps {
     walletId: string
@@ -23,9 +21,9 @@ interface TransactionHistoryProps {
 
 export function TransactionHistory({ walletId }: TransactionHistoryProps) {
     const [filter, setFilter] = useState<TransactionFilter>('all')
-    const history = useTransactionHistoryForParty(walletId)
+    const history = useTransactionHistory(walletId)
     const transactions = useMemo(
-        () => deduplicateTransactionHistory(history.data),
+        () => joinHistoryPages(history.data),
         [history.data]
     )
     const entries = useMemo(

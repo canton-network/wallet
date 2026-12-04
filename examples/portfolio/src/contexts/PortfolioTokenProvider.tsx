@@ -1,8 +1,10 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { TokenProvider } from '@canton-network/core-wallet-ui-components/react/token'
-import { queryKeys } from '@hooks/query-keys'
+import {
+    refreshTransactionHistory,
+    TokenProvider,
+} from '@canton-network/core-wallet-ui-components/react/token'
 import { useInstruments } from '@hooks/useInstruments'
 import {
     useReachableRegistryUrls,
@@ -29,11 +31,7 @@ export function PortfolioTokenProvider({ children }: { children: ReactNode }) {
                 instruments,
                 // A provider that answers synchronously sends no executed
                 // event, which would refresh the history otherwise.
-                onSubmitted: () =>
-                    void queryClient.invalidateQueries({
-                        queryKey:
-                            queryKeys.walletConnection.transactionHistory.all,
-                    }),
+                onSubmitted: () => void refreshTransactionHistory(queryClient),
             }),
         [sdk, registryUrls, reachableRegistryUrls, instruments, queryClient]
     )

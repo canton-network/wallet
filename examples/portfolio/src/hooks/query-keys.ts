@@ -1,7 +1,10 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { tokenQueryKeys } from '@canton-network/core-wallet-ui-components/react/token'
+import {
+    refreshTransactionHistory,
+    tokenQueryKeys,
+} from '@canton-network/core-wallet-ui-components/react/token'
 import type { QueryClient } from '@tanstack/react-query'
 
 const walletConnection = ['walletConnection'] as const
@@ -50,22 +53,6 @@ export const queryKeys = {
                     party,
                 ] as const,
         },
-        transactionHistory: {
-            all: [...walletConnection, 'transactionHistory'] as const,
-            forParty: (party: string | undefined) =>
-                [...walletConnection, 'transactionHistory', party] as const,
-        },
-
-        transactionHistoryService: {
-            all: [...walletConnection, 'transactionHistoryService'] as const,
-            forParty: (party: string) =>
-                [
-                    ...walletConnection,
-                    'transactionHistoryService',
-                    party,
-                ] as const,
-        },
-
         preapprovals: {
             all: [...walletConnection, 'preapprovals'] as const,
             status: ({
@@ -124,8 +111,8 @@ export function invalidateAllocationQueries(
     party: string
 ) {
     const keys = queryKeys.walletConnection
-    return Promise.all(
-        [
+    return Promise.all([
+        ...[
             // V1
             tokenQueryKeys.allocations.forParty(party),
             // V2 (version before party: ['…', 'v2', party])
@@ -134,7 +121,7 @@ export function invalidateAllocationQueries(
             keys.allocationInstructionsV2.forParty(party),
             // Effects of any allocation action
             tokenQueryKeys.holdings.all,
-            keys.transactionHistory.all,
-        ].map((queryKey) => queryClient.invalidateQueries({ queryKey }))
-    )
+        ].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
+        refreshTransactionHistory(queryClient),
+    ])
 }
