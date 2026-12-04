@@ -23,12 +23,18 @@ import {
     DEFAULT_PAGE_REDIRECT,
     NOT_FOUND_PAGE_REDIRECT,
     LOGIN_PAGE_REDIRECT,
+    SESSION_EXPIRED_PARAM,
     TOKEN_EXPIRED_SKEW_MS,
     TOKEN_EXPIRATION_TIMEOUT_LIMIT_MS,
 } from './constants.ts'
 import { detectCurrentOrigin } from './listeners.ts'
 import { setLocationHref } from './navigation.ts'
-import { createUserClient, attemptRemoveSession } from './rpc-client.ts'
+import {
+    attemptRemoveSession,
+    createUserClient,
+    createUserClientWithoutAutoLogout,
+    markSessionVerified,
+} from './rpc-client.ts'
 import './listeners.ts'
 import { stateManager } from './state-manager.ts'
 import { fetchDappApiUrl, showToast } from './utils.ts'
@@ -149,15 +155,8 @@ export class UserApp extends LitElement {
             return
         }
 
-        try {
-            const userClient = await createUserClient(accessToken)
-            await userClient.request({ method: 'removeSession' })
-        } catch (error) {
-            // If removeSession fails (for example token is invalid),
-            // clear the local state anyway
-            console.debug('Failed to remove session during logout: ', error)
-        }
-
+        // Not through createUserClient, whose 401 handling announces an expired session
+        await attemptRemoveSession(accessToken)
         await stateManager.clearAuthState(currentOrigin)
 
         if (window.opener && !window.opener.closed) {
@@ -177,12 +176,12 @@ export class UserApp extends LitElement {
         try {
             const dappApiUrl = await fetchDappApiUrl()
             await navigator.clipboard.writeText(dappApiUrl)
-            showToast('Copied', 'Dapp API URL copied to clipboard.', 'success')
+            showToast('Copied', 'dApp API URL copied to clipboard.', 'success')
         } catch (error) {
             console.debug('Failed to copy dApp API URL: ', error)
             showToast(
                 'Copy failed',
-                'Could not copy the Dapp API URL.',
+                'Could not copy the dApp API URL.',
                 'error'
             )
         }
@@ -253,7 +252,8 @@ const isUnavailable = (error: unknown): boolean =>
     error.code === errorCodes.rpc.resourceUnavailable
 
 const getSessionId = async (token: string): Promise<string | undefined> => {
-    const userClient = await createUserClient(token)
+    // The caller handles a session the gateway doesn't know
+    const userClient = await createUserClientWithoutAutoLogout(token)
     const sessions = await userClient
         .request({ method: 'listSessions' })
         .catch((error: unknown) => {
@@ -278,9 +278,9 @@ export const shareConnection = (token: string, sessionId: string) => {
     }
 }
 
-// Whether the page the browser loaded is the one the user gets to see, or is
-// about to be replaced by a redirect.
-export type AuthVerdict = 'show-page' | 'redirecting'
+// Whether the page the browser loaded is the one the user gets to see, is
+// about to be replaced by a redirect, or the session couldn't be verified.
+export type AuthVerdict = 'show-page' | 'redirecting' | 'unavailable'
 
 export class AuthSettledEvent extends CustomEvent<{ verdict: AuthVerdict }> {
     constructor(verdict: AuthVerdict) {
@@ -303,10 +303,12 @@ export class UserUIAuthRedirect extends LitElement {
         let verdict: AuthVerdict = 'redirecting'
         try {
             verdict = await this.resolveAuthRedirect()
+            if (verdict === 'show-page') markSessionVerified()
         } catch (error) {
             // Keep the session, reloading the page tries again
             if (isUnavailable(error)) {
                 handleErrorToast(error)
+                verdict = 'unavailable'
                 return
             }
             // Without a verdict there is no safe page to show, so treat any
@@ -330,7 +332,7 @@ export class UserUIAuthRedirect extends LitElement {
         }
 
         if (this.isTokenExpired(currentOrigin)) {
-            return this.handleExpiredToken(isLoginPage)
+            return this.handleExpiredToken(isLoginPage, false)
         }
 
         if (isLoginPage) {
@@ -380,7 +382,8 @@ export class UserUIAuthRedirect extends LitElement {
     }
 
     private async handleExpiredToken(
-        isLoginPage: boolean
+        isLoginPage: boolean,
+        showSessionExpired: boolean
     ): Promise<AuthVerdict> {
         clearTokenExpirationTimeout()
 
@@ -393,7 +396,12 @@ export class UserUIAuthRedirect extends LitElement {
 
         if (!isLoginPage) {
             await this.clearAuthStateAndPreserveIntendedPage()
-            setLocationHref(toRelHref(LOGIN_PAGE_REDIRECT))
+            const loginHref = toRelHref(LOGIN_PAGE_REDIRECT)
+            setLocationHref(
+                showSessionExpired
+                    ? `${loginHref}?${SESSION_EXPIRED_PARAM}`
+                    : loginHref
+            )
             return 'redirecting'
         }
 
@@ -471,7 +479,7 @@ export class UserUIAuthRedirect extends LitElement {
                     const isLoginPage =
                         getCurrentRoute(window.location.pathname) ===
                         LOGIN_PAGE_REDIRECT
-                    await this.handleExpiredToken(isLoginPage)
+                    await this.handleExpiredToken(isLoginPage, true)
                 },
                 Math.min(timeUntilExpiration, TOKEN_EXPIRATION_TIMEOUT_LIMIT_MS)
             )

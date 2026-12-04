@@ -11,7 +11,7 @@ export { CANTON_LOGO_PNG, WALLET_GATEWAY_ICON } from './assets.ts'
 
 // ── Client API (primary) ──
 export { DappClient } from './client.ts'
-export type { DappClientOptions } from './client.ts'
+export type { DappClientOptions, DappLedgerApiCallParams } from './client.ts'
 
 // ── Adapter types and concrete adapters ──
 export * from './adapter/index.ts'
@@ -51,6 +51,7 @@ export {
     DappSDK,
     sdk as dappSDK,
     init,
+    // oxlint-disable-next-line typescript/no-deprecated -- still part of the public API
     connect,
     disconnect,
     isConnected,
@@ -58,6 +59,7 @@ export {
     listAccounts,
     prepareExecute,
     prepareExecuteAndWait,
+    // oxlint-disable-next-line typescript/no-deprecated -- also exports the typed overload
     ledgerApi,
     open,
     getConnectedProvider,

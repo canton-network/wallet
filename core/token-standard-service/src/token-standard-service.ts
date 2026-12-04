@@ -20,6 +20,9 @@ import {
     type PrettyTransactions,
     type Transaction,
     type TransferObject,
+    ALL_TOKEN_STANDARD_VERSIONS,
+    getTokenStandardInterfaces,
+    type TokenStandardVersion,
 } from '@canton-network/core-tx-parser'
 import type { PartyId } from '@canton-network/core-types'
 import type { AccessTokenProvider } from '@canton-network/core-wallet-auth'
@@ -27,6 +30,7 @@ import { getLogger } from '@logtape/logtape'
 import type { Decimal } from 'decimal.js'
 
 import { CoreService } from './core-service.ts'
+import { checkLock } from './lock.ts'
 import {
     type ApiVersion,
     type AssetCapabilities,
@@ -184,16 +188,7 @@ export class TokenStandardService {
         })
     }
 
-    async instrumentsToAsset(registryUrl: URL): Promise<
-        {
-            id: string
-            displayName: string
-            symbol: string
-            registryUrl: URL
-            admin: PartyId
-            capabilities: AssetCapabilities
-        }[]
-    > {
+    async instrumentsToAsset(registryUrl: URL): Promise<AssetBody[]> {
         let instrumentsResponse = await this.listInstruments(registryUrl)
         const instruments = [...instrumentsResponse.instruments]
 
@@ -216,18 +211,16 @@ export class TokenStandardService {
             capabilities: resolveCapabilities({
                 supportedApis: instrument.supportedApis,
             }),
+            decimals: instrument.decimals,
+            paused: instrument.paused,
+            ...(instrument.pauseInfo !== undefined && {
+                pauseInfo: instrument.pauseInfo,
+            }),
         }))
     }
 
     async registriesToAssets(registryUrls: URL[]): Promise<AssetBody[]> {
-        const allInstruments: {
-            id: string
-            displayName: string
-            symbol: string
-            registryUrl: URL
-            admin: PartyId
-            capabilities: AssetCapabilities
-        }[] = []
+        const allInstruments: AssetBody[] = []
         for (const registryUrl of registryUrls) {
             const instruments = await this.instrumentsToAsset(registryUrl)
             allInstruments.push(...instruments)
@@ -281,7 +274,6 @@ export class TokenStandardService {
                         params: {
                             resource: '/v2/state/ledger-end',
                             requestMethod: 'get',
-                            query: {},
                         },
                     })
                 ).offset!
@@ -293,7 +285,6 @@ export class TokenStandardService {
                     params: {
                         resource: '/v2/updates',
                         requestMethod: 'post',
-                        query: {},
                         body: {
                             updateFormat: {
                                 includeTransactions: {
@@ -329,12 +320,16 @@ export class TokenStandardService {
 
     async getTransactionById(
         updateId: string,
-        partyId: PartyId
+        partyId: PartyId,
+        options: { tokenStandardVersions?: TokenStandardVersion[] } = {}
     ): Promise<Transaction> {
+        const versions =
+            options.tokenStandardVersions ?? ALL_TOKEN_STANDARD_VERSIONS
+
         const updateFormat: UpdateFormat = {
             includeTransactions: {
                 eventFormat: EventFilterBySetup({
-                    interfaceIds: TokenStandardTransactionInterfaces,
+                    interfaceIds: getTokenStandardInterfaces(versions),
                     isMasterUser: this.isMasterUser,
                     partyId: partyId,
                     includeWildcard: true,
@@ -511,41 +506,7 @@ export class TokenStandardService {
         createdAtTime: string,
         currentTime: Date = new Date()
     ): boolean {
-        if (!lock) return false
-
-        let expiresAtAbsolute: Date | null = null
-        let expiresAtRelative: Date | null = null
-
-        if (lock.expiresAfter) {
-            const createdAt = new Date(createdAtTime)
-
-            // 1 microsecond = 0.001 milliseconds
-            const msToAdd = parseInt(lock.expiresAfter.microseconds) / 1000
-
-            expiresAtRelative = new Date(createdAt.getTime() + msToAdd)
-        }
-        if (lock.expiresAt) {
-            expiresAtAbsolute = new Date(lock.expiresAt)
-        }
-
-        let expiresAt: Date
-
-        // If both `expiresAt` and `expiresAfter` are set, the lock expires at the earlier of the two times.
-        if (expiresAtRelative && expiresAtAbsolute) {
-            expiresAt =
-                expiresAtRelative < expiresAtAbsolute
-                    ? expiresAtRelative
-                    : expiresAtAbsolute
-        } else if (expiresAtRelative) {
-            expiresAt = expiresAtRelative
-        } else if (expiresAtAbsolute) {
-            expiresAt = expiresAtAbsolute
-        } else {
-            // No expiration => locked
-            return true
-        }
-
-        return currentTime < expiresAt
+        return checkLock(lock, createdAtTime, currentTime)
     }
 
     static isHoldingLocked(

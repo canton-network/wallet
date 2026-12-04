@@ -1,7 +1,6 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import type { AuthContext } from '@canton-network/core-wallet-auth'
 import nacl from 'tweetnacl'
 import naclUtil from 'tweetnacl-util'
 
@@ -13,8 +12,8 @@ import type { Error as RpcError } from './rpc-gen/typings.ts'
 export { SigningProvider }
 
 export { default as buildController, type Methods } from './rpc-gen/index.ts'
-export * from './rpc-gen/typings.ts'
-export * from './SigningDriverStore.ts'
+export type * from './rpc-gen/typings.ts'
+export type * from './SigningDriverStore.ts'
 export * from './config/schema.ts'
 
 export const CC_COIN_TYPE = 6767
@@ -36,10 +35,19 @@ export interface KeyPair {
     privateKey: PrivateKey
 }
 
-export interface SigningDriverInterface {
+export interface IdentityClaims {
+    sub?: string
+    email?: string
+}
+
+export type ClaimName = keyof IdentityClaims
+export type ClaimsFor<C extends ClaimName> = Pick<Required<IdentityClaims>, C>
+
+export interface SigningDriverInterface<C extends ClaimName = ClaimName> {
     partyMode: PartyMode
     signingProvider: SigningProvider
-    controller: (userId: AuthContext['userId'] | undefined) => Methods
+    requiredClaims: ReadonlyArray<C>
+    controller: (claims: ClaimsFor<C>) => Methods
 }
 
 export const verifySignedTxHash = (

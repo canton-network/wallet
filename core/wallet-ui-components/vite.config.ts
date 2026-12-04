@@ -7,6 +7,7 @@ import { defineConfig } from 'vite'
 import dts from 'vite-plugin-dts'
 
 import { standardDecorators } from '../../vite.decorators.ts'
+import { workspaceSources } from '../../vite.source.ts'
 
 export default defineConfig({
     build: {
@@ -16,6 +17,7 @@ export default defineConfig({
                 index: 'src/index.ts',
                 'react/index': 'src/react/index.ts',
                 'logic/index': 'src/logic/index.ts',
+                'react/token/index': 'src/react/token/index.ts',
             },
             formats: ['es', 'cjs'],
             fileName: (format, entryName) =>
@@ -38,5 +40,6 @@ export default defineConfig({
     plugins: [
         standardDecorators(resolve(import.meta.dirname, 'src/**/*.ts')),
         dts({ tsconfigPath: './tsconfig.lib.json' }),
+        workspaceSources(),
     ],
 })

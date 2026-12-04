@@ -15,7 +15,7 @@ import {
     type MessageRaw,
     type Network as StoreNetwork,
     PartyLevelRight,
-    type Session,
+    type NewSession,
     type Transaction,
     type Wallet,
 } from '@canton-network/core-wallet-store'
@@ -190,7 +190,7 @@ const adminAuth: AuthContext = {
     accessToken: 'admin-access-token',
 }
 
-const session: Session = {
+const session: NewSession = {
     id: 'session-1',
     origin: 'dapp-1',
     network: 'network1',
@@ -521,7 +521,11 @@ describe('userController', () => {
             })
             await store
                 .withAuthContext(loginAuth)
-                .upgradeSelfIssuedLoginSession(sessionId, 'access-token')
+                .upgradeSelfIssuedLoginSession(
+                    sessionId,
+                    'access-token',
+                    'login-message'
+                )
 
             await createController(store, notificationService, logger, {
                 ...loginAuth,
@@ -535,12 +539,7 @@ describe('userController', () => {
                         accessToken: 'access-token',
                     })
                     .getSession('access-token')
-            ).resolves.toEqual(
-                expect.objectContaining({
-                    id: sessionId,
-                    accessToken: 'access-token',
-                })
-            )
+            ).resolves.toEqual(expect.objectContaining({ id: sessionId }))
         })
     })
 
@@ -2393,7 +2392,7 @@ describe('userController', () => {
         it('addSession keeps the session when the ledger is disconnected', async () => {
             mockNetworkStatus.mockResolvedValueOnce({
                 isConnected: false,
-                reason: 'Ledger unreachable: fetch failed',
+                reason: 'Ledger status check failed: fetch failed',
             })
             const authWithValidClaims = createAuthWithAddSessionClaims()
             const store = await createStore(logger, authWithValidClaims, {
@@ -2412,7 +2411,9 @@ describe('userController', () => {
             })
 
             expect(result.status).toBe('disconnected')
-            expect(result.reason).toBe('Ledger unreachable: fetch failed')
+            expect(result.reason).toBe(
+                'Ledger status check failed: fetch failed'
+            )
             expect(walletSyncMocks.syncWallets).not.toHaveBeenCalled()
             await expect(
                 store.getSession(authWithValidClaims.accessToken)
@@ -2672,7 +2673,7 @@ describe('userController', () => {
                 'alice',
                 false,
                 SigningProvider.WALLET_KERNEL,
-                undefined
+                {}
             )
             expect(walletSyncMocks.syncRights).toHaveBeenCalledOnce()
             expect(walletSyncMocks.syncWallets).not.toHaveBeenCalled()
@@ -2686,7 +2687,7 @@ describe('userController', () => {
             })
         })
 
-        it('passes auth context to wallet allocation service', async () => {
+        it('passes auth context and selected key to the wallet allocation service', async () => {
             const authWithEmail = { ...auth, email: 'direct@example.com' }
             const store = await createStore(logger, authWithEmail)
             walletAllocationMocks.createWallet.mockResolvedValue(primaryWallet)
@@ -2701,6 +2702,7 @@ describe('userController', () => {
             await controller.createWallet({
                 partyHint: 'bob',
                 signingProviderId: SigningProvider.WALLET_KERNEL,
+                keyName: 'key-1',
             })
 
             expect(walletAllocationMocks.createWallet).toHaveBeenCalledWith(
@@ -2708,7 +2710,7 @@ describe('userController', () => {
                 'bob',
                 false,
                 SigningProvider.WALLET_KERNEL,
-                undefined
+                { keyName: 'key-1' }
             )
         })
 
@@ -3018,6 +3020,56 @@ describe('userController', () => {
 
             await expect(controller.isWalletSyncNeeded()).rejects.toThrow()
             expect(walletSyncMocks.isWalletSyncNeeded).not.toHaveBeenCalled()
+        })
+    })
+
+    describe('API keys', () => {
+        const serviceAccountAuth = {
+            method: 'client_credentials',
+            identityProviderId: idp.id,
+            clientId: 'sa-cid',
+            clientSecret: 'sa-secret',
+            audience: 'sa-aud',
+            scope: 'sa-scope',
+        } as const
+
+        it('reports that a network without service account auth does not support API keys', async () => {
+            const store = await createStore(logger, auth)
+            const controller = createController(
+                store,
+                notificationService,
+                logger,
+                auth
+            )
+
+            await expect(controller.listApiKeys()).resolves.toEqual({
+                apiKeys: [],
+                apiKeysSupported: false,
+            })
+            await expect(
+                controller.generateApiKey({ name: 'ci' })
+            ).rejects.toThrow(/no service account auth configured/)
+        })
+
+        it('generates API keys on a network with service account auth', async () => {
+            const store = await createStore(logger, auth)
+            vi.spyOn(store, 'getCurrentNetwork').mockResolvedValue({
+                ...storeNetwork,
+                serviceAccountAuth,
+            })
+            const controller = createController(
+                store,
+                notificationService,
+                logger,
+                auth
+            )
+
+            const generated = await controller.generateApiKey({ name: 'ci' })
+
+            await expect(controller.listApiKeys()).resolves.toMatchObject({
+                apiKeys: [{ id: generated.id, name: 'ci' }],
+                apiKeysSupported: true,
+            })
         })
     })
 })

@@ -70,6 +70,27 @@ describe('LedgerClient', () => {
             expect(client.getCurrentClientVersion()).toBe('3.6')
             expect(fetchMock).toHaveBeenCalledTimes(2)
         })
+
+        it('reports the HTTP status of a failed version request', async () => {
+            fetchMock.mockResolvedValueOnce(
+                new Response('upstream unavailable', { status: 503 })
+            )
+
+            await expect(createLedgerClient().init()).rejects.toThrow(
+                expect.objectContaining({
+                    message: 'GET /v2/version failed with HTTP 503',
+                    cause: 'upstream unavailable',
+                })
+            )
+        })
+
+        it('reports a successful response without a version', async () => {
+            fetchMock.mockResolvedValueOnce(jsonResponse({}))
+
+            await expect(createLedgerClient().init()).rejects.toThrow(
+                'Client version missing from response'
+            )
+        })
     })
 
     describe('HTTP helpers', () => {
@@ -336,6 +357,43 @@ describe('LedgerClient', () => {
         })
     })
 
+    describe('waitForParty', () => {
+        it('resolves once the party appears without granting rights', async () => {
+            fetchMock
+                .mockResolvedValueOnce(versionResponse())
+                .mockResolvedValueOnce(
+                    jsonResponse({ message: 'not found' }, 404)
+                )
+                .mockResolvedValueOnce(
+                    jsonResponse({
+                        partyDetails: [{ party: 'alice::namespace' }],
+                    })
+                )
+
+            await expect(
+                createLedgerClient().waitForParty('alice::namespace', 5, 1)
+            ).resolves.toBeUndefined()
+            expect(fetchMock).toHaveBeenCalledTimes(3)
+        })
+
+        it('throws when the party never appears', async () => {
+            fetchMock
+                .mockResolvedValueOnce(versionResponse())
+                .mockResolvedValueOnce(
+                    jsonResponse({ message: 'not found' }, 404)
+                )
+                .mockResolvedValueOnce(
+                    jsonResponse({ message: 'not found' }, 404)
+                )
+
+            await expect(
+                createLedgerClient().waitForParty('alice::namespace', 2, 1)
+            ).rejects.toThrow(
+                'timed out waiting for new party to appear after 2 tries'
+            )
+        })
+    })
+
     describe('waitForPartyAndGrantUserRights', () => {
         it('waits for party then grants rights', async () => {
             fetchMock
@@ -457,6 +515,108 @@ describe('LedgerClient', () => {
                     { path: { 'user-id': 'alice' } }
                 )
             ).resolves.toMatchObject({ user: { id: 'alice' } })
+        })
+
+        it('postWithRetry rebuilds a lazy body on every attempt', async () => {
+            fetchMock
+                .mockResolvedValueOnce(
+                    jsonResponse(grpcError('SEQUENCER_REQUEST_FAILED'), 503)
+                )
+                .mockResolvedValueOnce(
+                    jsonResponse(grpcError('SEQUENCER_REQUEST_FAILED'), 503)
+                )
+                .mockResolvedValueOnce(
+                    jsonResponse({
+                        newlyGrantedRights: [{ kind: 'CanActAs' }],
+                    })
+                )
+
+            let attempt = 0
+            const buildBody = vi.fn(() => ({
+                identityProviderId: `idp-${++attempt}`,
+                userId: 'alice',
+                rights: [],
+            }))
+
+            await expect(
+                createLedgerClient().postWithRetry(
+                    '/v2/users/{user-id}/rights',
+                    buildBody,
+                    { retries: 3, delayMs: 1, cantonErrorKeys: [] },
+                    { path: { 'user-id': 'alice' } }
+                )
+            ).resolves.toMatchObject({ newlyGrantedRights: expect.any(Array) })
+
+            expect(buildBody).toHaveBeenCalledTimes(3)
+            const sentBodies = await Promise.all(
+                fetchMock.mock.calls.map(async ([request]) =>
+                    JSON.parse(await (request as Request).text())
+                )
+            )
+            expect(sentBodies.map((b) => b.identityProviderId)).toEqual([
+                'idp-1',
+                'idp-2',
+                'idp-3',
+            ])
+        })
+
+        it('logs that an error matching no retryable key was not retried', async () => {
+            const rejectedToken = {
+                code: 'NA',
+                cause: 'A security-sensitive error has been received',
+                context: {},
+                errorCategory: -1,
+                grpcCodeValue: 16,
+            }
+            fetchMock
+                .mockResolvedValueOnce(versionResponse())
+                .mockResolvedValueOnce(jsonResponse(rejectedToken, 401))
+
+            await expect(
+                createLedgerClient().getWithRetry(
+                    '/v2/users/{user-id}/rights',
+                    undefined,
+                    { path: { 'user-id': 'alice' } }
+                )
+            ).rejects.toEqual(rejectedToken)
+
+            expect(fetchMock).toHaveBeenCalledTimes(2)
+            recorder.assertLogged({
+                level: 'warning',
+                rawMessage: '{request} failed and was not retried: {error}',
+                properties: {
+                    request: 'GET /v2/users/{user-id}/rights',
+                    attempts: 1,
+                },
+            })
+        })
+
+        it('logs how often a retried request was tried', async () => {
+            fetchMock
+                .mockResolvedValueOnce(versionResponse())
+                .mockResolvedValueOnce(
+                    jsonResponse(grpcError('SEQUENCER_REQUEST_FAILED'), 503)
+                )
+                .mockResolvedValueOnce(
+                    jsonResponse(grpcError('SEQUENCER_REQUEST_FAILED'), 503)
+                )
+
+            await expect(
+                createLedgerClient().getWithRetry(
+                    '/v2/state/connected-synchronizers',
+                    { retries: 2, delayMs: 1, cantonErrorKeys: [] }
+                )
+            ).rejects.toMatchObject({ message: 'SEQUENCER_REQUEST_FAILED' })
+
+            recorder.assertLogged({
+                level: 'warning',
+                rawMessage:
+                    '{request} failed after {attempts} attempts: {error}',
+                properties: {
+                    request: 'GET /v2/state/connected-synchronizers',
+                    attempts: 2,
+                },
+            })
         })
     })
 

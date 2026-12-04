@@ -228,7 +228,9 @@ test('instrument mapping preserves registry and SDK fields', () => {
             name: 'Amulet',
             symbol: 'AMT',
             decimals: 10,
+            pauseInfo: undefined,
             paused: false,
+            // oxlint-disable-next-line typescript/no-deprecated -- required by the token metadata API
             showAccountInputFields: false,
             supportedApis: {
                 'splice-api-token-transfer-instruction-v2': 1,
@@ -255,6 +257,8 @@ test('instrument mapping preserves registry and SDK fields', () => {
         name: 'Amulet',
         symbol: 'AMT',
         decimals: 10,
+        pauseInfo: undefined,
+        paused: false,
         capabilities: {
             allocation: ['v1', 'v2'],
             allocationInstruction: ['v1', 'v2'],

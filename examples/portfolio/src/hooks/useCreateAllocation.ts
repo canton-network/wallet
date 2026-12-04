@@ -3,6 +3,7 @@
 
 import type { AllocationSpecification } from '@canton-network/core-token-standard'
 import type { PartyId } from '@canton-network/core-types'
+import { tokenQueryKeys } from '@canton-network/core-wallet-ui-components/react/token'
 import { submitViaProvider } from '@lib/submit'
 import { useQueryClient, useMutation } from '@tanstack/react-query'
 import { resolveAllocationAsset } from '@utils/allocation'
@@ -36,7 +37,7 @@ export const useCreateAllocation = () => {
             }
 
             const preparedCommand =
-                await sdk.token.allocation.instruction.create({
+                await sdk.token.v1.allocation.instruction.create({
                     allocationSpecification: args.allocationSpecification,
                     asset,
                 })
@@ -51,9 +52,7 @@ export const useCreateAllocation = () => {
                     ),
                 }),
                 queryClient.invalidateQueries({
-                    queryKey: queryKeys.walletConnection.holdings.forParty(
-                        args.party
-                    ),
+                    queryKey: tokenQueryKeys.holdings.forParty(args.party),
                 }),
             ])
         },

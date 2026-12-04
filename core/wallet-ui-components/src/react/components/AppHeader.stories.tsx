@@ -165,7 +165,7 @@ export const CopyDappApiUrl: Story = {
             `Copy dApp API URL: ${dappApiUrl}`
         )
         await expect(copy).toHaveAccessibleDescription(dappApiUrl)
-        await expect(copy).toHaveTextContent('Dapp API URL')
+        await expect(copy).toHaveTextContent('dApp API URL')
         await waitFor(() => expect(copy).toBeVisible())
 
         await userEvent.click(copy)
@@ -214,8 +214,8 @@ export const AdminWarningBadges: Story = {
     args: { isAdmin: true, warningCount: 2 },
     play: async ({ canvasElement, userEvent }) => {
         await userEvent.click(await menuButton(canvasElement))
-        await waitFor(() => {
-            expect(
+        await waitFor(async () => {
+            await expect(
                 findBadges(canvasElement).map((badge) =>
                     badge.textContent?.trim()
                 )

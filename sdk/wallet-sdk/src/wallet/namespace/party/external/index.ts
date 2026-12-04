@@ -4,4 +4,4 @@
 export * from './service.ts'
 export * from './prepared.ts'
 export * from './signed.ts'
-export * from './types.ts'
+export type * from './types.ts'

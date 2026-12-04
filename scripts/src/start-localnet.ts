@@ -20,32 +20,7 @@ const CANTON_MAX_COMMANDS_IN_FLIGHT = 256
 
 const SCAN_CACHED_BY_PARTY_TTL = '1s'
 
-// Custom multi-sync bootstrap script
-const CUSTOM_APP_SYNCHRONIZER_SC = path.join(
-    rootDir,
-    'canton/multi-sync/app-synchronizer.sc'
-)
-
-// The EnableMultiSynchronizer topology feature flag exists under this name since
-// Canton 3.5.4 (renamed from EnableAlphaMultiSynchronizer). On older versions the
-// custom bootstrap script that sets it would fail to compile, so there we keep the
-// bundle's default script (the flag is not needed on PV < 35 anyway). Note that PV 35
-// (default since Canton 3.5.8, incl. mainnet's 3.5.10) *enforces* the flag for
-// cross-synchronizer reassignment, so the script must be mounted on those versions.
-function cantonSupportsMultiSyncFeatureFlag(network: Network): boolean {
-    const [cantonMajor, cantonMinor, cantonPatch] = SUPPORTED_VERSIONS[
-        network
-    ].canton.version
-        .split('.')
-        .map((n) => parseInt(n, 10))
-    return (
-        cantonMajor > 3 ||
-        (cantonMajor === 3 && cantonMinor > 5) ||
-        (cantonMajor === 3 && cantonMinor === 5 && (cantonPatch ?? 0) >= 4)
-    )
-}
-
-function ensureComposeOverride(network: Network, multiSync: boolean) {
+function ensureComposeOverride() {
     fs.mkdirSync(path.dirname(GENERATED_COMPOSE_OVERRIDE), { recursive: true })
     fs.writeFileSync(
         GENERATED_COMPOSE_OVERRIDE,
@@ -61,13 +36,6 @@ function ensureComposeOverride(network: Network, multiSync: boolean) {
             '    environment:',
             '      ADDITIONAL_CONFIG_SCAN_CACHE: |-',
             `        canton.scan-apps.scan-app.cache.cached-by-party { ttl = ${SCAN_CACHED_BY_PARTY_TTL}, max-size = 2000 }`,
-            ...(multiSync && cantonSupportsMultiSyncFeatureFlag(network)
-                ? [
-                      '  multi-sync-startup:',
-                      '    volumes:',
-                      `      - ${CUSTOM_APP_SYNCHRONIZER_SC}:/app/app-synchronizer.sc`,
-                  ]
-                : []),
             '',
         ].join('\n'),
         'utf8'
@@ -84,7 +52,7 @@ function compose(
     args: string[],
     options: { stdio?: 'inherit' } = { stdio: 'inherit' }
 ): string {
-    ensureComposeOverride(network, multiSync)
+    ensureComposeOverride()
     return execFileSync('docker', [...composeArgs(multiSync), ...args], {
         ...options,
         encoding: 'utf8',

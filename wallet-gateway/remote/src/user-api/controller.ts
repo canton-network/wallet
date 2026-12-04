@@ -656,7 +656,7 @@ export const userController = ({
                 partyHint,
                 primary ?? false,
                 signingProviderId as SigningProvider,
-                params.keyName
+                { ...(params.keyName && { keyName: params.keyName }) }
             )
 
             const ledgerClient = new LedgerClient({
@@ -1105,7 +1105,7 @@ export const userController = ({
                                 networkId: network.id,
                                 reason: status.reason,
                             },
-                            'Skipping initial wallet sync because the ledger is unavailable'
+                            'Skipping initial wallet sync because the ledger status check failed'
                         )
                     } else {
                         try {
@@ -1434,6 +1434,11 @@ export const userController = ({
         ): Promise<GeneratedApiKey> => {
             const userId = assertConnected(authContext).userId
             const network = await store.getCurrentNetwork()
+            if (!supportsApiKeys(network)) {
+                throw rpcErrors.invalidRequest({
+                    message: `API keys can't be used on network '${network.id}' because it has no service account auth configured`,
+                })
+            }
 
             const apiKeyId = crypto.randomUUID()
             const generatedApiKey = randomBytes(32).toString('hex')
@@ -1476,7 +1481,8 @@ export const userController = ({
                     createdAt: key.createdAt.toISOString(),
                 }))
             )
-            return { apiKeys }
+            const network = await store.getCurrentNetwork()
+            return { apiKeys, apiKeysSupported: supportsApiKeys(network) }
         },
         removeApiKey: async (params: RemoveApiKeyParams): Promise<Null> => {
             await store.removeApiKey(params.id)
@@ -1653,6 +1659,11 @@ export const userController = ({
             return result
         },
     })
+}
+
+/** API keys get their ledger tokens through the network's service account auth */
+function supportsApiKeys(network: Network): boolean {
+    return network.serviceAccountAuth?.method === 'client_credentials'
 }
 
 function toAuthDto(auth: Auth, redactSecrets: boolean): ApiNetwork['auth'] {

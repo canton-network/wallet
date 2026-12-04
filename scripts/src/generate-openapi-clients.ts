@@ -1,6 +1,7 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import { execFileSync } from 'child_process'
 import crypto from 'crypto'
 import * as fs from 'fs'
 import * as path from 'path'
@@ -269,14 +270,25 @@ async function main(network: Network = 'devnet') {
     )
 
     await fetchSpliceSpecs(updateHash, network)
+    const spliceVersion = SUPPORTED_VERSIONS[network].splice.version
+    const specs = getSpecs(
+        spliceVersion,
+        SUPPORTED_VERSIONS[network].canton.version.split('-')[0]
+    )
     // Awaited, not chained, so the prune runs only once every file is written.
-    await Promise.all(
-        getSpecs(
-            SUPPORTED_VERSIONS[network].splice.version,
-            SUPPORTED_VERSIONS[network].canton.version.split('-')[0]
-        ).map(generateOpenApiClient)
-    ).then(async () => {
+    await Promise.all(specs.map(generateOpenApiClient)).then(async () => {
         pruneStaleLedgerClients()
+
+        // oxlint adds the license header. Both skip the ignored ledger clients.
+        const outputs = specs.map((spec) => spec.output)
+        const run = (args: string[]) =>
+            execFileSync(
+                'pnpm',
+                ['exec', ...args, '--no-error-on-unmatched-pattern'],
+                { cwd: root, stdio: 'inherit' }
+            )
+        run(['oxlint', '--fix', ...outputs])
+        run(['oxfmt', `api-specs/splice/${spliceVersion}`, ...outputs])
 
         console.log(
             success('Generated fresh TypeScript clients for all OpenAPI specs')

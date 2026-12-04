@@ -128,7 +128,7 @@ interface SessionTable {
     id: string
     origin: string
     network: string
-    accessToken: string | null
+    accessTokenHash: string | null
     userId: UserId
 }
 
@@ -283,15 +283,21 @@ export const toSession = (table: SessionTable): Session => {
         id: table.id,
         network: table.network,
         origin: table.origin,
-        ...(table.accessToken ? { accessToken: table.accessToken } : {}),
+        ...(table.accessTokenHash
+            ? { accessTokenHash: table.accessTokenHash }
+            : {}),
         userId: table.userId,
     }
 }
 
 export const fromWallet = (wallet: Wallet, userId: UserId): WalletTable => {
-    const { externalTxId, topologyTransactions, rights, isAuthParty, ...rest } =
-        wallet
-    void rights
+    const {
+        externalTxId,
+        topologyTransactions,
+        rights: _rights,
+        isAuthParty,
+        ...rest
+    } = wallet
     return {
         ...rest,
         primary: wallet.primary ? 1 : 0,

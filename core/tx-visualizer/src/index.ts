@@ -4,20 +4,17 @@
 import {
     HashingSchemeVersion,
     PreparedTransaction,
-    TopologyTransaction,
+    UntypedVersionedMessage,
     decodeUnknownFields,
+    v30_topology,
+    v31_topology,
 } from '@canton-network/core-ledger-proto'
 import {
-    computePreparedTransactionHash,
+    hashPreparedTransaction,
     type HashingScheme,
-    type HashOptions,
 } from '@canton-network/core-tx-hashing'
 
-import { fromBase64, toBase64, toHex } from './utils.ts'
-export {
-    computeSha256CantonHash,
-    computeMultiHashForTopology,
-} from './hashing_scheme_v2.ts'
+import { fromBase64 } from './utils.ts'
 export {
     decodeUnknownFields,
     type RawFields,
@@ -63,58 +60,58 @@ export const decodePreparedTransaction = (
     return PreparedTransaction.fromBinary(bytes, toReadOptions(options))
 }
 
+/** A decoded topology transaction, tagged with its proto version */
+export type VersionedTopologyTransaction =
+    | { version: 30; transaction: v30_topology.TopologyTransaction }
+    | { version: 31; transaction: v31_topology.TopologyTransaction }
+
 /**
  * Decodes a base64 encoded topology transaction into a well-typed data model, generated directly from Protobuf definitions.
  *
- * @param topologyTx - The topology transaction in base64 format
+ * @param topologyTx - The topology transaction in base64 format, as the Ledger API returns it:
+ *   an `UntypedVersionedMessage` that wraps the serialized `TopologyTransaction` with its proto version
  * @param options - Decode options, e.g. `{ readUnknownField: 'throw' }` to reject unknown fields
- * @returns The decoded topology transaction
+ * @returns The decoded topology transaction with its proto version
+ * @throws if the transaction is not wrapped or has a proto version other than 30 or 31
  */
 export const decodeTopologyTransaction = (
     topologyTx: string,
     options?: DecodeOptions
-): TopologyTransaction => {
-    const bytes = fromBase64(topologyTx)
-    return TopologyTransaction.fromBinary(bytes, toReadOptions(options))
+): VersionedTopologyTransaction => {
+    const readOptions = toReadOptions(options)
+    const message = UntypedVersionedMessage.fromBinary(
+        fromBase64(topologyTx),
+        readOptions
+    )
+    switch (message.version) {
+        case 30:
+            return {
+                version: 30,
+                transaction: v30_topology.TopologyTransaction.fromBinary(
+                    dataOf(message),
+                    readOptions
+                ),
+            }
+        case 31:
+            return {
+                version: 31,
+                transaction: v31_topology.TopologyTransaction.fromBinary(
+                    dataOf(message),
+                    readOptions
+                ),
+            }
+        default:
+            throw new Error(
+                `Unsupported topology transaction proto version ${message.version}, expected 30 or 31`
+            )
+    }
 }
 
-/**
- * Computes the hash of a prepared transaction.
- * With `readUnknownField: false`, unknown fields are dropped before hashing instead of refused.
- *
- * @param preparedTransaction - The prepared transaction to hash
- * @param format - The format of the output hash (base64 or hex)
- * @param options - Decode options, used when `preparedTransaction` is a base64 string,
- *   and the `hashingScheme` (V2 by default) and `limits` passed to core-tx-hashing
- * @returns The computed hash in the specified format
- */
-export const hashPreparedTransaction = async (
-    preparedTransaction: string | PreparedTransaction,
-    format: 'base64' | 'hex' = 'base64',
-    options?: DecodeOptions &
-        HashOptions & { hashingScheme?: HashingScheme | undefined }
-): Promise<string> => {
-    let preparedTx: PreparedTransaction
-
-    if (typeof preparedTransaction === 'string') {
-        preparedTx = decodePreparedTransaction(preparedTransaction, options)
-    } else {
-        preparedTx = preparedTransaction
+const dataOf = ({ wrapper }: Pick<UntypedVersionedMessage, 'wrapper'>) => {
+    if (wrapper.oneofKind !== 'data') {
+        throw new Error('Topology transaction without data')
     }
-
-    // Bytes, so fields that core-tx-hashing's own bindings lack are refused
-    const hash = await computePreparedTransactionHash(
-        PreparedTransaction.toBinary(preparedTx),
-        options?.hashingScheme ?? HashingSchemeVersion.V2,
-        { limits: options?.limits }
-    )
-
-    switch (format) {
-        case 'base64':
-            return toBase64(hash)
-        case 'hex':
-            return toHex(hash)
-    }
+    return wrapper.data
 }
 
 /**
@@ -132,14 +129,12 @@ export const hashForReview = async (
         HashingSchemeVersion.V2,
     ]
     for (const hashingScheme of schemes) {
-        const hash = await hashPreparedTransaction(
-            preparedTransaction,
-            'base64',
-            {
+        const hash = (
+            await hashPreparedTransaction(preparedTransaction, {
                 hashingScheme,
                 readUnknownField: 'throw',
-            }
-        )
+            })
+        ).toBase64()
         if (hash === claimedHash) return hash
     }
     return undefined
@@ -327,6 +322,13 @@ function extractChoiceIdAndAmount(obj: any) {
     const choiceId = exercise?.choiceId
     const exerciseAmount =
         getNumericValue(getFieldValue(exercise?.chosenValue, 'amount')) ??
+        // TransferFactory_Transfer of the token standard
+        getNumericValue(
+            getFieldValue(
+                getFieldValue(exercise?.chosenValue, 'transfer'),
+                'amount'
+            )
+        ) ??
         getNumericValue(
             getFieldValue(
                 getFieldValue(

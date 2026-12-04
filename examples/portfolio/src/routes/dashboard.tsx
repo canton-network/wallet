@@ -2,6 +2,7 @@ import { PrimaryBadge } from '@components/dashboard/primary-badge'
 import { CountBadge } from '@components/ui/count-badge'
 import { PillButton } from '@components/ui/PillButton'
 import { useConnection } from '@contexts/ConnectionContext'
+import { PortfolioTokenProvider } from '@contexts/PortfolioTokenProvider'
 import { useAccounts } from '@hooks/useAccounts'
 import { useOffers } from '@hooks/useOffers'
 import AccountBalanceWalletIcon from '@mui/icons-material/AccountBalanceWallet'
@@ -27,7 +28,6 @@ import {
     useMatchRoute,
     type LinkComponentProps,
 } from '@tanstack/react-router'
-import type { RegisteredRouter } from '@tanstack/router-core'
 import { useMemo, type ReactNode } from 'react'
 
 const SIDEBAR_WIDTH = (theme: Theme) =>
@@ -223,7 +223,9 @@ function RouteComponent() {
                     bgcolor: 'background.default',
                 }}
             >
-                <Outlet />
+                <PortfolioTokenProvider>
+                    <Outlet />
+                </PortfolioTokenProvider>
             </Box>
         </Box>
     )
@@ -235,7 +237,7 @@ type SidebarLinkProps = {
     children: ReactNode
     endAdornment?: ReactNode
     tooltip?: string
-} & LinkComponentProps<'a', RegisteredRouter>
+} & LinkComponentProps
 
 function SidebarLink({
     active,

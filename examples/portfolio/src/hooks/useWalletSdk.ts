@@ -52,7 +52,7 @@ export const useWalletSdk = (): {
         refetchInterval: false,
         refetchOnWindowFocus: false,
         retry: false,
-        queryFn: async () => {
+        queryFn: async (): Promise<ReadyWalletSdk> => {
             if (!sessionToken) {
                 throw new Error('Wallet session token is not available')
             }
@@ -64,7 +64,7 @@ export const useWalletSdk = (): {
 
             const auth = { method: 'static' as const, token: sessionToken }
             const sdk = await walletSdk.SDK.create({
-                ledgerProvider: provider as never,
+                ledgerProvider: provider,
                 synchronizerId: globalSynchronizer,
                 amulet: {
                     validatorUrl: amulet.validatorUrl,
