@@ -1,13 +1,13 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import { clearSign } from '@canton-network/core-clear-signing'
 import {
     SigningPayloadKind,
     type ClearSigningErrorCode,
     type ClearSigningResult,
     type HashingSchemeVersion,
 } from '@canton-network/core-clear-signing-lib'
-import { clearSign } from '@canton-network/core-tx-clear-signing'
 import { computePreparedTransactionHash } from '@canton-network/core-tx-hashing'
 import {
     type ParsedTransactionInfo,

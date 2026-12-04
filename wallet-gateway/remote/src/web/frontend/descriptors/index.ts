@@ -5,7 +5,7 @@ import {
     parseDescriptorText,
     parseJsonStrict,
     type Descriptor,
-} from '@canton-network/core-tx-clear-signing'
+} from '@canton-network/core-clear-signing'
 import { BaseElement } from '@canton-network/core-wallet-ui-components'
 import { css, html, nothing } from 'lit'
 import { customElement, state } from 'lit/decorators.js'

@@ -4,7 +4,7 @@
 // Signs every example descriptor with the reference key. Run it from the wallet repository
 // after changing a descriptor's wording:
 //
-//   pnpm exec tsx core/tx-clear-signing/examples/sign-descriptors.ts
+//   pnpm exec tsx core/clear-signing/examples/sign-descriptors.ts
 
 import { readdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'

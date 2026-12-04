@@ -1,4 +1,4 @@
-# @canton-network/core-tx-clear-signing
+# @canton-network/core-clear-signing
 
 Describes a Canton prepared transaction in words, before it is signed. `clearSign` takes a `canton-prepared-transaction` signing payload (the prepared-transaction bytes, the hash the user is asked to approve, and the hashing scheme of that hash) and any number of clear-signing descriptors. It returns one operation per root node, in root order. A descriptor can word a create or an exercise. Every other root is still returned.
 
@@ -210,7 +210,7 @@ Formats depend on the algorithm in question.
 
 Keys and signatures are canonical base64, as described under [`signatures`](#signatures).
 
-`signDescriptor(json, privateKey)` signs with any Ed25519 private key, given as a JWK, and appends the entry. `signingMessage` returns the bytes that are signed. `signWithReferenceKey`, from `@canton-network/core-tx-clear-signing/testing`, signs with the reference key. [examples/sign-descriptors.ts](examples/sign-descriptors.ts) uses it to sign every file in [examples/descriptors](examples/descriptors).
+`signDescriptor(json, privateKey)` signs with any Ed25519 private key, given as a JWK, and appends the entry. `signingMessage` returns the bytes that are signed. `signWithReferenceKey`, from `@canton-network/core-clear-signing/testing`, signs with the reference key. [examples/sign-descriptors.ts](examples/sign-descriptors.ts) uses it to sign every file in [examples/descriptors](examples/descriptors).
 
 ### Verification
 
@@ -250,15 +250,15 @@ The module is born with its keys:
 - The file is validated when the module loads. Each entry has a non-empty `name`, `scheme` `ed25519`, and a `publicKey` that is canonical base64 of 32 bytes. No name and no key appears twice, and no other field is allowed. Anything else throws `TrustedKeysError`, so the module, and the page or gateway that loads it, fails instead of running with a wrong trust set. An empty list is valid: then no descriptor verifies.
 - The loaded list is frozen and exported as `TRUSTED_KEYS`.
 
-This implementation ships with a fixed private key in [src/testing/reference-key.ts](src/testing/reference-key.ts), exported as `@canton-network/core-tx-clear-signing/testing`, so the examples and the tests can sign. That private key is not a secret. The shipped config trusts its public key, named `reference`, so the examples verify. The reference public key is also fixed in the code, as `REFERENCE_PUBLIC_KEY`, for one purpose: `TRUSTS_REFERENCE_KEY` is true while the config contains that key, compared by key bytes under any name. While it is true, the remote gateway shows every user a warning on every page, and reports a `warning` notice to administrators at startup. The reference key must be removed from the config for a trustworthy deployment.
+This implementation ships with a fixed private key in [src/testing/reference-key.ts](src/testing/reference-key.ts), exported as `@canton-network/core-clear-signing/testing`, so the examples and the tests can sign. That private key is not a secret. The shipped config trusts its public key, named `reference`, so the examples verify. The reference public key is also fixed in the code, as `REFERENCE_PUBLIC_KEY`, for one purpose: `TRUSTS_REFERENCE_KEY` is true while the config contains that key, compared by key bytes under any name. While it is true, the remote gateway shows every user a warning on every page, and reports a `warning` notice to administrators at startup. The reference key must be removed from the config for a trustworthy deployment.
 
 `verifySignatures(json)` checks the embedded keys only. `verifySignatures(json, TRUSTED_KEYS)` is what `clearSign` calls. Storing a descriptor uses the first form, so a descriptor can be kept while the trusted keys change.
 
 ## Usage
 
 ```typescript
+import { clearSign } from '@canton-network/core-clear-signing'
 import { SigningPayloadKind } from '@canton-network/core-clear-signing-lib'
-import { clearSign } from '@canton-network/core-tx-clear-signing'
 
 // The three payload values are as /v2/interactive-submission/prepare returns them.
 // descriptors is any number of descriptor documents, as JSON text.
@@ -283,16 +283,16 @@ The package exports:
 - signatures: `signDescriptor`, `signingMessage`, `verifySignatures`, and the types `DescriptorSignature`, `SignatureVerification` and `TrustedKey`;
 - trusted keys: `TRUSTED_KEYS`, `TrustedKeysError`, `REFERENCE_SIGNER`, `REFERENCE_PUBLIC_KEY` and `TRUSTS_REFERENCE_KEY`.
 
-`@canton-network/core-tx-clear-signing/testing` exports the reference private key and `signWithReferenceKey`.
+`@canton-network/core-clear-signing/testing` exports the reference private key and `signWithReferenceKey`.
 
 ### The examples
 
 Three fixed transactions in [examples/](examples) call `clearSign` and print the sentences. Each exits with an error when the wording changes. Run them from the wallet repository:
 
 ```bash
-pnpm exec tsx core/tx-clear-signing/examples/ping.ts
-pnpm exec tsx core/tx-clear-signing/examples/allocation.ts
-pnpm exec tsx core/tx-clear-signing/examples/showcase.ts
+pnpm exec tsx core/clear-signing/examples/ping.ts
+pnpm exec tsx core/clear-signing/examples/allocation.ts
+pnpm exec tsx core/clear-signing/examples/showcase.ts
 ```
 
 [examples/ping.ts](examples/ping.ts) is one `Ping` create, described with [ping.json](examples/descriptors/ping.json). The sentence it requires is `intent` in that file:
@@ -312,7 +312,7 @@ The three sentences are `intents` in that file, in root order.
 [examples/sign-descriptors.ts](examples/sign-descriptors.ts) signs every descriptor under [examples/descriptors](examples/descriptors) with the reference key. Run it after changing a descriptor's wording. A second run writes the same bytes.
 
 ```bash
-pnpm exec tsx core/tx-clear-signing/examples/sign-descriptors.ts
+pnpm exec tsx core/clear-signing/examples/sign-descriptors.ts
 ```
 
 ## Input

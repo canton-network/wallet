@@ -1,10 +1,10 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import { signDescriptor } from '@canton-network/core-clear-signing'
+import { signWithReferenceKey } from '@canton-network/core-clear-signing/testing'
 import { errorCodes } from '@canton-network/core-rpc-errors'
 import { SigningProvider } from '@canton-network/core-signing-lib'
-import { signDescriptor } from '@canton-network/core-tx-clear-signing'
-import { signWithReferenceKey } from '@canton-network/core-tx-clear-signing/testing'
 import type { AuthContext, Idp } from '@canton-network/core-wallet-auth'
 import {
     NotificationService,

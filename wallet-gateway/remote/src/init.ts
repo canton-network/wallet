@@ -3,13 +3,13 @@
 
 import { existsSync } from 'fs'
 
+import { TRUSTS_REFERENCE_KEY } from '@canton-network/core-clear-signing'
 import {
     StoreSql as SigningStoreSql,
     bootstrap as signingBootstrap,
     connection as signingConnection,
     migrator as signingMigrator,
 } from '@canton-network/core-signing-store-sql'
-import { TRUSTS_REFERENCE_KEY } from '@canton-network/core-tx-clear-signing'
 import {
     type HASHING_SCHEME_VERSION,
     NotificationService,

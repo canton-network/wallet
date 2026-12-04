@@ -1,10 +1,12 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-// A fixed Ping create, clear-signed with the example Ping descriptor.
+// A fixed two-leg AllocationFactory_Allocate, exercised through the V2 token-standard interface
+// and clear-signed with the ExternalPartyAmuletRules descriptor. The capture and the descriptor
+// are both splice-amulet 0.1.25.
 //
 // From the wallet repository:
-//   pnpm exec tsx core/tx-clear-signing/examples/ping.ts
+//   pnpm exec tsx core/clear-signing/examples/allocation.ts
 
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
@@ -12,26 +14,28 @@ import { fileURLToPath } from 'node:url'
 
 import { SigningPayloadKind } from '@canton-network/core-clear-signing-lib'
 
-import { builtinPingCreate } from '../src/__tests__/fixtures/ping.ts'
+import allocation from '../src/__tests__/fixtures/splice/allocation-factory-allocate-multileg.json'
 import { clearSign } from '../src/index.ts'
 
 const here = dirname(fileURLToPath(import.meta.url))
-const ping = readFileSync(resolve(here, 'descriptors/ping.json'), 'utf8')
+const externalPartyAmuletRules = readFileSync(
+    resolve(here, 'descriptors/splice/amulet-external-party-amulet-rules.json'),
+    'utf8'
+)
 
 /** Base64 prepared transaction, as `/v2/interactive-submission/prepare` returns it. */
-export const preparedTransaction = builtinPingCreate
+export const preparedTransaction = allocation.preparedTransaction
 
 /** The scheme `preparedTransactionHash` is computed under, as prepare returns it. */
-export const hashingSchemeVersion = 'HASHING_SCHEME_VERSION_V3'
+export const hashingSchemeVersion = 'HASHING_SCHEME_VERSION_V2'
 
 /** The hash of `preparedTransaction`. `clearSign` describes it only when it hashes to this. */
-export const preparedTransactionHash =
-    'SY+x4x4DoOTcb5VbJN/jScYltMJeDzBhFpBYdmN97PY='
+export const preparedTransactionHash = allocation.preparedTransactionHash
 
 export const intent =
-    'Ping "04d887dd-15b8-4954-8b79-a853811ce7cf" from v1-01-alice::1220ee2624190834dddf28f194685acee8f00cbde9ee0d211dae277f4d799884f289 to v1-01-alice::1220ee2624190834dddf28f194685acee8f00cbde9ee0d211dae277f4d799884f289'
+    'Allocate funds at DSO::1220d47f58e3c504e3d6eb0d726e6497eb74645b2fecf5433b629851b5090dee9b8f for settlement "capture-multileg" of 2 legs, authorized by bd::12208b49abc71749ee44211bcb838fc85700420f6e90e6557947ee2a3babd5d7f7fd. Committed: cannot be withdrawn before the settlement deadline'
 
-export function describePing() {
+export function describeAllocation() {
     return clearSign({
         payload: {
             kind: SigningPayloadKind.CantonPreparedTransaction,
@@ -39,12 +43,12 @@ export function describePing() {
             preparedTransactionHash,
             hashingSchemeVersion,
         },
-        descriptors: [ping],
+        descriptors: [externalPartyAmuletRules],
     })
 }
 
 async function run(): Promise<void> {
-    const result = await describePing()
+    const result = await describeAllocation()
     const wording = result.operations[0]?.intent
     if (wording !== intent) {
         throw new Error(`wording changed: ${wording}`)

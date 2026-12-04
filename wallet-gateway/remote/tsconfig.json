@@ -37,7 +37,7 @@
             "path": "../../core/clear-signing-lib"
         },
         {
-            "path": "../../core/tx-clear-signing"
+            "path": "../../core/clear-signing"
         },
         {
             "path": "../../core/signing-store-sql"

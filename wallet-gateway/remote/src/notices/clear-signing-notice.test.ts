@@ -1,7 +1,7 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { TRUSTS_REFERENCE_KEY } from '@canton-network/core-tx-clear-signing'
+import { TRUSTS_REFERENCE_KEY } from '@canton-network/core-clear-signing'
 import { pino } from 'pino'
 import { describe, expect, it } from 'vitest'
 

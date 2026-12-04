@@ -18,6 +18,6 @@ export function reportClearSigningTrust(
         id: REFERENCE_KEY_NOTICE_ID,
         severity: 'warning',
         message:
-            'Clear signing trusts the reference key, whose private key is public: descriptors signed with it can be forged. Remove it from trusted-keys.json in core-tx-clear-signing and rebuild.',
+            'Clear signing trusts the reference key, whose private key is public: descriptors signed with it can be forged. Remove it from trusted-keys.json in core-clear-signing and rebuild.',
     })
 }

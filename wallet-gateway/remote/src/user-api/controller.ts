@@ -3,6 +3,14 @@
 
 import { randomBytes, createHash, timingSafeEqual } from 'crypto'
 
+import {
+    DescriptorError,
+    parseDescriptor,
+    parseJsonStrict,
+    StrictJsonError,
+    verifySignatures,
+    type Descriptor,
+} from '@canton-network/core-clear-signing'
 // Disabled unused vars rule to allow for future implementations
 /* oxlint-disable no-unused-vars */
 import { LedgerClient } from '@canton-network/core-ledger-client'
@@ -12,14 +20,6 @@ import {
     rpcErrors,
 } from '@canton-network/core-rpc-errors'
 import type { SigningProvider } from '@canton-network/core-signing-lib'
-import {
-    DescriptorError,
-    parseDescriptor,
-    parseJsonStrict,
-    StrictJsonError,
-    verifySignatures,
-    type Descriptor,
-} from '@canton-network/core-tx-clear-signing'
 import {
     assertConnected,
     type AuthContext,

@@ -8,7 +8,7 @@
 // choice on the factory, and creates the allocation as a child.
 //
 // From the wallet repository:
-//   pnpm exec tsx core/tx-clear-signing/examples/showcase.ts
+//   pnpm exec tsx core/clear-signing/examples/showcase.ts
 
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'

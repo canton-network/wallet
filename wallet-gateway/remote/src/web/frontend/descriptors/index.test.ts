@@ -4,7 +4,7 @@
 import {
     parseDescriptorText,
     readDescriptorTemplate,
-} from '@canton-network/core-tx-clear-signing'
+} from '@canton-network/core-clear-signing'
 import { fixture, waitUntil } from '@open-wc/testing-helpers'
 import { html } from 'lit'
 import { beforeEach, describe, expect, it, vi } from 'vitest'

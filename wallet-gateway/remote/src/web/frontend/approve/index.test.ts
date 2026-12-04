@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import type { ClearSigningResult } from '@canton-network/core-clear-signing-lib'
-import { signWithReferenceKey } from '@canton-network/core-tx-clear-signing/testing'
+import { signWithReferenceKey } from '@canton-network/core-clear-signing/testing'
 import { PartyLevelRight } from '@canton-network/core-wallet-store'
 import {
     TransactionApproveEvent,
@@ -31,7 +31,7 @@ function isComplete(result: ClearSigningResult | null | undefined): boolean {
     )
 }
 
-// The example Ping descriptor (core/tx-clear-signing/examples/descriptors/ping.json),
+// The example Ping descriptor (core/clear-signing/examples/descriptors/ping.json),
 // at the version this page's fixture uses. Stored here so this project does not import a file
 // outside its TypeScript program. Signed with the reference key, which clearSign trusts.
 const pingDescriptor = JSON.stringify(

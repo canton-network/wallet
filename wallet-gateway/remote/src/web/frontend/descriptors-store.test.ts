@@ -4,7 +4,7 @@
 import {
     parseDescriptorText,
     readDescriptorTemplate,
-} from '@canton-network/core-tx-clear-signing'
+} from '@canton-network/core-clear-signing'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { request, createUserClient } = vi.hoisted(() => ({

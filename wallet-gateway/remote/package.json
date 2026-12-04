@@ -44,6 +44,7 @@
         "signing-db:migrate:reset": "tsx ./src/index -c ../test/config.json signing-db reset"
     },
     "dependencies": {
+        "@canton-network/core-clear-signing": "workspace:",
         "@canton-network/core-clear-signing-lib": "workspace:",
         "@canton-network/core-ledger-client": "workspace:",
         "@canton-network/core-ledger-proto": "workspace:",
@@ -59,7 +60,6 @@
         "@canton-network/core-signing-participant": "workspace:",
         "@canton-network/core-signing-securosys": "workspace:",
         "@canton-network/core-signing-store-sql": "workspace:",
-        "@canton-network/core-tx-clear-signing": "workspace:",
         "@canton-network/core-tx-hashing": "workspace:",
         "@canton-network/core-tx-visualizer": "workspace:",
         "@canton-network/core-types": "workspace:",
