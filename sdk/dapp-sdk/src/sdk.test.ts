@@ -499,6 +499,7 @@ describe('DappSDK', () => {
             }))
             const sdk = new DappSDK({ walletPicker })
 
+            // oxlint-disable-next-line typescript/no-deprecated -- tests the deprecated API
             await sdk.connect({ defaultAdapters: [] })
 
             expect(walletPicker).toHaveBeenCalledWith([])
