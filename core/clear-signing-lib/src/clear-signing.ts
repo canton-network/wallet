@@ -185,7 +185,7 @@ export interface ClearSignRequest {
  *
  * An implementation words each unit of the payload with the clear-signing descriptor bound to it.
  * A descriptor is a JSON document that conforms to the meta-schema,
- * `canton-clear-signing-v1.schema.json`. Whether a descriptor is trusted, for example by checking
+ * `canton-clear-signing.schema.json`. Whether a descriptor is trusted, for example by checking
  * its signatures against a set of keys, is up to the implementation.
  */
 export interface ClearSigner {

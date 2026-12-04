@@ -14,7 +14,7 @@
     },
     "files": [
         "dist/**",
-        "canton-clear-signing-v1.schema.json"
+        "canton-clear-signing.schema.json"
     ],
     "type": "module",
     "sideEffects": false,
@@ -29,7 +29,7 @@
             "require": "./dist/index.cjs",
             "default": "./dist/index.js"
         },
-        "./canton-clear-signing-v1.schema.json": "./canton-clear-signing-v1.schema.json"
+        "./canton-clear-signing.schema.json": "./canton-clear-signing.schema.json"
     },
     "publishConfig": {
         "access": "public"

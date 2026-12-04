@@ -213,7 +213,7 @@ describe('completeness', () => {
 describe('meta-schema', () => {
     const schema = JSON.parse(
         readFileSync(
-            new URL('../canton-clear-signing-v1.schema.json', import.meta.url),
+            new URL('../canton-clear-signing.schema.json', import.meta.url),
             'utf8'
         )
     )
@@ -225,11 +225,19 @@ describe('meta-schema', () => {
         expect(schema.required).toContain('$schema')
     })
 
-    it('is a 0.x schema', () => {
-        expect(schema.$id).toBe(
-            'https://example.org/canton-clear-signing/v0/schema.json'
+    it('accepts only ed25519 signatures', () => {
+        expect(schema.$defs.signature.properties.scheme.const).toBe('ed25519')
+        expect(schema.$defs.signature.required).toContain('scheme')
+    })
+
+    it('uses the package version as its schema version', () => {
+        const pkg = JSON.parse(
+            readFileSync(new URL('../package.json', import.meta.url), 'utf8')
         )
-        expect(schema.version).toBe('0.1.0')
+        expect(schema.version).toBe(pkg.version)
+        expect(schema.$id).toBe(
+            `https://example.org/canton-clear-signing/${pkg.version}/schema.json`
+        )
     })
 
     it('envelopes the template binding under context.preparedTransaction', () => {

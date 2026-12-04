@@ -7,7 +7,7 @@ Clear signing describes what a user is asked to sign in words, before it is sign
 The package contains:
 
 - the interface `ClearSigner`, the enum `SigningPayloadKind`, and the types `ClearSignRequest`, `SigningPayload`, `HashingSchemeVersion`, `ClearSigningResult`, `OperationDescription`, `OperationStatus`, `DescribedField`, `TemplateRef`, `ClearSigningError` and `ClearSigningErrorCode`, exported from the package entry point;
-- the meta-schema, as the file `@canton-network/core-clear-signing-lib/canton-clear-signing-v1.schema.json`.
+- the meta-schema, as the file `@canton-network/core-clear-signing-lib/canton-clear-signing.schema.json`. Its `version` is the package version.
 
 ## Comparison to ERC-7730
 
@@ -192,11 +192,11 @@ Which descriptors are trusted is up to the implementation. `publisher` is part o
 
 ## The meta-schema
 
-[canton-clear-signing-v1.schema.json](canton-clear-signing-v1.schema.json) is a JSON Schema 2020-12 document. It checks the structure of a descriptor and keeps its descriptions short, as ERC-7730's meta-schema does. This section is the specification of what a descriptor means, including the rules the schema does not check.
+[canton-clear-signing.schema.json](canton-clear-signing.schema.json) is a JSON Schema 2020-12 document. It checks the structure of a descriptor and keeps its descriptions short, as ERC-7730's meta-schema does. This section is the specification of what a descriptor means, including the rules the schema does not check.
 
-A descriptor names the schema's `$id`, `https://example.org/canton-clear-signing/v0/schema.json`, in its `$schema` member. The schema requires `$schema` but does not pin its value: a processor reads `$schema` before it validates, and ignores a descriptor whose `$schema` it does not support.
+A descriptor names the schema's `$id`, `https://example.org/canton-clear-signing/0.1.0/schema.json`, in its `$schema` member. The schema requires `$schema` but does not pin its value: a processor reads `$schema` before it validates, and ignores a descriptor whose `$schema` it does not support.
 
-The schema is at version `0.1.0`. Until `1.0.0`, a minor version may make breaking changes.
+The schema version is the package version, `0.1.0`. That version is the path segment in `$id`. A published package version is the identity of the schema it ships, so a schema change is a new package version and a new `$id`. The host in `$id` is not final. The version segment stays `0.1.0` if the file moves, including to `api-specs/clear-signing/0.1.0/`.
 
 ### The document
 
@@ -329,7 +329,7 @@ A format accepts only the Daml values named here. It does not convert a value of
 
 An entry has:
 
-- `scheme`, the signature scheme. `ed25519` is the only one defined.
+- `scheme`, the signature scheme. The schema requires `ed25519`, which is the only scheme defined.
 - `signature`, the signature in standard, padded base64: 64 bytes for `ed25519`.
 - `publicKey`, the key that verifies it, in standard, padded base64: 32 bytes for `ed25519`.
 - `hashAlgorithm`, optional: a hash applied to the canonical bytes before signing. None is defined yet, so a signature that sets it does not verify.
@@ -346,7 +346,7 @@ The schema's `$defs` come in two groups:
 ### Validating
 
 ```typescript
-import schema from '@canton-network/core-clear-signing-lib/canton-clear-signing-v1.schema.json' with { type: 'json' }
+import schema from '@canton-network/core-clear-signing-lib/canton-clear-signing.schema.json' with { type: 'json' }
 import Ajv2020 from 'ajv/dist/2020.js'
 
 const validate = new Ajv2020({ strict: false }).compile(schema)
