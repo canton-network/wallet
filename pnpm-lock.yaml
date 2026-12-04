@@ -1007,9 +1007,12 @@ importers:
 
   core/provider-conformance:
     dependencies:
-      '@canton-network/dapp-sdk':
-        specifier: workspace:^
-        version: link:../../sdk/dapp-sdk
+      '@canton-network/core-splice-provider':
+        specifier: 'workspace:'
+        version: link:../splice-provider
+      '@canton-network/core-wallet-dapp-rpc-client':
+        specifier: 'workspace:'
+        version: link:../wallet-dapp-rpc-client
       zod:
         specifier: 'catalog:'
         version: 4.6.7
