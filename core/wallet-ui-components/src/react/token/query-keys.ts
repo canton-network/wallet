@@ -31,4 +31,10 @@ export const tokenQueryKeys = {
             kind: 'v1Requests' | 'v1Allocations'
         ) => [...token, 'allocations', partyId, kind] as const,
     },
+
+    history: {
+        all: [...token, 'history'] as const,
+        forParty: (partyId: string | undefined) =>
+            [...token, 'history', partyId] as const,
+    },
 }

@@ -11,6 +11,7 @@ import {
 
 import { tokenQueryKeys } from './query-keys.ts'
 import { useTokenContext } from './useTokenContext.ts'
+import { refreshTransactionHistory } from './useTransactionHistory.ts'
 
 export interface CreateAllocationArgs {
     party: PartyId
@@ -31,6 +32,7 @@ const refreshParty = (queryClient: QueryClient, party: string) =>
         queryClient.invalidateQueries({
             queryKey: tokenQueryKeys.holdings.forParty(party),
         }),
+        refreshTransactionHistory(queryClient),
     ])
 
 /** Allocates a v1 transfer leg that `party` sends. */

@@ -7,6 +7,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import type { TokenClient, TokenStandardVersion } from './client.ts'
 import { tokenQueryKeys } from './query-keys.ts'
 import { useTokenContext } from './useTokenContext.ts'
+import { refreshTransactionHistory } from './useTransactionHistory.ts'
 
 export type TransferInstructionChoice = 'Accept' | 'Reject' | 'Withdraw'
 
@@ -66,6 +67,7 @@ export const useExerciseTransfer = () => {
             void queryClient.invalidateQueries({
                 queryKey: tokenQueryKeys.holdings.all,
             })
+            void refreshTransactionHistory(queryClient)
         },
     })
 }

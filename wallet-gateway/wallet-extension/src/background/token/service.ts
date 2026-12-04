@@ -6,6 +6,7 @@ import type {
     AllocationRequestView,
     AllocationView,
 } from '@canton-network/core-token-standard'
+import type { TransactionHistoryPage } from '@canton-network/core-token-standard-service'
 import type { PrettyContract } from '@canton-network/core-tx-parser'
 import type { PartyId } from '@canton-network/core-types'
 import type { AuthContext } from '@canton-network/core-wallet-auth'
@@ -21,6 +22,7 @@ import {
     normalizeRegistryUrl,
     type RegistryInstrument,
     resolveTransferVersion,
+    type TransactionHistoryPageParams,
     type TransferChoiceParams,
     type WithdrawAllocationParams,
 } from '@canton-network/core-wallet-ui-components/react/token'
@@ -38,6 +40,7 @@ import { defaultRegistryUrls, type RegistryStore } from '../store/registries.ts'
 import { prepareTransaction } from '../transactions/prepare.ts'
 import { actingParty, submitTransaction } from '../transactions/submit.ts'
 import { TX_APPROVAL_TIMEOUT_MS } from '../tx-approval.ts'
+import type { HistoryPageRequest } from './history.ts'
 import { registryAdmin, registryInstruments } from './instruments.ts'
 import type { TokenSdk, TokenSdkConfig } from './sdk.ts'
 
@@ -169,6 +172,18 @@ export type TokenService = {
             create(params: CreateAllocationParams): Promise<void>
             withdraw(params: WithdrawAllocationParams): Promise<void>
         }
+        history: {
+            /**
+             * One page of the party's token standard transactions, newest
+             * first, ending at `endInclusive` (the ledger end when absent).
+             * Pass a page's `beginExclusive` to read the next older one.
+             * Each call reads the ledger: the background keeps nothing
+             * between pages. Rejects with an `Error`.
+             */
+            page(
+                params: TransactionHistoryPageParams
+            ): Promise<TransactionHistoryPage>
+        }
         v1: {
             utxos: {
                 list(params: ListHoldingsParams): Promise<Holdings<'v1'>>
@@ -206,6 +221,10 @@ export interface TokenServiceDeps {
     /** `createTokenSdk`. Tests pass a fake. */
     createSdk: (config: TokenSdkConfig) => Promise<TokenSdk>
     submitter: Pick<TransactionSubmitter, 'sign' | 'execute'>
+    /** `fetchHistoryPage` from `history.ts`. Tests pass a fake. */
+    fetchHistoryPage: (
+        request: HistoryPageRequest
+    ) => Promise<TransactionHistoryPage>
 }
 
 /**
@@ -226,7 +245,10 @@ interface Writer extends SignedIn {
 // Messaging sends a rejection that is no `Error` as `{}`, and the page's
 // promise resolves with it, as if the transfer had executed. The ledger
 // rejects with its JSON error, `{ code, cause }`.
-function toError(cause: unknown): Error {
+function toError(
+    cause: unknown,
+    fallback = 'The transfer failed without an error message'
+): Error {
     if (cause instanceof Error) return cause
     if (typeof cause === 'string' && cause !== '') return new Error(cause)
     const { code, cause: reason } = (cause ?? {}) as {
@@ -238,7 +260,7 @@ function toError(cause: unknown): Error {
             typeof code === 'string' ? `${code}: ${reason}` : reason
         )
     }
-    return new Error('The transfer failed without an error message')
+    return new Error(fallback)
 }
 
 /**
@@ -353,6 +375,7 @@ export function createTokenService({
     registries,
     createSdk,
     submitter,
+    fetchHistoryPage,
 }: TokenServiceDeps): TokenService {
     // The transactions a `submit` is signing or executing, or a cleanup is
     // removing. A worker stop ends those calls too, so a set lost with the
@@ -950,6 +973,31 @@ export function createTokenService({
         )
     }
 
+    async function historyPage(
+        params: TransactionHistoryPageParams
+    ): Promise<TransactionHistoryPage> {
+        try {
+            // Messaging doesn't check types, so check the values here.
+            const partyId = params?.partyId
+            const endInclusive = params?.endInclusive
+            if (
+                endInclusive !== undefined &&
+                !(Number.isSafeInteger(endInclusive) && endInclusive >= 0)
+            ) {
+                throw new Error('endInclusive must be a non-negative integer')
+            }
+            const { context, store } = await ownerOf(partyId)
+            return await fetchHistoryPage({
+                network: await store.getCurrentNetwork(),
+                accessToken: context.accessToken,
+                partyId,
+                endInclusive,
+            })
+        } catch (cause) {
+            throw toError(cause, "Couldn't read the transaction history")
+        }
+    }
+
     return {
         token: {
             async instruments() {
@@ -1005,6 +1053,7 @@ export function createTokenService({
                     )
                 },
             },
+            history: { page: historyPage },
             v1: {
                 utxos: {
                     async list(params) {
