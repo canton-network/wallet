@@ -259,10 +259,7 @@ export default class SecurosysSigningDriver implements SigningDriverInterface<'s
                 params: CreateKeyParams
             ): Promise<CreateKeyResult> => {
                 try {
-                    const key = await this.client.createKey({
-                        ...params,
-                        userIdentifier: sub,
-                    })
+                    const key = await this.client.createKey(params)
                     return {
                         id: key.id,
                         name: key.name,
