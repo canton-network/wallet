@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeWalletPickerEntry } from '../components/__tests__/fixtures.ts'
 import { popup } from './popup.ts'
 import {
+    isWalletPickerOpen,
     notifyWalletPickerConnected,
     notifyWalletPickerError,
     pickWallet,
@@ -181,6 +182,15 @@ describe('windows/wallet-picker', () => {
             },
             window.location.origin
         )
+    })
+
+    it('isWalletPickerOpen reports whether the picker window is still open', () => {
+        const { mockWin } = startPick()
+        expect(isWalletPickerOpen()).toBe(true)
+
+        mockWin.close()
+
+        expect(isWalletPickerOpen()).toBe(false)
     })
 
     it('waitForWalletPickerRetrySelection resolves on a new selection', async () => {
