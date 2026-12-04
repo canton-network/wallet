@@ -1,7 +1,7 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { DeploymentModel } from '@canton-network/core-types'
+import { WalletType } from '@canton-network/core-types'
 
 /**
  * Names and explanations of signing providers for people. The ids stay what
@@ -40,14 +40,14 @@ type KnownProviderId = keyof typeof PROVIDERS
 const isKnownProvider = (providerId: string): providerId is KnownProviderId =>
     Object.hasOwn(PROVIDERS, providerId)
 
-/** The text to show for a provider in a deployment, if the provider is known */
+/** The text to show for a provider for a wallet type, if the provider is known */
 const providerText = (
     providerId: string,
-    deployment: DeploymentModel
+    walletType: WalletType
 ): Partial<ProviderText> | undefined => {
     if (!isKnownProvider(providerId)) return undefined
     const info: ProviderInfo = PROVIDERS[providerId]
-    return deployment === DeploymentModel.Extension
+    return walletType === WalletType.Extension
         ? { ...info, ...info.extension }
         : info
 }
@@ -60,8 +60,8 @@ const NO_SELECTION_HINT =
 /** The name to show for a signing provider id, or the id itself if it is not known */
 export const signingProviderLabel = (
     providerId: string,
-    deployment: DeploymentModel = DeploymentModel.Remote
-): string => providerText(providerId, deployment)?.label ?? providerId
+    walletType: WalletType = WalletType.Remote
+): string => providerText(providerId, walletType)?.label ?? providerId
 
 /**
  * What choosing a signing provider means for the party, to show under the
@@ -70,8 +70,8 @@ export const signingProviderLabel = (
  */
 export const signingProviderHint = (
     providerId: string,
-    deployment: DeploymentModel = DeploymentModel.Remote
+    walletType: WalletType = WalletType.Remote
 ): string =>
     !providerId
         ? NO_SELECTION_HINT
-        : (providerText(providerId, deployment)?.hint ?? EXTERNAL_HINT)
+        : (providerText(providerId, walletType)?.hint ?? EXTERNAL_HINT)

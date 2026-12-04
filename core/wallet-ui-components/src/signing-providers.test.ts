@@ -1,7 +1,7 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { DeploymentModel } from '@canton-network/core-types'
+import { WalletType } from '@canton-network/core-types'
 import { describe, expect, it } from 'vitest'
 
 import { signingProviderLabel } from './signing-providers.ts'
@@ -17,12 +17,12 @@ describe('signingProviderLabel', () => {
 
     it('calls the wallet-kernel provider Browser Storage in the extension', () => {
         expect(
-            signingProviderLabel('wallet-kernel', DeploymentModel.Extension)
+            signingProviderLabel('wallet-kernel', WalletType.Extension)
         ).toBe('Browser Storage')
-        expect(
-            signingProviderLabel('wallet-kernel', DeploymentModel.Remote)
-        ).toBe('Wallet Gateway (development only)')
-        expect(signingProviderLabel('bitgo', DeploymentModel.Extension)).toBe(
+        expect(signingProviderLabel('wallet-kernel', WalletType.Remote)).toBe(
+            'Wallet Gateway (development only)'
+        )
+        expect(signingProviderLabel('bitgo', WalletType.Extension)).toBe(
             'BitGo'
         )
     })
