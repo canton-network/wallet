@@ -64,6 +64,7 @@ describe('useTransactionHistory', () => {
             error: clientError,
             // No history read ran, so there is none to retry.
             status: 'pending',
+            fetchStatus: 'idle',
         })
         root.unmount()
     })
