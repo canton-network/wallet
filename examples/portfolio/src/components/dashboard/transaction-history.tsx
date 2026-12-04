@@ -35,7 +35,8 @@ export function TransactionHistory({ walletId }: TransactionHistoryProps) {
         [entries, walletId, filter]
     )
     const handleLoadMore = useCallback(() => {
-        void history.fetchNextPage()
+        // Don't cancel a refresh that started meanwhile.
+        void history.fetchNextPage({ cancelRefetch: false })
     }, [history])
 
     return (
@@ -68,6 +69,7 @@ export function TransactionHistory({ walletId }: TransactionHistoryProps) {
                     isError={history.isError}
                     error={history.error}
                     hasNextPage={history.hasNextPage ?? false}
+                    isFetching={history.isFetching}
                     isFetchingNextPage={history.isFetchingNextPage}
                     onLoadMore={handleLoadMore}
                 />

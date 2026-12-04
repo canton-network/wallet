@@ -32,6 +32,8 @@ interface TransactionHistoryContentProps {
     isError: boolean
     error: Error | null
     hasNextPage: boolean
+    /** Any history read is running, a refresh included. */
+    isFetching: boolean
     isFetchingNextPage: boolean
     onLoadMore: () => void
 }
@@ -70,11 +72,12 @@ export function TransactionHistoryContent({
     isError,
     error,
     hasNextPage,
+    isFetching,
     isFetchingNextPage,
     onLoadMore,
 }: TransactionHistoryContentProps) {
     const [scrollRoot, setScrollRoot] = useState<HTMLDivElement | null>(null)
-    const canAutoLoadMore = hasNextPage && !isFetchingNextPage && !isLoading
+    const canAutoLoadMore = hasNextPage && !isFetching && !isLoading
     const { ref: sentinelRef } = useInView({
         root: scrollRoot,
         rootMargin: '120px 0px',
