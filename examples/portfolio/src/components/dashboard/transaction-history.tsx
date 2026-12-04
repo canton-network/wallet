@@ -38,6 +38,9 @@ export function TransactionHistory({ walletId }: TransactionHistoryProps) {
         // Don't cancel a refresh that started meanwhile.
         void history.fetchNextPage({ cancelRefetch: false })
     }, [history])
+    const handleRetry = useCallback(() => {
+        void history.refetch()
+    }, [history])
 
     return (
         <Box>
@@ -65,9 +68,14 @@ export function TransactionHistory({ walletId }: TransactionHistoryProps) {
                     walletId={walletId}
                     entries={visibleEntries}
                     totalLoadedTransactions={entries.length}
-                    isLoading={history.isPending && entries.length === 0}
+                    isLoading={history.isLoading && entries.length === 0}
                     isError={history.isError}
                     error={history.error}
+                    isFetchNextPageError={history.isFetchNextPageError}
+                    // A token client error leaves no history read to retry.
+                    onRetry={
+                        history.status === 'error' ? handleRetry : undefined
+                    }
                     hasNextPage={history.hasNextPage ?? false}
                     isFetching={history.isFetching}
                     isFetchingNextPage={history.isFetchingNextPage}
