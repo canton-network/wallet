@@ -15,7 +15,9 @@ import { useState } from 'react'
 
 export const Route = createFileRoute('/dashboard/wallet/$walletId')({
     // Each visit reads the newest chunk again, without waiting for it.
-    loader: ({ context }) => {
+    // Hovering a wallet link preloads the route; that is no visit.
+    loader: ({ context, preload }) => {
+        if (preload) return
         void refreshTransactionHistory(context.queryClient)
     },
     component: RouteComponent,
