@@ -165,6 +165,9 @@ jobs:
             - name: check TypeScript project references are in sync
               run: pnpm nx sync:check
 
+            - name: check project dependency layers
+              run: pnpm nx conformance:check
+
             - name: run typechecking
               run: pnpm nx "$NX_SELECT" -t typecheck --parallel
 
