@@ -590,16 +590,13 @@ describe('DappSDK', () => {
             await expect(sdk.connect()).rejects.toThrow('User cancelled')
         })
 
-        it('reports a refused disconnect of a session whose connect failed', async () => {
-            const refusal = new Error('locked')
+        it('forgets the session when status fails after connect', async () => {
             const provider = makeMockProvider()
-            const connected = provider.request.getMockImplementation()!
+            const fallback = provider.request.getMockImplementation()!
             provider.request.mockImplementation(async (args) => {
-                if (args.method === 'status') throw new Error('unreachable')
-                if (args.method === 'disconnect') throw refusal
-                return connected(args)
+                if (args.method === 'status') throw new Error('Status failed')
+                return fallback(args)
             })
-            const adapter = makeMockAdapter({ provider })
             mockWaitForWalletPickerRetrySelection.mockRejectedValue(
                 new Error('User cancelled')
             )
@@ -610,12 +607,17 @@ describe('DappSDK', () => {
                     type: 'remote',
                 }),
             })
+
+            const adapter = makeMockAdapter({ provider })
             await sdk.init({ defaultAdapters: [adapter] })
             await expect(sdk.connect()).rejects.toThrow('User cancelled')
 
-            await expect(sdk.disconnect()).rejects.toBe(refusal)
-
+            expect(sdk.getConnectedProvider()).toBeNull()
             expect(adapter.teardown).toHaveBeenCalled()
+            await sdk.disconnect()
+            expect(provider.request).not.toHaveBeenCalledWith({
+                method: 'disconnect',
+            })
         })
 
         it('supports the deprecated connect(options) entrypoint', async () => {
@@ -735,6 +737,59 @@ describe('DappSDK', () => {
             await expect(sdk.isConnected()).resolves.toMatchObject({
                 isConnected: false,
             })
+        })
+
+        it('forgets the session when status fails after connect', async () => {
+            const provider = makeMockProvider()
+            const fallback = provider.request.getMockImplementation()!
+            provider.request.mockImplementation(async (args) => {
+                if (args.method === 'status') throw new Error('Status failed')
+                return fallback(args)
+            })
+            const sdk = new DappSDK({ walletPicker: pickerSpy() })
+
+            await sdk.init({
+                defaultAdapters: [makeMockAdapter({ provider })],
+                skipPicker: true,
+            })
+
+            await expect(sdk.connect()).rejects.toMatchObject({
+                message: 'Status failed',
+            })
+            expect(sdk.getConnectedProvider()).toBeNull()
+            expect(mockClearAllLocalState).toHaveBeenCalledTimes(2)
+        })
+
+        it('keeps a newer session when an earlier connect fails late', async () => {
+            const provider = makeMockProvider()
+            const fallback = provider.request.getMockImplementation()!
+            let failFirstStatus: (error: Error) => void = () => {}
+            provider.request.mockImplementationOnce(fallback) // connect
+            provider.request.mockImplementationOnce(
+                () =>
+                    new Promise((_, reject) => {
+                        failFirstStatus = reject
+                    })
+            )
+            const sdk = new DappSDK({ walletPicker: pickerSpy() })
+            await sdk.init({
+                defaultAdapters: [makeMockAdapter({ provider })],
+                skipPicker: true,
+            })
+
+            const first = sdk.connect()
+            await vi.waitFor(() =>
+                expect(provider.request).toHaveBeenCalledTimes(2)
+            )
+            await expect(sdk.connect()).resolves.toEqual(connectedResult())
+            failFirstStatus(new Error('Status failed'))
+
+            await expect(first).rejects.toMatchObject({
+                message: 'Status failed',
+            })
+            expect(sdk.getConnectedProvider()).toBe(provider)
+            // Once per connect(), none for the late failure
+            expect(mockClearAllLocalState).toHaveBeenCalledTimes(2)
         })
 
         it('keeps the reason of a failure that is not a JSON-RPC error', async () => {
