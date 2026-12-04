@@ -858,8 +858,11 @@ export function connect(options: DappSDKConnectOptions): Promise<ConnectResult>
 export function connect(
     arg?: ConnectParams | DappSDKConnectOptions
 ): Promise<ConnectResult> {
-    // Both branches are the same call, narrowing picks one sdk.connect overload and satisfies TypeScript
-    return isDeprecatedConnectOptions(arg) ? sdk.connect(arg) : sdk.connect(arg)
+    if (isDeprecatedConnectOptions(arg)) {
+        // oxlint-disable-next-line typescript/no-deprecated -- forwards the deprecated overload
+        return sdk.connect(arg)
+    }
+    return sdk.connect(arg)
 }
 
 export const init = (options?: DappSDKConnectOptions): Promise<void> =>
