@@ -64,6 +64,7 @@ const {
     mockNotifyWalletPickerConnected,
     mockNotifyWalletPickerError,
     mockWaitForWalletPickerRetrySelection,
+    mockIsWalletPickerOpen,
     mockClearAllLocalState,
     remoteAdapterInstances,
     RemoteAdapterMock,
@@ -134,6 +135,7 @@ const {
         mockNotifyWalletPickerConnected: vi.fn(),
         mockNotifyWalletPickerError: vi.fn(),
         mockWaitForWalletPickerRetrySelection: vi.fn(),
+        mockIsWalletPickerOpen: vi.fn(),
         mockClearAllLocalState: vi.fn(),
         remoteAdapterInstances,
         RemoteAdapterMock,
@@ -164,6 +166,7 @@ vi.mock('@canton-network/core-wallet-ui-components', async (importOriginal) => {
         notifyWalletPickerError: mockNotifyWalletPickerError,
         waitForWalletPickerRetrySelection:
             mockWaitForWalletPickerRetrySelection,
+        isWalletPickerOpen: mockIsWalletPickerOpen,
     }
 })
 
@@ -290,6 +293,7 @@ describe('DappSDK', () => {
         setRemoteProviderFactory(() => asProvider(makeMockProvider()))
         mockRequestAnnouncedProviders.mockResolvedValue([])
         mockWaitForWalletPickerRetrySelection.mockReset()
+        mockIsWalletPickerOpen.mockReset().mockReturnValue(true)
         mockNotifyWalletPickerConnected.mockReset()
         mockNotifyWalletPickerError.mockReset()
         mockClearAllLocalState.mockReset()
@@ -625,6 +629,27 @@ describe('DappSDK', () => {
             expect(provider.request).not.toHaveBeenCalledWith({
                 method: 'disconnect',
             })
+        })
+
+        it('rejects with the connection error when the wallet picker closed', async () => {
+            const provider = makeMockProvider()
+            const fallback = provider.request.getMockImplementation()!
+            provider.request.mockImplementation(async (args) => {
+                if (args.method === 'status') throw new Error('Status failed')
+                return fallback(args)
+            })
+            mockIsWalletPickerOpen.mockReturnValue(false)
+            const sdk = new DappSDK({
+                walletPicker: async () => ({
+                    providerId: 'remote:test',
+                    name: 'Test Wallet',
+                    type: 'remote',
+                }),
+            })
+            await sdk.init({ defaultAdapters: [makeMockAdapter({ provider })] })
+
+            await expect(sdk.connect()).rejects.toThrow('Status failed')
+            expect(mockWaitForWalletPickerRetrySelection).not.toHaveBeenCalled()
         })
 
         it('supports the deprecated connect(options) entrypoint', async () => {

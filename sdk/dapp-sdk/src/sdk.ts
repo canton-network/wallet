@@ -45,6 +45,7 @@ import {
 } from '@canton-network/core-wallet-discovery'
 import {
     notifyWalletPickerConnected,
+    isWalletPickerOpen,
     notifyWalletPickerError,
     pickWallet,
     waitForWalletPickerRetrySelection,
@@ -600,6 +601,14 @@ export class DappSDK {
                             window.location.origin
                         )
                     )
+
+                    // A remote wallet's teardown closes the shared popup the
+                    // picker lives in, so there is nothing to retry from.
+                    if (!isWalletPickerOpen()) {
+                        cleanup()
+                        reject(error)
+                        return
+                    }
 
                     try {
                         const retrySelection =
