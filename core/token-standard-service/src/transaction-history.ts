@@ -62,6 +62,16 @@ export async function fetchTransactionHistoryPage({
 }): Promise<TransactionHistoryPage> {
     const end = endInclusive ?? (await getLedgerEnd(provider))
     const ledgerStart = await getLedgerStart(provider)
+    // An empty ledger, or a cursor at or below a pruned start, has nothing
+    // to read, and the ledger rejects an `endInclusive` that isn't positive.
+    if (end <= ledgerStart) {
+        return {
+            transactions: [],
+            beginExclusive: end,
+            endInclusive: end,
+            beginIsLedgerStart: true,
+        }
+    }
     const eventFormat = EventFilterBySetup({
         interfaceIds: TokenStandardTransactionInterfaces,
         partyId,
@@ -109,7 +119,7 @@ async function getLedgerEnd(provider: AbstractLedgerProvider): Promise<number> {
             requestMethod: 'get',
         },
     })
-    return ledgerEnd.offset!
+    return ledgerEnd.offset ?? 0
 }
 
 async function getLedgerStart(
@@ -122,7 +132,7 @@ async function getLedgerStart(
             requestMethod: 'get',
         },
     })
-    return pruned.participantPrunedUpToInclusive!
+    return pruned.participantPrunedUpToInclusive ?? 0
 }
 
 /** Reads and parses the updates in `(beginExclusive, endInclusive]`. */
@@ -232,6 +242,20 @@ function updateOffset(update: Update): number {
 }
 
 /**
+ * Whether the ledger found no events for a contract. Through the extension's
+ * dApp provider, the ledger's error arrives as a JSON-RPC error with the
+ * original under `data.cause`.
+ */
+function isMissingContractError(error: unknown): boolean {
+    return (
+        isContractEventsNotFoundError(error) ||
+        isContractEventsNotFoundError(
+            (error as { data?: { cause?: unknown } } | null)?.data?.cause
+        )
+    )
+}
+
+/**
  * Parses the transactions, leaving out the ones the parser cannot parse.
  * Rejects with the first failed ledger request the parser made.
  */
@@ -249,7 +273,7 @@ async function parseTransactions(
                 return await provider.request(args)
             } catch (error) {
                 // The parser treats a missing contract as having no events.
-                if (!isContractEventsNotFoundError(error)) {
+                if (!isMissingContractError(error)) {
                     ledgerErrors.push(error)
                 }
                 throw error
@@ -278,7 +302,7 @@ async function parseTransactions(
     const transactions: Transaction[] = []
     for (const result of results) {
         if ('error' in result) {
-            if (!isContractEventsNotFoundError(result.error)) {
+            if (!isMissingContractError(result.error)) {
                 logger.warn('Failed to parse transaction {updateId}.', {
                     updateId: result.jsTransaction.updateId,
                     error: result.error,

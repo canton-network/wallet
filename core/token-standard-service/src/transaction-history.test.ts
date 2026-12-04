@@ -194,6 +194,61 @@ describe('fetchTransactionHistoryPage', () => {
         ).toEqual([744, 488, 100])
     })
 
+    it('returns an empty page at the ledger start for an empty ledger', async () => {
+        const provider = fakeLedger({ offsets: [], ledgerEnd: 0 })
+
+        const page = await fetchTransactionHistoryPage({ provider, partyId })
+
+        expect(page).toEqual({
+            transactions: [],
+            beginExclusive: 0,
+            endInclusive: 0,
+            beginIsLedgerStart: true,
+        })
+        expect(updateRequests(provider)).toEqual([])
+    })
+
+    it('returns an empty page at the ledger start for a cursor below the pruned offset', async () => {
+        const provider = fakeLedger({
+            offsets: [50, 300],
+            ledgerEnd: 300,
+            prunedUpTo: 100,
+        })
+
+        const page = await fetchTransactionHistoryPage({
+            provider,
+            partyId,
+            endInclusive: 80,
+        })
+
+        expect(page).toEqual({
+            transactions: [],
+            beginExclusive: 80,
+            endInclusive: 80,
+            beginIsLedgerStart: true,
+        })
+        expect(updateRequests(provider)).toEqual([])
+    })
+
+    it('treats a missing ledger end and pruned offset as 0', async () => {
+        const provider = fakeLedger({ offsets: [], ledgerEnd: 0 })
+        provider.request.mockImplementation(async ({ params }) => {
+            if (params.resource === '/v2/updates') {
+                throw new Error('unexpected request')
+            }
+            return {} as any
+        })
+
+        const page = await fetchTransactionHistoryPage({ provider, partyId })
+
+        expect(page).toEqual({
+            transactions: [],
+            beginExclusive: 0,
+            endInclusive: 0,
+            beginIsLedgerStart: true,
+        })
+    })
+
     it('reads a range of more than 32 updates across several requests', async () => {
         const offsets = Array.from({ length: 40 }, (_, i) => i + 1)
         const provider = fakeLedger({ offsets, ledgerEnd: 40 })
@@ -285,6 +340,35 @@ describe('fetchTransactionHistoryPage', () => {
         const page = await fetchTransactionHistoryPage({ provider, partyId })
 
         expect(offsetsOf(page.transactions)).toEqual([1])
+    })
+
+    it('skips only the transaction whose contract is missing through the extension dApp provider', async () => {
+        const provider = fakeLedger({ offsets: [1, 2, 3], ledgerEnd: 3 })
+        // The dApp provider's serialized JSON-RPC error, with the ledger's
+        // error under `data.cause`.
+        const missingContract = {
+            code: -32603,
+            message: 'Internal JSON-RPC error.',
+            data: { cause: { code: 'CONTRACT_EVENTS_NOT_FOUND' } },
+        }
+        parse.mockImplementation(async (parserProvider, tx) => {
+            if (tx.offset === 2) {
+                provider.request.mockRejectedValueOnce(missingContract)
+                await parserProvider.request({
+                    method: 'ledgerApi',
+                    params: {
+                        resource: '/v2/events/events-by-contract-id',
+                        requestMethod: 'post',
+                        body: { contractId: 'cid' },
+                    },
+                } as any)
+            }
+            return parsed(tx)
+        })
+
+        const page = await fetchTransactionHistoryPage({ provider, partyId })
+
+        expect(offsetsOf(page.transactions)).toEqual([3, 1])
     })
 
     it('requests ledger effects for the token standard interfaces and all other events', async () => {
