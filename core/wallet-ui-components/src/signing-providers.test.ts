@@ -8,11 +8,13 @@ import { signingProviderLabel } from './signing-providers.ts'
 
 describe('signingProviderLabel', () => {
     it('names known providers for people', () => {
-        expect(signingProviderLabel('participant')).toBe('Participant node')
-        expect(signingProviderLabel('wallet-kernel')).toBe(
+        expect(signingProviderLabel('participant', WalletType.Remote)).toBe(
+            'Participant node'
+        )
+        expect(signingProviderLabel('wallet-kernel', WalletType.Remote)).toBe(
             'Wallet Gateway (development only)'
         )
-        expect(signingProviderLabel('bitgo')).toBe('BitGo')
+        expect(signingProviderLabel('bitgo', WalletType.Remote)).toBe('BitGo')
     })
 
     it('calls the wallet-kernel provider Browser Storage in the extension', () => {
@@ -28,6 +30,8 @@ describe('signingProviderLabel', () => {
     })
 
     it('falls back to the id for unknown providers', () => {
-        expect(signingProviderLabel('custom-hsm')).toBe('custom-hsm')
+        expect(signingProviderLabel('custom-hsm', WalletType.Remote)).toBe(
+            'custom-hsm'
+        )
     })
 })

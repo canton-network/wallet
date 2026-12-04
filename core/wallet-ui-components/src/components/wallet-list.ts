@@ -1,6 +1,7 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import { WalletType } from '@canton-network/core-types'
 import type { Wallet } from '@canton-network/core-wallet-user-rpc-client'
 import { css, html } from 'lit'
 import { customElement, property } from 'lit/decorators.js'
@@ -24,6 +25,8 @@ class WgWalletList extends BaseElement {
     @property({ type: Boolean }) accessor loading = false
     /** Wallets of this signing provider can't be edited */
     @property() accessor nonEditableSigningProviderId = ''
+    /** Where the wallets run, passed on to the cards */
+    @property() accessor walletType: WalletType = WalletType.Remote
 
     static styles = [
         BaseElement.styles,
@@ -54,6 +57,7 @@ class WgWalletList extends BaseElement {
                         <div class="col-md-6 col-lg-4">
                             <wg-wallet-card
                                 .wallet=${wallet}
+                                .walletType=${this.walletType}
                                 ?loading=${this.loading}
                             ></wg-wallet-card>
                         </div>
@@ -67,6 +71,7 @@ class WgWalletList extends BaseElement {
                         <div class="col-md-6 col-lg-4">
                             <wg-wallet-card
                                 .wallet=${wallet}
+                                .walletType=${this.walletType}
                                 verified
                                 .editable=${isWalletEditable(
                                     wallet,

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import type { SigningProvider } from '@canton-network/core-signing-lib'
+import { WalletType } from '@canton-network/core-types'
 import { partyStatusToast } from '@canton-network/core-wallet-ui-components/logic'
 import {
     PageHeader,
@@ -97,6 +98,7 @@ export function PartiesPage({ createPartyStatus }: PartiesPageProps) {
                 wallets={wallets.data}
                 loading={setPrimary.isPending || allocate.isPending}
                 nonEditableSigningProviderId={WALLET_KERNEL}
+                walletType={WalletType.Extension}
                 onWalletAllocate={(event) =>
                     allocate.mutate(event.wallet.partyId)
                 }

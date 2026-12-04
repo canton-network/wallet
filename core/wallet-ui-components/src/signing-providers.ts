@@ -60,7 +60,7 @@ const NO_SELECTION_HINT =
 /** The name to show for a signing provider id, or the id itself if it is not known */
 export const signingProviderLabel = (
     providerId: string,
-    walletType: WalletType = WalletType.Remote
+    walletType: WalletType
 ): string => providerText(providerId, walletType)?.label ?? providerId
 
 /**
@@ -70,7 +70,7 @@ export const signingProviderLabel = (
  */
 export const signingProviderHint = (
     providerId: string,
-    walletType: WalletType = WalletType.Remote
+    walletType: WalletType
 ): string =>
     !providerId
         ? NO_SELECTION_HINT

@@ -167,14 +167,20 @@ class WgWalletCreateForm extends WgWalletForm {
                                         providerId
                                     }
                                 >
-                                    ${signingProviderLabel(providerId)}
+                                    ${signingProviderLabel(
+                                        providerId,
+                                        this.walletType
+                                    )}
                                 </option>`
                         )}
                     </select>
                     <span class="select-chevron">${chevronDownIcon}</span>
                 </div>
                 <p id="signing-provider-help" class="form-text mt-0 mb-0">
-                    ${signingProviderHint(this.selectedSigningProvider)}
+                    ${signingProviderHint(
+                        this.selectedSigningProvider,
+                        this.walletType
+                    )}
                 </p>
             </div>
 

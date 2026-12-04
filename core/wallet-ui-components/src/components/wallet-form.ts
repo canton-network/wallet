@@ -1,6 +1,7 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import { WalletType } from '@canton-network/core-types'
 import type {
     Key,
     SigningProviderId,
@@ -34,6 +35,8 @@ export abstract class WgWalletForm extends BaseElement {
     @property({ type: Boolean }) accessor submitting = false
     @property({ type: Boolean }) accessor publicKeysLoading = false
     @property({ type: Array }) accessor publicKeys: Key[] = []
+    /** Where the wallet runs, which changes how some signing providers are described */
+    @property() accessor walletType: WalletType = WalletType.Remote
 
     protected get hasNoSigningProviders(): boolean {
         return (

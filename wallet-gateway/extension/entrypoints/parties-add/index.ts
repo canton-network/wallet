@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { SigningProvider } from '@canton-network/core-signing-lib'
+import { WalletType } from '@canton-network/core-types'
 import {
     BaseElement,
     type WalletCreateEvent,
@@ -118,6 +119,7 @@ export class UserUiAddParty extends BaseElement {
             <div class="form-wrap">
                 <wg-wallet-create-form
                     .signingProviders=${this.signingProviders}
+                    .walletType=${WalletType.Extension}
                     .networkIds=${this.networkIds}
                     .submitLabel=${'Create party'}
                     .submittingLabel=${'Creating party...'}
