@@ -94,13 +94,10 @@ const networkSelect = (canvasElement: HTMLElement) =>
 const connectButton = (canvasElement: HTMLElement) =>
     findByShadowRole(canvasElement, 'button', { name: 'Connect' })
 
-/** Gives the scopes consent, which the form always requires, and clicks Connect */
 const connect = async (
     canvasElement: HTMLElement,
     userEvent: { click: (el: Element) => Promise<void> }
 ) => {
-    const consent = await findByShadowRole(canvasElement, 'checkbox')
-    if (!(consent as HTMLInputElement).checked) await userEvent.click(consent)
     await userEvent.click(await connectButton(canvasElement))
 }
 
@@ -145,11 +142,13 @@ export const Default: Story = {
         await expect(
             queryByShadowLabelText(canvasElement, 'Client ID')
         ).not.toBeInTheDocument()
+        // No scopes requested, so there's nothing to list or agree to
         await expect(
-            await findByShadowRole(canvasElement, 'checkbox', {
-                name: 'I allow this dApp full access',
-            })
-        ).toBeRequired()
+            queryByShadowText(canvasElement, /requests/)
+        ).not.toBeInTheDocument()
+        await expect(
+            queryByShadowRole(canvasElement, 'checkbox')
+        ).not.toBeInTheDocument()
 
         await connect(canvasElement, userEvent)
         await expect(args.onLoginConnect).toHaveBeenCalledOnce()
@@ -162,38 +161,17 @@ export const Default: Story = {
     },
 }
 
-export const FullAccessConsent: Story = {
-    args: { scopes: [], origin: 'https://dapp.example' },
-    play: async ({ args, canvasElement, userEvent }) => {
-        await expect(
-            await findByShadowText(
-                canvasElement,
-                /requested no specific permissions/
-            )
-        ).toBeInTheDocument()
-
-        // Connecting needs the consent
-        await userEvent.click(await connectButton(canvasElement))
-        await expect(args.onLoginConnect).not.toHaveBeenCalled()
-
-        await userEvent.click(
-            await findByShadowRole(canvasElement, 'checkbox', {
-                name: 'I allow this dApp full access',
-            })
-        )
-        await userEvent.click(await connectButton(canvasElement))
-        await expect(args.onLoginConnect).toHaveBeenCalledOnce()
-    },
-}
-
-export const ScopedConsent: Story = {
+export const ScopesRequested: Story = {
     args: {
         scopes: ['ledger:read', 'users:self'],
         origin: 'https://dapp.example',
     },
-    play: async ({ canvasElement }) => {
+    play: async ({ args, canvasElement, userEvent }) => {
         await expect(
-            await findByShadowText(canvasElement, /requests limited access/)
+            await findByShadowText(
+                canvasElement,
+                /requests these ledger access scopes/
+            )
         ).toBeInTheDocument()
         await expect(
             await findByShadowText(canvasElement, 'ledger:read')
@@ -207,15 +185,14 @@ export const ScopedConsent: Story = {
                 name: 'About ledger:read',
             })
         ).toBeInTheDocument()
-        await expect(
-            await findByShadowRole(canvasElement, 'checkbox', {
-                name: 'I allow this dApp to use these permissions',
-            })
-        ).toBeRequired()
+
+        // The list is informational, connecting needs no extra step
+        await connect(canvasElement, userEvent)
+        await expect(args.onLoginConnect).toHaveBeenCalledOnce()
     },
 }
 
-export const PartiallyRecognizedConsent: Story = {
+export const PartiallyRecognizedScopes: Story = {
     args: {
         scopes: ['ledger:read', 'Iedger:act'],
         origin: 'https://dapp.example',
@@ -224,7 +201,7 @@ export const PartiallyRecognizedConsent: Story = {
         await expect(
             await findByShadowText(
                 canvasElement,
-                /doesn't recognize some of the permissions/
+                /Wallet Gateway doesn't recognize these scopes/
             )
         ).toBeInTheDocument()
         await expect(
@@ -238,31 +215,24 @@ export const PartiallyRecognizedConsent: Story = {
                 name: 'About Iedger:act',
             })
         ).not.toBeInTheDocument()
-        await expect(
-            await findByShadowRole(canvasElement, 'checkbox', {
-                name: 'I allow this dApp to use these permissions',
-            })
-        ).toBeRequired()
     },
 }
 
-export const UnrecognizedConsent: Story = {
+export const UnrecognizedScopes: Story = {
     args: { scopes: ['Iedger:read'], origin: 'https://dapp.example' },
     play: async ({ canvasElement }) => {
         await expect(
             await findByShadowText(
                 canvasElement,
-                /requests permissions Wallet Gateway doesn't recognize/
+                /requests ledger access scopes Wallet Gateway doesn't recognize/
             )
         ).toBeInTheDocument()
         await expect(
-            await findByShadowText(canvasElement, /the dApp gets full access/)
+            await findByShadowText(
+                canvasElement,
+                /the dApp gets full ledger access/
+            )
         ).toBeInTheDocument()
-        await expect(
-            await findByShadowRole(canvasElement, 'checkbox', {
-                name: 'I understand this dApp may get full access',
-            })
-        ).toBeRequired()
     },
 }
 
@@ -341,7 +311,6 @@ export const SelfIssued: Story = {
         ).not.toBeInTheDocument()
 
         // Surrounding whitespace is trimmed, and Enter submits
-        await userEvent.click(await findByShadowRole(canvasElement, 'checkbox'))
         await userEvent.type(username, '  alice  {Enter}')
         await expect(args.onLoginConnect).toHaveBeenCalledOnce()
         const event = connectEvent(args.onLoginConnect)
