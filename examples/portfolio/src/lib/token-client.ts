@@ -29,20 +29,12 @@ export function createPortfolioTokenClient({
     registryUrls,
     reachableRegistryUrls,
     instruments,
-    onSubmitted,
 }: {
     sdk: ReadyWalletSdk
     registryUrls: ReadonlyMap<PartyId, string>
     reachableRegistryUrls: ReadonlyMap<PartyId, string>
     instruments: RegistryInstrumentsByAdmin
-    /** After a transaction the client sent succeeds. */
-    onSubmitted: () => void
 }): TokenClient {
-    const submit = async (command: PreparedCommand, partyId: PartyId) => {
-        await submitViaProvider(command, partyId)
-        onSubmitted()
-    }
-
     const registryUrlFor = (admin: PartyId): string => {
         const registryUrl = registryUrls.get(admin)
         if (!registryUrl) {
@@ -79,7 +71,7 @@ export function createPortfolioTokenClient({
                           transferInstructionCid: params.contractId,
                           registryUrl,
                       })
-            await submit(preparedCommand, params.partyId)
+            await submitViaProvider(preparedCommand, params.partyId)
         }
 
     return {
@@ -118,7 +110,7 @@ export function createPortfolioTokenClient({
                         version.used === 'v2'
                             ? await sdk.token.v2.transfer.create(params)
                             : await sdk.token.v1.transfer.create(params)
-                    await submit(preparedCommand, args.sender)
+                    await submitViaProvider(preparedCommand, args.sender)
                 },
                 accept: exercise('accept'),
                 reject: exercise('reject'),
@@ -147,7 +139,7 @@ export function createPortfolioTokenClient({
                             allocationSpecification,
                             asset,
                         })
-                    await submit(preparedCommand, partyId)
+                    await submitViaProvider(preparedCommand, partyId)
                 },
                 async withdraw({ partyId, contractId, instrumentId }) {
                     const asset = allocationAsset(instrumentId)
@@ -156,7 +148,7 @@ export function createPortfolioTokenClient({
                             allocationCid: contractId,
                             asset,
                         })
-                    await submit(preparedCommand, partyId)
+                    await submitViaProvider(preparedCommand, partyId)
                 },
             },
             v1: {

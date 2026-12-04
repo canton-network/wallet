@@ -1,10 +1,7 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import {
-    refreshTransactionHistory,
-    TokenProvider,
-} from '@canton-network/core-wallet-ui-components/react/token'
+import { TokenProvider } from '@canton-network/core-wallet-ui-components/react/token'
 import { useInstruments } from '@hooks/useInstruments'
 import {
     useReachableRegistryUrls,
@@ -12,7 +9,6 @@ import {
 } from '@hooks/useRegistryUrls'
 import { useWalletSdk } from '@hooks/useWalletSdk'
 import { createPortfolioTokenClient } from '@lib/token-client'
-import { useQueryClient } from '@tanstack/react-query'
 import { useMemo, type ReactNode } from 'react'
 
 export function PortfolioTokenProvider({ children }: { children: ReactNode }) {
@@ -20,7 +16,6 @@ export function PortfolioTokenProvider({ children }: { children: ReactNode }) {
     const instruments = useInstruments()
     const registryUrls = useRegistryUrls()
     const { reachableRegistryUrls } = useReachableRegistryUrls()
-    const queryClient = useQueryClient()
     const client = useMemo(
         () =>
             sdk &&
@@ -29,11 +24,8 @@ export function PortfolioTokenProvider({ children }: { children: ReactNode }) {
                 registryUrls,
                 reachableRegistryUrls,
                 instruments,
-                // A provider that answers synchronously sends no executed
-                // event, which would refresh the history otherwise.
-                onSubmitted: () => void refreshTransactionHistory(queryClient),
             }),
-        [sdk, registryUrls, reachableRegistryUrls, instruments, queryClient]
+        [sdk, registryUrls, reachableRegistryUrls, instruments]
     )
     const clientError = useMemo(
         () => (error ? new Error(error) : null),
