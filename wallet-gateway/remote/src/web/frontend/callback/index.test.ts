@@ -12,7 +12,9 @@ const {
     mockExpirationDateSet,
     mockNetworkIdSet,
     mockHandleErrorToast,
+    mockSetLocationHref,
 } = vi.hoisted(() => ({
+    mockSetLocationHref: vi.fn(),
     mockRedirectToIntendedOrDefault: vi.fn(),
     mockAddUserSession: vi.fn().mockResolvedValue(undefined),
     mockAccessTokenSet: vi.fn(),
@@ -25,6 +27,7 @@ vi.mock('../index.ts', () => ({
     redirectToIntendedOrDefault: mockRedirectToIntendedOrDefault,
     addUserSession: mockAddUserSession,
 }))
+vi.mock('../navigation.ts', () => ({ setLocationHref: mockSetLocationHref }))
 vi.mock('../state-manager.ts', () => ({
     stateManager: {
         accessToken: { set: mockAccessTokenSet },
@@ -40,6 +43,11 @@ vi.mock('@canton-network/core-wallet-ui-components', async (importOriginal) => {
         >()
     return { ...actual, handleErrorToast: mockHandleErrorToast }
 })
+
+import {
+    ScopeReviewApproveEvent,
+    ScopeReviewDenyEvent,
+} from '@canton-network/core-wallet-ui-components'
 
 import './index.ts'
 import type { LoginCallback } from './index.ts'
@@ -58,11 +66,18 @@ function setCallbackUrl(code?: string, state?: Record<string, unknown>) {
     history.replaceState({}, '', `?${params.toString()}`)
 }
 
-function tokenWithExpiry(exp?: number) {
-    const payload = { exp: exp ?? Math.floor(Date.now() / 1000) + 3600 }
+function tokenWithExpiry(exp?: number, claims: Record<string, unknown> = {}) {
+    const payload = {
+        exp: exp ?? Math.floor(Date.now() / 1000) + 3600,
+        ...claims,
+    }
+    const base64Url = btoa(JSON.stringify(payload))
+        .replace(/\+/g, '-')
+        .replace(/\//g, '_')
+        .replace(/=+$/, '')
     return (
         'eyJ0eXAiOiJKV1QiLCJraWQiOiJrZXlfaWQiLCJhbGciOiJSUzI1NiJ9.' +
-        btoa(JSON.stringify(payload)) +
+        base64Url +
         '.sig'
     )
 }
@@ -132,6 +147,7 @@ describe('LoginCallback', () => {
         mockExpirationDateSet.mockReset()
         mockNetworkIdSet.mockReset()
         mockHandleErrorToast.mockReset()
+        mockSetLocationHref.mockReset()
         sessionStorage.clear()
         setCallbackUrl()
     })
@@ -270,5 +286,138 @@ describe('LoginCallback', () => {
         await expectRecoverableError(el)
         expect(mockHandleErrorToast).toHaveBeenCalledWith(error)
         expect(mockRedirectToIntendedOrDefault).not.toHaveBeenCalled()
+    })
+
+    describe('requested scopes', () => {
+        type ScopeReviewElement = HTMLElement & {
+            origin: string
+            requestedScopes: string[]
+            grantedScopes: string[]
+            networkScopes: string[]
+        }
+
+        const startCallback = async (
+            granted: string | Record<string, unknown>
+        ) => {
+            setCallbackUrl('auth-code', oauthState)
+            sessionStorage.setItem('oauth-pkce-state-123', 'pkce-verifier')
+            sessionStorage.setItem('oauth-network-state-123', 'net-1')
+            sessionStorage.setItem(
+                'oauth-scopes-state-123',
+                JSON.stringify({
+                    requested: ['ledger:read'],
+                    network: ['openid', 'daml_ledger_api'],
+                })
+            )
+            const accessToken = tokenWithExpiry(
+                undefined,
+                typeof granted === 'string' ? { scope: granted } : granted
+            )
+            stubOAuthFetch(accessToken)
+            el = await fixture<LoginCallback>(componentFixture)
+            return accessToken
+        }
+
+        const scopeReview = () =>
+            el.shadowRoot?.querySelector<ScopeReviewElement>(
+                'wg-scope-review'
+            ) ?? null
+
+        it('continues without a review when the token has the requested scopes', async () => {
+            const accessToken = await startCallback(
+                'openid daml_ledger_api ledger:read'
+            )
+
+            await waitUntil(
+                () => mockRedirectToIntendedOrDefault.mock.calls.length > 0
+            )
+            expect(mockAddUserSession).toHaveBeenCalledWith(
+                accessToken,
+                'net-1',
+                ['ledger:read']
+            )
+            expect(scopeReview()).toBeNull()
+            expect(sessionStorage.getItem('oauth-scopes-state-123')).toBeNull()
+        })
+
+        it('continues without a review when the token has the requested scopes in scp', async () => {
+            await startCallback({
+                scp: ['openid', 'daml_ledger_api', 'ledger:read'],
+            })
+
+            await waitUntil(
+                () => mockRedirectToIntendedOrDefault.mock.calls.length > 0
+            )
+            expect(scopeReview()).toBeNull()
+        })
+
+        it('ignores scp when the token also has a scope claim', async () => {
+            await startCallback({
+                scope: 'openid daml_ledger_api',
+                scp: 'ledger:read',
+            })
+
+            await waitUntil(() => scopeReview())
+            expect(scopeReview()).toMatchObject({
+                requestedScopes: ['ledger:read'],
+                grantedScopes: ['openid', 'daml_ledger_api'],
+            })
+            expectNoAuthSideEffects()
+        })
+
+        it('asks for approval before storing a token with more access than requested', async () => {
+            await startCallback('openid daml_ledger_api ledger:read ledger:act')
+
+            await waitUntil(() => scopeReview())
+            expect(scopeReview()).toMatchObject({
+                requestedScopes: ['ledger:read'],
+                grantedScopes: [
+                    'openid',
+                    'daml_ledger_api',
+                    'ledger:read',
+                    'ledger:act',
+                ],
+                networkScopes: ['openid', 'daml_ledger_api'],
+            })
+            expectNoAuthSideEffects()
+            expect(mockNetworkIdSet).not.toHaveBeenCalled()
+        })
+
+        it('completes the login once the user approves', async () => {
+            const accessToken = await startCallback('ledger:read ledger:act')
+            await waitUntil(() => scopeReview())
+
+            scopeReview()!.dispatchEvent(new ScopeReviewApproveEvent())
+
+            await waitUntil(
+                () => mockRedirectToIntendedOrDefault.mock.calls.length > 0
+            )
+            expect(mockAccessTokenSet).toHaveBeenCalledWith(
+                accessToken,
+                expect.any(String)
+            )
+            expect(mockNetworkIdSet).toHaveBeenCalledWith(
+                'net-1',
+                expect.any(String)
+            )
+            expect(mockAddUserSession).toHaveBeenCalledWith(
+                accessToken,
+                'net-1',
+                ['ledger:read']
+            )
+        })
+
+        it('returns to the login page without storing the token when the user denies', async () => {
+            await startCallback('ledger:read ledger:act')
+            await waitUntil(() => scopeReview())
+
+            scopeReview()!.dispatchEvent(new ScopeReviewDenyEvent())
+
+            await waitUntil(() => mockSetLocationHref.mock.calls.length > 0)
+            expect(mockSetLocationHref).toHaveBeenCalledWith(
+                expect.stringContaining('/login')
+            )
+            expectNoAuthSideEffects()
+        })
     })
 })

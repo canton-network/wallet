@@ -92,4 +92,45 @@ describe('wg-scope-consent', () => {
 
         expect(text(el.shadowRoot!.querySelector('strong'))).toBe('This dApp')
     })
+
+    describe('describing the scopes of an issued token', () => {
+        const renderGranted = (scopes: string[]) =>
+            fixture<WgScopeConsent>(
+                html`<wg-scope-consent
+                    .scopes=${scopes}
+                    origin="https://app.example"
+                    subject="granted"
+                ></wg-scope-consent>`
+            )
+
+        it('warns about full access when the token has no scopes', async () => {
+            const el = await renderGranted([])
+
+            expect(text(el.shadowRoot)).toBe(
+                'The access token has no specific permissions, so https://app.example will have full ledger access.'
+            )
+        })
+
+        it('lists the permissions the token is restricted to', async () => {
+            const el = await renderGranted(['ledger:read'])
+
+            expect(listedScopes(el)).toEqual([
+                { variant: 'alert-success', scopes: ['ledger:read'] },
+            ])
+            expect(text(el.shadowRoot)).toContain(
+                'https://app.example will get limited access to the ledger. The access token is restricted to these permissions:'
+            )
+        })
+
+        it('warns that unrecognized token permissions may give full access', async () => {
+            const el = await renderGranted(['offline_access'])
+
+            expect(text(el.shadowRoot)).toContain(
+                "The access token has permissions Wallet Gateway doesn't recognize:"
+            )
+            expect(text(el.shadowRoot)).toContain(
+                "If the ledger doesn't recognize them either, the dApp gets full access."
+            )
+        })
+    })
 })

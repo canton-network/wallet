@@ -4,6 +4,7 @@
 import {
     fetchOidcDiscovery,
     jwtExpiresAt,
+    jwtScopes,
     oidcTokenResponseSchema,
     parseIdpResponse,
 } from '@canton-network/core-wallet-auth'
@@ -11,17 +12,34 @@ import {
     handleErrorToast,
     toRelHref,
 } from '@canton-network/core-wallet-ui-components'
+import { scopeReviewReasons } from '@canton-network/core-wallet-ui-components/logic'
 import { LitElement, html } from 'lit'
 import { customElement, state } from 'lit/decorators.js'
 
 import { LOGIN_PAGE_REDIRECT } from '../constants.ts'
 import { addUserSession, redirectToIntendedOrDefault } from '../index.ts'
 import { detectCurrentOrigin } from '../listeners.ts'
+import { setLocationHref } from '../navigation.ts'
+import {
+    takeOAuthRequestedScopes,
+    type OAuthRequestedScopes,
+} from '../oauth-scopes.ts'
 import { stateManager } from '../state-manager.ts'
+
+/** An issued access token waiting for the user's approval, before anything is stored or handed to the dApp */
+interface PendingLogin {
+    accessToken: string
+    networkId: string
+    origin: string
+    scopes: OAuthRequestedScopes
+    grantedScopes: string[]
+}
 
 @customElement('login-callback')
 export class LoginCallback extends LitElement {
     @state() accessor hasError = false
+    @state() accessor pendingReview: PendingLogin | undefined
+    @state() accessor approving = false
 
     connectedCallback(): void {
         super.connectedCallback()
@@ -58,6 +76,7 @@ export class LoginCallback extends LitElement {
                 throw new Error('Missing network for OAuth callback state')
             }
             sessionStorage.removeItem(`oauth-network-${state.stateId}`)
+            const scopes = takeOAuthRequestedScopes(state.stateId)
 
             const config = await fetchOidcDiscovery(state.configUrl)
             if (!config.token_endpoint) {
@@ -93,28 +112,70 @@ export class LoginCallback extends LitElement {
                 'OAuth token response'
             )
 
-            const currentOrigin = await detectCurrentOrigin()
+            const login: PendingLogin = {
+                accessToken: tokenResponse.access_token,
+                networkId,
+                origin: await detectCurrentOrigin(),
+                scopes,
+                grantedScopes: jwtScopes(tokenResponse.access_token),
+            }
 
-            stateManager.expirationDate.set(
-                jwtExpiresAt(tokenResponse.access_token).toISOString(),
-                currentOrigin
-            )
+            // The identity provider may grant other scopes than requested
+            const reviewReasons = scopeReviewReasons({
+                requested: scopes.requested,
+                granted: login.grantedScopes,
+                networkScopes: scopes.network,
+            })
+            if (reviewReasons.length > 0) {
+                this.pendingReview = login
+                return
+            }
 
-            await stateManager.accessToken.set(
-                tokenResponse.access_token,
-                currentOrigin
-            )
-
-            // Pages behind the login need the network in the localStorage
-            stateManager.networkId.set(networkId, currentOrigin)
-
-            // TODO implement scopes for oauth by comparing scopes retuned by IDP with requested, if different then display the difference to the user and ask for confirmation
-            await addUserSession(tokenResponse.access_token, networkId, [])
-            await redirectToIntendedOrDefault()
+            await this.completeLogin(login)
         } catch (error) {
             this.hasError = true
             handleErrorToast(error)
         }
+    }
+
+    private async completeLogin({
+        accessToken,
+        networkId,
+        origin,
+        scopes,
+    }: PendingLogin) {
+        stateManager.expirationDate.set(
+            jwtExpiresAt(accessToken).toISOString(),
+            origin
+        )
+
+        await stateManager.accessToken.set(accessToken, origin)
+
+        // Pages behind the login need the network in the localStorage
+        stateManager.networkId.set(networkId, origin)
+
+        await addUserSession(accessToken, networkId, scopes.requested)
+        await redirectToIntendedOrDefault()
+    }
+
+    private async approve() {
+        if (!this.pendingReview) return
+        this.approving = true
+        try {
+            await this.completeLogin(this.pendingReview)
+        } catch (error) {
+            this.pendingReview = undefined
+            this.hasError = true
+            handleErrorToast(error)
+        } finally {
+            this.approving = false
+        }
+    }
+
+    // Nothing was stored yet, so dropping the token is enough
+    private deny() {
+        this.pendingReview = undefined
+        setLocationHref(toRelHref(LOGIN_PAGE_REDIRECT))
     }
 
     render() {
@@ -124,6 +185,19 @@ export class LoginCallback extends LitElement {
                 message="We could not complete your login. Return to network selection and try again."
                 .backHref=${LOGIN_PAGE_REDIRECT}
             ></wg-error-page>`
+        }
+
+        if (this.pendingReview) {
+            const { origin, scopes, grantedScopes } = this.pendingReview
+            return html`<wg-scope-review
+                .origin=${origin}
+                .requestedScopes=${scopes.requested}
+                .grantedScopes=${grantedScopes}
+                .networkScopes=${scopes.network}
+                .busy=${this.approving}
+                @scope-review-approve=${this.approve}
+                @scope-review-deny=${this.deny}
+            ></wg-scope-review>`
         }
 
         return html`<wg-loading-state

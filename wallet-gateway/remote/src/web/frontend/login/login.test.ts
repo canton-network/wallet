@@ -669,6 +669,15 @@ describe('LoginUI', () => {
             expect(redirectUrl.searchParams.get('scope')).toBe(
                 'openid profile ledger:read users:self'
             )
+            const { stateId } = JSON.parse(
+                atob(redirectUrl.searchParams.get('state')!)
+            )
+            expect(
+                JSON.parse(sessionStorage.getItem(`oauth-scopes-${stateId}`)!)
+            ).toEqual({
+                requested: ['ledger:read', 'openid', 'users:self'],
+                network: ['openid', 'profile'],
+            })
         } finally {
             window.history.replaceState(null, '', originalUrl)
         }

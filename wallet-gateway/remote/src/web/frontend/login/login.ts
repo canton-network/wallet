@@ -26,6 +26,7 @@ import { redirectToIntendedOrDefault, addUserSession } from '../index.ts'
 import { detectCurrentOrigin } from '../listeners.ts'
 import '../index.ts'
 import { setLocationHref } from '../navigation.ts'
+import { saveOAuthRequestedScopes } from '../oauth-scopes.ts'
 import { createUserClient } from '../rpc-client.ts'
 import { stateManager } from '../state-manager.ts'
 import { getRequestedScopesFromUrl } from '../utils.ts'
@@ -243,6 +244,13 @@ export class LoginUI extends BaseElement {
                         `oauth-network-${statePayload.stateId}`,
                         selectedNetwork.id
                     )
+                    // The callback compares them with the scopes of the issued token
+                    saveOAuthRequestedScopes(statePayload.stateId, {
+                        requested: this.scopes,
+                        network: (selectedNetwork.scope || '')
+                            .split(/\s+/)
+                            .filter(Boolean),
+                    })
 
                     const params = new URLSearchParams({
                         response_type: 'code',
