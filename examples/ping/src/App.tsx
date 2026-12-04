@@ -15,7 +15,6 @@ import { ErrorContext } from './ErrorContext.ts'
 import { useAccounts } from './hooks/useAccounts.ts'
 import { useConnect } from './hooks/useConnect.ts'
 import { useStatus } from './hooks/useStatus.ts'
-import { ScopedToken } from './components/ScopedToken'
 
 function App() {
     const { errorMsg, setErrorMsg } = useContext(ErrorContext)
@@ -31,27 +30,8 @@ function App() {
 
     const [ledgerApiVersion, setLedgerApiVersion] = useState<string>()
 
-    const isConnected = !!connectResult?.isConnected
-    const tabs = [
-        { id: 'accounts', label: 'Accounts', visible: isConnected },
-        { id: 'holdings', label: 'Holdings', visible: isConnected },
-        { id: 'postEvents', label: 'Post Events', visible: !!window.canton },
-        { id: 'windowMessages', label: 'Window Messages', visible: true },
-        { id: 'scopedToken', label: 'Scoped Token', visible: !isConnected },
-        { id: 'ledgerQuery', label: 'Ledger Query', visible: isConnected },
-        {
-            id: 'ledgerSubmission',
-            label: 'Ledger Submission',
-            visible: isConnected,
-        },
-        { id: 'signing', label: 'Signing', visible: isConnected },
-    ]
-
-    // If active tab is not visible, select first the visible one
-    const visibleTabs = tabs.filter((tab) => tab.visible)
-    if (!visibleTabs.some((tab) => tab.id === activeTab)) {
-        setActiveTab(visibleTabs[0].id)
-    }
+    const [scopesInput, setScopesInput] = useState('')
+    const scopes = scopesInput.split(/\s+/).filter((s) => s.length > 0)
 
     useEffect(() => {
         if (connectResult?.isNetworkConnected) {
@@ -111,7 +91,11 @@ function App() {
                         <button
                             data-testid="connect-wallet"
                             disabled={loading}
-                            onClick={() => handleConnect()}
+                            onClick={() =>
+                                handleConnect(
+                                    scopes.length > 0 ? { scopes } : undefined
+                                )
+                            }
                         >
                             connect to Wallet
                         </button>
@@ -127,6 +111,35 @@ function App() {
                         open Wallet
                     </button>
                 </div>
+                {!connectResult?.isConnected && (
+                    <>
+                        <p>
+                            To connect with a scoped access token, list the
+                            scopes below separated by spaces. Leave it empty to
+                            connect with an unscoped access token.
+                        </p>
+                        <div
+                            style={{
+                                gap: '10px',
+                                display: 'flex',
+                                justifyContent: 'center',
+                                alignItems: 'center',
+                            }}
+                        >
+                            <label htmlFor="connect-scopes">Scopes</label>
+                            <input
+                                id="connect-scopes"
+                                data-testid="connect-scopes"
+                                style={{ width: '360px' }}
+                                type="text"
+                                placeholder="ledger:read users:self"
+                                disabled={loading}
+                                value={scopesInput}
+                                onChange={(e) => setScopesInput(e.target.value)}
+                            />
+                        </div>
+                    </>
+                )}
                 {loading && <p>Loading...</p>}
                 {errorMsg && (
                     <p className="error">
@@ -142,15 +155,68 @@ function App() {
 
             <div className="tabs">
                 <div className="tab-buttons">
-                    {visibleTabs.map((tab) => (
+                    {connectResult?.isConnected && (
                         <button
-                            key={tab.id}
-                            className={activeTab === tab.id ? 'active' : ''}
-                            onClick={() => setActiveTab(tab.id)}
+                            className={activeTab === 'accounts' ? 'active' : ''}
+                            onClick={() => setActiveTab('accounts')}
                         >
-                            {tab.label}
+                            Accounts
                         </button>
-                    ))}
+                    )}
+                    {connectResult?.isConnected && (
+                        <button
+                            className={activeTab === 'holdings' ? 'active' : ''}
+                            onClick={() => setActiveTab('holdings')}
+                        >
+                            Holdings
+                        </button>
+                    )}
+                    {window.canton && (
+                        <button
+                            className={
+                                activeTab === 'postEvents' ? 'active' : ''
+                            }
+                            onClick={() => setActiveTab('postEvents')}
+                        >
+                            Post Events
+                        </button>
+                    )}
+                    <button
+                        className={
+                            activeTab === 'windowMessages' ? 'active' : ''
+                        }
+                        onClick={() => setActiveTab('windowMessages')}
+                    >
+                        Window Messages
+                    </button>
+                    {connectResult?.isConnected && (
+                        <button
+                            className={
+                                activeTab === 'ledgerQuery' ? 'active' : ''
+                            }
+                            onClick={() => setActiveTab('ledgerQuery')}
+                        >
+                            Ledger Query
+                        </button>
+                    )}
+                    {connectResult?.isConnected && (
+                        <button
+                            className={
+                                activeTab === 'ledgerSubmission' ? 'active' : ''
+                            }
+                            onClick={() => setActiveTab('ledgerSubmission')}
+                        >
+                            Ledger Submission
+                        </button>
+                    )}
+                    {connectResult?.isConnected && (
+                        <button
+                            className={activeTab === 'signing' ? 'active' : ''}
+                            onClick={() => setActiveTab('signing')}
+                        >
+                            Signing
+                        </button>
+                    )}
                 </div>
 
                 <div className="tab-content">
@@ -188,17 +254,6 @@ function App() {
                         }}
                     >
                         <WindowMessages />
-                    </div>
-                    <div
-                        style={{
-                            display:
-                                activeTab === 'scopedToken' ? 'block' : 'none',
-                        }}
-                    >
-                        <ScopedToken
-                            loading={loading}
-                            onConnect={handleConnect}
-                        />
                     </div>
                     <div
                         style={{
