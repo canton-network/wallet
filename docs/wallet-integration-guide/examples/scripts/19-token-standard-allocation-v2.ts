@@ -52,7 +52,12 @@ const basicSdk = await SDK.create({
     synchronizerId: localNetGlobalSynchronizer,
 })
 
-await TestTokenV2.utils.vetDar(basicSdk)
+await basicSdk.ledger.dar.upload(
+    TestTokenV2.utils.readDar(),
+    TestTokenV2.DAR.packageId,
+    undefined,
+    true
+)
 
 // This example needs uploaded .dar for splice-token-test-trading-app
 // It's in files of localnet, but it's not uploaded to participant, so we need to do this in the script

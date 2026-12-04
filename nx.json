@@ -218,10 +218,6 @@
                 "projects": [
                     "*",
                     {
-                        "matcher": "!@canton-network/core-splice-codegen",
-                        "explanation": "TODO: vets DARs through wallet-sdk"
-                    },
-                    {
                         "matcher": "!@canton-network/core-wallet-test-utils",
                         "explanation": "TODO: e2e helper built on wallet-sdk"
                     },
