@@ -9,6 +9,8 @@ import { customElement, property } from 'lit/decorators.js'
 import { docsSiteUrl } from '../docs.ts'
 import { BaseElement } from '../internal/base-element.ts'
 import {
+    signingProviderDocsUrl,
+    signingProviderHint,
     signingProviderLabel,
     type SigningProviderOption,
 } from '../signing-providers.ts'
@@ -315,6 +317,19 @@ class WgWalletCard extends BaseElement {
                             )}</wg-tooltip
                         >
                     </p>
+                    <wg-info-tip
+                        label="About the signing provider"
+                        .text=${signingProviderHint(
+                            this.wallet.signingProviderId,
+                            this.walletType
+                        )}
+                        .docsUrl=${
+                            signingProviderDocsUrl(
+                                this.wallet.signingProviderId,
+                                this.walletType
+                            ) ?? ''
+                        }
+                    ></wg-info-tip>
                 </div>
 
                 ${
