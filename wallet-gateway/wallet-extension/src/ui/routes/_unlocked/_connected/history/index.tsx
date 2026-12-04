@@ -8,7 +8,9 @@ import { HistoryPage } from '@/ui/features/history/index.ts'
 
 export const Route = createFileRoute('/_unlocked/_connected/history/')({
     // Each visit reads the newest chunk again, without waiting for it.
-    loader: ({ context }) => {
+    // Hovering a link preloads the route; that is no visit.
+    loader: ({ context, preload }) => {
+        if (preload) return
         void refreshTransactionHistory(context.queryClient)
     },
     component: HistoryPage,
