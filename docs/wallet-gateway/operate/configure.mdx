@@ -98,8 +98,10 @@ The `server` section configures binding, ports, and API paths.
   popup URLs in the discovery flow.
 - `dappPath` (optional, default `/api/v0/dapp`): the path where dApps connect.
 - `userPath` (optional, default `/api/v0/user`): the path used by the User UI and User API.
-- `allowedOrigins` (optional, default `"*"`): CORS allowed origins. In production, list
-  exact origins instead of `"*"`.
+- `allowedOrigins` (optional, default `"*"`): the origins of the dApps allowed to connect
+  (CORS). In production, list exact origins instead of `"*"`. The Wallet Gateway sends the CORS
+  headers itself, so do not add them in a reverse proxy. Deployments can override the default:
+  see [dApp blocked by CORS](troubleshooting.mdx#dapp-blocked-by-cors).
 - `requestSizeLimit` (optional, default `"1mb"`): maximum request body size.
 - `requestRateLimit` (optional, default `10000`): maximum requests per minute per IP
   (health endpoints excluded).
