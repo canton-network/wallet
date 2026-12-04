@@ -986,9 +986,11 @@ export function createTokenService({
             ) {
                 throw new Error('endInclusive must be a non-negative integer')
             }
-            const { context, store } = await ownerOf(partyId)
+            // As for the writes: the ownership check and the read use the
+            // extension session's network.
+            const { context, network } = await writerFor(partyId)
             return await fetchHistoryPage({
-                network: await store.getCurrentNetwork(),
+                network,
                 accessToken: context.accessToken,
                 partyId,
                 endInclusive,

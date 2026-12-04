@@ -41,7 +41,7 @@ import { PageLoader } from '@/ui/components/feedback.tsx'
 import { PartyPage } from '@/ui/components/PartyPage.tsx'
 import { useSymbol } from '@/ui/features/transfers/index.ts'
 
-import { keepLoading } from './load-more.ts'
+import { loadMore } from './load-more.ts'
 import { shortenId } from './shorten-id.ts'
 
 const FILTERS: TransactionFilter[] = ['all', 'received', 'sent']
@@ -79,31 +79,25 @@ function History({ partyId }: { partyId: string }) {
         [entries, partyId, filter]
     )
 
-    const rowCount = (data: typeof history.data) =>
-        filterTransactionHistoryEntries(
-            createTransactionHistoryEntries(joinHistoryPages(data)),
-            partyId,
-            filter
-        ).length
-
     // A chunk can hold no row for the filter, so keep reading until one
     // does, up to a few chunks per click.
-    async function loadMore() {
+    async function handleLoadMore() {
+        // Paging during a refresh would read past the refreshed first page.
+        if (history.isFetching) return
         setLoadingMore(true)
         try {
-            const rowsBefore = rows.length
-            let chunksRead = 0
-            let result
-            do {
-                result = await history.fetchNextPage()
-                chunksRead++
-            } while (
-                keepLoading({
-                    rowsAdded: rowCount(result.data) - rowsBefore,
-                    chunksRead,
-                    hasNextPage: !result.isError && result.hasNextPage,
-                })
-            )
+            await loadMore({
+                // Don't cancel a refresh that starts meanwhile.
+                fetchNextPage: () =>
+                    history.fetchNextPage({ cancelRefetch: false }),
+                hasVisibleRow: (page) =>
+                    filterTransactionHistoryEntries(
+                        createTransactionHistoryEntries(page.transactions),
+                        partyId,
+                        filter
+                    ).length > 0,
+                pageCount: history.data?.pages.length ?? 0,
+            })
         } finally {
             setLoadingMore(false)
         }
@@ -154,9 +148,10 @@ function History({ partyId }: { partyId: string }) {
                         <Button
                             color="inherit"
                             size="small"
+                            disabled={history.isFetching}
                             onClick={() =>
                                 void (history.isFetchNextPageError
-                                    ? loadMore()
+                                    ? handleLoadMore()
                                     : history.refetch())
                             }
                         >
@@ -165,13 +160,13 @@ function History({ partyId }: { partyId: string }) {
                     }
                 >
                     Couldn't load the transaction history.{' '}
-                    {history.error.message}
+                    {history.error?.message}
                 </Alert>
             )}
 
-            {history.isPending ? (
-                <PageLoader />
-            ) : !history.data ? null : rows.length === 0 ? (
+            {!history.data ? (
+                !history.isError && <PageLoader />
+            ) : rows.length === 0 ? (
                 <Alert severity="info">
                     {getEmptyMessage({
                         filter,
@@ -208,8 +203,8 @@ function History({ partyId }: { partyId: string }) {
                 (hasNextPage ? (
                     <Button
                         variant="outlined"
-                        disabled={loadingMore || history.isFetchingNextPage}
-                        onClick={() => void loadMore()}
+                        disabled={loadingMore || history.isFetching}
+                        onClick={() => void handleLoadMore()}
                     >
                         {loadingMore ? 'Loading…' : 'Load more'}
                     </Button>
