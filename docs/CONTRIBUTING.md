@@ -86,6 +86,7 @@ Other useful commands:
 
 ```bash
 pnpm clean:all          # Clean all build artifacts and reset nx cache
+pnpm check:all          # Build, typecheck, lint and test all packages
 pnpm test:all           # Run tests across all packages
 pnpm test-coverage:all  # Run tests with coverage across all packages
 pnpm full:rebuild       # Clean, regenerate, and rebuild everything
