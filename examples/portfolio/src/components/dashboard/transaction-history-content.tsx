@@ -9,6 +9,7 @@ import {
 import {
     Alert,
     Box,
+    Button,
     Skeleton,
     Table,
     TableBody,
@@ -31,6 +32,10 @@ interface TransactionHistoryContentProps {
     isLoading: boolean
     isError: boolean
     error: Error | null
+    /** Loading older rows failed. The rows loaded before stay visible. */
+    isFetchNextPageError: boolean
+    /** Reads the history again. Without it, no Retry is offered. */
+    onRetry?: () => void
     hasNextPage: boolean
     /** Any history read is running, a refresh included. */
     isFetching: boolean
@@ -71,13 +76,18 @@ export function TransactionHistoryContent({
     isLoading,
     isError,
     error,
+    isFetchNextPageError,
+    onRetry,
     hasNextPage,
     isFetching,
     isFetchingNextPage,
     onLoadMore,
 }: TransactionHistoryContentProps) {
     const [scrollRoot, setScrollRoot] = useState<HTMLDivElement | null>(null)
-    const canAutoLoadMore = hasNextPage && !isFetching && !isLoading
+    // After a failed load, older rows wait for Retry: the sentinel would
+    // otherwise retry each time the read settles.
+    const canAutoLoadMore =
+        hasNextPage && !isFetching && !isLoading && !isFetchNextPageError
     const { ref: sentinelRef } = useInView({
         root: scrollRoot,
         rootMargin: '120px 0px',
@@ -89,91 +99,137 @@ export function TransactionHistoryContent({
         },
     })
 
-    if (isError) {
+    if (isError && !isFetchNextPageError) {
         return (
-            <Alert severity="error">
+            <Alert
+                severity="error"
+                action={
+                    onRetry && (
+                        <RetryButton disabled={isFetching} onClick={onRetry} />
+                    )
+                }
+            >
                 {error?.message ?? 'Unable to load transaction history.'}
             </Alert>
         )
     }
 
     return (
-        <TableContainer
-            ref={setScrollRoot}
-            sx={{
-                maxHeight: 960,
-                overflow: 'auto',
-                bgcolor: 'background.paper',
-                border: (theme) => `1px solid ${theme.palette.divider}`,
-                borderRadius: 1,
-                scrollbarWidth: 'none',
-                msOverflowStyle: 'none',
-                '&::-webkit-scrollbar': {
-                    width: 0,
-                    height: 0,
-                },
-            }}
-        >
-            <Table
-                stickyHeader
-                aria-label="Transaction history"
-                sx={{ minWidth: 1040, tableLayout: 'fixed' }}
+        <>
+            <TableContainer
+                ref={setScrollRoot}
+                sx={{
+                    maxHeight: 960,
+                    overflow: 'auto',
+                    bgcolor: 'background.paper',
+                    border: (theme) => `1px solid ${theme.palette.divider}`,
+                    borderRadius: 1,
+                    scrollbarWidth: 'none',
+                    msOverflowStyle: 'none',
+                    '&::-webkit-scrollbar': {
+                        width: 0,
+                        height: 0,
+                    },
+                }}
             >
-                <colgroup>
-                    {TRANSACTION_HISTORY_COLUMNS.map((column) => (
-                        <col key={column.id} style={{ width: column.width }} />
-                    ))}
-                </colgroup>
-                <TableHead>
-                    <TableRow>
+                <Table
+                    stickyHeader
+                    aria-label="Transaction history"
+                    sx={{ minWidth: 1040, tableLayout: 'fixed' }}
+                >
+                    <colgroup>
                         {TRANSACTION_HISTORY_COLUMNS.map((column) => (
-                            <TableCell key={column.id} sx={headerCellSx}>
-                                {column.label}
-                            </TableCell>
-                        ))}
-                    </TableRow>
-                </TableHead>
-                <TableBody>
-                    {isLoading ? (
-                        <TransactionHistorySkeletonRows />
-                    ) : entries.length === 0 ? (
-                        <TransactionHistoryMessageRow>
-                            {getEmptyMessage({
-                                filter,
-                                hasMoreHistory: hasNextPage,
-                                totalLoadedTransactions,
-                            })}
-                        </TransactionHistoryMessageRow>
-                    ) : (
-                        entries.map((entry) => (
-                            <TransactionHistoryRow
-                                key={`${entry.transaction.updateId}:${entry.eventIndex}`}
-                                entry={entry}
-                                walletId={walletId}
+                            <col
+                                key={column.id}
+                                style={{ width: column.width }}
                             />
-                        ))
-                    )}
+                        ))}
+                    </colgroup>
+                    <TableHead>
+                        <TableRow>
+                            {TRANSACTION_HISTORY_COLUMNS.map((column) => (
+                                <TableCell key={column.id} sx={headerCellSx}>
+                                    {column.label}
+                                </TableCell>
+                            ))}
+                        </TableRow>
+                    </TableHead>
+                    <TableBody>
+                        {isLoading ? (
+                            <TransactionHistorySkeletonRows />
+                        ) : entries.length === 0 ? (
+                            <TransactionHistoryMessageRow>
+                                {getEmptyMessage({
+                                    filter,
+                                    hasMoreHistory: hasNextPage,
+                                    totalLoadedTransactions,
+                                })}
+                            </TransactionHistoryMessageRow>
+                        ) : (
+                            entries.map((entry) => (
+                                <TransactionHistoryRow
+                                    key={`${entry.transaction.updateId}:${entry.eventIndex}`}
+                                    entry={entry}
+                                    walletId={walletId}
+                                />
+                            ))
+                        )}
 
-                    <TableRow aria-hidden="true">
-                        <TableCell
-                            ref={sentinelRef}
-                            colSpan={TRANSACTION_HISTORY_COLUMN_COUNT}
-                            sx={{ height: 1, p: 0, border: 0 }}
+                        <TableRow aria-hidden="true">
+                            <TableCell
+                                ref={sentinelRef}
+                                colSpan={TRANSACTION_HISTORY_COLUMN_COUNT}
+                                sx={{ height: 1, p: 0, border: 0 }}
+                            />
+                        </TableRow>
+
+                        {hasNextPage && isFetchingNextPage ? (
+                            <TransactionHistoryMessageRow muted>
+                                Loading more transactions…
+                            </TransactionHistoryMessageRow>
+                        ) : !hasNextPage && !isLoading && entries.length > 0 ? (
+                            <TransactionHistoryMessageRow muted>
+                                No more transactions to load
+                            </TransactionHistoryMessageRow>
+                        ) : null}
+                    </TableBody>
+                </Table>
+            </TableContainer>
+
+            {isFetchNextPageError && (
+                <Alert
+                    severity="error"
+                    action={
+                        <RetryButton
+                            disabled={isFetching}
+                            onClick={onLoadMore}
                         />
-                    </TableRow>
+                    }
+                    sx={{ mt: 2 }}
+                >
+                    {error?.message ?? 'Unable to load older transactions.'}
+                </Alert>
+            )}
+        </>
+    )
+}
 
-                    {hasNextPage && isFetchingNextPage ? (
-                        <TransactionHistoryMessageRow muted>
-                            Loading more transactions…
-                        </TransactionHistoryMessageRow>
-                    ) : !hasNextPage && !isLoading && entries.length > 0 ? (
-                        <TransactionHistoryMessageRow muted>
-                            No more transactions to load
-                        </TransactionHistoryMessageRow>
-                    ) : null}
-                </TableBody>
-            </Table>
-        </TableContainer>
+function RetryButton({
+    disabled,
+    onClick,
+}: {
+    disabled: boolean
+    onClick: () => void
+}) {
+    return (
+        <Button
+            color="inherit"
+            size="small"
+            disabled={disabled}
+            onClick={onClick}
+        >
+            Retry
+        </Button>
     )
 }
 
