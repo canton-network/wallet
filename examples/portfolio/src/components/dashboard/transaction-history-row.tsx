@@ -1,16 +1,15 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { CopyableIdentifier } from '@components/copyable-identifier'
-import { DateTimeText } from '@components/date-time-text'
-import { Chip, TableCell, TableRow, Typography } from '@mui/material'
-
 import {
     getTransactionDisplay,
     type TransactionHistoryEntry,
     type BalanceEffect,
     formatDisplayAmount,
-} from './transaction-history-utils.ts'
+} from '@canton-network/core-wallet-ui-components/react/token'
+import { CopyableIdentifier } from '@components/copyable-identifier'
+import { DateTimeText } from '@components/date-time-text'
+import { Chip, TableCell, TableRow, Typography } from '@mui/material'
 
 interface TransactionHistoryRowProps {
     entry: TransactionHistoryEntry

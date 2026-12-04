@@ -1,9 +1,8 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import type { TransactionFilter } from '@canton-network/core-wallet-ui-components/react/token'
 import { Tab, Tabs } from '@mui/material'
-
-import type { TransactionFilter } from './transaction-history-utils.ts'
 
 const FILTERS: { value: TransactionFilter; label: string }[] = [
     { value: 'all', label: 'All' },
