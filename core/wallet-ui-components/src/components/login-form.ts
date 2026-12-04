@@ -12,9 +12,15 @@ import './info-tip.ts'
 import { customElement, property, state } from 'lit/decorators.js'
 
 import cantonLogo from '../../images/logos/canton-logo.png'
+import { docsUrl } from '../docs.ts'
 import { chevronDownIcon } from '../icons/index.ts'
 import { BaseElement } from '../internal/base-element.ts'
 import type { PageHelp } from './page-header.ts'
+
+const SELF_SIGNED_DOCS_URL = docsUrl(
+    'docs/wallet-gateway/operate/networks-and-identity.mdx',
+    'self_signed'
+)
 
 /** Emitted when the user clicks the Connect button */
 export class LoginConnectEvent extends Event {
@@ -314,11 +320,18 @@ class WgLoginForm extends BaseElement {
 
             if (this.selectedIdp?.type === 'self_signed') {
                 return html`
-                    <label
-                        class="form-label fw-semibold text-body mt-3 mb-2"
-                        for="client-id"
-                        >Client ID</label
-                    >
+                    <div class="d-flex align-items-baseline mt-3 mb-2">
+                        <label
+                            class="form-label fw-semibold text-body mb-0"
+                            for="client-id"
+                            >Client ID</label
+                        >
+                        <wg-info-tip
+                            label="About the client ID"
+                            text="The clientId that the Wallet Gateway operator configured for this network, e.g. wallet-user."
+                            .docsUrl=${SELF_SIGNED_DOCS_URL}
+                        ></wg-info-tip>
+                    </div>
                     <input
                         id="client-id"
                         class="login-input form-control"
@@ -327,11 +340,18 @@ class WgLoginForm extends BaseElement {
                         .value=${this.selectedNetwork?.clientId || ''}
                         ?disabled=${this.connecting}
                     />
-                    <label
-                        class="form-label fw-semibold text-body mt-3 mb-2"
-                        for="client-secret"
-                        >Client Secret</label
-                    >
+                    <div class="d-flex align-items-baseline mt-3 mb-2">
+                        <label
+                            class="form-label fw-semibold text-body mb-0"
+                            for="client-secret"
+                            >Client Secret</label
+                        >
+                        <wg-info-tip
+                            label="About the client secret"
+                            text="The secret that the Wallet Gateway operator configured for this network."
+                            .docsUrl=${SELF_SIGNED_DOCS_URL}
+                        ></wg-info-tip>
+                    </div>
                     <input
                         id="client-secret"
                         class="login-input form-control"
