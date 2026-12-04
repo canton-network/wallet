@@ -83,6 +83,14 @@ export const JsonRpcResponse = z.intersection(JsonRpcMeta, ResponsePayload)
 export type JsonRpcResponse = z.infer<typeof JsonRpcResponse>
 
 /**
+ * Where a wallet runs: a remote Wallet Gateway or the browser extension
+ */
+export enum DeploymentModel {
+    Remote = 'remote',
+    Extension = 'extension',
+}
+
+/**
  * Window / message events
  */
 export enum WalletEvent {

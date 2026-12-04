@@ -115,7 +115,7 @@ export const DisabledProviders: Story = {
         ).toBeDisabled()
         await expect(
             canvas.getByRole('option', {
-                name: 'Wallet Gateway (test keys only)',
+                name: 'Wallet Gateway (development only)',
             })
         ).toBeEnabled()
     },

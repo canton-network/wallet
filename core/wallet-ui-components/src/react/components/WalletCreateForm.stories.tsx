@@ -50,7 +50,7 @@ export const Default: Story = {
         // Every signing provider is offered
         for (const provider of [
             'Participant node',
-            'Wallet Gateway (test keys only)',
+            'Wallet Gateway (development only)',
             'Fireblocks',
         ]) {
             await expect(
