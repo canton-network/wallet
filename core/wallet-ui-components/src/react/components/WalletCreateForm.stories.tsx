@@ -48,7 +48,11 @@ type Story = StoryObj<typeof meta>
 export const Default: Story = {
     play: async ({ args, canvasElement, userEvent }) => {
         // Every signing provider is offered
-        for (const provider of ['participant', 'wallet-kernel', 'fireblocks']) {
+        for (const provider of [
+            'Participant node',
+            'Wallet Gateway (development only)',
+            'Fireblocks',
+        ]) {
             await expect(
                 await findByShadowRole(canvasElement, 'option', {
                     name: provider,

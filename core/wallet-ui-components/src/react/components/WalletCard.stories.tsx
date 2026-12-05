@@ -56,7 +56,10 @@ export const Unallocated: Story = {
             await findByShadowText(canvasElement, 'alice')
         ).toBeVisible()
         await expect(
-            await findByShadowText(canvasElement, 'wallet-kernel')
+            await findByShadowText(
+                canvasElement,
+                'Wallet Gateway (development only)'
+            )
         ).toBeVisible()
         await expect(
             await findByShadowRole(canvasElement, 'button', {

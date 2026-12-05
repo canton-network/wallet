@@ -59,7 +59,7 @@ export const Default: Story = {
         // The signing providers passed in are offered
         await expect(
             await findByShadowRole(canvasElement, 'option', {
-                name: 'participant',
+                name: 'Participant node',
             })
         ).toBeEnabled()
         await userEvent.selectOptions(
@@ -160,12 +160,12 @@ export const DisabledSigningProvider: Story = {
         // Listed but not selectable, and a wallet on it can't be submitted as is
         await expect(
             await findByShadowRole(canvasElement, 'option', {
-                name: 'participant',
+                name: 'Participant node',
             })
         ).toBeDisabled()
         await expect(
             await findByShadowRole(canvasElement, 'option', {
-                name: 'fireblocks',
+                name: 'Fireblocks',
             })
         ).toBeEnabled()
         await expect(
