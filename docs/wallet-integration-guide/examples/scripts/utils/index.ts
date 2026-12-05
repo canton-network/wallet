@@ -12,13 +12,13 @@ export {
     type ContractReadSpec as ContractSpec,
 } from './acs-logger.ts'
 
-// Shared, LocalNet-only helpers. They live in the private `core-wallet-test-utils`
-// package so they never leak into the published SDK.
-export {
-    localNetGlobalSynchronizer,
-    synchronizerByAlias,
-    type KnownSynchronizers,
-} from '@canton-network/core-wallet-test-utils/localnet'
+export { localNetGlobalSynchronizer } from '@canton-network/wallet-sdk'
+
+/** Maps the two synchronizer roles used in multi-synchronizer setups. */
+export type KnownSynchronizers = {
+    globalSynchronizerId: string
+    appSynchronizerId: string
+}
 
 export function getActiveContractCid(entry: JSContractEntry) {
     if ('JsActiveContract' in entry) {
