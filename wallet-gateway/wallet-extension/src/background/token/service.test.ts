@@ -9,6 +9,7 @@ import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest'
 
 import createPlain from '@/__tests__/fixtures/v3-create-plain.json'
 import { EXTENSION_ORIGIN } from '@/shared/auth-protocol.ts'
+import { isRegistryUnreachable } from '@/shared/registry-errors.ts'
 import { isNotSubmitted, NOT_SUBMITTED } from '@/shared/transfer-errors.ts'
 
 import type { AuthContextStore, SignedInContext } from '../auth-context.ts'
@@ -88,6 +89,7 @@ describe('createTokenService', () => {
         typeof vi.fn<(config: TokenSdkConfig) => Promise<TokenSdk>>
     >
     let registries: RegistryStore
+    let registryInfo: Record<string, unknown>
     let authContext: Pick<AuthContextStore, 'load'>
     let sign: Mock<TransactionSubmitter['sign']>
     let execute: Mock<TransactionSubmitter['execute']>
@@ -128,7 +130,26 @@ describe('createTokenService', () => {
         createSdk = vi.fn(async () => sdk as unknown as TokenSdk)
         registries = {
             forNetwork: async (id) => (id === networkId ? registryUrls : []),
+            add: vi.fn(async () => {}),
+            remove: vi.fn(async () => {}),
+            restoreDefaults: vi.fn(async () => {}),
         }
+        // The registries' metadata, by base URL.
+        registryInfo = {
+            'http://scan.localhost:4000': { adminId: 'dso::1220' },
+            'https://other.example': { adminId: 'dso::1220' },
+            'https://bad.example': { adminId: { party: 'dso::1220' } },
+        }
+        vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+            const url = input instanceof Request ? input.url : input.toString()
+            const base = url.replace('/registry/metadata/v1/info', '')
+            if (base === url || !Object.hasOwn(registryInfo, base)) {
+                throw new TypeError('Failed to fetch')
+            }
+            // Later than the store's reads, as over a network.
+            await new Promise((resolve) => setTimeout(resolve, 5))
+            return Response.json(registryInfo[base])
+        })
         authContext = { load: async () => context }
         vi.spyOn(LedgerClient.prototype, 'getSynchronizerId').mockResolvedValue(
             'global::1220'
@@ -265,6 +286,180 @@ describe('createTokenService', () => {
             tokenService.token.v1.utxos.list({ partyId: wallet.partyId })
         ).rejects.toThrow('Not signed in')
         expect(createSdk).not.toHaveBeenCalled()
+    })
+
+    it.each([
+        [
+            'a URL already listed',
+            'http://scan.localhost:4000/registry/',
+            (error: unknown) =>
+                expect(error).toMatchObject({
+                    message:
+                        'http://scan.localhost:4000 is already in the list',
+                }),
+        ],
+        [
+            'a registry with a listed admin party',
+            'https://other.example',
+            (error: unknown) =>
+                expect(error).toMatchObject({
+                    message:
+                        'http://scan.localhost:4000 already lists the instruments of dso::1220',
+                }),
+        ],
+        [
+            'a URL with a user name or password, without echoing it',
+            'https://alice:s3cret@other.example',
+            (error: unknown) => {
+                expect(isRegistryUnreachable(error)).toBe(false)
+                expect(error).toMatchObject({
+                    message:
+                        "A registry URL can't contain a user name or password",
+                })
+            },
+        ],
+        [
+            'a registry with invalid metadata, as not unreachable',
+            'https://bad.example',
+            (error: unknown) => {
+                expect(isRegistryUnreachable(error)).toBe(false)
+                expect(error).toMatchObject({
+                    message:
+                        'The registry answered with invalid metadata: no admin party',
+                })
+            },
+        ],
+        [
+            'an unreachable registry, as unreachable',
+            'https://down.example',
+            (error: unknown) => {
+                expect(isRegistryUnreachable(error)).toBe(true)
+                expect(error).toMatchObject({
+                    message: expect.stringContaining('Failed to fetch'),
+                })
+            },
+        ],
+    ])('refuses to add %s', async (_, url, check) => {
+        const tokenService = await signedIn()
+
+        const error = await tokenService.token.registries
+            .add(networkId, url)
+            .catch((cause: unknown) => cause)
+
+        check(error)
+        expect(registries.add).not.toHaveBeenCalled()
+    })
+
+    it('refuses to add a registry when a listed admin cannot be verified', async () => {
+        const listedUrl = registryUrls[0]!
+        delete registryInfo[listedUrl]
+        const tokenService = await signedIn()
+
+        const error = await tokenService.token.registries
+            .add(networkId, 'https://other.example')
+            .catch((cause: unknown) => cause)
+
+        expect(error).toMatchObject({
+            message: expect.stringContaining(
+                `Couldn't verify the admin party for ${listedUrl}`
+            ),
+        })
+        expect(isRegistryUnreachable(error)).toBe(false)
+        expect(registries.add).not.toHaveBeenCalled()
+    })
+
+    it.each([
+        [
+            'another URL serves the default admin',
+            'https://other.example',
+            'https://other.example already lists the instruments of dso::1220',
+        ],
+        [
+            'a listed admin cannot be verified',
+            'https://down.example',
+            "Couldn't verify the admin party for https://down.example",
+        ],
+    ])('refuses to restore defaults when %s', async (_, url, message) => {
+        registries.forNetwork = async () => [url]
+        const tokenService = await signedIn()
+
+        await expect(
+            tokenService.token.registries.restoreDefaults(networkId)
+        ).rejects.toThrow(message)
+        expect(registries.restoreDefaults).not.toHaveBeenCalled()
+    })
+
+    it('restores defaults alongside a registry with a different admin', async () => {
+        const url = 'https://other.example'
+        registryInfo[url] = { adminId: 'acme::1220' }
+        registries.forNetwork = async () => [url]
+        const tokenService = await signedIn()
+
+        await tokenService.token.registries.restoreDefaults(networkId)
+
+        expect(registries.restoreDefaults).toHaveBeenCalledWith(networkId)
+    })
+
+    it('restores the only registry even when it is offline', async () => {
+        registryInfo = {}
+        registries.forNetwork = async () => []
+        const tokenService = await signedIn()
+
+        await tokenService.token.registries.restoreDefaults(networkId)
+
+        expect(registries.restoreDefaults).toHaveBeenCalledWith(networkId)
+    })
+
+    it('refuses a registry write for another network than the current one', async () => {
+        const tokenService = await signedIn()
+        const stale = 'canton:local-oauth'
+        const message = `The extension is connected to ${networkId} now, not ${stale}`
+
+        await expect(
+            tokenService.token.registries.add(stale, 'https://other.example')
+        ).rejects.toThrow(message)
+        await expect(
+            tokenService.token.registries.remove(stale, registryUrls[0]!)
+        ).rejects.toThrow(message)
+        await expect(
+            tokenService.token.registries.restoreDefaults(stale)
+        ).rejects.toThrow(message)
+        expect(registries.add).not.toHaveBeenCalled()
+        expect(registries.remove).not.toHaveBeenCalled()
+        expect(registries.restoreDefaults).not.toHaveBeenCalled()
+    })
+
+    it('runs concurrent adds one after the other', async () => {
+        const saved: string[] = []
+        registries = {
+            ...registries,
+            forNetwork: async () => [...saved],
+            add: vi.fn(async (_, url: string) => {
+                saved.push(url)
+            }),
+        }
+        registryInfo = {
+            'https://a.example': { adminId: 'acme::1220' },
+            'https://b.example': { adminId: 'acme::1220' },
+        }
+        const tokenService = await signedIn()
+
+        const results = await Promise.allSettled([
+            tokenService.token.registries.add(networkId, 'https://a.example'),
+            tokenService.token.registries.add(networkId, 'https://b.example'),
+        ])
+
+        expect(results.map((result) => result.status)).toEqual([
+            'fulfilled',
+            'rejected',
+        ])
+        expect(results[1]).toMatchObject({
+            reason: {
+                message:
+                    'https://a.example already lists the instruments of acme::1220',
+            },
+        })
+        expect(saved).toEqual(['https://a.example'])
     })
 
     it('builds the SDK for the current network, its registries and the user’s token', async () => {

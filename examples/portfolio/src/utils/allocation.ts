@@ -2,10 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import type { PartyId } from '@canton-network/core-types'
-import type { RegistryInstrumentsByAdmin } from '@canton-network/core-wallet-ui-components/react/token'
+import {
+    normalizeRegistryUrl,
+    type RegistryInstrumentsByAdmin,
+} from '@canton-network/core-wallet-ui-components/react/token'
 import type { AssetBody } from '@canton-network/wallet-sdk'
-
-import { normalizeRegistryUrl } from './registry.ts'
 
 export const resolveAllocationAsset = ({
     instrumentId,
