@@ -25,6 +25,7 @@ function clientWith({
                 reject: vi.fn(),
             },
             allocation: { create: vi.fn(), withdraw: vi.fn() },
+            history: { page: vi.fn() },
             v1: {
                 utxos: { list: vi.fn().mockResolvedValue(v1) },
                 transfer: { pending: vi.fn() },

@@ -22,6 +22,7 @@ import { Route as UnlockedConnectIndexRouteImport } from './routes/_unlocked/con
 import { Route as UnlockedConnectedAllocationsIndexRouteImport } from './routes/_unlocked/_connected/allocations/index'
 import { Route as UnlockedConnectedAssetsIndexRouteImport } from './routes/_unlocked/_connected/assets/index'
 import { Route as UnlockedConnectedAssetsSendRouteImport } from './routes/_unlocked/_connected/assets/send'
+import { Route as UnlockedConnectedHistoryIndexRouteImport } from './routes/_unlocked/_connected/history/index'
 import { Route as UnlockedConnectedPartiesIndexRouteImport } from './routes/_unlocked/_connected/parties/index'
 import { Route as UnlockedConnectedPartiesAddRouteImport } from './routes/_unlocked/_connected/parties/add'
 import { Route as UnlockedConnectedRegistriesIndexRouteImport } from './routes/_unlocked/_connected/registries/index'
@@ -95,6 +96,12 @@ const UnlockedConnectedAssetsSendRoute =
     path: '/assets/send',
     getParentRoute: () => UnlockedConnectedRoute,
   } as any)
+const UnlockedConnectedHistoryIndexRoute =
+  UnlockedConnectedHistoryIndexRouteImport.update({
+    id: '/history/',
+    path: '/history/',
+    getParentRoute: () => UnlockedConnectedRoute,
+  } as any)
 const UnlockedConnectedPartiesIndexRoute =
   UnlockedConnectedPartiesIndexRouteImport.update({
     id: '/parties/',
@@ -140,6 +147,7 @@ export interface FileRoutesByFullPath {
   '/transfers/incoming': typeof UnlockedConnectedTransfersIncomingRoute
   '/allocations/': typeof UnlockedConnectedAllocationsIndexRoute
   '/assets/': typeof UnlockedConnectedAssetsIndexRoute
+  '/history/': typeof UnlockedConnectedHistoryIndexRoute
   '/parties/': typeof UnlockedConnectedPartiesIndexRoute
   '/registries/': typeof UnlockedConnectedRegistriesIndexRoute
   '/transfers/': typeof UnlockedConnectedTransfersIndexRoute
@@ -157,6 +165,7 @@ export interface FileRoutesByTo {
   '/transfers/incoming': typeof UnlockedConnectedTransfersIncomingRoute
   '/allocations': typeof UnlockedConnectedAllocationsIndexRoute
   '/assets': typeof UnlockedConnectedAssetsIndexRoute
+  '/history': typeof UnlockedConnectedHistoryIndexRoute
   '/parties': typeof UnlockedConnectedPartiesIndexRoute
   '/registries': typeof UnlockedConnectedRegistriesIndexRoute
   '/transfers': typeof UnlockedConnectedTransfersIndexRoute
@@ -178,6 +187,7 @@ export interface FileRoutesById {
   '/_unlocked/_connected/transfers/incoming': typeof UnlockedConnectedTransfersIncomingRoute
   '/_unlocked/_connected/allocations/': typeof UnlockedConnectedAllocationsIndexRoute
   '/_unlocked/_connected/assets/': typeof UnlockedConnectedAssetsIndexRoute
+  '/_unlocked/_connected/history/': typeof UnlockedConnectedHistoryIndexRoute
   '/_unlocked/_connected/parties/': typeof UnlockedConnectedPartiesIndexRoute
   '/_unlocked/_connected/registries/': typeof UnlockedConnectedRegistriesIndexRoute
   '/_unlocked/_connected/transfers/': typeof UnlockedConnectedTransfersIndexRoute
@@ -198,6 +208,7 @@ export interface FileRouteTypes {
     | '/transfers/incoming'
     | '/allocations/'
     | '/assets/'
+    | '/history/'
     | '/parties/'
     | '/registries/'
     | '/transfers/'
@@ -215,6 +226,7 @@ export interface FileRouteTypes {
     | '/transfers/incoming'
     | '/allocations'
     | '/assets'
+    | '/history'
     | '/parties'
     | '/registries'
     | '/transfers'
@@ -235,6 +247,7 @@ export interface FileRouteTypes {
     | '/_unlocked/_connected/transfers/incoming'
     | '/_unlocked/_connected/allocations/'
     | '/_unlocked/_connected/assets/'
+    | '/_unlocked/_connected/history/'
     | '/_unlocked/_connected/parties/'
     | '/_unlocked/_connected/registries/'
     | '/_unlocked/_connected/transfers/'
@@ -340,6 +353,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof UnlockedConnectedAssetsSendRouteImport
       parentRoute: typeof UnlockedConnectedRoute
     }
+    '/_unlocked/_connected/history/': {
+      id: '/_unlocked/_connected/history/'
+      path: '/history'
+      fullPath: '/history/'
+      preLoaderRoute: typeof UnlockedConnectedHistoryIndexRouteImport
+      parentRoute: typeof UnlockedConnectedRoute
+    }
     '/_unlocked/_connected/parties/': {
       id: '/_unlocked/_connected/parties/'
       path: '/parties'
@@ -385,6 +405,7 @@ interface UnlockedConnectedRouteChildren {
   UnlockedConnectedTransfersIncomingRoute: typeof UnlockedConnectedTransfersIncomingRoute
   UnlockedConnectedAllocationsIndexRoute: typeof UnlockedConnectedAllocationsIndexRoute
   UnlockedConnectedAssetsIndexRoute: typeof UnlockedConnectedAssetsIndexRoute
+  UnlockedConnectedHistoryIndexRoute: typeof UnlockedConnectedHistoryIndexRoute
   UnlockedConnectedPartiesIndexRoute: typeof UnlockedConnectedPartiesIndexRoute
   UnlockedConnectedRegistriesIndexRoute: typeof UnlockedConnectedRegistriesIndexRoute
   UnlockedConnectedTransfersIndexRoute: typeof UnlockedConnectedTransfersIndexRoute
@@ -400,6 +421,7 @@ const UnlockedConnectedRouteChildren: UnlockedConnectedRouteChildren = {
   UnlockedConnectedAllocationsIndexRoute:
     UnlockedConnectedAllocationsIndexRoute,
   UnlockedConnectedAssetsIndexRoute: UnlockedConnectedAssetsIndexRoute,
+  UnlockedConnectedHistoryIndexRoute: UnlockedConnectedHistoryIndexRoute,
   UnlockedConnectedPartiesIndexRoute: UnlockedConnectedPartiesIndexRoute,
   UnlockedConnectedRegistriesIndexRoute: UnlockedConnectedRegistriesIndexRoute,
   UnlockedConnectedTransfersIndexRoute: UnlockedConnectedTransfersIndexRoute,

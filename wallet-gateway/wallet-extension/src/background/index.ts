@@ -37,6 +37,7 @@ import {
 } from './store/index.ts'
 import { createRegistryStore } from './store/registries.ts'
 import { createTabIcons } from './tab-icon.ts'
+import { fetchHistoryPage } from './token/history.ts'
 import { createTokenSdk } from './token/sdk.ts'
 import { createTokenService } from './token/service.ts'
 import { registerTrustedService } from './trusted-service.ts'
@@ -141,6 +142,7 @@ export function startBackground({
                 registries: createRegistryStore(vault),
                 createSdk: createTokenSdk,
                 submitter: transactionSubmitter(deps),
+                fetchHistoryPage,
             })
         )
     )

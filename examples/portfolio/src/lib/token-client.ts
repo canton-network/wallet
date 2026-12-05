@@ -1,6 +1,8 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import type { AbstractLedgerProvider } from '@canton-network/core-provider-ledger'
+import { fetchTransactionHistoryPage } from '@canton-network/core-token-standard-service'
 import type { PartyId } from '@canton-network/core-types'
 import {
     resolveTransferVersion,
@@ -8,6 +10,7 @@ import {
     type TokenClient,
     type TransferChoiceParams,
 } from '@canton-network/core-wallet-ui-components/react/token'
+import * as dappSdk from '@canton-network/dapp-sdk'
 import type { PreparedCommand } from '@canton-network/wallet-sdk'
 import { submitViaProvider } from '@lib/submit'
 import { resolveAllocationAsset } from '@utils/allocation'
@@ -26,20 +29,12 @@ export function createPortfolioTokenClient({
     registryUrls,
     reachableRegistryUrls,
     instruments,
-    onSubmitted,
 }: {
     sdk: ReadyWalletSdk
     registryUrls: ReadonlyMap<PartyId, string>
     reachableRegistryUrls: ReadonlyMap<PartyId, string>
     instruments: RegistryInstrumentsByAdmin
-    /** After a transaction the client sent succeeds. */
-    onSubmitted: () => void
 }): TokenClient {
-    const submit = async (command: PreparedCommand, partyId: PartyId) => {
-        await submitViaProvider(command, partyId)
-        onSubmitted()
-    }
-
     const registryUrlFor = (admin: PartyId): string => {
         const registryUrl = registryUrls.get(admin)
         if (!registryUrl) {
@@ -76,7 +71,7 @@ export function createPortfolioTokenClient({
                           transferInstructionCid: params.contractId,
                           registryUrl,
                       })
-            await submit(preparedCommand, params.partyId)
+            await submitViaProvider(preparedCommand, params.partyId)
         }
 
     return {
@@ -115,11 +110,24 @@ export function createPortfolioTokenClient({
                         version.used === 'v2'
                             ? await sdk.token.v2.transfer.create(params)
                             : await sdk.token.v1.transfer.create(params)
-                    await submit(preparedCommand, args.sender)
+                    await submitViaProvider(preparedCommand, args.sender)
                 },
                 accept: exercise('accept'),
                 reject: exercise('reject'),
                 withdraw: exercise('withdraw'),
+            },
+            history: {
+                page({ partyId, endInclusive }) {
+                    const provider = dappSdk.getConnectedProvider()
+                    if (!provider) {
+                        throw new Error('Dapp provider is not available')
+                    }
+                    return fetchTransactionHistoryPage({
+                        provider: provider as unknown as AbstractLedgerProvider,
+                        partyId,
+                        endInclusive,
+                    })
+                },
             },
             allocation: {
                 async create({ partyId, allocationSpecification }) {
@@ -131,7 +139,7 @@ export function createPortfolioTokenClient({
                             allocationSpecification,
                             asset,
                         })
-                    await submit(preparedCommand, partyId)
+                    await submitViaProvider(preparedCommand, partyId)
                 },
                 async withdraw({ partyId, contractId, instrumentId }) {
                     const asset = allocationAsset(instrumentId)
@@ -140,7 +148,7 @@ export function createPortfolioTokenClient({
                             allocationCid: contractId,
                             asset,
                         })
-                    await submit(preparedCommand, partyId)
+                    await submitViaProvider(preparedCommand, partyId)
                 },
             },
             v1: {
