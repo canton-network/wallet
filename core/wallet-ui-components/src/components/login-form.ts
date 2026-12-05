@@ -8,11 +8,13 @@ import type {
 import { css, html, nothing, type PropertyValues } from 'lit'
 
 import './back-link.ts'
+import './requested-scopes.ts'
 import { customElement, property, state } from 'lit/decorators.js'
 
 import cantonLogo from '../../images/logos/canton-logo.png'
 import { chevronDownIcon } from '../icons/index.ts'
 import { BaseElement } from '../internal/base-element.ts'
+import { assessScopes } from '../logic/scopes.ts'
 
 /** Emitted when the user clicks the Connect button */
 export class LoginConnectEvent extends Event {
@@ -52,6 +54,9 @@ class WgLoginForm extends BaseElement {
 
     @property({ type: Boolean }) accessor connecting = false
     @property({ type: String }) accessor backHref = '/'
+    /** Scopes the dApp requested, listed above the network select when there are any */
+    @property({ type: Array }) accessor scopes: string[] | undefined = undefined
+    @property({ type: String }) accessor origin = ''
 
     @property({ type: Boolean }) accessor displayTopBar = true
 
@@ -284,6 +289,17 @@ class WgLoginForm extends BaseElement {
         this.messageType = null
     }
 
+    private renderRequestedScopes() {
+        if (assessScopes(this.scopes).verdict === 'none') return nothing
+
+        return html`<div class="mb-3">
+            <wg-requested-scopes
+                .scopes=${this.scopes}
+                .origin=${this.origin}
+            ></wg-requested-scopes>
+        </div>`
+    }
+
     protected render() {
         const renderAuthSpecificInputs = () => {
             if (
@@ -358,6 +374,8 @@ class WgLoginForm extends BaseElement {
                     <div class="title-row">
                         <h3 class="h3 mb-0 fw-bold">Wallet Gateway</h3>
                     </div>
+
+                    ${this.renderRequestedScopes()}
 
                     <label
                         class="form-label fw-semibold text-body mt-3 mb-2"
