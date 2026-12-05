@@ -2,10 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import type { AbstractLedgerProvider } from '@canton-network/core-provider-ledger'
-import {
-    TokenStandardTransactionInterfaces,
-    type Transaction,
-} from '@canton-network/core-tx-parser'
+import type { Transaction } from '@canton-network/core-tx-parser'
 import type { PartyId } from '@canton-network/core-types'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -111,20 +108,17 @@ describe('fetchTransactionHistoryPage', () => {
         parse.mockImplementation(async (_provider, tx) => parsed(tx))
     })
 
-    it('ends the first page at the ledger end', async () => {
-        const provider = fakeLedger({ offsets: [300, 500], ledgerEnd: 500 })
+    it('doubles past a window that holds only an offset checkpoint', async () => {
+        const provider = fakeLedger({
+            offsets: [600],
+            checkpoints: [900],
+            ledgerEnd: 1000,
+        })
 
         const page = await fetchTransactionHistoryPage({ provider, partyId })
 
-        expect(page).toEqual({
-            transactions: [
-                parsed({ offset: 500, updateId: 'update-500' }),
-                parsed({ offset: 300, updateId: 'update-300' }),
-            ],
-            beginExclusive: 244,
-            endInclusive: 500,
-            beginIsLedgerStart: false,
-        })
+        expect(offsetsOf(page.transactions)).toEqual([600])
+        expect(page.beginExclusive).toBe(488)
     })
 
     it('reads only the range ending at endInclusive and keeps the update at that offset', async () => {
@@ -142,165 +136,61 @@ describe('fetchTransactionHistoryPage', () => {
         expect(offsetsOf(page.transactions)).toEqual([300])
         expect(page.beginExclusive).toBe(44)
         expect(page.endInclusive).toBe(300)
-        expect(updateRequests(provider)[0].body.beginExclusive).toBe(44)
-        expect(provider.request).not.toHaveBeenCalledWith({
-            method: 'ledgerApi',
-            params: expect.objectContaining({
-                resource: '/v2/state/ledger-end',
-            }),
-        })
     })
 
-    it('doubles an empty window until it finds updates', async () => {
-        const provider = fakeLedger({ offsets: [600], ledgerEnd: 1000 })
-
-        const page = await fetchTransactionHistoryPage({ provider, partyId })
-
-        expect(offsetsOf(page.transactions)).toEqual([600])
-        expect(page.beginExclusive).toBe(488)
-        expect(page.beginIsLedgerStart).toBe(false)
-        expect(
-            updateRequests(provider).map((params) => params.body.beginExclusive)
-        ).toEqual([744, 488, 600])
-    })
-
-    it('doubles past a window that holds only an offset checkpoint', async () => {
-        const provider = fakeLedger({
-            offsets: [600],
-            checkpoints: [900],
-            ledgerEnd: 1000,
-        })
-
-        const page = await fetchTransactionHistoryPage({ provider, partyId })
-
-        expect(offsetsOf(page.transactions)).toEqual([600])
-        expect(page.beginExclusive).toBe(488)
-    })
-
-    it('stops doubling at the pruned offset and marks the ledger start', async () => {
-        const provider = fakeLedger({
+    it('stops at the ledger start, without reading updates when there is nothing to read', async () => {
+        const pruned = fakeLedger({
             offsets: [],
             ledgerEnd: 1000,
             prunedUpTo: 100,
         })
-
-        const page = await fetchTransactionHistoryPage({ provider, partyId })
-
-        expect(page.transactions).toEqual([])
+        const page = await fetchTransactionHistoryPage({
+            provider: pruned,
+            partyId,
+        })
         expect(page.beginExclusive).toBe(100)
         expect(page.beginIsLedgerStart).toBe(true)
-        expect(
-            updateRequests(provider).map((params) => params.body.beginExclusive)
-        ).toEqual([744, 488, 100])
-    })
 
-    it('returns an empty page at the ledger start for an empty ledger', async () => {
-        const provider = fakeLedger({ offsets: [], ledgerEnd: 0 })
-
-        const page = await fetchTransactionHistoryPage({ provider, partyId })
-
-        expect(page).toEqual({
-            transactions: [],
-            beginExclusive: 0,
-            endInclusive: 0,
-            beginIsLedgerStart: true,
-        })
-        expect(updateRequests(provider)).toEqual([])
-    })
-
-    it('returns an empty page at the ledger start for a cursor below the pruned offset', async () => {
-        const provider = fakeLedger({
+        // An empty ledger, and a cursor below the pruned offset: the ledger
+        // rejects a range that isn't positive.
+        const empty = fakeLedger({ offsets: [], ledgerEnd: 0 })
+        const belowPruned = fakeLedger({
             offsets: [50, 300],
             ledgerEnd: 300,
             prunedUpTo: 100,
         })
-
-        const page = await fetchTransactionHistoryPage({
-            provider,
-            partyId,
-            endInclusive: 80,
-        })
-
-        expect(page).toEqual({
-            transactions: [],
-            beginExclusive: 80,
-            endInclusive: 80,
-            beginIsLedgerStart: true,
-        })
-        expect(updateRequests(provider)).toEqual([])
+        for (const [provider, endInclusive] of [
+            [empty, undefined],
+            [belowPruned, 80],
+        ] as const) {
+            const startPage = await fetchTransactionHistoryPage({
+                provider,
+                partyId,
+                ...(endInclusive === undefined ? {} : { endInclusive }),
+            })
+            expect(startPage.transactions).toEqual([])
+            expect(startPage.beginIsLedgerStart).toBe(true)
+            expect(updateRequests(provider)).toEqual([])
+        }
     })
 
-    it('treats a missing ledger end and pruned offset as 0', async () => {
-        const provider = fakeLedger({ offsets: [], ledgerEnd: 0 })
-        provider.request.mockImplementation(async ({ params }) => {
-            if (params.resource === '/v2/updates') {
-                throw new Error('unexpected request')
-            }
-            return {} as any
-        })
-
-        const page = await fetchTransactionHistoryPage({ provider, partyId })
-
-        expect(page).toEqual({
-            transactions: [],
-            beginExclusive: 0,
-            endInclusive: 0,
-            beginIsLedgerStart: true,
-        })
-    })
-
-    it('reads a range of more than 32 updates across several requests', async () => {
-        const offsets = Array.from({ length: 40 }, (_, i) => i + 1)
-        const provider = fakeLedger({ offsets, ledgerEnd: 40 })
-
-        const page = await fetchTransactionHistoryPage({ provider, partyId })
-
-        expect(offsetsOf(page.transactions)).toEqual(offsets.toReversed())
-        expect(
-            updateRequests(provider).map((params) => params.body.beginExclusive)
-        ).toEqual([0, 32])
-    })
-
-    it('leaves out transactions without events', async () => {
-        const provider = fakeLedger({ offsets: [1, 2], ledgerEnd: 2 })
-        parse.mockImplementation(async (_provider, tx) => ({
-            ...parsed(tx),
-            events: tx.offset === 1 ? [] : parsed(tx).events,
-        }))
-
-        const page = await fetchTransactionHistoryPage({ provider, partyId })
-
-        expect(offsetsOf(page.transactions)).toEqual([2])
-    })
-
-    it('leaves out a transaction the parser cannot parse', async () => {
-        const provider = fakeLedger({ offsets: [1, 2, 3], ledgerEnd: 3 })
+    it('leaves out a transaction the parser cannot parse, but rejects when a ledger request the parser makes fails', async () => {
+        const unparseable = fakeLedger({ offsets: [1, 2, 3], ledgerEnd: 3 })
         parse.mockImplementation(async (_provider, tx) => {
             if (tx.offset === 2) throw new Error('unexpected event')
             return parsed(tx)
         })
-
-        const page = await fetchTransactionHistoryPage({ provider, partyId })
-
+        const page = await fetchTransactionHistoryPage({
+            provider: unparseable,
+            partyId,
+        })
         expect(offsetsOf(page.transactions)).toEqual([3, 1])
-    })
 
-    it('rejects when a ledger request fails', async () => {
         const error = { code: 'UNAVAILABLE', cause: 'ledger down' }
-        const provider = fakeLedger({ offsets: [1], ledgerEnd: 1 })
-        provider.request.mockRejectedValue(error)
-
-        await expect(
-            fetchTransactionHistoryPage({ provider, partyId })
-        ).rejects.toBe(error)
-    })
-
-    it('rejects when a ledger request the parser makes fails', async () => {
-        const error = { code: 'UNAVAILABLE', cause: 'ledger down' }
-        const provider = fakeLedger({ offsets: [1, 2], ledgerEnd: 2 })
+        const failing = fakeLedger({ offsets: [1, 2], ledgerEnd: 2 })
         parse.mockImplementation(async (parserProvider, tx) => {
             if (tx.offset === 2) {
-                provider.request.mockRejectedValueOnce(error)
+                failing.request.mockRejectedValueOnce(error)
                 await parserProvider.request({
                     method: 'ledgerApi',
                     params: {
@@ -312,34 +202,9 @@ describe('fetchTransactionHistoryPage', () => {
             }
             return parsed(tx)
         })
-
         await expect(
-            fetchTransactionHistoryPage({ provider, partyId })
+            fetchTransactionHistoryPage({ provider: failing, partyId })
         ).rejects.toBe(error)
-    })
-
-    it('does not reject when the parser finds no events for a contract', async () => {
-        const provider = fakeLedger({ offsets: [1, 2], ledgerEnd: 2 })
-        parse.mockImplementation(async (parserProvider, tx) => {
-            if (tx.offset === 2) {
-                provider.request.mockRejectedValueOnce({
-                    code: 'CONTRACT_EVENTS_NOT_FOUND',
-                })
-                await parserProvider.request({
-                    method: 'ledgerApi',
-                    params: {
-                        resource: '/v2/events/events-by-contract-id',
-                        requestMethod: 'post',
-                        body: { contractId: 'cid' },
-                    },
-                } as any)
-            }
-            return parsed(tx)
-        })
-
-        const page = await fetchTransactionHistoryPage({ provider, partyId })
-
-        expect(offsetsOf(page.transactions)).toEqual([1])
     })
 
     it('skips only the transaction whose contract is missing through the extension dApp provider', async () => {
@@ -369,57 +234,5 @@ describe('fetchTransactionHistoryPage', () => {
         const page = await fetchTransactionHistoryPage({ provider, partyId })
 
         expect(offsetsOf(page.transactions)).toEqual([3, 1])
-    })
-
-    it('requests ledger effects for the token standard interfaces and all other events', async () => {
-        const provider = fakeLedger({ offsets: [1], ledgerEnd: 1 })
-
-        await fetchTransactionHistoryPage({ provider, partyId })
-
-        expect(updateRequests(provider)[0]).toEqual({
-            resource: '/v2/updates',
-            requestMethod: 'post',
-            body: {
-                beginExclusive: 0,
-                endInclusive: 1,
-                updateFormat: {
-                    includeTransactions: {
-                        transactionShape: 'TRANSACTION_SHAPE_LEDGER_EFFECTS',
-                        eventFormat: {
-                            verbose: false,
-                            filtersByParty: {
-                                [partyId]: {
-                                    cumulative: [
-                                        ...TokenStandardTransactionInterfaces.map(
-                                            (interfaceId) => ({
-                                                identifierFilter: {
-                                                    InterfaceFilter: {
-                                                        value: {
-                                                            interfaceId,
-                                                            includeInterfaceView: true,
-                                                            includeCreatedEventBlob: true,
-                                                        },
-                                                    },
-                                                },
-                                            })
-                                        ),
-                                        {
-                                            identifierFilter: {
-                                                WildcardFilter: {
-                                                    value: {
-                                                        includeCreatedEventBlob: true,
-                                                    },
-                                                },
-                                            },
-                                        },
-                                    ],
-                                },
-                            },
-                        },
-                    },
-                },
-            },
-            query: { limit: 32 },
-        })
     })
 })

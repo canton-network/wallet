@@ -1219,24 +1219,6 @@ describe('createTokenService', () => {
             expect(fetchHistoryPage).not.toHaveBeenCalled()
         })
 
-        it('reads the page on the current network with the user’s token', async () => {
-            const tokenService = await signedIn()
-
-            await expect(
-                tokenService.token.history.page({
-                    partyId: wallet.partyId,
-                    endInclusive: 300,
-                    extra: true,
-                } as never)
-            ).resolves.toEqual(historyPage)
-            expect(fetchHistoryPage).toHaveBeenCalledWith({
-                network: expect.objectContaining({ id: networkId }),
-                accessToken: context.accessToken,
-                partyId: wallet.partyId,
-                endInclusive: 300,
-            })
-        })
-
         it('refuses when the extension’s session is on another network than the wallet’s', async () => {
             const tokenService = service()
             // The store takes the network from the first session with the

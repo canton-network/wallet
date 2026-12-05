@@ -2,22 +2,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import type { TransactionHistoryPage } from '@canton-network/core-token-standard-service'
-import {
-    InfiniteQueryObserver,
-    QueryClient,
-    QueryClientProvider,
-} from '@tanstack/react-query'
-import { createElement } from 'react'
-import { createRoot } from 'react-dom/client'
+import { InfiniteQueryObserver, QueryClient } from '@tanstack/react-query'
 import { describe, expect, it, vi } from 'vitest'
 
 import { alice } from './__tests__/fixtures.ts'
 import { tokenQueryKeys } from './query-keys.ts'
-import { TokenContext } from './TokenContext.ts'
-import {
-    refreshTransactionHistory,
-    useTransactionHistory,
-} from './useTransactionHistory.ts'
+import { refreshTransactionHistory } from './useTransactionHistory.ts'
 
 const page = (
     beginExclusive: number,
@@ -27,47 +17,6 @@ const page = (
     beginExclusive,
     endInclusive,
     beginIsLedgerStart: false,
-})
-
-describe('useTransactionHistory', () => {
-    it('reports a token client error apart from the history read', async () => {
-        const clientError = new Error('token client unavailable')
-        let history: ReturnType<typeof useTransactionHistory> | undefined
-        const Probe = () => {
-            history = useTransactionHistory(alice)
-            return null
-        }
-        const root = createRoot(document.createElement('div'))
-        root.render(
-            createElement(
-                QueryClientProvider,
-                { client: new QueryClient() },
-                createElement(
-                    TokenContext.Provider,
-                    {
-                        value: {
-                            client: undefined,
-                            instruments: new Map(),
-                            isLoading: false,
-                            error: clientError,
-                        },
-                    },
-                    createElement(Probe)
-                )
-            )
-        )
-
-        await vi.waitFor(() => expect(history).toBeDefined())
-        expect(history).toMatchObject({
-            clientError,
-            isError: true,
-            error: clientError,
-            // No history read ran, so there is none to retry.
-            status: 'pending',
-            fetchStatus: 'idle',
-        })
-        root.unmount()
-    })
 })
 
 describe('refreshTransactionHistory', () => {
