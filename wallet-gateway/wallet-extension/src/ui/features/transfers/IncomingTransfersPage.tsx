@@ -13,9 +13,11 @@ import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
 import { useState } from 'react'
 
+import { PartyPage } from '@/ui/components/PartyPage.tsx'
+
 import { isActionable } from './is-actionable.ts'
 import { partyLabel } from './party-label.ts'
-import { PartyTransfersPage, TransferList } from './PartyTransfers.tsx'
+import { TransferList } from './PartyTransfers.tsx'
 import { TransferChoiceDialog } from './TransferChoiceDialog.tsx'
 import { useHasExpired } from './useHasExpired.ts'
 import { useSymbol } from './useSymbol.ts'
@@ -24,9 +26,9 @@ type IncomingChoice = 'Accept' | 'Reject'
 
 export function IncomingTransfersPage() {
     return (
-        <PartyTransfersPage heading="Incoming transfers">
+        <PartyPage heading="Incoming transfers">
             {(partyId) => <Transfers partyId={partyId} />}
-        </PartyTransfersPage>
+        </PartyPage>
     )
 }
 

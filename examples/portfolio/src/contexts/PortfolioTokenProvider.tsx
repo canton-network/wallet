@@ -26,6 +26,7 @@ export function PortfolioTokenProvider({ children }: { children: ReactNode }) {
                 sdk,
                 registryUrls,
                 reachableRegistryUrls,
+                instruments,
                 // A provider that answers synchronously sends no executed
                 // event, which would refresh the history otherwise.
                 onSubmitted: () =>
@@ -34,7 +35,7 @@ export function PortfolioTokenProvider({ children }: { children: ReactNode }) {
                             queryKeys.walletConnection.transactionHistory.all,
                     }),
             }),
-        [sdk, registryUrls, reachableRegistryUrls, queryClient]
+        [sdk, registryUrls, reachableRegistryUrls, instruments, queryClient]
     )
     const clientError = useMemo(
         () => (error ? new Error(error) : null),

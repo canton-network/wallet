@@ -7,17 +7,11 @@ import {
     type PendingTransfer,
     type TransferInstructionChoice,
 } from '@canton-network/core-wallet-ui-components/react/token'
-import Alert from '@mui/material/Alert'
-import Button from '@mui/material/Button'
-import Dialog from '@mui/material/Dialog'
-import DialogActions from '@mui/material/DialogActions'
-import DialogContent from '@mui/material/DialogContent'
-import DialogTitle from '@mui/material/DialogTitle'
-import Typography from '@mui/material/Typography'
 import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 
 import { isNotSubmitted } from '@/shared/transfer-errors.ts'
+import { ChoiceDialog } from '@/ui/components/ChoiceDialog.tsx'
 
 import { partyLabel } from './party-label.ts'
 import { hasExpired, useHasExpired } from './useHasExpired.ts'
@@ -78,7 +72,6 @@ export function TransferChoiceDialog({
     // A call already sent keeps its controls until it settles.
     const acceptExpired = choice === 'Accept' && expired && !exercise.isPending
     const withheld = !actionable && !exercise.isPending
-    const unknownOutcome = exercise.isError && !isNotSubmitted(exercise.error)
 
     const confirm = () => {
         if (choice === 'Accept' && hasExpired(transfer.executeBefore)) {
@@ -108,56 +101,28 @@ export function TransferChoiceDialog({
     }
 
     return (
-        <Dialog open onClose={exercise.isPending ? undefined : onClose}>
-            <DialogTitle>{texts.title}</DialogTitle>
-            <DialogContent>
-                <Typography sx={{ wordBreak: 'break-all' }}>
-                    {texts.outcome(`${transfer.amount} ${symbol}`, transfer)}
-                </Typography>
-                {unknownOutcome ? (
-                    <Alert severity="warning" sx={{ mt: 2 }}>
-                        We couldn't confirm whether the {texts.noun} went
-                        through. {exercise.error.message} Check your transfers
-                        and your assets before you try again.
-                    </Alert>
-                ) : (
-                    exercise.isError && (
-                        <Alert severity="error" sx={{ mt: 2 }}>
-                            The {texts.noun} failed: {exercise.error.message}
-                        </Alert>
-                    )
-                )}
-                {withheld && (
-                    <Alert severity="warning" sx={{ mt: 2 }}>
-                        The token standard v2 transfers didn't load, so this
-                        transfer can't be acted on until they do.
-                    </Alert>
-                )}
-                {acceptExpired && (
-                    <Alert severity="warning" sx={{ mt: 2 }}>
-                        This transfer expired, so your party can no longer
-                        accept it.
-                    </Alert>
-                )}
-            </DialogContent>
-            <DialogActions>
-                {unknownOutcome || acceptExpired || withheld ? (
-                    <Button onClick={onClose}>Close</Button>
-                ) : (
-                    <>
-                        <Button onClick={onClose} disabled={exercise.isPending}>
-                            Cancel
-                        </Button>
-                        <Button
-                            variant="contained"
-                            onClick={confirm}
-                            loading={exercise.isPending}
-                        >
-                            {choice}
-                        </Button>
-                    </>
-                )}
-            </DialogActions>
-        </Dialog>
+        <ChoiceDialog
+            title={texts.title}
+            noun={texts.noun}
+            outcome={texts.outcome(`${transfer.amount} ${symbol}`, transfer)}
+            label={choice}
+            checkFirst="your transfers and your assets"
+            isPending={exercise.isPending}
+            error={exercise.error}
+            warnings={[
+                ...(withheld
+                    ? [
+                          "The token standard v2 transfers didn't load, so this transfer can't be acted on until they do.",
+                      ]
+                    : []),
+                ...(acceptExpired
+                    ? [
+                          'This transfer expired, so your party can no longer accept it.',
+                      ]
+                    : []),
+            ]}
+            onConfirm={confirm}
+            onClose={onClose}
+        />
     )
 }
