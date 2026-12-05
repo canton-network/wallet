@@ -15,7 +15,7 @@ import {
 
 const extensionPath = path.resolve(
     path.dirname(fileURLToPath(import.meta.url)),
-    '../../.output/chrome-mv3'
+    '../../../wallet-gateway/extension/.output/chrome-mv3'
 )
 
 type ExtensionFixtures = {

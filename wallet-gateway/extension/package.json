@@ -14,8 +14,6 @@
         "build:firefox": "wxt build -b firefox",
         "zip": "wxt zip",
         "zip:firefox": "wxt zip -b firefox",
-        "e2e": "playwright test",
-        "e2e:ui": "playwright test --ui",
         "postinstall": "wxt prepare"
     },
     "dependencies": {
@@ -40,28 +38,16 @@
         "pino": "catalog:"
     },
     "devDependencies": {
-        "@canton-network/core-wallet-test-utils": "workspace:",
-        "@playwright/test": "catalog:",
         "@vitest/coverage-v8": "catalog:",
         "typescript": "catalog:",
         "vitest": "catalog:",
         "wxt": "catalog:"
     },
     "nx": {
-        "implicitDependencies": [
-            "@canton-network/example-ping",
-            "@canton-network/mock-oauth2"
-        ],
         "targets": {
             "build": {
                 "outputs": [
                     "{projectRoot}/.output"
-                ]
-            },
-            "playwright:e2e": {
-                "dependsOn": [
-                    "^build",
-                    "build"
                 ]
             }
         }

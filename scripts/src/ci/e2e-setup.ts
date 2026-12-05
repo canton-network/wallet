@@ -27,7 +27,7 @@ type Suite = {
 const suites: Suite[] = [
     {
         name: 'ping',
-        project: '@canton-network/example-ping',
+        project: '@canton-network/e2e-ping',
         environments: [
             { network: 'devnet', instance: 'canton' },
             { network: 'mainnet', instance: 'canton' },
@@ -37,7 +37,7 @@ const suites: Suite[] = [
     },
     {
         name: 'extension',
-        project: '@canton-network/wallet-gateway-extension',
+        project: '@canton-network/e2e-extension',
         environments: [{ network: 'devnet', instance: 'canton' }],
     },
     {
