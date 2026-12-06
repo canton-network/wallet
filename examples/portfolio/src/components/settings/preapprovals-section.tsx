@@ -136,6 +136,9 @@ export function PreapprovalsSection() {
                             rows.map((row) => {
                                 const state = statuses.stateOf(row.key)
                                 const hasError = state.state === 'error'
+                                const sharedContract =
+                                    state.state === 'enabled' &&
+                                    state.coversOtherInstruments
                                 // While a toggle waits, the switch shows
                                 // where it is going.
                                 const enabled =
@@ -218,6 +221,11 @@ export function PreapprovalsSection() {
                                                         Retry
                                                     </Button>
                                                 </Box>
+                                            ) : sharedContract ? (
+                                                <Typography variant="body2">
+                                                    Covers other assets of this
+                                                    registry
+                                                </Typography>
                                             ) : (
                                                 <Box
                                                     sx={{

@@ -96,7 +96,8 @@ export function useTogglePreapproval(partyId: PartyId | undefined) {
 
 export type PreapprovalRowState =
     | { state: 'checking' }
-    | { state: 'enabled' }
+    /** `coversOtherInstruments`: it isn't withdrawn for this row alone. */
+    | { state: 'enabled'; coversOtherInstruments: boolean }
     | { state: 'disabled' }
     /** A toggle to `enabled` is executing, or waiting to show. */
     | { state: 'updating'; enabled: boolean }
@@ -175,7 +176,12 @@ export function usePreapprovalStatuses(
                     enabled: status.notVisible.enabled,
                 }
             }
-            return { state: status.enabled ? 'enabled' : 'disabled' }
+            return status.enabled
+                ? {
+                      state: 'enabled',
+                      coversOtherInstruments: !!status.coversOtherInstruments,
+                  }
+                : { state: 'disabled' }
         },
         refetch: () => void query.refetch(),
     }

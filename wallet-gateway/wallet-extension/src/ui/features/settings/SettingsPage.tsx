@@ -22,10 +22,13 @@ import Stack from '@mui/material/Stack'
 import Switch from '@mui/material/Switch'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
+import { useQuery } from '@tanstack/react-query'
 import { useState, type SubmitEvent } from 'react'
 
+import { isNotSubmitted } from '@/shared/transfer-errors.ts'
 import { PageLoader } from '@/ui/components/feedback.tsx'
 import { PartyPage } from '@/ui/components/PartyPage.tsx'
+import { tokenInstrumentsQuery } from '@/ui/features/assets/index.ts'
 
 const DEFAULT_TAP_AMOUNT = '100'
 
@@ -54,6 +57,7 @@ export function SettingsPage() {
 }
 
 function PreapprovalsSection({ partyId }: { partyId: string }) {
+    const instruments = useQuery(tokenInstrumentsQuery())
     const { rows, amuletRegistryUrl, isLoading, error } = usePreapprovalRows()
     const statuses = usePreapprovalStatuses(partyId, rows)
     const toggle = useTogglePreapproval(partyId)
@@ -68,17 +72,41 @@ function PreapprovalsSection({ partyId }: { partyId: string }) {
                 an offer to accept.
             </Typography>
 
-            {toggle.isError && (
-                <Alert severity="error" sx={{ mb: 1 }}>
-                    Couldn't change the preapproval. {toggle.error.message}
-                </Alert>
-            )}
+            {toggle.isError &&
+                (isNotSubmitted(toggle.error) ? (
+                    <Alert severity="error" sx={{ mb: 1 }}>
+                        Couldn't change the preapproval, nothing was submitted.{' '}
+                        {toggle.error.message}
+                    </Alert>
+                ) : (
+                    <Alert severity="warning" sx={{ mb: 1 }}>
+                        The change may have executed, its outcome is unknown.
+                        The row's status shows it once the network does.{' '}
+                        {toggle.error.message}
+                    </Alert>
+                ))}
 
             {error ? (
                 <Alert severity="error">
                     Couldn't read the Amulet settings. {error.message}
                 </Alert>
-            ) : isLoading ? (
+            ) : instruments.isError ? (
+                <Alert
+                    severity="error"
+                    action={
+                        <Button
+                            color="inherit"
+                            size="small"
+                            onClick={() => void instruments.refetch()}
+                        >
+                            Retry
+                        </Button>
+                    }
+                >
+                    Couldn't load the assets from the registries.{' '}
+                    {instruments.error.message}
+                </Alert>
+            ) : isLoading || instruments.isPending ? (
                 <PageLoader />
             ) : rows.length === 0 ? (
                 <Alert severity="info">
@@ -122,7 +150,12 @@ function PreapprovalRowItem({
     onRetry: () => void
 }) {
     const name = formatInstrumentName(row.instrument)
-    const notSetUp = !amuletIsSetUp && isAmuletId(row.instrument)
+    // Without Amulet settings, Amulet is read as a utility instrument, which
+    // only fails when it isn't one.
+    const notSetUp =
+        !amuletIsSetUp && isAmuletId(row.instrument) && state.state === 'error'
+    const sharedContract =
+        state.state === 'enabled' && state.coversOtherInstruments
 
     return (
         <Box sx={{ py: 1 }}>
@@ -152,15 +185,22 @@ function PreapprovalRowItem({
                                 Retry
                             </Button>
                         )}
-                        <PreapprovalSwitch
-                            name={name}
-                            state={state}
-                            disabled={busy}
-                            onToggle={onToggle}
-                        />
+                        {!sharedContract && (
+                            <PreapprovalSwitch
+                                name={name}
+                                state={state}
+                                disabled={busy}
+                                onToggle={onToggle}
+                            />
+                        )}
                     </>
                 )}
             </Stack>
+            {sharedContract && (
+                <Typography variant="body2" color="text.secondary">
+                    Covers other assets of this registry.
+                </Typography>
+            )}
             {notSetUp ? (
                 <Typography variant="body2" color="text.secondary">
                     Amulet isn't set up for this network.
@@ -250,11 +290,19 @@ function DevNetTapSection({ partyId }: { partyId: string }) {
             </Typography>
             <Stack component="form" spacing={1} onSubmit={submit}>
                 {tapped && <Alert severity="success">Tapped {tapped}.</Alert>}
-                {tap.isError && (
-                    <Alert severity="error">
-                        The tap failed. {tap.error.message}
-                    </Alert>
-                )}
+                {tap.isError &&
+                    (isNotSubmitted(tap.error) ? (
+                        <Alert severity="error">
+                            The tap failed, nothing was submitted.{' '}
+                            {tap.error.message}
+                        </Alert>
+                    ) : (
+                        <Alert severity="warning">
+                            The tap may have executed, its outcome is unknown.
+                            Check Assets or History before you tap again.{' '}
+                            {tap.error.message}
+                        </Alert>
+                    ))}
                 <Stack
                     direction="row"
                     spacing={1}

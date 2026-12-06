@@ -19,7 +19,8 @@ export function useTap(partyId: PartyId | undefined) {
             if (!partyId) throw new Error('No party to tap for')
             await client.amulet.tap({ partyId, amount })
         },
-        onSuccess: () => {
+        // A failed tap may have executed too.
+        onSettled: () => {
             void queryClient.invalidateQueries({
                 queryKey: tokenQueryKeys.holdings.forParty(partyId),
             })
