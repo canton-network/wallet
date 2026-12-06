@@ -27,9 +27,17 @@ function amountError(amount: string, decimals: number): string | undefined {
     return undefined
 }
 
-/** Why `amount` can't be tapped, or undefined when it can. */
+/**
+ * Why `amount` can't be tapped, or undefined when it can. Its literal
+ * decimals count, trailing zeros too, as the ledger takes the text.
+ */
 export function tapAmountError(amount: string): string | undefined {
-    return amountError(amount, AMULET_DECIMALS)
+    const error = amountError(amount, AMULET_DECIMALS)
+    if (error) return error
+    const decimals = amount.split('.')[1]?.length ?? 0
+    return decimals > AMULET_DECIMALS
+        ? `Amount can have at most ${AMULET_DECIMALS} decimals`
+        : undefined
 }
 
 /**
