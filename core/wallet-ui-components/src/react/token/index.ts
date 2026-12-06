@@ -28,6 +28,15 @@ export {
     type PreapprovalPending,
 } from './preapproval-pending.ts'
 export {
+    findRowInstrument,
+    preapprovalCommand,
+    readAmuletPreapproval,
+    readPreapprovalStatuses,
+    type AmuletPreapprovalReader,
+    type AmuletPreapprovalSdk,
+    type UtilityPreapprovalReads,
+} from './preapproval-adapter.ts'
+export {
     formatInstrumentName,
     isAmuletId,
     preapprovalKey,
@@ -36,6 +45,8 @@ export {
     type PreapprovalRow,
 } from './preapproval-rows.ts'
 export {
+    PREAPPROVAL_STATUS_LABEL,
+    preapprovalSwitchOn,
     usePreapprovalRows,
     usePreapprovalStatuses,
     useTogglePreapproval,

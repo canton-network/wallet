@@ -6,14 +6,7 @@ import type {
     AllocationRequestView,
     AllocationView,
 } from '@canton-network/core-token-standard'
-import {
-    coversOtherInstruments,
-    findUtilityPreapproval,
-    readUtilityPreapprovals,
-    type TransactionHistoryPage,
-    utilityPreapprovalCreateCommand,
-    utilityPreapprovalWithdrawCommand,
-} from '@canton-network/core-token-standard-service'
+import type { TransactionHistoryPage } from '@canton-network/core-token-standard-service'
 import type { PrettyContract } from '@canton-network/core-tx-parser'
 import type { PartyId } from '@canton-network/core-types'
 import type { AuthContext } from '@canton-network/core-wallet-auth'
@@ -27,6 +20,7 @@ import {
     type CreateAllocationParams,
     type CreateTransferParams,
     createPreapprovalPending,
+    findRowInstrument,
     normalizeRegistryUrl,
     type PendingToggles,
     type PreapprovalKind,
@@ -34,7 +28,11 @@ import {
     preapprovalKey,
     preapprovalKind,
     type PreapprovalParams,
+    preapprovalCommand,
+    preapprovalRows,
     type PreapprovalStatus,
+    readAmuletPreapproval,
+    readPreapprovalStatuses,
     type RegistryInstrument,
     resolveTransferVersion,
     tapAmountError,
@@ -1026,12 +1024,13 @@ export function createTokenService({
 
     /**
      * Builds a command as `partyId`, then prepares, signs and executes it.
-     * Nothing is submitted when `build` resolves to `null`.
+     * Nothing is submitted when `build` resolves to `null`. Resolves to
+     * whether something was.
      */
     async function writeCommand(
         partyId: PartyId,
         build: (writer: Writer) => Promise<PreparedCommand | null>
-    ): Promise<void> {
+    ): Promise<boolean> {
         const prepared = await beforeSigning(async () => {
             const writer = await writerFor(partyId)
             const command = await build(writer)
@@ -1041,7 +1040,9 @@ export function createTokenService({
                 await prepareCommand(writer, partyId, command),
             ] as const
         })
-        if (prepared) await signAndExecute(...prepared)
+        if (!prepared) return false
+        await signAndExecute(...prepared)
+        return true
     }
 
     /** The Amulet SDK for the network. Throws without Amulet settings. */
@@ -1061,25 +1062,22 @@ export function createTokenService({
         })
     }
 
-    const kindOf = (asset: AssetBody, settings: AmuletSettings | undefined) =>
-        preapprovalKind(
-            { id: asset.id, registryUrl: asset.registryUrl.href },
-            settings?.registryUrl
-        )
-
-    /** `null` when scan has none; rejects when scan can't say. */
-    async function amuletPreapproval(sdk: AmuletSdk, partyId: PartyId) {
-        const preapproval = await sdk.amulet.preapproval.fetchQuick(partyId)
-        // The SDK swallows scan's other errors as `undefined`.
-        if (preapproval === undefined) {
-            throw new Error("Couldn't read the Amulet preapproval from scan")
-        }
-        return preapproval
-    }
+    /** The SDK's assets as the instruments the rows show. */
+    const instrumentsOf = (assets: AssetBody[]): RegistryInstrument[] =>
+        assets.map((asset) => ({
+            ...asset,
+            registryUrl: asset.registryUrl.href,
+            name: asset.displayName,
+        }))
 
     const ledgerOf = ({ network, context }: Writer) => ({
         network,
         accessToken: context.accessToken,
+    })
+
+    const utilityReadsOf = (writer: Writer, partyId: PartyId) => ({
+        operator: utilityPreapprovals.operator,
+        list: () => utilityPreapprovals.list(ledgerOf(writer), partyId),
     })
 
     async function preapprovalStatus(
@@ -1092,76 +1090,26 @@ export function createTokenService({
             const { network, context } = writer
             const settings = await amuletSettings.forNetwork(network.id)
             const sdk = await sdkOn(network, context)
-            const assets = (await sdk.token.assets()).map((asset) => ({
-                asset,
-                kind: kindOf(asset, settings),
-            }))
-            const utilityAssets = assets
-                .filter(({ kind }) => kind === 'utility')
-                .map(({ asset }) => asset)
-            const [amuletEnabled, utilityReads] = await Promise.all([
-                assets.some(({ kind }) => kind === 'amulet')
-                    ? amuletSdkOn(network, context, settings)
-                          .then((amuletSdk) =>
-                              amuletPreapproval(amuletSdk, partyId)
-                          )
-                          .then(
-                              (preapproval) => ({
-                                  enabled: preapproval !== null,
-                              }),
-                              (cause: unknown) => ({ cause })
-                          )
-                    : undefined,
-                readUtilityPreapprovals(
-                    partyId,
-                    utilityAssets.map((asset) => ({
-                        registryUrl: asset.registryUrl.href,
-                        instrumentAdmin: asset.admin,
-                        instrumentId: asset.id,
-                    })),
-                    {
-                        list: () =>
-                            utilityPreapprovals.list(ledgerOf(writer), partyId),
-                        operator: utilityPreapprovals.operator,
-                    }
+            const instruments = instrumentsOf(await sdk.token.assets())
+            const statuses = await readPreapprovalStatuses({
+                partyId,
+                rows: preapprovalRows(
+                    Map.groupBy(instruments, ({ admin }) => admin),
+                    settings?.registryUrl
                 ),
-            ])
-            const statuses = assets.map(
-                ({ asset, kind }): PreapprovalStatus => {
-                    const row = {
-                        key: preapprovalKey(
-                            asset.registryUrl.href,
-                            asset.admin,
-                            asset.id
-                        ),
-                        kind,
-                        registryPartyId: asset.admin,
-                        instrumentId: asset.id,
-                    }
-                    const errorOf = (cause: unknown) => ({
-                        ...row,
-                        error: toError(cause, "Couldn't read the preapproval")
-                            .message,
-                    })
-                    if (kind === 'amulet') {
-                        return amuletEnabled && 'enabled' in amuletEnabled
-                            ? { ...row, enabled: amuletEnabled.enabled }
-                            : errorOf(amuletEnabled?.cause)
-                    }
-                    const read = utilityReads[utilityAssets.indexOf(asset)]!
-                    if (read.status === 'rejected') return errorOf(read.reason)
-                    const contract = read.value
-                    return {
-                        ...row,
-                        enabled: contract !== null,
-                        ...(contract &&
-                            coversOtherInstruments(
-                                contract.payload,
-                                asset.id
-                            ) && { coversOtherInstruments: true }),
-                    }
-                }
-            )
+                amulet: async () => {
+                    const amuletSdk = await amuletSdkOn(
+                        network,
+                        context,
+                        settings
+                    )
+                    return (
+                        (await readAmuletPreapproval(amuletSdk, partyId)) !==
+                        null
+                    )
+                },
+                ...utilityReadsOf(writer, partyId),
+            })
             return await pendingTogglesOn(network.id).annotate(
                 partyId,
                 statuses
@@ -1177,38 +1125,6 @@ export function createTokenService({
     ] satisfies PreapprovalKind[]
 
     /**
-     * The instrument the page's row shows: listed by the network's registry
-     * at `registryUrl`, and by it only once.
-     */
-    async function preapprovalAsset(
-        sdk: TokenSdk,
-        { registryPartyId, instrumentId, registryUrl }: PreapprovalParams
-    ): Promise<AssetBody> {
-        // Messaging doesn't check types.
-        if (typeof registryUrl !== 'string' || registryUrl === '') {
-            throw new Error('A registry URL is required')
-        }
-        const wanted = normalizeRegistryUrl(registryUrl)
-        const matches = (await sdk.token.assets()).filter(
-            (asset) =>
-                asset.admin === registryPartyId &&
-                asset.id === instrumentId &&
-                normalizeRegistryUrl(asset.registryUrl.href) === wanted
-        )
-        if (matches.length === 0) {
-            throw new Error(
-                `Instrument ${instrumentId} of ${registryPartyId} is not in the network's registries at ${wanted}`
-            )
-        }
-        if (matches.length > 1) {
-            throw new Error(
-                `${wanted} lists instrument ${instrumentId} of ${registryPartyId} more than once`
-            )
-        }
-        return matches[0]!
-    }
-
-    /**
      * Turns a preapproval on or off once the instrument is in the
      * network's registries, of the kind the page says. From before it is
      * prepared, the status says it is pending until a read shows it, unless
@@ -1217,115 +1133,85 @@ export function createTokenService({
     const writePreapproval =
         (enabled: boolean) =>
         async (params: PreapprovalParams): Promise<void> => {
-            const { partyId, kind, registryPartyId, instrumentId } =
-                paramsOf(params)
+            const {
+                partyId,
+                kind,
+                registryPartyId,
+                instrumentId,
+                registryUrl,
+            } = paramsOf(params)
             let recorded: { networkId: string; key: string } | undefined
-            // Already in the wanted state, so nothing is submitted.
-            let unchanged = false
-            const none = () => {
-                unchanged = true
-                return null
+            const forget = async () => {
+                if (!recorded) return
+                await pendingTogglesOn(recorded.networkId)
+                    .forget(partyId, recorded.key)
+                    .catch(() => {})
             }
             try {
-                await writeCommand(partyId, async (writer) => {
-                    // Messaging doesn't check types.
-                    if (!PREAPPROVAL_KINDS.includes(kind)) {
-                        throw new Error(
-                            'The preapproval kind must be amulet or utility'
-                        )
-                    }
-                    const { network, context } = writer
-                    const settings = await amuletSettings.forNetwork(network.id)
-                    const asset = await preapprovalAsset(
-                        await sdkOn(network, context),
-                        params
-                    )
-                    if (kindOf(asset, settings) !== kind) {
-                        throw new Error(
-                            kind === 'amulet'
-                                ? `Instrument ${instrumentId} of ${registryPartyId} isn't Amulet from the network's Amulet registry`
-                                : `Instrument ${instrumentId} of ${registryPartyId} is Amulet, which the validator preapproves`
-                        )
-                    }
-                    // Before the write, so that a page that reads meanwhile,
-                    // or opens after, waits for it. A failed save stops the
-                    // write before anything is submitted.
-                    const key = preapprovalKey(
-                        asset.registryUrl.href,
-                        asset.admin,
-                        asset.id
-                    )
-                    recorded = { networkId: network.id, key }
-                    await pendingTogglesOn(network.id).record(
-                        partyId,
-                        key,
-                        enabled
-                    )
-                    if (kind === 'amulet') {
-                        const sdk = await amuletSdkOn(
-                            network,
-                            context,
-                            settings
-                        )
-                        const current = await amuletPreapproval(sdk, partyId)
-                        if (enabled) {
-                            if (current) return none()
-                            const create =
-                                await sdk.amulet.preapproval.command.create({
-                                    parties: { receiver: partyId },
-                                })
-                            return [create, []]
+                const submitted = await writeCommand(
+                    partyId,
+                    async (writer) => {
+                        // Messaging doesn't check types.
+                        if (!PREAPPROVAL_KINDS.includes(kind)) {
+                            throw new Error(
+                                'The preapproval kind must be amulet or utility'
+                            )
                         }
-                        if (!current) return none()
-                        const [cancel, disclosed] =
-                            await sdk.amulet.preapproval.command.cancel({
-                                parties: { receiver: partyId },
-                            })
-                        return cancel ? [cancel, [...disclosed]] : none()
+                        if (
+                            typeof registryUrl !== 'string' ||
+                            registryUrl === ''
+                        ) {
+                            throw new Error('A registry URL is required')
+                        }
+                        const { network, context } = writer
+                        const settings = await amuletSettings.forNetwork(
+                            network.id
+                        )
+                        const sdk = await sdkOn(network, context)
+                        const instrument = findRowInstrument(
+                            instrumentsOf(await sdk.token.assets()),
+                            params
+                        )
+                        if (
+                            preapprovalKind(
+                                instrument,
+                                settings?.registryUrl
+                            ) !== kind
+                        ) {
+                            throw new Error(
+                                kind === 'amulet'
+                                    ? `Instrument ${instrumentId} of ${registryPartyId} isn't Amulet from the network's Amulet registry`
+                                    : `Instrument ${instrumentId} of ${registryPartyId} is Amulet, which the validator preapproves`
+                            )
+                        }
+                        // Before the write, so that a page that reads
+                        // meanwhile, or opens after, waits for it. A failed
+                        // save stops the write before anything is submitted.
+                        const key = preapprovalKey(
+                            instrument.registryUrl,
+                            instrument.admin,
+                            instrument.id
+                        )
+                        recorded = { networkId: network.id, key }
+                        await pendingTogglesOn(network.id).record(
+                            partyId,
+                            key,
+                            enabled
+                        )
+                        return preapprovalCommand({
+                            kind,
+                            enabled,
+                            partyId,
+                            instrument,
+                            amuletSdk: () =>
+                                amuletSdkOn(network, context, settings),
+                            utility: utilityReadsOf(writer, partyId),
+                        })
                     }
-                    const args = {
-                        receiver: partyId,
-                        // Asked afresh: the registry is the network's own.
-                        operator: await utilityPreapprovals.operator(
-                            asset.registryUrl.href
-                        ),
-                        instrumentAdmin: asset.admin,
-                        instrumentId: asset.id,
-                    }
-                    const contract = findUtilityPreapproval(
-                        await utilityPreapprovals.list(
-                            ledgerOf(writer),
-                            partyId
-                        ),
-                        args
-                    )
-                    if (enabled) {
-                        return contract
-                            ? none()
-                            : [utilityPreapprovalCreateCommand(args), []]
-                    }
-                    return contract
-                        ? [
-                              utilityPreapprovalWithdrawCommand(
-                                  contract,
-                                  asset.id,
-                                  partyId
-                              ),
-                              [],
-                          ]
-                        : none()
-                })
-                if (unchanged && recorded) {
-                    await pendingTogglesOn(recorded.networkId)
-                        .forget(partyId, recorded.key)
-                        .catch(() => {})
-                }
+                )
+                if (!submitted) await forget()
             } catch (cause) {
-                if (recorded && isNotSubmitted(cause)) {
-                    await pendingTogglesOn(recorded.networkId)
-                        .forget(partyId, recorded.key)
-                        .catch(() => {})
-                }
+                if (isNotSubmitted(cause)) await forget()
                 throw cause
             }
         }

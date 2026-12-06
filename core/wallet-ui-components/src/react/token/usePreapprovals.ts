@@ -113,6 +113,24 @@ export type PreapprovalRowState =
     /** Never shown as disabled: the state on the ledger is unknown. */
     | { state: 'error'; error: string }
 
+/** What a row says in each state but `error`. */
+export const PREAPPROVAL_STATUS_LABEL = {
+    checking: 'Checking…',
+    enabled: 'Enabled',
+    disabled: 'Disabled',
+    updating: 'Updating…',
+    'not-visible': 'Not visible yet',
+} as const satisfies Record<
+    Exclude<PreapprovalRowState['state'], 'error'>,
+    string
+>
+
+/** Where the row's switch points: while a toggle waits, where it is going. */
+export const preapprovalSwitchOn = (state: PreapprovalRowState): boolean =>
+    state.state === 'updating' || state.state === 'not-visible'
+        ? state.enabled
+        : state.state === 'enabled'
+
 export interface PreapprovalStatusesResult {
     stateOf(key: string): PreapprovalRowState
     /** The whole read failed, so every row is in error. */

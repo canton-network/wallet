@@ -4,6 +4,8 @@
 import {
     formatInstrumentName,
     isAmuletId,
+    PREAPPROVAL_STATUS_LABEL,
+    preapprovalSwitchOn,
     useIsDevNet,
     usePreapprovalRows,
     usePreapprovalStatuses,
@@ -31,17 +33,6 @@ import { PartyPage } from '@/ui/components/PartyPage.tsx'
 import { tokenInstrumentsQuery } from '@/ui/features/assets/index.ts'
 
 const DEFAULT_TAP_AMOUNT = '100'
-
-const STATUS_LABEL = {
-    checking: 'Checking…',
-    enabled: 'Enabled',
-    disabled: 'Disabled',
-    updating: 'Updating…',
-    'not-visible': 'Not visible yet',
-} as const satisfies Record<
-    Exclude<PreapprovalRowState['state'], 'error'>,
-    string
->
 
 export function SettingsPage() {
     return (
@@ -191,7 +182,7 @@ function PreapprovalRowItem({
                 ) : (
                     <>
                         <Typography variant="body2">
-                            {STATUS_LABEL[state.state]}
+                            {PREAPPROVAL_STATUS_LABEL[state.state]}
                         </Typography>
                         {state.state === 'not-visible' && (
                             <Button size="small" onClick={onRetry}>
@@ -244,11 +235,7 @@ function PreapprovalSwitch({
     disabled: boolean
     onToggle: (enabled: boolean) => void
 }) {
-    // While a toggle waits, the switch shows where it is going.
-    const checked =
-        state.state === 'updating' || state.state === 'not-visible'
-            ? state.enabled
-            : state.state === 'enabled'
+    const checked = preapprovalSwitchOn(state)
     const settled = state.state === 'enabled' || state.state === 'disabled'
 
     return (

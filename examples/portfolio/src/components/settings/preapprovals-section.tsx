@@ -3,11 +3,12 @@
 
 import {
     formatInstrumentName,
+    PREAPPROVAL_STATUS_LABEL,
+    preapprovalSwitchOn,
     usePreapprovalRows,
     usePreapprovalStatuses,
     useTogglePreapproval,
     type PreapprovalRow,
-    type PreapprovalRowState,
 } from '@canton-network/core-wallet-ui-components/react/token'
 import { CopyableIdentifier } from '@components/copyable-identifier'
 import { usePrimaryAccount } from '@hooks/useAccounts'
@@ -28,17 +29,6 @@ import {
     Typography,
 } from '@mui/material'
 import { toast } from 'sonner'
-
-const STATUS_LABEL = {
-    checking: 'Checking...',
-    enabled: 'Enabled',
-    disabled: 'Disabled',
-    updating: 'Updating...',
-    'not-visible': 'Not visible yet',
-} as const satisfies Record<
-    Exclude<PreapprovalRowState['state'], 'error'>,
-    string
->
 
 export function PreapprovalsSection() {
     const primaryParty = usePrimaryAccount()?.partyId
@@ -139,13 +129,7 @@ export function PreapprovalsSection() {
                                 const sharedContract =
                                     state.state === 'enabled' &&
                                     state.coversOtherInstruments
-                                // While a toggle waits, the switch shows
-                                // where it is going.
-                                const enabled =
-                                    state.state === 'updating' ||
-                                    state.state === 'not-visible'
-                                        ? state.enabled
-                                        : state.state === 'enabled'
+                                const enabled = preapprovalSwitchOn(state)
                                 const disabled =
                                     !primaryParty ||
                                     !sdk ||
@@ -156,8 +140,8 @@ export function PreapprovalsSection() {
                                 const statusLabel = hasError
                                     ? ''
                                     : isWalletSdkLoading
-                                      ? STATUS_LABEL.checking
-                                      : STATUS_LABEL[state.state]
+                                      ? PREAPPROVAL_STATUS_LABEL.checking
+                                      : PREAPPROVAL_STATUS_LABEL[state.state]
 
                                 return (
                                     <TableRow
