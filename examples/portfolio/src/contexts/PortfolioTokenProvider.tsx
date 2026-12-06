@@ -3,6 +3,8 @@
 
 import {
     AmuletProvider,
+    createPreapprovalPending,
+    inMemoryPendingToggleStore,
     TokenProvider,
 } from '@canton-network/core-wallet-ui-components/react/token'
 import { usePortfolioConfig } from '@contexts/PortfolioConfigContext'
@@ -14,7 +16,7 @@ import {
 import { useWalletSdk } from '@hooks/useWalletSdk'
 import { createPortfolioAmuletClient } from '@lib/amulet-client'
 import { createPortfolioTokenClient } from '@lib/token-client'
-import { useMemo, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 
 export function PortfolioTokenProvider({ children }: { children: ReactNode }) {
     const { sdk, isLoading, error } = useWalletSdk()
@@ -35,6 +37,10 @@ export function PortfolioTokenProvider({ children }: { children: ReactNode }) {
     const {
         amulet: { registry: amuletRegistryUrl },
     } = usePortfolioConfig()
+    // Outlives the client, which changes with the instruments.
+    const [pending] = useState(() =>
+        createPreapprovalPending(inMemoryPendingToggleStore())
+    )
     const amuletClient = useMemo(
         () =>
             sdk &&
@@ -42,8 +48,9 @@ export function PortfolioTokenProvider({ children }: { children: ReactNode }) {
                 sdk,
                 amuletRegistryUrl,
                 instruments,
+                pending,
             }),
-        [sdk, amuletRegistryUrl, instruments]
+        [sdk, amuletRegistryUrl, instruments, pending]
     )
     const clientError = useMemo(
         () => (error ? new Error(error) : null),

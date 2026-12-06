@@ -10,10 +10,12 @@ import {
 } from '@canton-network/core-token-standard-service'
 import type { PartyId } from '@canton-network/core-types'
 import {
+    preapprovalKey,
     preapprovalKind,
     preapprovalRows,
     type AmuletClient,
     type PreapprovalParams,
+    type PreapprovalPending,
     type PreapprovalStatus,
     type RegistryInstrument,
     type RegistryInstrumentsByAdmin,
@@ -27,16 +29,20 @@ import type { ReadyWalletSdk } from '../hooks/useWalletSdk.ts'
 /**
  * The shared Amulet hooks' client: the wallet SDK for Amulet and the
  * utility preapproval functions for the registries, with the transactions
- * sent to the wallet through the dApp provider.
+ * sent to the wallet through the dApp provider. `pending` keeps the
+ * toggles that executed until the status shows them, and outlives the
+ * client.
  */
 export function createPortfolioAmuletClient({
     sdk,
     amuletRegistryUrl,
     instruments,
+    pending,
 }: {
     sdk: ReadyWalletSdk
     amuletRegistryUrl: string
     instruments: RegistryInstrumentsByAdmin
+    pending: PreapprovalPending
 }): AmuletClient {
     // A registry's operator party doesn't change.
     const operators = new Map<string, PartyId>()
@@ -93,16 +99,21 @@ export function createPortfolioAmuletClient({
         return instrument
     }
 
-    const submit = async (
-        command: PreparedCommand | null,
-        partyId: PartyId
-    ) => {
-        if (command) await submitViaProvider(command, partyId)
-    }
-
     const toggle =
         (enabled: boolean) =>
         async (params: PreapprovalParams): Promise<void> => {
+            const submit = async (
+                command: PreparedCommand | null,
+                partyId: PartyId
+            ) => {
+                if (!command) return
+                await submitViaProvider(command, partyId)
+                await pending.record(
+                    partyId,
+                    preapprovalKey(params.registryPartyId, params.instrumentId),
+                    enabled
+                )
+            }
             const { partyId } = params
             const instrument = instrumentOf(params)
             if (preapprovalKind(instrument, amuletRegistryUrl) === 'amulet') {
@@ -158,7 +169,7 @@ export function createPortfolioAmuletClient({
                 async status(partyId) {
                     // One Amulet preapproval covers the party.
                     let amuletEnabled: Promise<boolean> | undefined
-                    return Promise.all(
+                    const statuses = await Promise.all(
                         preapprovalRows(instruments, amuletRegistryUrl).map(
                             async (row): Promise<PreapprovalStatus> => {
                                 const status = {
@@ -193,6 +204,7 @@ export function createPortfolioAmuletClient({
                             }
                         )
                     )
+                    return pending.annotate(partyId, statuses)
                 },
                 enable: toggle(true),
                 disable: toggle(false),

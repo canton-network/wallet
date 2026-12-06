@@ -54,7 +54,7 @@ export function SettingsPage() {
 
 function PreapprovalsSection({ partyId }: { partyId: string }) {
     const { rows, amuletRegistryUrl, isLoading, error } = usePreapprovalRows()
-    const statuses = usePreapprovalStatuses(partyId)
+    const statuses = usePreapprovalStatuses(partyId, rows)
     const toggle = useTogglePreapproval(partyId)
 
     return (

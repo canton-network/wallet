@@ -29,6 +29,10 @@ export type PreapprovalStatus = {
     kind: PreapprovalKind
     registryPartyId: PartyId
     instrumentId: string
+    /** A toggle to `enabled` executed and doesn't show yet. */
+    pending?: { enabled: boolean }
+    /** A toggle to `enabled` executed but didn't show in time. */
+    notVisible?: { enabled: boolean }
 } & (
     | { enabled: boolean; error?: undefined }
     | { error: string; enabled?: undefined }

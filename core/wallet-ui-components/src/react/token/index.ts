@@ -21,6 +21,13 @@ export type {
 } from './amulet-client.ts'
 export { AmuletProvider, type AmuletProviderProps } from './AmuletProvider.tsx'
 export {
+    createPreapprovalPending,
+    inMemoryPendingToggleStore,
+    type PendingToggles,
+    type PendingToggleStore,
+    type PreapprovalPending,
+} from './preapproval-pending.ts'
+export {
     formatInstrumentName,
     isAmuletId,
     preapprovalKey,

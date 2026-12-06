@@ -10,21 +10,11 @@ import {
 } from '@tanstack/react-query'
 import { useMemo } from 'react'
 
-import type { PreapprovalStatus } from './amulet-client.ts'
 import { useAmuletClient } from './AmuletContext.ts'
+import { PREAPPROVAL_POLL_INTERVAL_MS } from './preapproval-pending.ts'
 import { preapprovalRows, type PreapprovalRow } from './preapproval-rows.ts'
 import { tokenQueryKeys } from './query-keys.ts'
 import { useTokenContext } from './useTokenContext.ts'
-
-/** How often a row's status is read while a toggle waits to show. */
-export const PREAPPROVAL_POLL_INTERVAL_MS = 5_000
-
-/**
- * How long a toggle waits to show before the row says "Not visible yet".
- * The validator accepts an Amulet proposal in its automation, and scan
- * then lags the ledger.
- */
-export const PREAPPROVAL_VISIBILITY_TIMEOUT_MS = 3 * 60_000
 
 export interface PreapprovalRowsResult {
     rows: PreapprovalRow[]
@@ -68,9 +58,9 @@ export interface TogglePreapprovalArgs {
 }
 
 /**
- * Turns a row's preapproval on or off. It resolves once executed; the row
- * then shows "Updating…" until its status flips. The mutation stays in the
- * query client meanwhile, so the wait survives leaving the page.
+ * Turns a row's preapproval on or off. It resolves once executed; the client
+ * keeps the toggle until the status shows it, and the row says "Updating…"
+ * meanwhile.
  */
 export function useTogglePreapproval(partyId: PartyId | undefined) {
     const client = useAmuletClient()
@@ -78,9 +68,6 @@ export function useTogglePreapproval(partyId: PartyId | undefined) {
 
     return useMutation({
         mutationKey: tokenQueryKeys.amulet.toggle(partyId),
-        // Kept until the wait is over, after the page has gone.
-        gcTime:
-            PREAPPROVAL_VISIBILITY_TIMEOUT_MS + PREAPPROVAL_POLL_INTERVAL_MS,
         mutationFn: async ({ row, enabled }: TogglePreapprovalArgs) => {
             if (!client) throw new Error('The Amulet client is not ready')
             if (!partyId) throw new Error('No party to change')
@@ -93,11 +80,11 @@ export function useTogglePreapproval(partyId: PartyId | undefined) {
             await (enabled
                 ? client.amulet.preapproval.enable(params)
                 : client.amulet.preapproval.disable(params))
-            return { executedAt: Date.now() }
         },
-        onSuccess: () => {
+        // A failed toggle may have executed too.
+        onSettled: () => {
             void queryClient.invalidateQueries({
-                queryKey: tokenQueryKeys.amulet.preapprovals(partyId),
+                queryKey: tokenQueryKeys.amulet.preapprovals.forParty(partyId),
             })
         },
     })
@@ -114,29 +101,6 @@ export type PreapprovalRowState =
     /** Never shown as disabled: the state on the ledger is unknown. */
     | { state: 'error'; error: string }
 
-interface Toggle {
-    key: string
-    enabled: boolean
-    status: 'idle' | 'pending' | 'success' | 'error'
-    executedAt: number | undefined
-}
-
-/** The newest toggle of a row that hasn't shown yet, if it may still. */
-function waitingToggle(
-    toggle: Toggle | undefined,
-    status: PreapprovalStatus | undefined
-): Toggle | undefined {
-    return toggle?.status === 'success' &&
-        toggle.executedAt !== undefined &&
-        status?.enabled !== toggle.enabled
-        ? toggle
-        : undefined
-}
-
-const isWaiting = (toggle: Toggle | undefined, now: number) =>
-    toggle?.executedAt !== undefined &&
-    now < toggle.executedAt + PREAPPROVAL_VISIBILITY_TIMEOUT_MS
-
 export interface PreapprovalStatusesResult {
     stateOf(key: string): PreapprovalRowState
     /** Reads every row's status again. */
@@ -145,87 +109,67 @@ export interface PreapprovalStatusesResult {
 
 /**
  * Every row's status for `partyId`, in one query. While a toggle waits to
- * show, the query polls, and stops once the status flips or the wait times
- * out.
+ * show, the query polls; the client says when it has shown or timed out.
  */
 export function usePreapprovalStatuses(
-    partyId: PartyId | undefined
+    partyId: PartyId | undefined,
+    rows: readonly Pick<PreapprovalRow, 'key'>[]
 ): PreapprovalStatusesResult {
     const client = useAmuletClient()
-    const toggles = useMutationState({
-        filters: { mutationKey: tokenQueryKeys.amulet.toggle(partyId) },
-        select: (mutation): Toggle => {
-            const { variables, status, data } = mutation.state as {
-                variables: TogglePreapprovalArgs | undefined
-                status: Toggle['status']
-                data: { executedAt: number } | undefined
-            }
-            return {
-                key: variables?.row.key ?? '',
-                enabled: variables?.enabled ?? false,
-                status,
-                executedAt: data?.executedAt,
-            }
+    const toggling = useMutationState({
+        filters: {
+            mutationKey: tokenQueryKeys.amulet.toggle(partyId),
+            status: 'pending',
         },
+        select: (mutation) =>
+            mutation.state.variables as TogglePreapprovalArgs | undefined,
     })
-    // The mutation cache keeps them in the order they started.
-    const latestToggles = useMemo(
-        () => new Map(toggles.map((toggle) => [toggle.key, toggle])),
-        [toggles]
+    const rowKeys = useMemo(
+        () =>
+            rows
+                .map(({ key }) => key)
+                .sort()
+                .join('\n'),
+        [rows]
     )
 
     const query = useQuery({
-        queryKey: tokenQueryKeys.amulet.preapprovals(partyId),
+        queryKey: tokenQueryKeys.amulet.preapprovals.forRows(partyId, rowKeys),
         queryFn: () => {
             if (!client) throw new Error('The Amulet client is not ready')
             if (!partyId) throw new Error('No party to read')
             return client.amulet.preapproval.status(partyId)
         },
-        enabled: !!client && !!partyId,
-        refetchInterval: (current) => {
-            const statuses = current.state.data
-            const now = Date.now()
-            return Array.from(latestToggles.values()).some((toggle) =>
-                isWaiting(
-                    waitingToggle(
-                        toggle,
-                        statuses?.find(({ key }) => key === toggle.key)
-                    ),
-                    now
-                )
-            )
+        enabled: !!client && !!partyId && rowKeys !== '',
+        refetchInterval: (current) =>
+            current.state.data?.some(({ pending }) => pending)
                 ? PREAPPROVAL_POLL_INTERVAL_MS
-                : false
-        },
+                : false,
     })
-
-    // Each poll renders again, even with equal data, so a wait that has
-    // timed out shows.
-    const now = Math.max(Date.now(), query.dataUpdatedAt, query.errorUpdatedAt)
 
     return {
         stateOf(key) {
-            const toggle = latestToggles.get(key)
+            const toggle = toggling.find((args) => args?.row.key === key)
+            if (toggle) return { state: 'updating', enabled: toggle.enabled }
+            // A failed refetch keeps the old data, which may be out of date.
+            if (query.isError) {
+                return { state: 'error', error: query.error.message }
+            }
             const status = query.data?.find(
                 (candidate) => candidate.key === key
             )
-            if (toggle?.status === 'pending') {
-                return { state: 'updating', enabled: toggle.enabled }
-            }
-            const waiting = waitingToggle(toggle, status)
-            if (waiting && isWaiting(waiting, now)) {
-                return { state: 'updating', enabled: waiting.enabled }
-            }
-            if (waiting && status && status.error === undefined) {
-                return { state: 'not-visible', enabled: waiting.enabled }
-            }
-            if (!status) {
-                return query.isError
-                    ? { state: 'error', error: query.error.message }
-                    : { state: 'checking' }
-            }
+            if (!status) return { state: 'checking' }
             if (status.error !== undefined) {
                 return { state: 'error', error: status.error }
+            }
+            if (status.pending) {
+                return { state: 'updating', enabled: status.pending.enabled }
+            }
+            if (status.notVisible) {
+                return {
+                    state: 'not-visible',
+                    enabled: status.notVisible.enabled,
+                }
             }
             return { state: status.enabled ? 'enabled' : 'disabled' }
         },

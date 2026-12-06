@@ -49,7 +49,7 @@ export function PreapprovalsSection() {
         refresh,
     } = useWalletSdk()
     const { rows } = usePreapprovalRows()
-    const statuses = usePreapprovalStatuses(primaryParty)
+    const statuses = usePreapprovalStatuses(primaryParty, rows)
     const togglePreapprovalMutation = useTogglePreapproval(primaryParty)
 
     const toggle = (row: PreapprovalRow, enabled: boolean) =>
