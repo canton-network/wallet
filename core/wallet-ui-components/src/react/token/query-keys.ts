@@ -37,4 +37,15 @@ export const tokenQueryKeys = {
         forParty: (partyId: string | undefined) =>
             [...token, 'history', partyId] as const,
     },
+
+    amulet: {
+        all: [...token, 'amulet'] as const,
+        registryUrl: () => [...token, 'amulet', 'registryUrl'] as const,
+        isDevNet: () => [...token, 'amulet', 'isDevNet'] as const,
+        preapprovals: (partyId: string | undefined) =>
+            [...token, 'amulet', 'preapprovals', partyId] as const,
+        /** The mutation key of a party's preapproval toggles. */
+        toggle: (partyId: string | undefined) =>
+            [...token, 'amulet', 'toggle', partyId] as const,
+    },
 }

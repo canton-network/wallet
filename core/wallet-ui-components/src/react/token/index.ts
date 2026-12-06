@@ -12,6 +12,33 @@ export type {
     WithdrawAllocationParams,
 } from './client.ts'
 export { TokenProvider, type TokenProviderProps } from './TokenProvider.tsx'
+export type {
+    AmuletClient,
+    PreapprovalKind,
+    PreapprovalParams,
+    PreapprovalStatus,
+    TapParams,
+} from './amulet-client.ts'
+export { AmuletProvider, type AmuletProviderProps } from './AmuletProvider.tsx'
+export {
+    formatInstrumentName,
+    isAmuletId,
+    preapprovalKey,
+    preapprovalKind,
+    preapprovalRows,
+    type PreapprovalRow,
+} from './preapproval-rows.ts'
+export {
+    usePreapprovalRows,
+    usePreapprovalStatuses,
+    useTogglePreapproval,
+    type PreapprovalRowState,
+    type PreapprovalRowsResult,
+    type PreapprovalStatusesResult,
+    type TogglePreapprovalArgs,
+} from './usePreapprovals.ts'
+export { useIsDevNet } from './useIsDevNet.ts'
+export { useTap } from './useTap.ts'
 export type { TokenContextValue } from './TokenContext.ts'
 export { useTokenContext } from './useTokenContext.ts'
 export { tokenQueryKeys } from './query-keys.ts'
