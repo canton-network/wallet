@@ -165,7 +165,7 @@ describe('createTokenService', () => {
     let createAmuletSdk: Mock<() => Promise<AmuletSdk>>
     let utility: {
         operator: Mock<UtilityPreapprovals['operator']>
-        find: Mock<UtilityPreapprovals['find']>
+        list: Mock<UtilityPreapprovals['list']>
     }
 
     function service() {
@@ -232,7 +232,7 @@ describe('createTokenService', () => {
         createAmuletSdk = vi.fn(async () => amuletSdk as unknown as AmuletSdk)
         utility = {
             operator: vi.fn(async () => 'operator::1220'),
-            find: vi.fn(async () => null),
+            list: vi.fn(async () => []),
         }
         vi.spyOn(LedgerClient.prototype, 'getSynchronizerId').mockResolvedValue(
             'global::1220'
@@ -1263,6 +1263,7 @@ describe('createTokenService', () => {
                     kind: 'amulet',
                     registryPartyId: amulet.admin,
                     instrumentId: amulet.id,
+                    registryUrl: registryUrl.href,
                 })
             ).rejects.toThrow('does not belong to user')
             expect(createAmuletSdk).not.toHaveBeenCalled()
@@ -1291,19 +1292,26 @@ describe('createTokenService', () => {
             sdk.token.assets.mockResolvedValue([
                 { ...gold, id: 'Amulet', displayName: 'Amulet' },
             ])
-            const enable = (instrument: { admin: string; id: string }) =>
+            const enable = (
+                instrument: { admin: string; id: string },
+                url: URL
+            ) =>
                 tokenService.amulet.preapproval.enable({
                     partyId: wallet.partyId,
                     kind: 'amulet',
                     registryPartyId: instrument.admin,
                     instrumentId: instrument.id,
+                    registryUrl: url.href,
                 })
 
-            await expect(enable(amulet)).rejects.toThrow(
+            await expect(enable(amulet, registryUrl)).rejects.toThrow(
                 "is not in the network's registries"
             )
             await expect(
-                enable({ admin: gold.admin, id: 'Amulet' })
+                enable({ admin: gold.admin, id: 'Amulet' }, registryUrl)
+            ).rejects.toThrow("is not in the network's registries")
+            await expect(
+                enable({ admin: gold.admin, id: 'Amulet' }, gold.registryUrl)
             ).rejects.toThrow("isn't Amulet from the network's Amulet registry")
             expect(
                 amuletSdk.amulet.preapproval.command.create
@@ -1319,17 +1327,19 @@ describe('createTokenService', () => {
             ])
             // The SDK swallows a scan error as `undefined`.
             amuletSdk.amulet.preapproval.fetchQuick.mockResolvedValue(undefined)
-            utility.find.mockResolvedValue({
-                contractId: 'preapproval-1',
-                templateId: 'template',
-                synchronizerId: 'global::1220',
-                payload: {
-                    operator: 'operator::1220',
-                    receiver: wallet.partyId,
-                    instrumentAdmin: gold.admin,
-                    instrumentAllowances: [],
+            utility.list.mockResolvedValue([
+                {
+                    contractId: 'preapproval-1',
+                    templateId: 'template',
+                    synchronizerId: 'global::1220',
+                    payload: {
+                        operator: 'operator::1220',
+                        receiver: wallet.partyId,
+                        instrumentAdmin: gold.admin,
+                        instrumentAllowances: [],
+                    },
                 },
-            })
+            ])
 
             const rows = await tokenService.amulet.preapproval.status(
                 wallet.partyId
@@ -1345,6 +1355,7 @@ describe('createTokenService', () => {
                     key: 'gold::1220:GLD',
                     kind: 'utility',
                     enabled: true,
+                    coversOtherInstruments: true,
                 }),
             ])
         })

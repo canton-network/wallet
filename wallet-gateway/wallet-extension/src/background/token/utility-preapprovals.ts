@@ -3,8 +3,7 @@
 
 import {
     fetchUtilityOperator,
-    findUtilityPreapproval,
-    type UtilityPreapprovalArgs,
+    listUtilityPreapprovals,
     type UtilityPreapprovalContract,
 } from '@canton-network/core-token-standard-service'
 import type { PartyId } from '@canton-network/core-types'
@@ -16,15 +15,15 @@ import { createLedgerProvider } from './sdk.ts'
 export interface UtilityPreapprovals {
     /** The registry's operator party. */
     operator(registryUrl: string): Promise<PartyId>
-    /** The receiver's preapproval for the instrument, or `null`. */
-    find(
+    /** The receiver's utility preapprovals. */
+    list(
         ledger: { network: Network; accessToken: string },
-        args: UtilityPreapprovalArgs
-    ): Promise<UtilityPreapprovalContract | null>
+        receiver: PartyId
+    ): Promise<UtilityPreapprovalContract[]>
 }
 
 export const utilityPreapprovals: UtilityPreapprovals = {
     operator: fetchUtilityOperator,
-    find: (ledger, args) =>
-        findUtilityPreapproval(createLedgerProvider(ledger), args),
+    list: (ledger, receiver) =>
+        listUtilityPreapprovals(createLedgerProvider(ledger), receiver),
 }

@@ -50,7 +50,10 @@ export function usePreapprovalRows(): PreapprovalRowsResult {
 }
 
 export interface TogglePreapprovalArgs {
-    row: Pick<PreapprovalRow, 'key' | 'kind' | 'registryPartyId'> & {
+    row: Pick<
+        PreapprovalRow,
+        'key' | 'kind' | 'registryPartyId' | 'registryUrl'
+    > & {
         instrument: { id: string }
     }
     /** The state to move to. */
@@ -76,6 +79,7 @@ export function useTogglePreapproval(partyId: PartyId | undefined) {
                 kind: row.kind,
                 registryPartyId: row.registryPartyId,
                 instrumentId: row.instrument.id,
+                registryUrl: row.registryUrl,
             }
             await (enabled
                 ? client.amulet.preapproval.enable(params)

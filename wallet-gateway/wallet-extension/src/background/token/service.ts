@@ -7,6 +7,10 @@ import type {
     AllocationView,
 } from '@canton-network/core-token-standard'
 import {
+    amuletPreapprovalCancelCommand,
+    coversOtherInstruments,
+    findUtilityPreapproval,
+    readUtilityPreapprovals,
     type TransactionHistoryPage,
     utilityPreapprovalCreateCommand,
     utilityPreapprovalWithdrawCommand,
@@ -521,7 +525,10 @@ export function createTokenService({
         return writerOf(await signedIn(), partyId)
     }
 
-    async function writerOf(user: SignedIn, partyId: unknown): Promise<Writer> {
+    /** The extension session's network, which the store must be on too. */
+    async function sessionNetwork(
+        user: SignedIn
+    ): Promise<{ sessionId: string; network: Network }> {
         const session = await extensionSession(user)
         // The store takes the network, and so the wallets and the ledger,
         // from the first session with the user's token, which can be
@@ -532,10 +539,15 @@ export function createTokenService({
                 `The extension is connected to ${session.network}, but the wallet would use ${network.id}`
             )
         }
+        return { sessionId: session.id, network }
+    }
+
+    async function writerOf(user: SignedIn, partyId: unknown): Promise<Writer> {
+        const { sessionId, network } = await sessionNetwork(user)
         const writer = {
             ...user,
             store: onNetwork(user.store, network),
-            sessionId: session.id,
+            sessionId,
             network,
         }
         await assertOwner(writer, partyId)
@@ -1038,17 +1050,6 @@ export function createTokenService({
         })
     }
 
-    // A registry's operator party doesn't change.
-    const operators = new Map<string, PartyId>()
-
-    async function operatorOf(registryUrl: string): Promise<PartyId> {
-        const known = operators.get(registryUrl)
-        if (known) return known
-        const operator = await utilityPreapprovals.operator(registryUrl)
-        operators.set(registryUrl, operator)
-        return operator
-    }
-
     const kindOf = (asset: AssetBody, settings: AmuletSettings | undefined) =>
         preapprovalKind(
             { id: asset.id, registryUrl: asset.registryUrl.href },
@@ -1065,23 +1066,10 @@ export function createTokenService({
         return preapproval
     }
 
-    async function utilityPreapproval(
-        { network, context }: Pick<Writer, 'network' | 'context'>,
-        partyId: PartyId,
-        asset: AssetBody
-    ) {
-        const args = {
-            receiver: partyId,
-            operator: await operatorOf(asset.registryUrl.href),
-            instrumentAdmin: asset.admin,
-            instrumentId: asset.id,
-        }
-        const contract = await utilityPreapprovals.find(
-            { network, accessToken: context.accessToken },
-            args
-        )
-        return { args, contract }
-    }
+    const ledgerOf = ({ network, context }: Writer) => ({
+        network,
+        accessToken: context.accessToken,
+    })
 
     async function preapprovalStatus(
         partyId: PartyId
@@ -1093,45 +1081,71 @@ export function createTokenService({
             const { network, context } = writer
             const settings = await amuletSettings.forNetwork(network.id)
             const sdk = await sdkOn(network, context)
-            const assets = await sdk.token.assets()
-            // One Amulet preapproval covers the party, so it's read once.
-            let amuletEnabled: Promise<boolean> | undefined
-            const readAmulet = async () =>
-                (await amuletPreapproval(
-                    await amuletSdkOn(network, context, settings),
-                    partyId
-                )) !== null
-            const statuses = await Promise.all(
-                assets.map(async (asset): Promise<PreapprovalStatus> => {
-                    const kind = kindOf(asset, settings)
+            const assets = (await sdk.token.assets()).map((asset) => ({
+                asset,
+                kind: kindOf(asset, settings),
+            }))
+            const utilityAssets = assets
+                .filter(({ kind }) => kind === 'utility')
+                .map(({ asset }) => asset)
+            const [amuletEnabled, utilityReads] = await Promise.all([
+                assets.some(({ kind }) => kind === 'amulet')
+                    ? amuletSdkOn(network, context, settings)
+                          .then((amuletSdk) =>
+                              amuletPreapproval(amuletSdk, partyId)
+                          )
+                          .then(
+                              (preapproval) => ({
+                                  enabled: preapproval !== null,
+                              }),
+                              (cause: unknown) => ({ cause })
+                          )
+                    : undefined,
+                readUtilityPreapprovals(
+                    partyId,
+                    utilityAssets.map((asset) => ({
+                        registryUrl: asset.registryUrl.href,
+                        instrumentAdmin: asset.admin,
+                        instrumentId: asset.id,
+                    })),
+                    {
+                        list: () =>
+                            utilityPreapprovals.list(ledgerOf(writer), partyId),
+                        operator: utilityPreapprovals.operator,
+                    }
+                ),
+            ])
+            const statuses = assets.map(
+                ({ asset, kind }): PreapprovalStatus => {
                     const row = {
                         key: preapprovalKey(asset.admin, asset.id),
                         kind,
                         registryPartyId: asset.admin,
                         instrumentId: asset.id,
                     }
-                    try {
-                        const enabled =
-                            kind === 'amulet'
-                                ? await (amuletEnabled ??= readAmulet())
-                                : (
-                                      await utilityPreapproval(
-                                          writer,
-                                          partyId,
-                                          asset
-                                      )
-                                  ).contract !== null
-                        return { ...row, enabled }
-                    } catch (cause) {
-                        return {
-                            ...row,
-                            error: toError(
-                                cause,
-                                "Couldn't read the preapproval"
-                            ).message,
-                        }
+                    const errorOf = (cause: unknown) => ({
+                        ...row,
+                        error: toError(cause, "Couldn't read the preapproval")
+                            .message,
+                    })
+                    if (kind === 'amulet') {
+                        return amuletEnabled && 'enabled' in amuletEnabled
+                            ? { ...row, enabled: amuletEnabled.enabled }
+                            : errorOf(amuletEnabled?.cause)
                     }
-                })
+                    const read = utilityReads[utilityAssets.indexOf(asset)]!
+                    if (read.status === 'rejected') return errorOf(read.reason)
+                    const contract = read.value
+                    return {
+                        ...row,
+                        enabled: contract !== null,
+                        ...(contract &&
+                            coversOtherInstruments(
+                                contract.payload,
+                                asset.id
+                            ) && { coversOtherInstruments: true }),
+                    }
+                }
             )
             return await pendingTogglesOn(network.id).annotate(
                 partyId,
@@ -1146,6 +1160,38 @@ export function createTokenService({
         'amulet',
         'utility',
     ] satisfies PreapprovalKind[]
+
+    /**
+     * The instrument the page's row shows: listed by the network's registry
+     * at `registryUrl`, and by it only once.
+     */
+    async function preapprovalAsset(
+        sdk: TokenSdk,
+        { registryPartyId, instrumentId, registryUrl }: PreapprovalParams
+    ): Promise<AssetBody> {
+        // Messaging doesn't check types.
+        if (typeof registryUrl !== 'string' || registryUrl === '') {
+            throw new Error('A registry URL is required')
+        }
+        const wanted = normalizeRegistryUrl(registryUrl)
+        const matches = (await sdk.token.assets()).filter(
+            (asset) =>
+                asset.admin === registryPartyId &&
+                asset.id === instrumentId &&
+                normalizeRegistryUrl(asset.registryUrl.href) === wanted
+        )
+        if (matches.length === 0) {
+            throw new Error(
+                `Instrument ${instrumentId} of ${registryPartyId} is not in the network's registries at ${wanted}`
+            )
+        }
+        if (matches.length > 1) {
+            throw new Error(
+                `${wanted} lists instrument ${instrumentId} of ${registryPartyId} more than once`
+            )
+        }
+        return matches[0]!
+    }
 
     /**
      * Turns a preapproval on or off once the instrument is in the
@@ -1180,12 +1226,9 @@ export function createTokenService({
                     const { network, context } = writer
                     networkId = network.id
                     const settings = await amuletSettings.forNetwork(network.id)
-                    const asset = await findAsset(
+                    const asset = await preapprovalAsset(
                         await sdkOn(network, context),
-                        {
-                            admin: registryPartyId,
-                            id: instrumentId,
-                        }
+                        params
                     )
                     if (kindOf(asset, settings) !== kind) {
                         throw new Error(
@@ -1209,17 +1252,31 @@ export function createTokenService({
                                 })
                             return [create, []]
                         }
-                        if (!current) return null
-                        const [cancel, disclosedContracts] =
-                            await sdk.amulet.preapproval.command.cancel({
-                                parties: { receiver: partyId },
-                            })
-                        return cancel ? [cancel, disclosedContracts] : null
+                        return current
+                            ? [
+                                  amuletPreapprovalCancelCommand(
+                                      current.contract,
+                                      partyId
+                                  ),
+                                  [],
+                              ]
+                            : null
                     }
-                    const { args, contract } = await utilityPreapproval(
-                        writer,
-                        partyId,
-                        asset
+                    const args = {
+                        receiver: partyId,
+                        // Asked afresh: the registry is the network's own.
+                        operator: await utilityPreapprovals.operator(
+                            asset.registryUrl.href
+                        ),
+                        instrumentAdmin: asset.admin,
+                        instrumentId: asset.id,
+                    }
+                    const contract = findUtilityPreapproval(
+                        await utilityPreapprovals.list(
+                            ledgerOf(writer),
+                            partyId
+                        ),
+                        args
                     )
                     if (enabled) {
                         return contract
@@ -1230,6 +1287,7 @@ export function createTokenService({
                         ? [
                               utilityPreapprovalWithdrawCommand(
                                   contract,
+                                  asset.id,
                                   partyId
                               ),
                               [],
@@ -1265,13 +1323,21 @@ export function createTokenService({
         })
     }
 
+    /** The extension session's network and its Amulet settings. */
+    async function amuletSettingsOf(user: SignedIn) {
+        const { network } = await sessionNetwork(user)
+        return {
+            network,
+            settings: await amuletSettings.forNetwork(network.id),
+        }
+    }
+
     async function isDevNet(): Promise<boolean> {
         try {
-            const { context, store } = await signedIn()
-            const network = await store.getCurrentNetwork()
-            const settings = await amuletSettings.forNetwork(network.id)
+            const user = await signedIn()
+            const { network, settings } = await amuletSettingsOf(user)
             if (!settings) return false
-            const sdk = await amuletSdkOn(network, context, settings)
+            const sdk = await amuletSdkOn(network, user.context, settings)
             return await sdk.amulet.isDevNet()
         } catch (cause) {
             throw toError(cause, "Couldn't ask scan whether this is a DevNet")
@@ -1444,11 +1510,8 @@ export function createTokenService({
         },
         amulet: {
             async registryUrl() {
-                const networkId = await currentNetworkId()
-                return (
-                    (await amuletSettings.forNetwork(networkId))?.registryUrl ??
-                    null
-                )
+                const { settings } = await amuletSettingsOf(await signedIn())
+                return settings?.registryUrl ?? null
             },
             isDevNet,
             tap,

@@ -21,6 +21,8 @@ export interface PreapprovalParams {
     kind: PreapprovalKind
     registryPartyId: PartyId
     instrumentId: string
+    /** The registry the row shows, which lists the instrument. */
+    registryUrl: string
 }
 
 /** A row's status, or why it couldn't be read. */
@@ -33,6 +35,11 @@ export type PreapprovalStatus = {
     pending?: { enabled: boolean }
     /** A toggle to `enabled` executed but didn't show in time. */
     notVisible?: { enabled: boolean }
+    /**
+     * The utility preapproval covers other instruments of the registry too,
+     * so it isn't withdrawn for this one.
+     */
+    coversOtherInstruments?: boolean
 } & (
     | { enabled: boolean; error?: undefined }
     | { error: string; enabled?: undefined }

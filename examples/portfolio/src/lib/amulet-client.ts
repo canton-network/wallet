@@ -3,13 +3,18 @@
 
 import type { AbstractLedgerProvider } from '@canton-network/core-provider-ledger'
 import {
+    amuletPreapprovalCancelCommand,
+    coversOtherInstruments,
     fetchUtilityOperator,
     findUtilityPreapproval,
+    listUtilityPreapprovals,
+    readUtilityPreapprovals,
     utilityPreapprovalCreateCommand,
     utilityPreapprovalWithdrawCommand,
 } from '@canton-network/core-token-standard-service'
 import type { PartyId } from '@canton-network/core-types'
 import {
+    normalizeRegistryUrl,
     preapprovalKey,
     preapprovalKind,
     preapprovalRows,
@@ -17,7 +22,6 @@ import {
     type PreapprovalParams,
     type PreapprovalPending,
     type PreapprovalStatus,
-    type RegistryInstrument,
     type RegistryInstrumentsByAdmin,
 } from '@canton-network/core-wallet-ui-components/react/token'
 import * as dappSdk from '@canton-network/dapp-sdk'
@@ -25,6 +29,9 @@ import type { PreparedCommand } from '@canton-network/wallet-sdk'
 import { submitViaProvider } from '@lib/submit'
 
 import type { ReadyWalletSdk } from '../hooks/useWalletSdk.ts'
+
+const messageOf = (cause: unknown) =>
+    cause instanceof Error ? cause.message : String(cause)
 
 /**
  * The shared Amulet hooks' client: the wallet SDK for Amulet and the
@@ -44,17 +51,6 @@ export function createPortfolioAmuletClient({
     instruments: RegistryInstrumentsByAdmin
     pending: PreapprovalPending
 }): AmuletClient {
-    // A registry's operator party doesn't change.
-    const operators = new Map<string, PartyId>()
-
-    const operatorOf = async (registryUrl: string) => {
-        const known = operators.get(registryUrl)
-        if (known) return known
-        const operator = await fetchUtilityOperator(registryUrl)
-        operators.set(registryUrl, operator)
-        return operator
-    }
-
     const ledger = () => {
         const provider = dappSdk.getConnectedProvider()
         if (!provider) throw new Error('Dapp provider is not available')
@@ -71,89 +67,137 @@ export function createPortfolioAmuletClient({
         return preapproval
     }
 
-    const utilityPreapproval = async (
-        partyId: PartyId,
-        instrument: RegistryInstrument
-    ) => {
-        const args = {
-            receiver: partyId,
-            operator: await operatorOf(instrument.registryUrl),
-            instrumentAdmin: instrument.admin,
-            instrumentId: instrument.id,
-        }
-        return { args, contract: await findUtilityPreapproval(ledger(), args) }
-    }
-
+    /** The instrument the row shows, listed once by its registry. */
     const instrumentOf = ({
         registryPartyId,
         instrumentId,
+        registryUrl,
     }: PreapprovalParams) => {
-        const instrument = instruments
-            .get(registryPartyId)
-            ?.find(({ id }) => id === instrumentId)
-        if (!instrument) {
+        const wanted = normalizeRegistryUrl(registryUrl)
+        const matches = (instruments.get(registryPartyId) ?? []).filter(
+            (instrument) =>
+                instrument.id === instrumentId &&
+                normalizeRegistryUrl(instrument.registryUrl) === wanted
+        )
+        if (matches.length !== 1) {
             throw new Error(
-                `Instrument ${instrumentId} of ${registryPartyId} is not in the configured registries`
+                matches.length === 0
+                    ? `Instrument ${instrumentId} of ${registryPartyId} is not in the configured registry ${wanted}`
+                    : `${wanted} lists instrument ${instrumentId} of ${registryPartyId} more than once`
             )
         }
-        return instrument
+        return matches[0]!
+    }
+
+    /** The command that moves the row to `enabled`, or `null` if it is there. */
+    const commandFor = async (
+        params: PreapprovalParams,
+        enabled: boolean
+    ): Promise<PreparedCommand | null> => {
+        const { partyId } = params
+        const instrument = instrumentOf(params)
+        if (preapprovalKind(instrument, amuletRegistryUrl) === 'amulet') {
+            const current = await amuletPreapproval(partyId)
+            if (enabled) {
+                if (current) return null
+                const create = await sdk.amulet.preapproval.command.create({
+                    parties: { receiver: partyId },
+                })
+                return [create, []]
+            }
+            return current
+                ? [
+                      amuletPreapprovalCancelCommand(current.contract, partyId),
+                      [],
+                  ]
+                : null
+        }
+        const args = {
+            receiver: partyId,
+            operator: await fetchUtilityOperator(instrument.registryUrl),
+            instrumentAdmin: instrument.admin,
+            instrumentId: instrument.id,
+        }
+        const contract = findUtilityPreapproval(
+            await listUtilityPreapprovals(ledger(), partyId),
+            args
+        )
+        if (enabled) {
+            return contract ? null : [utilityPreapprovalCreateCommand(args), []]
+        }
+        return contract
+            ? [
+                  utilityPreapprovalWithdrawCommand(
+                      contract,
+                      instrument.id,
+                      partyId
+                  ),
+                  [],
+              ]
+            : null
     }
 
     const toggle =
         (enabled: boolean) =>
         async (params: PreapprovalParams): Promise<void> => {
-            const submit = async (
-                command: PreparedCommand | null,
-                partyId: PartyId
-            ) => {
-                if (!command) return
-                await submitViaProvider(command, partyId)
-                await pending.record(
-                    partyId,
-                    preapprovalKey(params.registryPartyId, params.instrumentId),
-                    enabled
-                )
-            }
-            const { partyId } = params
-            const instrument = instrumentOf(params)
-            if (preapprovalKind(instrument, amuletRegistryUrl) === 'amulet') {
-                const current = await amuletPreapproval(partyId)
-                if (enabled) {
-                    if (current) return
-                    const create = await sdk.amulet.preapproval.command.create({
-                        parties: { receiver: partyId },
-                    })
-                    return submit([create, []], partyId)
-                }
-                if (!current) return
-                const [cancel, disclosedContracts] =
-                    await sdk.amulet.preapproval.command.cancel({
-                        parties: { receiver: partyId },
-                    })
-                return submit(
-                    cancel ? [cancel, [...disclosedContracts]] : null,
-                    partyId
-                )
-            }
-            const { args, contract } = await utilityPreapproval(
-                partyId,
-                instrument
-            )
-            if (enabled) {
-                return submit(
-                    contract
-                        ? null
-                        : [utilityPreapprovalCreateCommand(args), []],
-                    partyId
-                )
-            }
-            return submit(
-                contract
-                    ? [utilityPreapprovalWithdrawCommand(contract, partyId), []]
-                    : null,
-                partyId
+            const command = await commandFor(params, enabled)
+            if (!command) return
+            await submitViaProvider(command, params.partyId)
+            await pending.record(
+                params.partyId,
+                preapprovalKey(params.registryPartyId, params.instrumentId),
+                enabled
             )
         }
+
+    async function status(partyId: PartyId): Promise<PreapprovalStatus[]> {
+        const rows = preapprovalRows(instruments, amuletRegistryUrl)
+        const utilityRows = rows.filter(({ kind }) => kind === 'utility')
+        const [amuletEnabled, utilityReads] = await Promise.all([
+            rows.some(({ kind }) => kind === 'amulet')
+                ? amuletPreapproval(partyId).then(
+                      (preapproval) => ({ enabled: preapproval !== null }),
+                      (cause: unknown) => ({ error: messageOf(cause) })
+                  )
+                : undefined,
+            readUtilityPreapprovals(
+                partyId,
+                utilityRows.map((row) => ({
+                    registryUrl: row.registryUrl,
+                    instrumentAdmin: row.registryPartyId,
+                    instrumentId: row.instrument.id,
+                })),
+                {
+                    list: () => listUtilityPreapprovals(ledger(), partyId),
+                    operator: fetchUtilityOperator,
+                }
+            ),
+        ])
+        const statuses = rows.map((row): PreapprovalStatus => {
+            const status = {
+                key: row.key,
+                kind: row.kind,
+                registryPartyId: row.registryPartyId,
+                instrumentId: row.instrument.id,
+            }
+            if (row.kind === 'amulet') return { ...status, ...amuletEnabled! }
+            const read = utilityReads[utilityRows.indexOf(row)]!
+            if (read.status === 'rejected') {
+                return { ...status, error: messageOf(read.reason) }
+            }
+            const contract = read.value
+            return {
+                ...status,
+                enabled: contract !== null,
+                ...(contract &&
+                    coversOtherInstruments(
+                        contract.payload,
+                        row.instrument.id
+                    ) && { coversOtherInstruments: true }),
+            }
+        })
+        return pending.annotate(partyId, statuses)
+    }
 
     return {
         amulet: {
@@ -166,46 +210,7 @@ export function createPortfolioAmuletClient({
                 )
             },
             preapproval: {
-                async status(partyId) {
-                    // One Amulet preapproval covers the party.
-                    let amuletEnabled: Promise<boolean> | undefined
-                    const statuses = await Promise.all(
-                        preapprovalRows(instruments, amuletRegistryUrl).map(
-                            async (row): Promise<PreapprovalStatus> => {
-                                const status = {
-                                    key: row.key,
-                                    kind: row.kind,
-                                    registryPartyId: row.registryPartyId,
-                                    instrumentId: row.instrument.id,
-                                }
-                                try {
-                                    const enabled =
-                                        row.kind === 'amulet'
-                                            ? await (amuletEnabled ??=
-                                                  amuletPreapproval(
-                                                      partyId
-                                                  ).then((p) => p !== null))
-                                            : (
-                                                  await utilityPreapproval(
-                                                      partyId,
-                                                      row.instrument
-                                                  )
-                                              ).contract !== null
-                                    return { ...status, enabled }
-                                } catch (cause) {
-                                    return {
-                                        ...status,
-                                        error:
-                                            cause instanceof Error
-                                                ? cause.message
-                                                : String(cause),
-                                    }
-                                }
-                            }
-                        )
-                    )
-                    return pending.annotate(partyId, statuses)
-                },
+                status,
                 enable: toggle(true),
                 disable: toggle(false),
             },
