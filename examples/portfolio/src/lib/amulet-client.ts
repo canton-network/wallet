@@ -3,7 +3,6 @@
 
 import type { AbstractLedgerProvider } from '@canton-network/core-provider-ledger'
 import {
-    amuletPreapprovalCancelCommand,
     coversOtherInstruments,
     fetchUtilityOperator,
     findUtilityPreapproval,
@@ -105,12 +104,12 @@ export function createPortfolioAmuletClient({
                 })
                 return [create, []]
             }
-            return current
-                ? [
-                      amuletPreapprovalCancelCommand(current.contract, partyId),
-                      [],
-                  ]
-                : null
+            if (!current) return null
+            const [cancel, disclosed] =
+                await sdk.amulet.preapproval.command.cancel({
+                    parties: { receiver: partyId },
+                })
+            return cancel ? [cancel, [...disclosed]] : null
         }
         const args = {
             receiver: partyId,

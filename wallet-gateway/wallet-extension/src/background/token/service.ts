@@ -7,7 +7,6 @@ import type {
     AllocationView,
 } from '@canton-network/core-token-standard'
 import {
-    amuletPreapprovalCancelCommand,
     coversOtherInstruments,
     findUtilityPreapproval,
     readUtilityPreapprovals,
@@ -1277,15 +1276,12 @@ export function createTokenService({
                                 })
                             return [create, []]
                         }
-                        return current
-                            ? [
-                                  amuletPreapprovalCancelCommand(
-                                      current.contract,
-                                      partyId
-                                  ),
-                                  [],
-                              ]
-                            : none()
+                        if (!current) return none()
+                        const [cancel, disclosed] =
+                            await sdk.amulet.preapproval.command.cancel({
+                                parties: { receiver: partyId },
+                            })
+                        return cancel ? [cancel, [...disclosed]] : none()
                     }
                     const args = {
                         receiver: partyId,
