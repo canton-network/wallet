@@ -86,15 +86,15 @@ export function useTogglePreapproval(partyId: PartyId | undefined) {
                 ? client.amulet.preapproval.enable(params)
                 : client.amulet.preapproval.disable(params))
         },
-        // A failed toggle may have executed too. The toggle stays pending
-        // until the status read that starts now arrives, so that the row
-        // never shows the status from before the write.
+        // A failed toggle may have executed too. The status from before the
+        // write is dropped, also for a page that isn't showing it now, and
+        // the toggle stays pending until the read that starts now arrives.
         onSettled: () => {
             void queryClient.invalidateQueries({
                 queryKey: tokenQueryKeys.holdings.forParty(partyId),
             })
             void refreshTransactionHistory(queryClient)
-            return queryClient.invalidateQueries({
+            return queryClient.resetQueries({
                 queryKey: tokenQueryKeys.amulet.preapprovals.forParty(partyId),
             })
         },
@@ -155,11 +155,14 @@ export function usePreapprovalStatuses(
             return client.amulet.preapproval.status(partyId)
         },
         enabled: !!client && !!partyId && rowKeys !== '',
-        // Until the last pending toggle's wait is over, even when the
-        // data is from before a failed read.
+        // Until one read after the last pending toggle's wait is over, so
+        // that read says "Not visible yet". Bounded even when the data is
+        // from before a failed read.
         refetchInterval: (current) =>
             current.state.data?.some(
-                ({ pending }) => pending && Date.now() < pending.deadline
+                ({ pending }) =>
+                    pending &&
+                    Date.now() < pending.deadline + PREAPPROVAL_POLL_INTERVAL_MS
             )
                 ? PREAPPROVAL_POLL_INTERVAL_MS
                 : false,
@@ -179,7 +182,9 @@ export function usePreapprovalStatuses(
             if (!status) return { state: 'checking' }
             // A failed read while a toggle waits keeps the row updating.
             if (status.pending) {
-                return { state: 'updating', enabled: status.pending.enabled }
+                return Date.now() < status.pending.deadline
+                    ? { state: 'updating', enabled: status.pending.enabled }
+                    : { state: 'not-visible', enabled: status.pending.enabled }
             }
             if (status.error !== undefined) {
                 return { state: 'error', error: status.error }

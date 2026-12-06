@@ -1221,6 +1221,12 @@ export function createTokenService({
             const { partyId, kind, registryPartyId, instrumentId } =
                 paramsOf(params)
             let recorded: { networkId: string; key: string } | undefined
+            // Already in the wanted state, so nothing is submitted.
+            let unchanged = false
+            const none = () => {
+                unchanged = true
+                return null
+            }
             try {
                 await writeCommand(partyId, async (writer) => {
                     // Messaging doesn't check types.
@@ -1243,17 +1249,19 @@ export function createTokenService({
                         )
                     }
                     // Before the write, so that a page that reads meanwhile,
-                    // or opens after, waits for it. A lost record only costs
-                    // the row its "Updating…".
+                    // or opens after, waits for it. A failed save stops the
+                    // write before anything is submitted.
                     const key = preapprovalKey(
                         asset.registryUrl.href,
                         asset.admin,
                         asset.id
                     )
                     recorded = { networkId: network.id, key }
-                    await pendingTogglesOn(network.id)
-                        .record(partyId, key, enabled)
-                        .catch(() => {})
+                    await pendingTogglesOn(network.id).record(
+                        partyId,
+                        key,
+                        enabled
+                    )
                     if (kind === 'amulet') {
                         const sdk = await amuletSdkOn(
                             network,
@@ -1262,7 +1270,7 @@ export function createTokenService({
                         )
                         const current = await amuletPreapproval(sdk, partyId)
                         if (enabled) {
-                            if (current) return null
+                            if (current) return none()
                             const create =
                                 await sdk.amulet.preapproval.command.create({
                                     parties: { receiver: partyId },
@@ -1277,7 +1285,7 @@ export function createTokenService({
                                   ),
                                   [],
                               ]
-                            : null
+                            : none()
                     }
                     const args = {
                         receiver: partyId,
@@ -1297,7 +1305,7 @@ export function createTokenService({
                     )
                     if (enabled) {
                         return contract
-                            ? null
+                            ? none()
                             : [utilityPreapprovalCreateCommand(args), []]
                     }
                     return contract
@@ -1309,8 +1317,13 @@ export function createTokenService({
                               ),
                               [],
                           ]
-                        : null
+                        : none()
                 })
+                if (unchanged && recorded) {
+                    await pendingTogglesOn(recorded.networkId)
+                        .forget(partyId, recorded.key)
+                        .catch(() => {})
+                }
             } catch (cause) {
                 if (recorded && isNotSubmitted(cause)) {
                     await pendingTogglesOn(recorded.networkId)
@@ -1322,13 +1335,14 @@ export function createTokenService({
         }
 
     async function tap(params: TapParams): Promise<void> {
-        const { partyId, amount } = paramsOf(params)
+        const { partyId, amount: rawAmount } = paramsOf(params)
+        // The forms trim it too.
+        const amount = typeof rawAmount === 'string' ? rawAmount.trim() : ''
         await writeCommand(partyId, async ({ network, context }) => {
             // Messaging doesn't check types.
-            const amountError =
-                typeof amount === 'string'
-                    ? tapAmountError(amount)
-                    : 'Amount is required'
+            const amountError = amount
+                ? tapAmountError(amount)
+                : 'Amount is required'
             if (amountError) throw new Error(amountError)
             const sdk = await amuletSdkOn(network, context)
             if (!(await sdk.amulet.isDevNet())) {
