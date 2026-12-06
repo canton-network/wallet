@@ -193,7 +193,8 @@ export async function readUtilityPreapprovals(
     }
 ): Promise<PromiseSettledResult<UtilityPreapprovalContract | null>[]> {
     if (rows.length === 0) return []
-    const contracts = list()
+    // In a promise, so that a list that throws fails the rows alone.
+    const contracts = Promise.resolve().then(list)
     const operators = new Map<string, Promise<PartyId>>()
     const operatorOf = (registryUrl: string) => {
         const origin = new URL(registryUrl).origin
