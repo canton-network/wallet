@@ -6,7 +6,11 @@ import type {
     AllocationRequestView,
     AllocationView,
 } from '@canton-network/core-token-standard'
-import type { TransactionHistoryPage } from '@canton-network/core-token-standard-service'
+import {
+    type TransactionHistoryPage,
+    utilityPreapprovalCreateCommand,
+    utilityPreapprovalWithdrawCommand,
+} from '@canton-network/core-token-standard-service'
 import type { PrettyContract } from '@canton-network/core-tx-parser'
 import type { PartyId } from '@canton-network/core-types'
 import type { AuthContext } from '@canton-network/core-wallet-auth'
@@ -20,8 +24,14 @@ import {
     type CreateAllocationParams,
     type CreateTransferParams,
     normalizeRegistryUrl,
+    type PreapprovalKind,
+    preapprovalKey,
+    preapprovalKind,
+    type PreapprovalParams,
+    type PreapprovalStatus,
     type RegistryInstrument,
     resolveTransferVersion,
+    type TapParams,
     type TransactionHistoryPageParams,
     type TransferChoiceParams,
     type WithdrawAllocationParams,
@@ -35,6 +45,7 @@ import { notSubmittedError } from '@/shared/transfer-errors.ts'
 import type { AuthContextStore } from '../auth-context.ts'
 import type { PrepareExecuteParams } from '../controllers/dapp/rpc-gen/typings.ts'
 import type { TransactionSubmitter } from '../controllers/user/transactions.ts'
+import type { AmuletSettings, AmuletStore } from '../store/amulet.ts'
 import type { ExtensionStore, WalletStore } from '../store/index.ts'
 import { defaultRegistryUrls, type RegistryStore } from '../store/registries.ts'
 import { prepareTransaction } from '../transactions/prepare.ts'
@@ -42,7 +53,13 @@ import { actingParty, submitTransaction } from '../transactions/submit.ts'
 import { TX_APPROVAL_TIMEOUT_MS } from '../tx-approval.ts'
 import type { HistoryPageRequest } from './history.ts'
 import { registryAdmin, registryInstruments } from './instruments.ts'
-import type { TokenSdk, TokenSdkConfig } from './sdk.ts'
+import type {
+    AmuletSdk,
+    AmuletSdkConfig,
+    TokenSdk,
+    TokenSdkConfig,
+} from './sdk.ts'
+import type { UtilityPreapprovals } from './utility-preapprovals.ts'
 
 /** The SDK's holdings parameters, without `continueUntilCompletion`. */
 export type ListHoldingsParams = {
@@ -211,6 +228,31 @@ export type TokenService = {
             }
         }
     }
+    /**
+     * Amulet and transfer preapprovals, for the network's Amulet settings
+     * and registries. A network without Amulet settings has no Amulet
+     * features. The writes have the transfer choices' errors, and resolve
+     * once executed, not once scan or the ledger read shows the change.
+     */
+    amulet: {
+        /** The current network's Amulet registry, or `null` without settings. */
+        registryUrl(): Promise<string | null>
+        /** Whether scan says the current network is a DevNet. */
+        isDevNet(): Promise<boolean>
+        /** Taps Amulet for `partyId`, on a DevNet only. */
+        tap(params: TapParams): Promise<void>
+        preapproval: {
+            /**
+             * Every instrument's preapproval for `partyId`. A row whose read
+             * fails carries its error, and the other rows are still read.
+             */
+            status(partyId: PartyId): Promise<PreapprovalStatus[]>
+            /** Does nothing when the preapproval is already there. */
+            enable(params: PreapprovalParams): Promise<void>
+            /** Does nothing when there is no preapproval. */
+            disable(params: PreapprovalParams): Promise<void>
+        }
+    }
 }
 
 export interface TokenServiceDeps {
@@ -225,6 +267,10 @@ export interface TokenServiceDeps {
     fetchHistoryPage: (
         request: HistoryPageRequest
     ) => Promise<TransactionHistoryPage>
+    amuletSettings: AmuletStore
+    /** `createAmuletSdk`. Tests pass a fake. */
+    createAmuletSdk: (config: AmuletSdkConfig) => Promise<AmuletSdk>
+    utilityPreapprovals: UtilityPreapprovals
 }
 
 /**
@@ -376,6 +422,9 @@ export function createTokenService({
     createSdk,
     submitter,
     fetchHistoryPage,
+    amuletSettings,
+    createAmuletSdk,
+    utilityPreapprovals,
 }: TokenServiceDeps): TokenService {
     // The transactions a `submit` is signing or executing, or a cleanup is
     // removing. A worker stop ends those calls too, so a set lost with the
@@ -923,16 +972,250 @@ export function createTokenService({
         instrumentId: CreateTransferParams['instrumentId'],
         build: (sdk: TokenSdk, asset: AssetBody) => Promise<PreparedCommand>
     ): Promise<void> {
-        const [writer, transactionId] = await beforeSigning(async () => {
-            const writer = await writerFor(partyId)
+        await writeCommand(partyId, async (writer) => {
             const sdk = await sdkOn(writer.network, writer.context)
-            const command = await build(sdk, await findAsset(sdk, instrumentId))
+            return build(sdk, await findAsset(sdk, instrumentId))
+        })
+    }
+
+    /**
+     * Builds a command as `partyId`, then prepares, signs and executes it.
+     * Nothing is submitted when `build` resolves to `null`.
+     */
+    async function writeCommand(
+        partyId: PartyId,
+        build: (writer: Writer) => Promise<PreparedCommand | null>
+    ): Promise<void> {
+        const prepared = await beforeSigning(async () => {
+            const writer = await writerFor(partyId)
+            const command = await build(writer)
+            if (!command) return undefined
             return [
                 writer,
                 await prepareCommand(writer, partyId, command),
             ] as const
         })
-        await signAndExecute(writer, transactionId)
+        if (prepared) await signAndExecute(...prepared)
+    }
+
+    /** The Amulet SDK for the network. Throws without Amulet settings. */
+    async function amuletSdkOn(
+        network: Network,
+        context: AuthContext,
+        settings?: AmuletSettings
+    ): Promise<AmuletSdk> {
+        const amulet = settings ?? (await amuletSettings.forNetwork(network.id))
+        if (!amulet) {
+            throw new Error(`Amulet isn't set up for ${network.id}`)
+        }
+        return createAmuletSdk({
+            network,
+            accessToken: context.accessToken,
+            amulet,
+        })
+    }
+
+    // A registry's operator party doesn't change.
+    const operators = new Map<string, PartyId>()
+
+    async function operatorOf(registryUrl: string): Promise<PartyId> {
+        const known = operators.get(registryUrl)
+        if (known) return known
+        const operator = await utilityPreapprovals.operator(registryUrl)
+        operators.set(registryUrl, operator)
+        return operator
+    }
+
+    const kindOf = (asset: AssetBody, settings: AmuletSettings | undefined) =>
+        preapprovalKind(
+            { id: asset.id, registryUrl: asset.registryUrl.href },
+            settings?.registryUrl
+        )
+
+    /** `null` when scan has none; rejects when scan can't say. */
+    async function amuletPreapproval(sdk: AmuletSdk, partyId: PartyId) {
+        const preapproval = await sdk.amulet.preapproval.fetchQuick(partyId)
+        // The SDK swallows scan's other errors as `undefined`.
+        if (preapproval === undefined) {
+            throw new Error("Couldn't read the Amulet preapproval from scan")
+        }
+        return preapproval
+    }
+
+    async function utilityPreapproval(
+        { network, context }: Pick<Writer, 'network' | 'context'>,
+        partyId: PartyId,
+        asset: AssetBody
+    ) {
+        const args = {
+            receiver: partyId,
+            operator: await operatorOf(asset.registryUrl.href),
+            instrumentAdmin: asset.admin,
+            instrumentId: asset.id,
+        }
+        const contract = await utilityPreapprovals.find(
+            { network, accessToken: context.accessToken },
+            args
+        )
+        return { args, contract }
+    }
+
+    async function preapprovalStatus(
+        partyId: PartyId
+    ): Promise<PreapprovalStatus[]> {
+        try {
+            // As for the writes: the ownership check and the reads use the
+            // extension session's network.
+            const writer = await writerFor(partyId)
+            const { network, context } = writer
+            const settings = await amuletSettings.forNetwork(network.id)
+            const sdk = await sdkOn(network, context)
+            const assets = await sdk.token.assets()
+            // One Amulet preapproval covers the party, so it's read once.
+            let amuletEnabled: Promise<boolean> | undefined
+            const readAmulet = async () =>
+                (await amuletPreapproval(
+                    await amuletSdkOn(network, context, settings),
+                    partyId
+                )) !== null
+            return await Promise.all(
+                assets.map(async (asset): Promise<PreapprovalStatus> => {
+                    const kind = kindOf(asset, settings)
+                    const row = {
+                        key: preapprovalKey(asset.admin, asset.id),
+                        kind,
+                        registryPartyId: asset.admin,
+                        instrumentId: asset.id,
+                    }
+                    try {
+                        const enabled =
+                            kind === 'amulet'
+                                ? await (amuletEnabled ??= readAmulet())
+                                : (
+                                      await utilityPreapproval(
+                                          writer,
+                                          partyId,
+                                          asset
+                                      )
+                                  ).contract !== null
+                        return { ...row, enabled }
+                    } catch (cause) {
+                        return {
+                            ...row,
+                            error: toError(
+                                cause,
+                                "Couldn't read the preapproval"
+                            ).message,
+                        }
+                    }
+                })
+            )
+        } catch (cause) {
+            throw toError(cause, "Couldn't read the preapprovals")
+        }
+    }
+
+    const PREAPPROVAL_KINDS: readonly unknown[] = [
+        'amulet',
+        'utility',
+    ] satisfies PreapprovalKind[]
+
+    /**
+     * Turns a preapproval on or off once the instrument is in the
+     * network's registries, of the kind the page says.
+     */
+    const writePreapproval =
+        (enabled: boolean) =>
+        async (params: PreapprovalParams): Promise<void> => {
+            const { partyId, kind, registryPartyId, instrumentId } =
+                paramsOf(params)
+            await writeCommand(partyId, async (writer) => {
+                // Messaging doesn't check types.
+                if (!PREAPPROVAL_KINDS.includes(kind)) {
+                    throw new Error(
+                        'The preapproval kind must be amulet or utility'
+                    )
+                }
+                const { network, context } = writer
+                const settings = await amuletSettings.forNetwork(network.id)
+                const asset = await findAsset(await sdkOn(network, context), {
+                    admin: registryPartyId,
+                    id: instrumentId,
+                })
+                if (kindOf(asset, settings) !== kind) {
+                    throw new Error(
+                        kind === 'amulet'
+                            ? `Instrument ${instrumentId} of ${registryPartyId} isn't Amulet from the network's Amulet registry`
+                            : `Instrument ${instrumentId} of ${registryPartyId} is Amulet, which the validator preapproves`
+                    )
+                }
+                if (kind === 'amulet') {
+                    const sdk = await amuletSdkOn(network, context, settings)
+                    const current = await amuletPreapproval(sdk, partyId)
+                    if (enabled) {
+                        if (current) return null
+                        const create =
+                            await sdk.amulet.preapproval.command.create({
+                                parties: { receiver: partyId },
+                            })
+                        return [create, []]
+                    }
+                    if (!current) return null
+                    const [cancel, disclosedContracts] =
+                        await sdk.amulet.preapproval.command.cancel({
+                            parties: { receiver: partyId },
+                        })
+                    return cancel ? [cancel, disclosedContracts] : null
+                }
+                const { args, contract } = await utilityPreapproval(
+                    writer,
+                    partyId,
+                    asset
+                )
+                if (enabled) {
+                    return contract
+                        ? null
+                        : [utilityPreapprovalCreateCommand(args), []]
+                }
+                return contract
+                    ? [utilityPreapprovalWithdrawCommand(contract, partyId), []]
+                    : null
+            })
+        }
+
+    /** A positive decimal, as the SDK's `Decimal` reads it. */
+    const isPositiveDecimal = (amount: unknown): amount is string =>
+        typeof amount === 'string' &&
+        /^\d+(\.\d+)?$/.test(amount) &&
+        Number(amount) > 0
+
+    async function tap(params: TapParams): Promise<void> {
+        const { partyId, amount } = paramsOf(params)
+        await writeCommand(partyId, async ({ network, context }) => {
+            if (!isPositiveDecimal(amount)) {
+                throw new Error('The amount must be a positive decimal')
+            }
+            const sdk = await amuletSdkOn(network, context)
+            if (!(await sdk.amulet.isDevNet())) {
+                throw new Error(
+                    `${network.id} isn't a DevNet, so it has no tap`
+                )
+            }
+            return sdk.amulet.tap(partyId, amount)
+        })
+    }
+
+    async function isDevNet(): Promise<boolean> {
+        try {
+            const { context, store } = await signedIn()
+            const network = await store.getCurrentNetwork()
+            const settings = await amuletSettings.forNetwork(network.id)
+            if (!settings) return false
+            const sdk = await amuletSdkOn(network, context, settings)
+            return await sdk.amulet.isDevNet()
+        } catch (cause) {
+            throw toError(cause, "Couldn't ask scan whether this is a DevNet")
+        }
     }
 
     const exercise =
@@ -1097,6 +1380,22 @@ export function createTokenService({
                         return sdk.token.v2.transfer.pending(partyId)
                     },
                 },
+            },
+        },
+        amulet: {
+            async registryUrl() {
+                const networkId = await currentNetworkId()
+                return (
+                    (await amuletSettings.forNetwork(networkId))?.registryUrl ??
+                    null
+                )
+            },
+            isDevNet,
+            tap,
+            preapproval: {
+                status: preapprovalStatus,
+                enable: writePreapproval(true),
+                disable: writePreapproval(false),
             },
         },
     }
