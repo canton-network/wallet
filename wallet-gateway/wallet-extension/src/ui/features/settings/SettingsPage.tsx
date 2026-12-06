@@ -7,6 +7,7 @@ import {
     useIsDevNet,
     usePreapprovalRows,
     usePreapprovalStatuses,
+    tapAmountError,
     useTap,
     useTogglePreapproval,
     type PreapprovalRow,
@@ -212,10 +213,6 @@ function PreapprovalSwitch({
     )
 }
 
-/** A positive decimal, as the background accepts it. */
-const isPositiveDecimal = (amount: string) =>
-    /^\d+(\.\d+)?$/.test(amount) && Number(amount) > 0
-
 function DevNetTapSection({ partyId }: { partyId: string }) {
     const isDevNet = useIsDevNet()
     const { rows } = usePreapprovalRows()
@@ -228,7 +225,8 @@ function DevNetTapSection({ partyId }: { partyId: string }) {
     const symbol =
         rows.find((row) => row.kind === 'amulet')?.instrument.symbol ?? 'Amulet'
     const trimmed = amount.trim()
-    const invalid = !isPositiveDecimal(trimmed)
+    const amountError = tapAmountError(trimmed)
+    const invalid = amountError !== undefined
 
     const submit = (event: SubmitEvent<HTMLFormElement>) => {
         event.preventDefault()
@@ -271,9 +269,7 @@ function DevNetTapSection({ partyId }: { partyId: string }) {
                             setTapped(undefined)
                         }}
                         error={invalid}
-                        helperText={
-                            invalid ? 'Enter a positive amount' : undefined
-                        }
+                        helperText={amountError}
                         disabled={tap.isPending}
                         slotProps={{
                             htmlInput: { inputMode: 'decimal' },

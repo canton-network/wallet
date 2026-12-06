@@ -91,7 +91,7 @@ export {
     resolveTransferVersion,
     type TransferVersionResult,
 } from './transfer-version.ts'
-export { transferAmountError } from './transfer-amount.ts'
+export { tapAmountError, transferAmountError } from './transfer-amount.ts'
 export {
     FILTER_LABEL_BY_FILTER,
     createTransactionHistoryEntries,

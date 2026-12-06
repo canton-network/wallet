@@ -1,7 +1,10 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { useTap } from '@canton-network/core-wallet-ui-components/react/token'
+import {
+    tapAmountError,
+    useTap,
+} from '@canton-network/core-wallet-ui-components/react/token'
 import { CopyableIdentifier } from '@components/copyable-identifier'
 import { PillButton } from '@components/ui/PillButton'
 import { useConnection } from '@contexts/ConnectionContext'
@@ -31,10 +34,10 @@ interface DevNetTapDialogProps {
 const amountValidator = z
     .string()
     .trim()
-    .min(1, 'Amount is required')
-    .refine((value) => {
-        return Number(value) > 0
-    }, 'Amount must be a positive number')
+    .superRefine((value, ctx) => {
+        const message = tapAmountError(value)
+        if (message) ctx.addIssue({ code: 'custom', message })
+    })
 
 const defaultValues = {
     amount: '100',

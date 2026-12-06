@@ -37,6 +37,7 @@ import {
     type PreapprovalStatus,
     type RegistryInstrument,
     resolveTransferVersion,
+    tapAmountError,
     type TapParams,
     type TransactionHistoryPageParams,
     type TransferChoiceParams,
@@ -1301,18 +1302,15 @@ export function createTokenService({
             await record()
         }
 
-    /** A positive decimal, as the SDK's `Decimal` reads it. */
-    const isPositiveDecimal = (amount: unknown): amount is string =>
-        typeof amount === 'string' &&
-        /^\d+(\.\d+)?$/.test(amount) &&
-        Number(amount) > 0
-
     async function tap(params: TapParams): Promise<void> {
         const { partyId, amount } = paramsOf(params)
         await writeCommand(partyId, async ({ network, context }) => {
-            if (!isPositiveDecimal(amount)) {
-                throw new Error('The amount must be a positive decimal')
-            }
+            // Messaging doesn't check types.
+            const amountError =
+                typeof amount === 'string'
+                    ? tapAmountError(amount)
+                    : 'Amount is required'
+            if (amountError) throw new Error(amountError)
             const sdk = await amuletSdkOn(network, context)
             if (!(await sdk.amulet.isDevNet())) {
                 throw new Error(
