@@ -1,13 +1,18 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { TokenProvider } from '@canton-network/core-wallet-ui-components/react/token'
+import {
+    AmuletProvider,
+    TokenProvider,
+} from '@canton-network/core-wallet-ui-components/react/token'
+import { usePortfolioConfig } from '@contexts/PortfolioConfigContext'
 import { useInstruments } from '@hooks/useInstruments'
 import {
     useReachableRegistryUrls,
     useRegistryUrls,
 } from '@hooks/useRegistryUrls'
 import { useWalletSdk } from '@hooks/useWalletSdk'
+import { createPortfolioAmuletClient } from '@lib/amulet-client'
 import { createPortfolioTokenClient } from '@lib/token-client'
 import { useMemo, type ReactNode } from 'react'
 
@@ -27,6 +32,19 @@ export function PortfolioTokenProvider({ children }: { children: ReactNode }) {
             }),
         [sdk, registryUrls, reachableRegistryUrls, instruments]
     )
+    const {
+        amulet: { registry: amuletRegistryUrl },
+    } = usePortfolioConfig()
+    const amuletClient = useMemo(
+        () =>
+            sdk &&
+            createPortfolioAmuletClient({
+                sdk,
+                amuletRegistryUrl,
+                instruments,
+            }),
+        [sdk, amuletRegistryUrl, instruments]
+    )
     const clientError = useMemo(
         () => (error ? new Error(error) : null),
         [error]
@@ -39,7 +57,7 @@ export function PortfolioTokenProvider({ children }: { children: ReactNode }) {
             isLoading={isLoading}
             error={clientError}
         >
-            {children}
+            <AmuletProvider client={amuletClient}>{children}</AmuletProvider>
         </TokenProvider>
     )
 }

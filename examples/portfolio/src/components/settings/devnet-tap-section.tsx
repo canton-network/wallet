@@ -1,8 +1,8 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import { useIsDevNet } from '@canton-network/core-wallet-ui-components/react/token'
 import { PillButton } from '@components/ui/PillButton'
-import { useIsDevNet } from '@hooks/useIsDevNet'
 import { Box, Paper, Typography } from '@mui/material'
 import { useState } from 'react'
 

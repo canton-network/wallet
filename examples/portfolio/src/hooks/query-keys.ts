@@ -53,35 +53,6 @@ export const queryKeys = {
                     party,
                 ] as const,
         },
-        preapprovals: {
-            all: [...walletConnection, 'preapprovals'] as const,
-            status: ({
-                party,
-                kind,
-                registryPartyId,
-                instrumentId,
-            }: {
-                party: string | undefined
-                kind: string
-                registryPartyId: string
-                instrumentId: string
-            }) =>
-                [
-                    ...walletConnection,
-                    'preapprovals',
-                    'status',
-                    party,
-                    kind,
-                    registryPartyId,
-                    instrumentId,
-                ] as const,
-        },
-    },
-
-    isDevNet: {
-        forValidator: (validatorUrl: string) =>
-            ['isDevNet', validatorUrl] as const,
-        all: ['isDevNet'] as const,
     },
 
     instruments: {
@@ -97,12 +68,6 @@ export const queryKeys = {
     registryInfo: {
         all: ['registryInfo'] as const,
         forRegistry: (url: string) => ['registryInfo', url] as const,
-    },
-
-    utilityOperators: {
-        all: ['utilityOperators'] as const,
-        forRegistry: (registryPartyId: string, registryUrl: string) =>
-            ['utilityOperators', registryPartyId, registryUrl] as const,
     },
 }
 
