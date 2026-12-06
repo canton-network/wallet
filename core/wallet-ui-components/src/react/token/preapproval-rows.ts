@@ -18,8 +18,15 @@ export interface PreapprovalRow {
     instrument: RegistryInstrument
 }
 
-export const preapprovalKey = (registryPartyId: string, instrumentId: string) =>
-    `${registryPartyId}:${instrumentId}`
+/**
+ * A row's identity: the registry that lists it, normalised, then the
+ * instrument. Throws on an invalid registry URL.
+ */
+export const preapprovalKey = (
+    registryUrl: string,
+    registryPartyId: string,
+    instrumentId: string
+) => `${normalizeRegistryUrl(registryUrl)}#${registryPartyId}:${instrumentId}`
 
 /**
  * Amulet only when it comes from the network's Amulet registry: another
@@ -56,7 +63,11 @@ export function preapprovalRows(
     return Array.from(instruments.values())
         .flat()
         .map((instrument): PreapprovalRow => ({
-            key: preapprovalKey(instrument.admin, instrument.id),
+            key: preapprovalKey(
+                instrument.registryUrl,
+                instrument.admin,
+                instrument.id
+            ),
             kind: preapprovalKind(instrument, amuletRegistryUrl),
             registryPartyId: instrument.admin,
             registryUrl: instrument.registryUrl,

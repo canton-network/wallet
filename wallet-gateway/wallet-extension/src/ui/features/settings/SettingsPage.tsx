@@ -74,12 +74,18 @@ function PreapprovalsSection({ partyId }: { partyId: string }) {
 
             {toggle.isError &&
                 (isNotSubmitted(toggle.error) ? (
-                    <Alert severity="error" sx={{ mb: 1 }}>
+                    <Alert
+                        severity="error"
+                        sx={{ mb: 1, overflowWrap: 'anywhere' }}
+                    >
                         Couldn't change the preapproval, nothing was submitted.{' '}
                         {toggle.error.message}
                     </Alert>
                 ) : (
-                    <Alert severity="warning" sx={{ mb: 1 }}>
+                    <Alert
+                        severity="warning"
+                        sx={{ mb: 1, overflowWrap: 'anywhere' }}
+                    >
                         The change may have executed, its outcome is unknown.
                         The row's status shows it once the network does.{' '}
                         {toggle.error.message}
@@ -119,6 +125,7 @@ function PreapprovalsSection({ partyId }: { partyId: string }) {
                             key={row.key}
                             row={row}
                             amuletIsSetUp={amuletRegistryUrl !== null}
+                            readFailed={statuses.isError}
                             state={statuses.stateOf(row.key)}
                             busy={toggle.isPending}
                             onToggle={(enabled) =>
@@ -136,6 +143,7 @@ function PreapprovalsSection({ partyId }: { partyId: string }) {
 function PreapprovalRowItem({
     row,
     amuletIsSetUp,
+    readFailed,
     state,
     busy,
     onToggle,
@@ -143,6 +151,8 @@ function PreapprovalRowItem({
 }: {
     row: PreapprovalRow
     amuletIsSetUp: boolean
+    /** The whole status read failed, not this row's alone. */
+    readFailed: boolean
     state: PreapprovalRowState
     /** Another toggle is under way. */
     busy: boolean
@@ -150,10 +160,13 @@ function PreapprovalRowItem({
     onRetry: () => void
 }) {
     const name = formatInstrumentName(row.instrument)
-    // Without Amulet settings, Amulet is read as a utility instrument, which
-    // only fails when it isn't one.
+    // Without Amulet settings, Amulet is read as a utility instrument, whose
+    // own read only fails when it isn't one.
     const notSetUp =
-        !amuletIsSetUp && isAmuletId(row.instrument) && state.state === 'error'
+        !amuletIsSetUp &&
+        isAmuletId(row.instrument) &&
+        state.state === 'error' &&
+        !readFailed
     const sharedContract =
         state.state === 'enabled' && state.coversOtherInstruments
 

@@ -145,7 +145,11 @@ export function createPortfolioAmuletClient({
             await submitViaProvider(command, params.partyId)
             await pending.record(
                 params.partyId,
-                preapprovalKey(params.registryPartyId, params.instrumentId),
+                preapprovalKey(
+                    params.registryUrl,
+                    params.registryPartyId,
+                    params.instrumentId
+                ),
                 enabled
             )
         }

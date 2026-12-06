@@ -31,6 +31,7 @@ import {
     normalizeRegistryUrl,
     type PendingToggles,
     type PreapprovalKind,
+    type PreapprovalPending,
     preapprovalKey,
     preapprovalKind,
     type PreapprovalParams,
@@ -132,26 +133,36 @@ const reviewNetworks = {
         storage.removeItem(reviewNetworkKey(transactionId)).catch(() => {}),
 }
 
-// The preapproval toggles that executed, or may have, and that the status
-// reads don't show yet, by network and party. Session storage outlives the
-// popup and a worker restart.
+// The preapproval toggles that started and that the status reads don't
+// show yet, by network and party. Session storage outlives the popup and a
+// worker restart.
 const pendingTogglesKey = (networkId: string, partyId: string) =>
     `session:preapprovalToggles:${networkId}:${partyId}` as const
 
-const pendingTogglesOn = (networkId: string) =>
-    createPreapprovalPending({
-        get: async (partyId) =>
-            (await storage.getItem<PendingToggles>(
-                pendingTogglesKey(networkId, partyId)
-            )) ?? {},
-        set: (partyId, toggles) =>
-            Object.keys(toggles).length === 0
-                ? storage.removeItem(pendingTogglesKey(networkId, partyId))
-                : storage.setItem(
-                      pendingTogglesKey(networkId, partyId),
-                      toggles
-                  ),
-    })
+// One per network, shared by the reads and the writes, so that their
+// updates of the stored toggles run one at a time.
+const pendingByNetwork = new Map<string, PreapprovalPending>()
+
+function pendingTogglesOn(networkId: string): PreapprovalPending {
+    let pending = pendingByNetwork.get(networkId)
+    if (!pending) {
+        pending = createPreapprovalPending({
+            get: async (partyId) =>
+                (await storage.getItem<PendingToggles>(
+                    pendingTogglesKey(networkId, partyId)
+                )) ?? {},
+            set: (partyId, toggles) =>
+                Object.keys(toggles).length === 0
+                    ? storage.removeItem(pendingTogglesKey(networkId, partyId))
+                    : storage.setItem(
+                          pendingTogglesKey(networkId, partyId),
+                          toggles
+                      ),
+        })
+        pendingByNetwork.set(networkId, pending)
+    }
+    return pending
+}
 
 /**
  * The token API for the extension pages, with the SDK's nesting. The SDK
@@ -1119,7 +1130,11 @@ export function createTokenService({
             const statuses = assets.map(
                 ({ asset, kind }): PreapprovalStatus => {
                     const row = {
-                        key: preapprovalKey(asset.admin, asset.id),
+                        key: preapprovalKey(
+                            asset.registryUrl.href,
+                            asset.admin,
+                            asset.id
+                        ),
                         kind,
                         registryPartyId: asset.admin,
                         instrumentId: asset.id,
@@ -1196,26 +1211,16 @@ export function createTokenService({
 
     /**
      * Turns a preapproval on or off once the instrument is in the
-     * network's registries, of the kind the page says. Once it executed, or
-     * may have, the status says it is pending until a read shows it.
+     * network's registries, of the kind the page says. From before it is
+     * prepared, the status says it is pending until a read shows it, unless
+     * it turns out not to have been submitted.
      */
     const writePreapproval =
         (enabled: boolean) =>
         async (params: PreapprovalParams): Promise<void> => {
             const { partyId, kind, registryPartyId, instrumentId } =
                 paramsOf(params)
-            let networkId: string | undefined
-            const record = async () => {
-                if (!networkId) return
-                // A lost record only costs the row its "Updating…".
-                await pendingTogglesOn(networkId)
-                    .record(
-                        partyId,
-                        preapprovalKey(registryPartyId, instrumentId),
-                        enabled
-                    )
-                    .catch(() => {})
-            }
+            let recorded: { networkId: string; key: string } | undefined
             try {
                 await writeCommand(partyId, async (writer) => {
                     // Messaging doesn't check types.
@@ -1225,7 +1230,6 @@ export function createTokenService({
                         )
                     }
                     const { network, context } = writer
-                    networkId = network.id
                     const settings = await amuletSettings.forNetwork(network.id)
                     const asset = await preapprovalAsset(
                         await sdkOn(network, context),
@@ -1238,6 +1242,18 @@ export function createTokenService({
                                 : `Instrument ${instrumentId} of ${registryPartyId} is Amulet, which the validator preapproves`
                         )
                     }
+                    // Before the write, so that a page that reads meanwhile,
+                    // or opens after, waits for it. A lost record only costs
+                    // the row its "Updating…".
+                    const key = preapprovalKey(
+                        asset.registryUrl.href,
+                        asset.admin,
+                        asset.id
+                    )
+                    recorded = { networkId: network.id, key }
+                    await pendingTogglesOn(network.id)
+                        .record(partyId, key, enabled)
+                        .catch(() => {})
                     if (kind === 'amulet') {
                         const sdk = await amuletSdkOn(
                             network,
@@ -1296,10 +1312,13 @@ export function createTokenService({
                         : null
                 })
             } catch (cause) {
-                if (!isNotSubmitted(cause)) await record()
+                if (recorded && isNotSubmitted(cause)) {
+                    await pendingTogglesOn(recorded.networkId)
+                        .forget(partyId, recorded.key)
+                        .catch(() => {})
+                }
                 throw cause
             }
-            await record()
         }
 
     async function tap(params: TapParams): Promise<void> {

@@ -25,6 +25,9 @@ export function useTap(partyId: PartyId | undefined) {
                 queryKey: tokenQueryKeys.holdings.forParty(partyId),
             })
             void refreshTransactionHistory(queryClient)
+            void queryClient.invalidateQueries({
+                queryKey: tokenQueryKeys.amulet.preapprovals.forParty(partyId),
+            })
         },
     })
 }

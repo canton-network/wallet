@@ -1347,12 +1347,12 @@ describe('createTokenService', () => {
 
             expect(rows).toEqual([
                 expect.objectContaining({
-                    key: 'dso::1220:Amulet',
+                    key: 'http://scan.localhost:4000#dso::1220:Amulet',
                     kind: 'amulet',
                     error: expect.stringContaining('scan'),
                 }),
                 expect.objectContaining({
-                    key: 'gold::1220:GLD',
+                    key: 'https://gold.example#gold::1220:GLD',
                     kind: 'utility',
                     enabled: true,
                     coversOtherInstruments: true,

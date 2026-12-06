@@ -13,7 +13,7 @@ export const PREAPPROVAL_POLL_INTERVAL_MS = 5_000
  */
 export const PREAPPROVAL_VISIBILITY_TIMEOUT_MS = 3 * 60_000
 
-/** A toggle to `enabled` that executed at `executedAt` and hasn't shown yet. */
+/** A toggle to `enabled` that started at `executedAt` and hasn't shown yet. */
 export interface PendingToggle {
     enabled: boolean
     executedAt: number
@@ -38,17 +38,20 @@ export function inMemoryPendingToggleStore(): PendingToggleStore {
 }
 
 export interface PreapprovalPending {
-    /** Records a toggle that executed, or may have, at `now`. */
+    /** Records a toggle that started executing at `now`. */
     record(
         partyId: string,
         rowKey: string,
         enabled: boolean,
         now?: number
     ): Promise<void>
+    /** Drops a row's toggle, as when it wasn't submitted. */
+    forget(partyId: string, rowKey: string): Promise<void>
     /**
-     * Marks each status whose toggle hasn't shown yet as `pending`, or
-     * once the wait is over, as `notVisible` a single time. A read that
-     * shows the toggle retires it; a failed read keeps it.
+     * Marks each status whose toggle hasn't shown yet as `pending` until
+     * the wait is over, then as `notVisible` a single time. A read that
+     * shows the toggle retires it. A failed read keeps it, and is pending
+     * too until the wait is over.
      */
     annotate(
         partyId: string,
@@ -59,40 +62,63 @@ export interface PreapprovalPending {
 
 /**
  * The toggles that executed but that the status reads don't show yet, kept
- * by the client so that the wait outlives the page.
+ * by the client so that the wait outlives the page. Its steps run one at a
+ * time, so that a read's removals and a toggle's additions don't overwrite
+ * each other: keep one instance per store.
  */
 export function createPreapprovalPending(
     store: PendingToggleStore
 ): PreapprovalPending {
+    let queue: Promise<unknown> = Promise.resolve()
+    const serially = <T>(step: () => Promise<T>): Promise<T> => {
+        const result = queue.then(step)
+        queue = result.catch(() => {})
+        return result
+    }
+
     return {
-        async record(partyId, rowKey, enabled, now = Date.now()) {
-            const toggles = await store.get(partyId)
-            await store.set(partyId, {
-                ...toggles,
-                [rowKey]: { enabled, executedAt: now },
-            })
-        },
-        async annotate(partyId, statuses, now = Date.now()) {
-            const toggles = await store.get(partyId)
-            const kept: PendingToggles = { ...toggles }
-            const annotated = statuses.map((status): PreapprovalStatus => {
-                const toggle = toggles[status.key]
-                if (!toggle || status.error !== undefined) return status
-                delete kept[status.key]
-                if (status.enabled === toggle.enabled) return status
-                if (
-                    now <
-                    toggle.executedAt + PREAPPROVAL_VISIBILITY_TIMEOUT_MS
-                ) {
-                    kept[status.key] = toggle
-                    return { ...status, pending: { enabled: toggle.enabled } }
+        record: (partyId, rowKey, enabled, now = Date.now()) =>
+            serially(async () => {
+                const toggles = await store.get(partyId)
+                await store.set(partyId, {
+                    ...toggles,
+                    [rowKey]: { enabled, executedAt: now },
+                })
+            }),
+        forget: (partyId, rowKey) =>
+            serially(async () => {
+                const { [rowKey]: forgotten, ...kept } =
+                    await store.get(partyId)
+                if (forgotten) await store.set(partyId, kept)
+            }),
+        annotate: (partyId, statuses, now = Date.now()) =>
+            serially(async () => {
+                const toggles = await store.get(partyId)
+                const kept: PendingToggles = { ...toggles }
+                const annotated = statuses.map((status): PreapprovalStatus => {
+                    const toggle = toggles[status.key]
+                    if (!toggle) return status
+                    const deadline =
+                        toggle.executedAt + PREAPPROVAL_VISIBILITY_TIMEOUT_MS
+                    const pending = { enabled: toggle.enabled, deadline }
+                    if (status.error !== undefined) {
+                        return now < deadline ? { ...status, pending } : status
+                    }
+                    delete kept[status.key]
+                    if (status.enabled === toggle.enabled) return status
+                    if (now < deadline) {
+                        kept[status.key] = toggle
+                        return { ...status, pending }
+                    }
+                    return {
+                        ...status,
+                        notVisible: { enabled: toggle.enabled },
+                    }
+                })
+                if (Object.keys(kept).length !== Object.keys(toggles).length) {
+                    await store.set(partyId, kept)
                 }
-                return { ...status, notVisible: { enabled: toggle.enabled } }
-            })
-            if (Object.keys(kept).length !== Object.keys(toggles).length) {
-                await store.set(partyId, kept)
-            }
-            return annotated
-        },
+                return annotated
+            }),
     }
 }

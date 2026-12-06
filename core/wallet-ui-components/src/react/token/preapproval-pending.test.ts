@@ -30,16 +30,23 @@ describe('annotate', () => {
         // elsewhere reads as it is.
         await pending.record(party, key, true, 0)
         expect(await pending.annotate(party, read(false), 1)).toEqual([
-            { ...row, enabled: false, pending: { enabled: true } },
+            {
+                ...row,
+                enabled: false,
+                pending: { enabled: true, deadline: late },
+            },
         ])
         expect(await pending.annotate(party, read(true), 2)).toEqual(read(true))
         expect(await pending.annotate(party, read(false), 3)).toEqual(
             read(false)
         )
 
-        // A failed read keeps it; once the wait is over it is not visible
-        // once, then the reads are plain again.
+        // A failed read keeps it, pending until the wait is over; then it
+        // is not visible once, and the reads are plain again.
         await pending.record(party, key, true, 0)
+        expect(await pending.annotate(party, failed, 1)).toEqual([
+            { ...failed[0], pending: { enabled: true, deadline: late } },
+        ])
         expect(await pending.annotate(party, failed, late)).toEqual(failed)
         expect(await pending.annotate(party, read(false), late)).toEqual([
             { ...row, enabled: false, notVisible: { enabled: true } },

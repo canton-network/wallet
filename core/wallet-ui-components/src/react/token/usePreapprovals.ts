@@ -15,6 +15,7 @@ import { PREAPPROVAL_POLL_INTERVAL_MS } from './preapproval-pending.ts'
 import { preapprovalRows, type PreapprovalRow } from './preapproval-rows.ts'
 import { tokenQueryKeys } from './query-keys.ts'
 import { useTokenContext } from './useTokenContext.ts'
+import { refreshTransactionHistory } from './useTransactionHistory.ts'
 
 export interface PreapprovalRowsResult {
     rows: PreapprovalRow[]
@@ -61,9 +62,9 @@ export interface TogglePreapprovalArgs {
 }
 
 /**
- * Turns a row's preapproval on or off. It resolves once executed; the client
- * keeps the toggle until the status shows it, and the row says "Updating…"
- * meanwhile.
+ * Turns a row's preapproval on or off. It resolves once executed and the
+ * status is read again; the client keeps the toggle until the status shows
+ * it, and the row says "Updating…" meanwhile.
  */
 export function useTogglePreapproval(partyId: PartyId | undefined) {
     const client = useAmuletClient()
@@ -85,9 +86,15 @@ export function useTogglePreapproval(partyId: PartyId | undefined) {
                 ? client.amulet.preapproval.enable(params)
                 : client.amulet.preapproval.disable(params))
         },
-        // A failed toggle may have executed too.
+        // A failed toggle may have executed too. The toggle stays pending
+        // until the status read that starts now arrives, so that the row
+        // never shows the status from before the write.
         onSettled: () => {
             void queryClient.invalidateQueries({
+                queryKey: tokenQueryKeys.holdings.forParty(partyId),
+            })
+            void refreshTransactionHistory(queryClient)
+            return queryClient.invalidateQueries({
                 queryKey: tokenQueryKeys.amulet.preapprovals.forParty(partyId),
             })
         },
@@ -108,6 +115,8 @@ export type PreapprovalRowState =
 
 export interface PreapprovalStatusesResult {
     stateOf(key: string): PreapprovalRowState
+    /** The whole read failed, so every row is in error. */
+    isError: boolean
     /** Reads every row's status again. */
     refetch(): void
 }
@@ -146,8 +155,12 @@ export function usePreapprovalStatuses(
             return client.amulet.preapproval.status(partyId)
         },
         enabled: !!client && !!partyId && rowKeys !== '',
+        // Until the last pending toggle's wait is over, even when the
+        // data is from before a failed read.
         refetchInterval: (current) =>
-            current.state.data?.some(({ pending }) => pending)
+            current.state.data?.some(
+                ({ pending }) => pending && Date.now() < pending.deadline
+            )
                 ? PREAPPROVAL_POLL_INTERVAL_MS
                 : false,
     })
@@ -164,11 +177,12 @@ export function usePreapprovalStatuses(
                 (candidate) => candidate.key === key
             )
             if (!status) return { state: 'checking' }
-            if (status.error !== undefined) {
-                return { state: 'error', error: status.error }
-            }
+            // A failed read while a toggle waits keeps the row updating.
             if (status.pending) {
                 return { state: 'updating', enabled: status.pending.enabled }
+            }
+            if (status.error !== undefined) {
+                return { state: 'error', error: status.error }
             }
             if (status.notVisible) {
                 return {
@@ -183,6 +197,7 @@ export function usePreapprovalStatuses(
                   }
                 : { state: 'disabled' }
         },
+        isError: query.isError,
         refetch: () => void query.refetch(),
     }
 }
