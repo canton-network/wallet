@@ -34,6 +34,7 @@ const NAV_ITEMS = [
     { to: '/allocations', label: 'Allocations' },
     { to: '/history', label: 'Transaction history' },
     { to: '/registries', label: 'Registries' },
+    { to: '/settings', label: 'Settings' },
 ] as const
 
 /**
