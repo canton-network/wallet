@@ -42,7 +42,7 @@ const suites: Suite[] = [
     },
     {
         name: 'portfolio',
-        project: '@canton-network/example-portfolio',
+        project: '@canton-network/e2e-portfolio',
         environments: [
             { network: 'devnet', instance: 'localnet' },
             { network: 'mainnet', instance: 'localnet' },
