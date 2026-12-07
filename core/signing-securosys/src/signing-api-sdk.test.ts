@@ -327,11 +327,6 @@ describe('SigningAPIClient', () => {
 
         await client.createKey({
             name: 'ska-key',
-            id: 'caller-id',
-            algorithm: 'EC',
-            curveOid: '1.3.132.0.10',
-            attributes: { decrypt: true },
-            policy: { keyStatus: { blocked: true } },
         })
 
         const body = JSON.parse(initFor('/v1/key').body as string)

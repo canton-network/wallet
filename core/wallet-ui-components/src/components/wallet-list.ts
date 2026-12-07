@@ -1,12 +1,14 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import { WalletType } from '@canton-network/core-types'
 import type { Wallet } from '@canton-network/core-wallet-user-rpc-client'
 import { css, html } from 'lit'
 import { customElement, property } from 'lit/decorators.js'
 
 import { BaseElement } from '../internal/base-element.ts'
 import { isWalletEditable, partitionWallets } from '../logic/parties.ts'
+import type { SigningProviderOption } from '../signing-providers.ts'
 import './wallet-card.ts'
 
 /**
@@ -24,6 +26,11 @@ class WgWalletList extends BaseElement {
     @property({ type: Boolean }) accessor loading = false
     /** Wallets of this signing provider can't be edited */
     @property() accessor nonEditableSigningProviderId = ''
+    /** Where the wallets run, passed on to the cards */
+    @property() accessor walletType: WalletType = WalletType.Remote
+    /** The signing providers, passed on to the cards to show their names */
+    @property({ type: Array })
+    accessor signingProviders: SigningProviderOption[] = []
 
     static styles = [
         BaseElement.styles,
@@ -54,6 +61,8 @@ class WgWalletList extends BaseElement {
                         <div class="col-md-6 col-lg-4">
                             <wg-wallet-card
                                 .wallet=${wallet}
+                                .walletType=${this.walletType}
+                                .signingProviders=${this.signingProviders}
                                 ?loading=${this.loading}
                             ></wg-wallet-card>
                         </div>
@@ -67,6 +76,8 @@ class WgWalletList extends BaseElement {
                         <div class="col-md-6 col-lg-4">
                             <wg-wallet-card
                                 .wallet=${wallet}
+                                .walletType=${this.walletType}
+                                .signingProviders=${this.signingProviders}
                                 verified
                                 .editable=${isWalletEditable(
                                     wallet,

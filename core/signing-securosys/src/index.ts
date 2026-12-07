@@ -65,6 +65,7 @@ export default class SecurosysSigningDriver implements SigningDriverInterface<'s
 
     public partyMode = PartyMode.EXTERNAL
     public signingProvider = SECUROSYS_SIGNING_PROVIDER
+    public label = 'Securosys'
     public requiredClaims = ['sub'] as const
 
     public controller = ({ sub }: ClaimsFor<'sub'>) =>
@@ -259,10 +260,7 @@ export default class SecurosysSigningDriver implements SigningDriverInterface<'s
                 params: CreateKeyParams
             ): Promise<CreateKeyResult> => {
                 try {
-                    const key = await this.client.createKey({
-                        ...params,
-                        userIdentifier: sub,
-                    })
+                    const key = await this.client.createKey(params)
                     return {
                         id: key.id,
                         name: key.name,

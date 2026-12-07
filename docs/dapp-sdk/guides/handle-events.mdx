@@ -4,7 +4,7 @@ description: 'Subscribe to connection, account, and transaction events, and clea
 ---
 
 The dApp SDK emits events so your UI can stay in sync with the wallet's state. Subscribe
-with the `on*` functions and always unsubscribe with the matching `off*` function when your
+with the `on*` functions and always unsubscribe with the matching `removeOn*` function when your
 component unmounts.
 
 For the full list of events and their payloads, see the
@@ -21,7 +21,7 @@ const handler = (status) => {
 
 sdk.onStatusChanged(handler)
 // Later:
-sdk.offStatusChanged(handler)
+sdk.removeOnStatusChanged(handler)
 ```
 
 ## React to account changes
@@ -59,7 +59,7 @@ const handler = (status) => setConnected(status.connection.isConnected)
 sdk.onStatusChanged(handler)
 
 // On unmount:
-sdk.offStatusChanged(handler)
+sdk.removeOnStatusChanged(handler)
 ```
 
 ## Next steps

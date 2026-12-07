@@ -176,15 +176,27 @@ export const isSpliceMessage = (message: unknown): message is SpliceMessage => {
 /**
  * SDK types
  */
+
+/**
+ * Where a wallet runs: a remote Wallet Gateway or the browser extension.
+ * A const object rather than an enum, so the plain strings stay assignable.
+ */
+export const WalletType = {
+    Remote: 'remote',
+    Extension: 'extension',
+} as const
+
+export type WalletType = (typeof WalletType)[keyof typeof WalletType]
+
 export const DiscoverResult = z.discriminatedUnion('walletType', [
     z.object({
-        walletType: z.literal('extension'),
+        walletType: z.literal(WalletType.Extension),
         /** Matches {@link ProviderId} from discovery (e.g. `browser:canton`) for session restore. */
         providerId: z.string().optional(),
         url: z.optional(z.never()),
     }),
     z.object({
-        walletType: z.literal('remote'),
+        walletType: z.literal(WalletType.Remote),
         url: z.url(),
     }),
 ])

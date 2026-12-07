@@ -34,6 +34,7 @@ export * from './windows/wallet-picker.ts'
 export * from './windows/popup.ts'
 
 export * from './date-time.ts'
+export * from './signing-providers.ts'
 export * from './handle-errors.ts'
 export * from './routing.ts'
 export { chevronLeftIcon } from './icons/index.ts'

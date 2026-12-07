@@ -48,9 +48,6 @@
         },
         {
             "path": "../../core/ledger-client-types"
-        },
-        {
-            "path": "../../core/wallet-test-utils"
         }
     ]
 }

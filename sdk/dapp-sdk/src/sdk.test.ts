@@ -21,16 +21,12 @@ import type {
     TxChangedEvent,
 } from '@canton-network/core-wallet-dapp-rpc-client'
 import type { ProviderAdapter } from '@canton-network/core-wallet-discovery'
-import {
-    afterEach,
-    beforeEach,
-    describe,
-    expect,
-    it,
-    vi,
-    type Mock,
-} from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import {
+    makeMockProvider as makeBaseMockProvider,
+    type MockProvider,
+} from './__tests__/test-utils.ts'
 import defaultGatewayList from './gateways.json'
 import {
     DappSDK,
@@ -167,12 +163,6 @@ vi.mock('@canton-network/core-wallet-ui-components', async (importOriginal) => {
     }
 })
 
-type MockProvider = {
-    request: Mock<Provider<DappRpcTypes>['request']>
-    on: Mock<Provider<DappRpcTypes>['on']>
-    removeListener: Mock<Provider<DappRpcTypes>['removeListener']>
-}
-
 const prepareExecuteParams: PrepareExecuteParams = { commands: [] }
 const signMessageParams: SignMessageParams = { message: 'hello' }
 const ledgerApiParams = {
@@ -203,12 +193,10 @@ const connectedResult = (): ConnectResult => connectedStatus().connection
 const makeMockProvider = (
     overrides: Partial<MockProvider> = {}
 ): MockProvider => {
-    const provider: MockProvider = {
-        request: vi.fn(),
-        on: vi.fn(),
-        removeListener: vi.fn(),
-        ...overrides,
-    }
+    const provider: MockProvider = Object.assign(
+        makeBaseMockProvider(),
+        overrides
+    )
 
     provider.request.mockImplementation(async ({ method }) => {
         switch (method) {
@@ -602,6 +590,34 @@ describe('DappSDK', () => {
             await expect(sdk.connect()).rejects.toThrow('User cancelled')
         })
 
+        it('reports a refused disconnect of a session whose connect failed', async () => {
+            const refusal = new Error('locked')
+            const provider = makeMockProvider()
+            const connected = provider.request.getMockImplementation()!
+            provider.request.mockImplementation(async (args) => {
+                if (args.method === 'status') throw new Error('unreachable')
+                if (args.method === 'disconnect') throw refusal
+                return connected(args)
+            })
+            const adapter = makeMockAdapter({ provider })
+            mockWaitForWalletPickerRetrySelection.mockRejectedValue(
+                new Error('User cancelled')
+            )
+            const sdk = new DappSDK({
+                walletPicker: async () => ({
+                    providerId: 'remote:test',
+                    name: 'Test Wallet',
+                    type: 'remote',
+                }),
+            })
+            await sdk.init({ defaultAdapters: [adapter] })
+            await expect(sdk.connect()).rejects.toThrow('User cancelled')
+
+            await expect(sdk.disconnect()).rejects.toBe(refusal)
+
+            expect(adapter.teardown).toHaveBeenCalled()
+        })
+
         it('supports the deprecated connect(options) entrypoint', async () => {
             const adapter = makeMockAdapter()
             const sdk = new DappSDK({
@@ -694,10 +710,7 @@ describe('DappSDK', () => {
             finish()
             await disconnecting
 
-            expect(provider.removeListener).toHaveBeenCalledWith(
-                'statusChanged',
-                listener
-            )
+            expect(listener).not.toHaveBeenCalled()
         })
 
         it('forgets the session when the wallet refuses to disconnect', async () => {
@@ -727,47 +740,218 @@ describe('DappSDK', () => {
             })
         })
 
-        it('registers and removes event listeners on the active client', async () => {
-            const { sdk, provider } = await connectSdk()
+        const disconnectedStatus = (): StatusEvent => ({
+            ...connectedStatus(),
+            connection: { isConnected: false, isNetworkConnected: false },
+        })
+
+        it('ends the session when the wallet rejects a request and its status with 4100', async () => {
+            const { sdk, provider, adapter } = await connectSdk()
             const statusListener = makeListener<StatusEvent>()
-            const accountsListener = makeListener<AccountsChangedEvent>()
-            const txListener = makeListener<TxChangedEvent>()
-            const signatureListener = makeListener<MessageSignatureEvent>()
-
             await sdk.onStatusChanged(statusListener)
-            await sdk.onAccountsChanged(accountsListener)
-            await sdk.onConnected(statusListener)
-            await sdk.onTxChanged(txListener)
-            await sdk.onMessageSignature(signatureListener)
+            const expired = new JsonRpcError(
+                errorCodes.provider.unauthorized,
+                'expired'
+            )
+            provider.request
+                .mockRejectedValueOnce(expired)
+                .mockRejectedValueOnce(expired)
 
-            expect(provider.on).toHaveBeenCalledWith(
-                'statusChanged',
-                statusListener
-            )
-            expect(provider.on).toHaveBeenCalledWith(
-                'accountsChanged',
-                accountsListener
-            )
-            expect(provider.on).toHaveBeenCalledWith(
-                'messageSignature',
-                signatureListener
-            )
+            await expect(sdk.listAccounts()).rejects.toMatchObject({
+                code: errorCodes.provider.unauthorized,
+            })
 
-            await sdk.removeOnStatusChanged(statusListener)
-            await sdk.removeOnAccountsChanged(accountsListener)
-            await sdk.removeOnConnected(statusListener)
-            await sdk.removeOnTxChanged(txListener)
-            await sdk.removeOnMessageSignature(signatureListener)
-
-            expect(provider.removeListener).toHaveBeenCalledWith(
-                'statusChanged',
-                statusListener
-            )
-            expect(provider.removeListener).toHaveBeenCalledWith(
-                'accountsChanged',
-                accountsListener
+            expect(statusListener).toHaveBeenCalledExactlyOnceWith({
+                provider: {
+                    id: 'remote:test',
+                    providerType: 'remote',
+                    url: 'https://gateway.test',
+                },
+                connection: {
+                    isConnected: false,
+                    isNetworkConnected: false,
+                    reason: 'Session ended by the wallet',
+                },
+            })
+            expect(mockClearAllLocalState).toHaveBeenCalledWith({
+                closePopup: true,
+            })
+            expect(adapter.teardown).toHaveBeenCalled()
+            expect(sdk.getConnectedProvider()).toBeNull()
+            await expect(sdk.listAccounts()).rejects.toThrow(
+                'Not connected — call connect() first'
             )
         })
+
+        it('keeps the request error and the other listeners when a listener throws', async () => {
+            const { sdk, provider } = await connectSdk()
+            const consoleError = vi
+                .spyOn(console, 'error')
+                .mockImplementation(() => {})
+            const throwing = vi.fn<EventListener<StatusEvent>>(() => {
+                throw new Error('listener bug')
+            })
+            const other = makeListener<StatusEvent>()
+            await sdk.onStatusChanged(throwing)
+            await sdk.onStatusChanged(other)
+            const expired = new JsonRpcError(
+                errorCodes.provider.unauthorized,
+                'expired'
+            )
+            provider.request
+                .mockRejectedValueOnce(expired)
+                .mockRejectedValueOnce(expired)
+
+            await expect(sdk.listAccounts()).rejects.toBe(expired)
+
+            expect(other).toHaveBeenCalledOnce()
+            expect(consoleError).toHaveBeenCalled()
+            consoleError.mockRestore()
+        })
+
+        it('keeps the session on other errors', async () => {
+            const { sdk, provider } = await connectSdk()
+            const statusListener = makeListener<StatusEvent>()
+            await sdk.onStatusChanged(statusListener)
+            provider.request.mockRejectedValueOnce(new Error('boom'))
+
+            await expect(sdk.listAccounts()).rejects.toThrow('boom')
+
+            expect(statusListener).not.toHaveBeenCalled()
+            await expect(sdk.listAccounts()).resolves.toEqual([])
+        })
+
+        it('keeps the session when the wallet rejects only the request with 4100', async () => {
+            const { sdk, provider } = await connectSdk()
+            const statusListener = makeListener<StatusEvent>()
+            await sdk.onStatusChanged(statusListener)
+            const notAllowed = new JsonRpcError(
+                errorCodes.provider.unauthorized,
+                'not allowed'
+            )
+            provider.request.mockRejectedValueOnce(notAllowed)
+
+            await expect(sdk.listAccounts()).rejects.toBe(notAllowed)
+
+            expect(statusListener).not.toHaveBeenCalled()
+            await expect(sdk.listAccounts()).resolves.toEqual([])
+        })
+
+        it('ends the session when the wallet announces it', async () => {
+            const { sdk, provider, adapter } = await connectSdk()
+            const statusListener = makeListener<StatusEvent>()
+            await sdk.onStatusChanged(statusListener)
+
+            provider.emit('statusChanged', disconnectedStatus())
+
+            expect(statusListener).toHaveBeenCalledExactlyOnceWith(
+                disconnectedStatus()
+            )
+            expect(adapter.teardown).toHaveBeenCalled()
+            expect(sdk.getConnectedProvider()).toBeNull()
+        })
+
+        it('tells listeners once when the wallet announces the disconnect first', async () => {
+            const { sdk, provider } = await connectSdk()
+            const statusListener = makeListener<StatusEvent>()
+            await sdk.onStatusChanged(statusListener)
+            provider.request.mockImplementationOnce(async () => {
+                provider.emit('statusChanged', disconnectedStatus())
+                return null
+            })
+
+            await sdk.disconnect()
+
+            expect(statusListener).toHaveBeenCalledExactlyOnceWith(
+                disconnectedStatus()
+            )
+        })
+
+        it('tells listeners once when the wallet announces the disconnect last', async () => {
+            const { sdk, provider } = await connectSdk()
+            const statusListener = makeListener<StatusEvent>()
+            await sdk.onStatusChanged(statusListener)
+
+            await sdk.disconnect()
+            provider.emit('statusChanged', disconnectedStatus())
+
+            expect(statusListener).toHaveBeenCalledExactlyOnceWith(
+                expect.objectContaining({
+                    connection: expect.objectContaining({
+                        isConnected: false,
+                        reason: 'Disconnected',
+                    }),
+                })
+            )
+        })
+
+        it('keeps listeners across sessions', async () => {
+            const { sdk, provider } = await connectSdk()
+            const txListener = makeListener<TxChangedEvent>()
+            await sdk.onTxChanged(txListener)
+            await sdk.disconnect()
+            provider.emit('txChanged', { status: 'pending' })
+
+            await sdk.connect()
+            provider.emit('txChanged', { status: 'pending' })
+            await sdk.removeOnTxChanged(txListener)
+            provider.emit('txChanged', { status: 'pending' })
+
+            expect(txListener).toHaveBeenCalledExactlyOnceWith({
+                status: 'pending',
+            })
+        })
+
+        it('keeps a session that connected while a disconnect was pending', async () => {
+            const { sdk, provider } = await connectSdk()
+            let finish!: () => void
+            const connected = provider.request.getMockImplementation()!
+            provider.request.mockImplementation(async (args) =>
+                args.method === 'disconnect'
+                    ? new Promise((resolve) => {
+                          finish = () => resolve(null)
+                      })
+                    : connected(args)
+            )
+
+            const disconnecting = sdk.disconnect()
+            await sdk.connect()
+            const cleared = mockClearAllLocalState.mock.calls.length
+            const statusListener = makeListener<StatusEvent>()
+            await sdk.onStatusChanged(statusListener)
+            finish()
+            await disconnecting
+
+            expect(mockClearAllLocalState).toHaveBeenCalledTimes(cleared)
+            expect(statusListener).not.toHaveBeenCalled()
+            await expect(sdk.isConnected()).resolves.toEqual(connectedResult())
+        })
+    })
+
+    it('tells listeners added before connect() about events sent while connecting', async () => {
+        const provider = makeMockProvider()
+        const answer = provider.request.getMockImplementation()!
+        provider.request.mockImplementation(async (args) => {
+            if (args.method === 'status')
+                provider.emit('statusChanged', connectedStatus())
+            return answer(args)
+        })
+        const sdk = new DappSDK({
+            walletPicker: async () => ({
+                providerId: 'remote:test',
+                name: 'Test Wallet',
+                type: 'remote',
+            }),
+        })
+        const statusListener = makeListener<StatusEvent>()
+        await sdk.onStatusChanged(statusListener)
+
+        await sdk.init({
+            defaultAdapters: [makeMockAdapter({ provider })],
+        })
+        await sdk.connect()
+
+        expect(statusListener).toHaveBeenCalledWith(connectedStatus())
     })
 
     it('exposes detached helper functions from sdk object', async () => {

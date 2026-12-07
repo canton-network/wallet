@@ -3,6 +3,7 @@
 
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
+
 import { expect, test } from '@playwright/test'
 
 const BASE_URL = 'http://localhost:8081'

@@ -21,6 +21,7 @@ import {
 export class ParticipantSigningDriver implements SigningDriverInterface {
     public partyMode = PartyMode.INTERNAL
     public signingProvider = SigningProvider.PARTICIPANT
+    public label = 'Participant Node'
     public requiredClaims = []
 
     public controller = () =>

@@ -30,6 +30,7 @@
         "format": "oxfmt",
         "build:all": "nx run-many -t build --parallel",
         "build:all:serial": "nx run-many -t build --parallel=1",
+        "check:all": "nx run-many -t build typecheck lint test --parallel",
         "clean:all": "nx run-many -t clean --parallel && pnpm nx reset",
         "test:all": "nx run-many -t test --parallel",
         "test-coverage:all": "nx run-many -t test --parallel -c coverage",
@@ -67,6 +68,7 @@
     },
     "devDependencies": {
         "@commitlint/config-conventional": "catalog:",
+        "@nx/conformance": "catalog:",
         "@nx/oxlint": "catalog:",
         "@nx/playwright": "catalog:",
         "@nx/storybook": "catalog:",

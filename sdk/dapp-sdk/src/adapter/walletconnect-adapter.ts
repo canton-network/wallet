@@ -208,6 +208,9 @@ export class WalletConnectAdapter
         args: RequestArgs<DappRpcTypes, M>
     ): Promise<DappRpcTypes[M]['result']> {
         if (args.method === 'connect') {
+            // Drop events that arrived after the previous session ended,
+            // e.g. the txChanged of a transaction pending at disconnect
+            this.eventBuffer.clear()
             if (!this.session) {
                 await this.establishSession()
             }

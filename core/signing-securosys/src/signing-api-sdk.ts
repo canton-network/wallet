@@ -954,7 +954,7 @@ export class SigningAPIClient {
 
     public async createKey(params: CreateKeyParams): Promise<Key> {
         const temporaryLabel = `wallet-${crypto.randomUUID()}`
-        const keyPassword = params.keyPassword ?? this.keyPassword
+        const keyPassword = params.extraParams?.keyPassword ?? this.keyPassword
         const request = compact({
             label: temporaryLabel,
             password: keyPassword,

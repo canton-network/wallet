@@ -97,7 +97,10 @@ describe('UserUiAddParty', () => {
         mockCreateUserClient.mockResolvedValue(createMockUserClient())
         requestHandlers = {
             listSigningProviders: async () => ({
-                signingProviders: ['participant', 'wallet-kernel'],
+                signingProviders: [
+                    { id: 'participant', label: 'participant' },
+                    { id: 'wallet-kernel', label: 'wallet-kernel' },
+                ],
             }),
             listSigningProviderKeys: async () => ({
                 keys: [
@@ -135,10 +138,10 @@ describe('UserUiAddParty', () => {
 
     it('loads signing providers and passes the loading state to the form', async () => {
         let resolveSigningProviders!: (value: {
-            signingProviders: string[]
+            signingProviders: { id: string; label: string }[]
         }) => void
         const signingProvidersDeferred = new Promise<{
-            signingProviders: string[]
+            signingProviders: { id: string; label: string }[]
         }>((resolve) => {
             resolveSigningProviders = resolve
         })
@@ -165,7 +168,10 @@ describe('UserUiAddParty', () => {
         ).toBe('Loading signing providers...')
 
         resolveSigningProviders({
-            signingProviders: ['participant', 'fireblocks'],
+            signingProviders: [
+                { id: 'participant', label: 'participant' },
+                { id: 'fireblocks', label: 'fireblocks' },
+            ],
         })
 
         await waitUntil(
@@ -176,7 +182,10 @@ describe('UserUiAddParty', () => {
                 )
         )
         expect(form?.signingProvidersLoading).toBe(false)
-        expect(form?.signingProviders).toEqual(['participant', 'fireblocks'])
+        expect(form?.signingProviders).toEqual([
+            { id: 'participant', label: 'participant' },
+            { id: 'fireblocks', label: 'fireblocks' },
+        ])
         expect(mockRequest).toHaveBeenCalledWith({
             method: 'listSigningProviders',
         })
@@ -285,7 +294,11 @@ describe('UserUiAddParty', () => {
             resolveKeys = resolve
         })
         requestHandlers.listSigningProviders = async () => ({
-            signingProviders: ['participant', 'wallet-kernel', 'fireblocks'],
+            signingProviders: [
+                { id: 'participant', label: 'participant' },
+                { id: 'wallet-kernel', label: 'wallet-kernel' },
+                { id: 'fireblocks', label: 'fireblocks' },
+            ],
         })
         requestHandlers.listSigningProviderKeys = () => keysDeferred
 
@@ -326,7 +339,11 @@ describe('UserUiAddParty', () => {
 
     it('shows a toast when no vault accounts are returned', async () => {
         requestHandlers.listSigningProviders = async () => ({
-            signingProviders: ['participant', 'wallet-kernel', 'fireblocks'],
+            signingProviders: [
+                { id: 'participant', label: 'participant' },
+                { id: 'wallet-kernel', label: 'wallet-kernel' },
+                { id: 'fireblocks', label: 'fireblocks' },
+            ],
         })
         requestHandlers.listSigningProviderKeys = async () => ({ keys: [] })
 

@@ -18,6 +18,7 @@ import {
 } from '@canton-network/core-wallet-ui-components'
 import type {
     SignSelfIssuedAccessTokenResult,
+    SigningProviders,
     Wallet,
 } from '@canton-network/core-wallet-user-rpc-client'
 import { css, html, nothing } from 'lit'
@@ -57,7 +58,7 @@ export class UserUiSelfIssuedLogin extends BaseElement {
     @state() private accessor selectedSigningProvider = ''
     @state() private accessor publicKeys: KeysList = []
     @state() private accessor publicKeysLoading = false
-    @state() private accessor signingProviders: string[] = []
+    @state() private accessor signingProviders: SigningProviders = []
     @state() private accessor signingProvidersLoading = false
 
     private origin: string | undefined
@@ -145,9 +146,9 @@ export class UserUiSelfIssuedLogin extends BaseElement {
             const { signingProviders } = await client.request({
                 method: 'listSigningProviders',
             })
-            this.signingProviders = signingProviders.filter((providerId) =>
+            this.signingProviders = signingProviders.filter((provider) =>
                 SIGN_MESSAGE_CAPABLE_SIGNING_PROVIDERS.includes(
-                    providerId as SigningProvider
+                    provider.id as SigningProvider
                 )
             )
         } catch (error) {

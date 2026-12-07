@@ -5,13 +5,7 @@
     "type": "module",
     "scripts": {
         "dev": "vite",
-        "build": "tsc -b && vite build",
-        "e2e": "nx playwright:e2e --ui",
-        "e2e2": "nx playwright:e2e",
-        "mock:signing-providers": "node tests/mock-signing-providers-server.ts all",
-        "mock:signing-providers:blockdaemon": "node tests/mock-signing-providers-server.ts blockdaemon",
-        "mock:signing-providers:dfns": "node tests/mock-signing-providers-server.ts dfns",
-        "mock:signing-providers:fireblocks": "node tests/mock-signing-providers-server.ts fireblocks",
+        "build": "vite build",
         "preview": "vite preview"
     },
     "dependencies": {
@@ -24,22 +18,11 @@
         "react-dom": "catalog:"
     },
     "devDependencies": {
-        "@canton-network/core-rpc-errors": "workspace:",
-        "@canton-network/core-wallet-test-utils": "workspace:",
-        "@playwright/test": "catalog:",
         "@types/node": "catalog:",
         "@types/react": "catalog:",
         "@types/react-dom": "catalog:",
         "@vitejs/plugin-react": "catalog:",
-        "dotenv": "catalog:",
-        "nx": "catalog:",
         "typescript": "catalog:",
         "vite": "catalog:"
-    },
-    "nx": {
-        "implicitDependencies": [
-            "@canton-network/wallet-gateway-remote",
-            "@canton-network/mock-oauth2"
-        ]
     }
 }

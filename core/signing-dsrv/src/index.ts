@@ -128,6 +128,7 @@ export default class DsrvSigningDriver implements SigningDriverInterface<'sub'> 
     public partyMode = PartyMode.EXTERNAL
     public requiredClaims = ['sub'] as const
     public signingProvider = SigningProvider.DSRV
+    public label = 'DSRV'
 
     public controller = ({ sub }: ClaimsFor<'sub'>) => {
         // The Wallet Gateway user is sent along for the signing API's audit

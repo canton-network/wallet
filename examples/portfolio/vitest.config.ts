@@ -2,26 +2,33 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { defineConfig } from 'vitest/config'
+
 import { coverage, nodeProject } from '../../vitest.base.ts'
 
-const schemaCoverage = coverage({
-    thresholds: {
+const report = coverage({
+    // Report-only for the app: the e2e suite covers the UI. The network
+    // config schema is unit-tested, so keep that file's thresholds.
+    thresholds: { lines: 0, functions: 0, branches: 0, statements: 0 },
+})
+report.thresholds = {
+    lines: 0,
+    functions: 0,
+    branches: 0,
+    statements: 0,
+    'src/lib/schemas.ts': {
         lines: 80,
         functions: 75,
         branches: 60,
         statements: 80,
     },
-})
-schemaCoverage.include = ['src/lib/schemas.ts']
+}
 
 export default defineConfig({
-    root: import.meta.dirname,
     test: {
-        // Playwright covers the UI. This run only counts the config schema.
-        coverage: schemaCoverage,
+        coverage: report,
         projects: [
             nodeProject({
-                include: ['src/**/*.test.ts', '**/*.node.test.ts'],
+                include: ['src/**/*.test.ts', '*.node.test.ts'],
             }),
         ],
     },

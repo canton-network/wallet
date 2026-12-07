@@ -3,4 +3,4 @@
 
 export * from './SDKError.ts'
 export * from './handler.ts'
-export * from './types.ts'
+export type * from './types.ts'

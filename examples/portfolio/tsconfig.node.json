@@ -5,17 +5,15 @@
         "types": ["node"]
     },
     "include": [
-        "*.ts",
-        "tests",
-        "scripts",
-        "../../vite.source.ts"
+        "vite.config.ts",
+        "vitest.config.ts",
+        "network-configs.node.test.ts",
+        "../../vite.source.ts",
+        "../../vitest.base.ts"
     ],
     "references": [
         {
             "path": "./tsconfig.app.json"
-        },
-        {
-            "path": "../../core/wallet-test-utils"
         },
         {
             "path": "../../core/types"

@@ -1,7 +1,7 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { SigningProvider } from '@canton-network/core-signing-lib'
+import { WalletType } from '@canton-network/core-types'
 import {
     BaseElement,
     type WalletCreateEvent,
@@ -13,6 +13,7 @@ import {
     PARTY_STATUS_PARAM,
     walletStatusToCode,
 } from '@canton-network/core-wallet-ui-components/logic'
+import type { SigningProviders } from '@canton-network/core-wallet-user-rpc-client'
 import { css, html } from 'lit'
 import { customElement, state } from 'lit/decorators.js'
 
@@ -25,9 +26,7 @@ import { stateManager } from '@/utils/legacy-frontend/state-manager.ts'
 
 @customElement('user-ui-add-party')
 export class UserUiAddParty extends BaseElement {
-    @state() accessor signingProviders: string[] = [
-        SigningProvider.WALLET_KERNEL,
-    ]
+    @state() accessor signingProviders: SigningProviders = []
     @state() accessor networkIds: string[] = []
     @state() accessor submitting = false
 
@@ -73,6 +72,10 @@ export class UserUiAddParty extends BaseElement {
             (await stateManager.networkId.get(currentOrigin))
 
         this.networkIds = networkId ? [networkId] : []
+
+        this.signingProviders = (
+            await userClient.request({ method: 'listSigningProviders' })
+        ).signingProviders
     }
 
     private navigateBack() {
@@ -118,6 +121,7 @@ export class UserUiAddParty extends BaseElement {
             <div class="form-wrap">
                 <wg-wallet-create-form
                     .signingProviders=${this.signingProviders}
+                    .walletType=${WalletType.Extension}
                     .networkIds=${this.networkIds}
                     .submitLabel=${'Create party'}
                     .submittingLabel=${'Creating party...'}
