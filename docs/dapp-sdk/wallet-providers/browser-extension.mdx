@@ -60,6 +60,49 @@ If your wallet is not auto-discovered, dApps can register it explicitly with an
 your extension filters on. The dApp-side registration steps are covered in
 [Wallet discovery](../guides/wallet-discovery.mdx).
 
+## Use the SDK in your extension's own pages
+
+Your extension's own pages, such as its popup or options page, can use the SDK too, for
+example to read the user's accounts or the ledger through the same dApp API that web pages
+use. Give the `ExtensionAdapter` a `transport`: a `CallbackTransport` that sends each
+JSON-RPC request to your background, for example over runtime messaging, or your own
+`RpcTransport` implementation.
+
+```typescript
+import { CallbackTransport } from '@canton-network/core-rpc-transport'
+import { DappSDK, ExtensionAdapter } from '@canton-network/dapp-sdk'
+
+const transport = new CallbackTransport({
+    // Your background answers with a JSON-RPC response.
+    request: (request) => chrome.runtime.sendMessage({ type: 'dapp-request', request }),
+    // Optional: CIP-103 events, such as `statusChanged`, pushed by your background.
+    subscribe: (handler) => {
+        const listener = (message: { type: string; method: string; params?: unknown }) => {
+            if (message.type === 'dapp-notification') handler(message.method, message.params)
+        }
+        chrome.runtime.onMessage.addListener(listener)
+        return () => chrome.runtime.onMessage.removeListener(listener)
+    },
+})
+
+const sdk = new DappSDK()
+await sdk.init({
+    defaultAdapters: [
+        new ExtensionAdapter({
+            providerId: 'browser:ext:com.example.mywallet' as never,
+            name: 'My Wallet',
+            transport,
+        }),
+    ],
+    skipPicker: true,
+})
+await sdk.connect()
+```
+
+With a `transport`, the adapter counts as detected and doesn't use `target`. Your
+background decides how it treats requests from its own pages, for example whether they
+need a site approval.
+
 ## Next steps
 
 - [CIP-103 Specification](https://github.com/canton-foundation/cips/blob/main/cip-0103/cip-0103.md) — Ensure your provider implements the required methods and events.
