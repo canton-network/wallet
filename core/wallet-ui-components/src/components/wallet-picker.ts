@@ -378,11 +378,11 @@ const SUBSTITUTABLE_CSS = cssToString([
                 visibility 0s 200ms;
         }
 
+        /* Above the label, from its start: centred on the icon, it wouldn't fit */
         .custom-url-label .info-tooltip {
             bottom: calc(100% + 8px);
-            left: 50%;
-            transform: translateX(-50%);
-            transform-origin: bottom center;
+            left: 0;
+            transform-origin: bottom left;
         }
 
         .info-wrap:hover .info-tooltip,
