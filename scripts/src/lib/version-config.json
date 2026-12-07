@@ -1,31 +1,31 @@
 {
-    "DAML_RELEASE_VERSION": "3.6.4",
+    "DAML_RELEASE_VERSION": "3.7.1",
     "SUPPORTED_VERSIONS": {
         "devnet": {
             "canton": {
-                "version": "3.7.2",
-                "hash": "dc90cb3497f8cddc86298e1d8c6f1c2a5c4bf6c9e4b35b2c641f0d94fa732092"
+                "version": "3.8.0",
+                "hash": "31905988ae3d3470ee0412ee912a03a78c72236737f925d08c401cc342e040c7"
             },
             "splice": {
-                "version": "0.10.1",
+                "version": "0.10.5",
                 "hashes": {
-                    "localnet": "bca75c8f573cc94dd0d5e5464321780c65c5498d7ceac96b6233b60f1919b9ef",
-                    "splice": "b69c78c79847e134de6c95a4a5d7ff9b33eb6e47d48d5f32e288d8f687da4d86",
-                    "spliceSpec": "d342f5e49a57aa3d810eeeca28fd6cfcb7ecaf7b405e8fc317c0a9b5a8709361"
+                    "localnet": "f3babb9c76ac043702e790d96acbd0d56ac9a73bf483fa96d0c2b45a5592dd03",
+                    "splice": "e1b06f41a0d6485eacdfa88f1661bc1203833f23692214335750b22512a25ec2",
+                    "spliceSpec": "7556886a9950f635a5122091a261681a039c958268563be4271e6f8e68717001"
                 }
             }
         },
         "mainnet": {
             "canton": {
-                "version": "3.6.4",
-                "hash": "5441af83237d891e326dca825527ac0a076a848fbfdcb142d69c29e7010fa8f9"
+                "version": "3.7.6",
+                "hash": "7fcc05d61b21050b17a0d5df195e44af0e3b56bdb8611700f2a10c06344d7ca5"
             },
             "splice": {
-                "version": "0.9.4",
+                "version": "0.10.5",
                 "hashes": {
-                    "localnet": "26bb61ffd76d8e3db37a310df5b70252274d35edb324d24d2b0db66388fb6170",
-                    "splice": "61fb68d090d619edab5acab9af0558cc7c410095b3ed3633b26f307eafc888a8",
-                    "spliceSpec": "837570b45623eb03e05778ef6d3993a147b8d9391303f6d7f859752d06883423"
+                    "localnet": "f3babb9c76ac043702e790d96acbd0d56ac9a73bf483fa96d0c2b45a5592dd03",
+                    "splice": "e1b06f41a0d6485eacdfa88f1661bc1203833f23692214335750b22512a25ec2",
+                    "spliceSpec": "7556886a9950f635a5122091a261681a039c958268563be4271e6f8e68717001"
                 }
             }
         }

@@ -11,6 +11,8 @@ export interface paths {
         /**
          * @description Submits a single composite command and waits for its result.
          *     Propagates the gRPC error of failed submissions including Daml interpretation errors.
+         *
+         *     Required permissions: ``ledger:act`` and ``CanActAs`` for the relevant parties.
          */
         post: operations["postV2CommandsSubmit-and-wait"];
         delete?: never;
@@ -30,7 +32,10 @@ export interface paths {
         put?: never;
         /**
          * @description Submits a single composite command, waits for its result, and returns the transaction.
+         *     This endpoint does not accept ``filters_by_contract_id`` in ``EventFormat``.
          *     Propagates the gRPC error of failed submissions including Daml interpretation errors.
+         *
+         *     Required permissions: ``ledger:act`` and ``CanActAs`` for the relevant parties.
          */
         post: operations["postV2CommandsSubmit-and-wait-for-transaction"];
         delete?: never;
@@ -50,31 +55,12 @@ export interface paths {
         put?: never;
         /**
          * @description Submits a single composite reassignment command, waits for its result, and returns the reassignment.
+         *     This endpoint does not accept ``filters_by_contract_id`` in ``EventFormat``.
          *     Propagates the gRPC error of failed submission.
+         *
+         *     Required permissions: ``ledger:act`` and ``CanActAs`` for the relevant parties.
          */
         post: operations["postV2CommandsSubmit-and-wait-for-reassignment"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v2/commands/submit-and-wait-for-transaction-tree": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * @deprecated
-         * @description Submit a batch of commands and wait for the transaction trees response.
-         *
-         *     Deprecated since Canton 3.4: disabled by default since Canton 3.6 (re-enable temporarily with `canton.participants.<participant>.features.deprecated.enable-deprecated-endpoints-34 = true`) and will be removed in Canton 3.7. Use POST /v2/commands/submit-and-wait-for-transaction instead.
-         */
-        post: operations["postV2CommandsSubmit-and-wait-for-transaction-tree"];
         delete?: never;
         options?: never;
         head?: never;
@@ -90,7 +76,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Submit a single composite command. */
+        /**
+         * @description Submit a single composite command.
+         *
+         *     Required permissions: ``ledger:act`` and ``CanActAs`` for the relevant parties.
+         */
         post: operations["postV2CommandsAsyncSubmit"];
         delete?: never;
         options?: never;
@@ -107,7 +97,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Submit a single reassignment. */
+        /**
+         * @description Submit a single reassignment.
+         *
+         *     Required permissions: ``ledger:act`` and ``CanActAs`` for the relevant parties.
+         */
         post: operations["postV2CommandsAsyncSubmit-reassignment"];
         delete?: never;
         options?: never;
@@ -129,6 +123,8 @@ export interface paths {
          *
          *     Deprecated: please use ``GetCompletions`` instead.
          *     Subscribe to command completion events.
+         *
+         *     Required permissions: ``ledger:read`` and ability to read as the mentioned parties
          *     Notice: This endpoint should be used for small results set.
          *     When number of results exceeded node configuration limit (`http-list-max-elements-limit`)
          *     there will be an error (`413 Content Too Large`) returned.
@@ -156,6 +152,8 @@ export interface paths {
          *
          *     Subscribe to command completion events.
          *     This streaming endpoint provides more flexibility in filtering than the predecessor ``CompletionStream``.
+         *
+         *     Required permissions: ``ledger:read`` and ability to read as the mentioned parties
          *     Notice: This endpoint should be used for small results set.
          *     When number of results exceeded node configuration limit (`http-list-max-elements-limit`)
          *     there will be an error (`413 Content Too Large`) returned.
@@ -187,6 +185,8 @@ export interface paths {
          *     - the completion is not visible to the user,
          *     - the completion was populated before upgrading to Canton version 3.5,
          *     - respective completions are all pruned.
+         *
+         *     Required permissions: ``ledger:read`` and ability to read as the mentioned parties
          */
         post: operations["postV2CommandsCompletion-by-hash"];
         delete?: never;
@@ -206,9 +206,12 @@ export interface paths {
         put?: never;
         /**
          * @description Get the create and the consuming exercise event for the contract with the provided ID.
+         *     This endpoint does not accept ``filters_by_contract_id`` in ``EventFormat``.
          *     No events will be returned for contracts that have been pruned because they
          *     have already been archived before the latest pruning offset.
          *     If the contract cannot be found for the request, or all the contract-events are filtered, a CONTRACT_EVENTS_NOT_FOUND error will be raised.
+         *
+         *     Required permissions: ``ledger:read`` and ``readAs`` for the relevant parties
          */
         post: operations["postV2EventsEvents-by-contract-id"];
         delete?: never;
@@ -224,7 +227,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Read the Ledger API version */
+        /**
+         * @description Read the Ledger API version
+         *
+         *     Required permissions: no authentication required
+         */
         get: operations["getV2Version"];
         put?: never;
         post?: never;
@@ -250,6 +257,8 @@ export interface paths {
          *
          *     The operation has no effect on the state of the participant or the Canton ledger:
          *     the DAR payload and its packages are not persisted neither are the packages vetted.
+         *
+         *     Required permissions: ``packages:write``
          */
         post: operations["postV2DarsValidate"];
         delete?: never;
@@ -282,7 +291,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Returns the identifiers of all supported packages. */
+        /**
+         * @description Returns the identifiers of all supported packages.
+         *
+         *     Required permissions: ``ledger:read``
+         */
         get: operations["getV2Packages"];
         put?: never;
         /**
@@ -292,6 +305,8 @@ export interface paths {
          *     If vetting is enabled in the request, the DAR is checked for upgrade compatibility
          *     with the set of the already vetted packages on the target vetting synchronizer
          *     See UploadDarFileRequest for details regarding vetting and the target vetting synchronizer.
+         *
+         *     Required permissions: ``packages:write``
          */
         post: operations["postV2Packages"];
         delete?: never;
@@ -307,7 +322,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Returns the contents of a single package. */
+        /**
+         * @description Returns the contents of a single package.
+         *
+         *     Required permissions: ``ledger:read``
+         */
         get: operations["getV2PackagesPackage-id"];
         put?: never;
         post?: never;
@@ -324,38 +343,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Returns the status of a single package. */
+        /**
+         * @description Returns the status of a single package.
+         *
+         *     Required permissions: ``ledger:read``
+         */
         get: operations["getV2PackagesPackage-idStatus"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v2/package-vetting": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * @deprecated
-         * @description Lists which participant node vetted what packages on which synchronizer.
-         *
-         *     Deprecated since Canton 3.5: disabled by default since Canton 3.6 (re-enable temporarily with `canton.participants.<participant>.features.deprecated.enable-deprecated-endpoints-35 = true`) and will be removed in Canton 3.7. Use POST /v2/package-vetting/list instead.
-         */
-        get: operations["getV2Package-vetting"];
-        put?: never;
-        /**
-         * @deprecated
-         * @description Update the vetted packages of this participant.
-         *
-         *     Deprecated since Canton 3.5: disabled by default since Canton 3.6 (re-enable temporarily with `canton.participants.<participant>.features.deprecated.enable-deprecated-endpoints-35 = true`) and will be removed in Canton 3.7. Use POST /v2/package-vetting/update instead.
-         */
-        post: operations["postV2Package-vetting"];
         delete?: never;
         options?: never;
         head?: never;
@@ -374,6 +369,8 @@ export interface paths {
         /**
          * @description Lists which participant node vetted what packages on which synchronizer.
          *     Can be called by any authenticated user.
+         *
+         *     Required permissions: ``ledger:read``
          */
         post: operations["postV2Package-vettingList"];
         delete?: never;
@@ -391,7 +388,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Update the vetted packages of this participant */
+        /**
+         * @description Update the vetted packages of this participant
+         *
+         *     Required permissions: ``vetting:write``
+         */
         post: operations["postV2Package-vettingUpdate"];
         delete?: never;
         options?: never;
@@ -410,6 +411,8 @@ export interface paths {
          * @description List the parties known by the participant.
          *     The list returned contains parties whose ledger access is facilitated by
          *     the participant and the ones maintained elsewhere.
+         *
+         *     Required permissions: ``parties:read``
          */
         get: operations["getV2Parties"];
         put?: never;
@@ -431,6 +434,9 @@ export interface paths {
          *     is richer than the surface protocol, the arguments take implicit values
          *     The party identifier suggestion must be a valid party name. Party names are required to be non-empty US-ASCII strings built from letters, digits, space,
          *     colon, minus and underscore limited to 255 chars
+         *
+         *     Required permissions: ``parties:write``, or ``parties:allocate`` if creating a party assigned
+         *     to the calling user
          */
         post: operations["postV2Parties"];
         delete?: never;
@@ -462,6 +468,9 @@ export interface paths {
          *     In the simple case of a non-multi hosted, non-decentralized party, the RPC will return once the party is
          *     effectively allocated and ready to use, similarly to the AllocateParty behavior.
          *     For more complex scenarios applications may need to query the party status explicitly (only through the admin API as of now).
+         *
+         *     Required permissions: ``parties:write``, or ``parties:allocate`` if creating a party assigned
+         *     to the calling user
          */
         post: operations["postV2PartiesExternalAllocate"];
         delete?: never;
@@ -482,6 +491,8 @@ export interface paths {
          *     All horizontally scaled replicas should return the same id.
          *     daml-on-kv-ledger: returns an identifier supplied on command line at launch time
          *     canton: returns globally unique identifier of the participant
+         *
+         *     Required permissions: ``base:read``
          */
         get: operations["getV2PartiesParticipant-id"];
         put?: never;
@@ -502,6 +513,9 @@ export interface paths {
         /**
          * @description Get the party details of the given parties. Only known parties will be
          *     returned in the list.
+         *
+         *     Required permissions: ``parties:read`` or (``parties:self`` and CanReadAsParty(party) for the parties
+         *     in the request)
          */
         get: operations["getV2PartiesParty"];
         put?: never;
@@ -512,6 +526,8 @@ export interface paths {
         /**
          * @description Update selected modifiable participant-local attributes of a party details resource.
          *     Can update the participant's local information for local parties.
+         *
+         *     Required permissions: ``parties:write``
          */
         patch: operations["patchV2PartiesParty"];
         trace?: never;
@@ -536,6 +552,8 @@ export interface paths {
          *     Note that this request will create a normal namespace using the same key for the
          *     identity as for signing. More elaborate schemes such as multi-signature
          *     or decentralized parties require you to construct the topology transactions yourself.
+         *
+         *     Required permissions: ``parties:read`` or ``parties:allocate``
          */
         post: operations["postV2PartiesExternalGenerate-topology"];
         delete?: never;
@@ -561,10 +579,17 @@ export interface paths {
          *     You can also use websockets to get updates with better performance.
          *
          *     Returns a stream of the snapshot of the active contracts and incomplete (un)assignments at a ledger offset.
+         *     This endpoint does not accept ``filters_by_contract_id`` in ``EventFormat``.
          *     Once the stream of GetActiveContractsResponses completes,
          *     the client SHOULD begin streaming updates from the update service,
          *     starting at the GetActiveContractsRequest.active_at_offset specified in this request.
          *     Clients SHOULD NOT assume that the set of active contracts they receive reflects the state at the ledger end.
+         *     If the given offset is different than the ledger end, and there are (un)assignments in-flight at the given offset,
+         *     the snapshot may fail with "FAILED_PRECONDITION/PARTICIPANT_PRUNED_DATA_ACCESSED".
+         *     Note that it is ok to request acs snapshots for party migration with offsets other than ledger end, because party
+         *     migration is not concerned with incomplete (un)assignments.
+         *
+         *     Required permissions: ``ledger:read`` and CanReadAs for the required parties.
          *
          *     Notice: This endpoint should be used for small results set.
          *     When number of results exceeded node configuration limit (`http-list-max-elements-limit`)
@@ -588,22 +613,21 @@ export interface paths {
         };
         /**
          * @deprecated
-         * @description Returns a page of the snapshot of the active contracts and incomplete (un)assignments at a ledger offset.
-         *     Once all pages are fetched by repeated calls to ``GetActiveContractsPage``,
-         *     the client SHOULD begin retrieving updates from the update service,
-         *     starting at the ``GetActiveContractsPageResponse``.``active_at_offset`` specified in this request.
-         *     Clients SHOULD NOT assume that the set of active contracts they receive reflects the state at the ledger end.
+         * @description Deprecated
          *
-         *     Deprecated since Canton 3.5: disabled by default since Canton 3.6 (re-enable temporarily with `canton.participants.<participant>.features.deprecated.enable-deprecated-endpoints-35 = true`) and will be removed in Canton 3.7. Use POST /v2/state/active-contracts-page instead.
+         *     Use POST version of this endpoint
          */
         get: operations["getV2StateActive-contracts-page"];
         put?: never;
         /**
          * @description Returns a page of the snapshot of the active contracts and incomplete (un)assignments at a ledger offset.
+         *     This endpoint does not accept ``filters_by_contract_id`` in ``EventFormat``.
          *     Once all pages are fetched by repeated calls to ``GetActiveContractsPage``,
          *     the client SHOULD begin retrieving updates from the update service,
          *     starting at the ``GetActiveContractsPageResponse``.``active_at_offset`` specified in this request.
          *     Clients SHOULD NOT assume that the set of active contracts they receive reflects the state at the ledger end.
+         *
+         *     Required permissions: ``ledger:read`` and CanReadAs for the required parties.
          */
         post: operations["postV2StateActive-contracts-page"];
         delete?: never;
@@ -619,7 +643,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Get the list of connected synchronizers at the time of the query. */
+        /**
+         * @description Get the list of connected synchronizers at the time of the query.
+         *
+         *     Required permissions: ``base:read`` if called without party arguments.
+         *     ``parties:read`` or (``parties:self`` and (CanReadAs or CanExecuteAs for the required parties)) if called with party arguments.
+         */
         get: operations["getV2StateConnected-synchronizers"];
         put?: never;
         post?: never;
@@ -639,6 +668,8 @@ export interface paths {
         /**
          * @description Get the current ledger end.
          *     Subscriptions started with the returned offset will serve events after this RPC was called.
+         *
+         *     Required permissions: ``base:read``
          */
         get: operations["getV2StateLedger-end"];
         put?: never;
@@ -656,10 +687,104 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Get the latest successfully pruned ledger offsets */
+        /**
+         * @description Get the latest successfully pruned ledger offsets
+         *
+         *     Required permissions: ``base:read``
+         */
         get: operations["getV2StateLatest-pruned-offsets"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/state/convert-record-time-to-offset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Translate syncrhonizer record time to an offset
+         *     If the requested record time is earlier that the earliest record time known for the given synchronizer
+         *     (either because is is before the connection to the synchronizer was established or because it was already pruned),
+         *     the request fails with RECORD_TIME_NOT_FOUND error.
+         *     If the requested record time is after the latest record time observed for this synchronizer, the request fails with
+         *     RECORD_TIME_NOT_OBSERVED_YET error code. This may be transitional condition until participant node catches up with most recent synchronizer updates.
+         *     In such case the caller may retry this request.
+         *
+         *     Required permissions: ``base:read``
+         */
+        get: operations["getV2StateConvert-record-time-to-offset"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/state/hosted-parties": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Query a hosted parties snapshot (blocking call).
+         *     Use the paged endpoint or websockets for large snapshots.
+         *     After the snapshot, stream topology updates from `/v2/updates`
+         *     starting at the `hostedAtOffset` of the responses.
+         *
+         *     Returns a stream of the snapshot of the hosted parties at a ledger offset, which are  satisfying the
+         *     request's query parameters.
+         *     Once the stream of GetHostedParties completes,
+         *     the client SHOULD begin streaming topology updates from the update service,
+         *     starting at the ``GetHostedPartiesResponse``.``hosted_at_offset``.
+         *     Clients SHOULD NOT assume that the set of hosted parties they receive reflects the state at the ledger end.
+         *
+         *     Required permissions: ``ledger:read``
+         *
+         *     Notice: This endpoint should be used for small results set.
+         *     When number of results exceeded node configuration limit (`http-list-max-elements-limit`)
+         *     there will be an error (`413 Content Too Large`) returned.
+         *     Increasing this limit may lead to performance issues and high memory consumption.
+         *     Consider using websockets (asyncapi) for better efficiency with larger results.
+         */
+        post: operations["postV2StateHosted-parties"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/state/hosted-parties-page": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Returns a page of the snapshot of the hosted parties at a ledger offset, which are satisfying the request's
+         *     query parameters.
+         *     Once all pages are fetched by repeated calls to ``GetHostedPartiesPage``,
+         *     the client SHOULD begin retrieving topology updates from the update service,
+         *     starting at the ``GetHostedPartiesPageResponse``.``hosted_at_offset``.
+         *     Clients SHOULD NOT assume that the set of hosted parties they receive reflects the state at the ledger end.
+         *
+         *     Required permissions: ``ledger:read``
+         */
+        post: operations["postV2StateHosted-parties-page"];
         delete?: never;
         options?: never;
         head?: never;
@@ -677,11 +802,14 @@ export interface paths {
         put?: never;
         /**
          * @description Read the ledger's filtered update stream for the specified contents and filters.
+         *     This endpoint accepts ``filters_by_contract_id`` in ``EventFormat``.
          *     It returns the event types in accordance with the stream contents selected. Also the selection criteria
          *     for individual events depends on the transaction shape chosen.
          *
          *     - ACS delta: a requesting party must be a stakeholder of an event for it to be included.
          *     - ledger effects: a requesting party must be a witness of an event for it to be included.
+         *
+         *     Required permissions: ledger:read
          *     Notice: This endpoint should be used for small results set.
          *     When number of results exceeded node configuration limit (`http-list-max-elements-limit`)
          *     there will be an error (`413 Content Too Large`) returned.
@@ -689,104 +817,6 @@ export interface paths {
          *     Consider using websockets (asyncapi) for better efficiency with larger results.
          */
         post: operations["postV2Updates"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v2/updates/flats": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * @deprecated
-         * @description Query flat transactions update list (blocking call).
-         *     Notice: This endpoint should be used for small results set.
-         *     When number of results exceeded node configuration limit (`http-list-max-elements-limit`)
-         *     there will be an error (`413 Content Too Large`) returned.
-         *     Increasing this limit may lead to performance issues and high memory consumption.
-         *     Consider using websockets (asyncapi) for better efficiency with larger results.
-         *
-         *     Deprecated since Canton 3.4: disabled by default since Canton 3.6 (re-enable temporarily with `canton.participants.<participant>.features.deprecated.enable-deprecated-endpoints-34 = true`) and will be removed in Canton 3.7. Use POST /v2/updates instead.
-         */
-        post: operations["postV2UpdatesFlats"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v2/updates/trees": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * @deprecated
-         * @description Query update transactions tree list (blocking call).
-         *
-         *     Deprecated since Canton 3.4: disabled by default since Canton 3.6 (re-enable temporarily with `canton.participants.<participant>.features.deprecated.enable-deprecated-endpoints-34 = true`) and will be removed in Canton 3.7. Use POST /v2/updates instead.
-         *     Notice: This endpoint should be used for small results set.
-         *     When number of results exceeded node configuration limit (`http-list-max-elements-limit`)
-         *     there will be an error (`413 Content Too Large`) returned.
-         *     Increasing this limit may lead to performance issues and high memory consumption.
-         *     Consider using websockets (asyncapi) for better efficiency with larger results.
-         */
-        post: operations["postV2UpdatesTrees"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v2/updates/transaction-tree-by-offset/{offset}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * @deprecated
-         * @description Get transaction tree by offset.
-         *
-         *     Deprecated since Canton 3.4: disabled by default since Canton 3.6 (re-enable temporarily with `canton.participants.<participant>.features.deprecated.enable-deprecated-endpoints-34 = true`) and will be removed in Canton 3.7. Use POST /v2/updates/update-by-offset instead.
-         */
-        get: operations["getV2UpdatesTransaction-tree-by-offsetOffset"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v2/updates/transaction-by-offset": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * @deprecated
-         * @description Get transaction by offset.
-         *
-         *     Deprecated since Canton 3.4: disabled by default since Canton 3.6 (re-enable temporarily with `canton.participants.<participant>.features.deprecated.enable-deprecated-endpoints-34 = true`) and will be removed in Canton 3.7. Use POST /v2/updates/update-by-offset instead.
-         */
-        post: operations["postV2UpdatesTransaction-by-offset"];
         delete?: never;
         options?: never;
         head?: never;
@@ -804,31 +834,12 @@ export interface paths {
         put?: never;
         /**
          * @description Lookup an update by its offset.
+         *     This endpoint does not accept ``filters_by_contract_id`` in ``EventFormat``.
          *     If there is no update with this offset, or all the events are filtered, an UPDATE_NOT_FOUND error will be raised.
+         *
+         *     Required permissions: ledger:read
          */
         post: operations["postV2UpdatesUpdate-by-offset"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v2/updates/transaction-by-id": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * @deprecated
-         * @description Get transaction by id.
-         *
-         *     Deprecated since Canton 3.4: disabled by default since Canton 3.6 (re-enable temporarily with `canton.participants.<participant>.features.deprecated.enable-deprecated-endpoints-34 = true`) and will be removed in Canton 3.7. Use POST /v2/updates/update-by-id instead.
-         */
-        post: operations["postV2UpdatesTransaction-by-id"];
         delete?: never;
         options?: never;
         head?: never;
@@ -846,31 +857,12 @@ export interface paths {
         put?: never;
         /**
          * @description Lookup an update by its ID.
+         *     This endpoint does not accept ``filters_by_contract_id`` in ``EventFormat``.
          *     If there is no update with this ID, or all the events are filtered, an UPDATE_NOT_FOUND error will be raised.
+         *
+         *     Required permissions: ledger:read
          */
         post: operations["postV2UpdatesUpdate-by-id"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v2/updates/transaction-tree-by-id/{update-id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * @deprecated
-         * @description Get transaction tree by id.
-         *
-         *     Deprecated since Canton 3.4: disabled by default since Canton 3.6 (re-enable temporarily with `canton.participants.<participant>.features.deprecated.enable-deprecated-endpoints-34 = true`) and will be removed in Canton 3.7. Use POST /v2/updates/update-by-id instead.
-         */
-        get: operations["getV2UpdatesTransaction-tree-by-idUpdate-id"];
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -888,9 +880,12 @@ export interface paths {
         put?: never;
         /**
          * @description Look up an update by its transaction hash.
+         *     This endpoint does not accept ``filters_by_contract_id`` in ``EventFormat``.
          *     This is only available for updates received after upgrading to Canton version 3.6.
          *     If there is no update with this transaction hash, or all the events are filtered,
          *     or the update was populated before upgrading to Canton version 3.6, an UPDATE_NOT_FOUND error will be raised.
+         *
+         *     Required permissions: ledger:read
          */
         post: operations["postV2UpdatesUpdate-by-hash"];
         delete?: never;
@@ -911,10 +906,13 @@ export interface paths {
         /**
          * @description Read a page of ledger's filtered updates. It returns the event types in accordance with
          *     the specified contents and filters.
+         *     This endpoint accepts ``filters_by_contract_id`` in ``EventFormat``.
          *     Additionally, the selection criteria for individual events depends on the transaction shape chosen.
          *
          *     - ACS delta: an event is included only if the requesting party is a stakeholder.
          *     - ledger effects: an event is included if the requesting party is a witness.
+         *
+         *     Required permissions: ledger:read
          */
         post: operations["postV2UpdatesGet-updates-page"];
         delete?: never;
@@ -930,10 +928,18 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description List all existing users. */
+        /**
+         * @description List all existing users.
+         *
+         *     Required permissions: ``users:read``
+         */
         get: operations["getV2Users"];
         put?: never;
-        /** @description Create a new user. */
+        /**
+         * @description Create a new user.
+         *
+         *     Required permissions: ``users:write``
+         */
         post: operations["postV2Users"];
         delete?: never;
         options?: never;
@@ -948,15 +954,27 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Get the user data of a specific user or the authenticated user. */
+        /**
+         * @description Get the user data of a specific user or the authenticated user.
+         *
+         *     Required permissions: ``users:self`` to retrieve the authenticating user, or ``users:read`` to retrieve other users.
+         */
         get: operations["getV2UsersUser-id"];
         put?: never;
         post?: never;
-        /** @description Delete an existing user and all its rights. */
+        /**
+         * @description Delete an existing user and all its rights.
+         *
+         *     Required permissions: ``users:write``
+         */
         delete: operations["deleteV2UsersUser-id"];
         options?: never;
         head?: never;
-        /** @description Update selected modifiable attribute of a user resource described by the ``User`` message. */
+        /**
+         * @description Update selected modifiable attribute of a user resource described by the ``User`` message.
+         *
+         *     Required permissions: ``users:write``
+         */
         patch: operations["patchV2UsersUser-id"];
         trace?: never;
     };
@@ -984,12 +1002,18 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description List the set of all rights granted to a user. */
+        /**
+         * @description List the set of all rights granted to a user.
+         *
+         *     Required permissions: ``users:self`` to retrieve the rights for the authenticating user, or ``users:read`` to retrieve the rights for other users.
+         */
         get: operations["getV2UsersUser-idRights"];
         put?: never;
         /**
          * @description Grant rights to a user.
          *     Granting rights does not affect the resource version of the corresponding user.
+         *
+         *     Required permissions: ``users:write``
          */
         post: operations["postV2UsersUser-idRights"];
         delete?: never;
@@ -998,6 +1022,8 @@ export interface paths {
         /**
          * @description Revoke rights from a user.
          *     Revoking rights does not affect the resource version of the corresponding user.
+         *
+         *     Required permissions: ``users:write``
          */
         patch: operations["patchV2UsersUser-idRights"];
         trace?: never;
@@ -1015,7 +1041,11 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** @description Update the assignment of a user from one IDP to another. */
+        /**
+         * @description Update the assignment of a user from one IDP to another.
+         *
+         *     Required permissions: ``users:write`` and ``idps:write``
+         */
         patch: operations["patchV2UsersUser-idIdentity-provider-id"];
         trace?: never;
     };
@@ -1026,12 +1056,18 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description List all existing identity provider configurations. */
+        /**
+         * @description List all existing identity provider configurations.
+         *
+         *     Required permissions: ``idps:read``
+         */
         get: operations["getV2Idps"];
         put?: never;
         /**
          * @description Create a new identity provider configuration.
          *     The request will fail if the maximum allowed number of separate configurations is reached.
+         *
+         *     Required permissions: ``idps:write``
          */
         post: operations["postV2Idps"];
         delete?: never;
@@ -1047,17 +1083,27 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Get the identity provider configuration data by id. */
+        /**
+         * @description Get the identity provider configuration data by id.
+         *
+         *     Required permissions: ``idps:read``
+         */
         get: operations["getV2IdpsIdp-id"];
         put?: never;
         post?: never;
-        /** @description Delete an existing identity provider configuration. */
+        /**
+         * @description Delete an existing identity provider configuration.
+         *
+         *     Required permissions: ``idps:write``
+         */
         delete: operations["deleteV2IdpsIdp-id"];
         options?: never;
         head?: never;
         /**
          * @description Update selected modifiable attribute of an identity provider config resource described
          *     by the ``IdentityProviderConfig`` message.
+         *
+         *     Required permissions: ``idps:write``
          */
         patch: operations["patchV2IdpsIdp-id"];
         trace?: never;
@@ -1071,7 +1117,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Requires `readAs` scope for the submitting party when LAPI User authorization is enabled */
+        /**
+         * @description Requires `readAs` scope for the submitting party when LAPI User authorization is enabled
+         *
+         *     Required permissions: ``ledger:read`` and ``readAs`` for the submitting party
+         */
         post: operations["postV2Interactive-submissionPrepare"];
         delete?: never;
         options?: never;
@@ -1090,8 +1140,9 @@ export interface paths {
         put?: never;
         /**
          * @description Execute a prepared submission _asynchronously_ on the ledger.
-         *     Requires `actAs` or `executeAs` scope for the submitting party when LAPI User authorization is enabled
          *     Requires a signature of the transaction from the submitting external party.
+         *
+         *     Required permissions: ``ledger:execute`` and (``excecuteAs`` or ``actAs`` for the submitting party)
          */
         post: operations["postV2Interactive-submissionExecute"];
         delete?: never;
@@ -1109,7 +1160,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Similar to ExecuteSubmission but _synchronously_ wait for the completion of the transaction */
+        /**
+         * @description Similar to ExecuteSubmission but _synchronously_ wait for the completion of the transaction
+         *
+         *     Required permissions: ``ledger:execute`` and (``excecuteAs`` or ``actAs`` for the submitting party)
+         */
         post: operations["postV2Interactive-submissionExecuteandwait"];
         delete?: never;
         options?: never;
@@ -1126,41 +1181,13 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Similar to ExecuteSubmissionAndWait but additionally returns the transaction */
-        post: operations["postV2Interactive-submissionExecuteandwaitfortransaction"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v2/interactive-submission/preferred-package-version": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
         /**
-         * @deprecated
-         * @description Get the preferred package version for constructing a command submission.
+         * @description Similar to ExecuteSubmissionAndWait but additionally returns the transaction
+         *     This endpoint does not accept ``filters_by_contract_id`` in ``EventFormat``.
          *
-         *     A preferred package is the highest-versioned package for a provided package-name
-         *     that is vetted by all the participants hosting the provided parties.
-         *
-         *     Ledger API clients should use this endpoint for constructing command submissions
-         *     that are compatible with the provided preferred package, by making informed decisions on:
-         *     - which are the compatible packages that can be used to create contracts
-         *     - which contract or exercise choice argument version can be used in the command
-         *     - which choices can be executed on a template or interface of a contract
-         *
-         *     Can be accessed by any Ledger API client with a valid token when Ledger API authorization is enabled.
-         *
-         *     Deprecated since Canton 3.4: disabled by default since Canton 3.6 (re-enable temporarily with `canton.participants.<participant>.features.deprecated.enable-deprecated-endpoints-34 = true`) and will be removed in Canton 3.7. Use POST /v2/interactive-submission/preferred-packages instead.
+         *     Required permissions: ``ledger:execute`` and (``excecuteAs`` or ``actAs`` for the submitting party)
          */
-        get: operations["getV2Interactive-submissionPreferred-package-version"];
-        put?: never;
-        post?: never;
+        post: operations["postV2Interactive-submissionExecuteandwaitfortransaction"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1191,6 +1218,8 @@ export interface paths {
          *     a `FAILED_PRECONDITION` error will be returned.
          *
          *     Can be accessed by any Ledger API client with a valid token when Ledger API authorization is enabled.
+         *
+         *     Required permissions: ``ledger:read``
          */
         post: operations["postV2Interactive-submissionPreferred-packages"];
         delete?: never;
@@ -1284,7 +1313,9 @@ export interface paths {
         };
         /**
          * @description Get account state for a given account ID.
-         *     Permissioned only to users having ActAs or ExecuteAs rights for the party ID associated with the account ID.
+         *
+         *     Required permissions: ``traffic:read``, or (``traffic:self`` and (CanDebitTrafficFrom for the account ID, CanDebitTrafficFromAnyAccount,
+         *     ActAsAnyParty, ExecuteAsAnyParty, or ActAs or ExecuteAs rights for the party with the same ID)).
          *
          *     NOTE: This endpoint is exposed only when traffic enforcement feature is enabled (canton.participants.participant1.traffic-enforcement.enabled = true)
          */
@@ -1304,15 +1335,54 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * @description List accounts and their details.
+         *     Accounts that were never credited or debited are not listed.
+         *
+         *     Required permissions: ``traffic:read`` or CanActAsAnyParty, CanExecuteAsAnyParty or CanDebitTrafficFromAnyAccount rights.
+         *
+         *     NOTE: This endpoint is exposed only when traffic enforcement feature is enabled (canton.participants.participant1.traffic-enforcement.enabled = true)
+         */
+        get: operations["getV2TrafficAccounts"];
         put?: never;
         /**
          * @description Update account state for a given account ID.
-         *     Permissioned only to Ledger API admin users.
+         *
+         *     Required permissions: ``traffic:write``.
          *
          *     NOTE: This endpoint is exposed only when traffic enforcement feature is enabled (canton.participants.participant1.traffic-enforcement.enabled = true)
          */
         post: operations["postV2TrafficAccounts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/traffic/prune": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Prune events from the event log, submission correlations, and uncharged completions that are older than a given timestamp.
+         *     Submission correlations record the account each submission is charged to.
+         *     Uncharged completions record completions with a positive cost that weren't charged to any account.
+         *     Permissioned only to Ledger API admin users.
+         *     The timestamp must be at least the participant's max deduplication duration in the past
+         *     (7 days by default), otherwise the request is rejected with TRAFFIC_UNSAFE_TO_PRUNE.
+         *     WARNING: Affects de-duplication. If an event is pruned, de-duplication UpdateAccount requests on it will NOT be possible.
+         *     WARNING: If a submission's correlation is pruned before its completion arrives, the submission is NOT debited.
+         *
+         *     Required permissions: ``traffic:write``.
+         *
+         *     NOTE: This endpoint is exposed only when traffic enforcement feature is enabled (canton.participants.participant1.traffic-enforcement.enabled = true)
+         */
+        post: operations["postV2TrafficPrune"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1329,9 +1399,11 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * @description Prune events from the event log that are older than a given timestamp.
+         * @deprecated
+         * @description Served by POST /v2/traffic/prune, and returns only the number of pruned events.
          *     Permissioned only to Ledger API admin users.
-         *     WARNING: Affects de-duplication. If an event is pruned, de-duplication UpdateAccount requests on it will NOT be possible.
+         *
+         *     Deprecated since Canton 3.7, disabled by default since Canton 3.8 and removed in Canton 3.9 (re-enable it until then with `canton.participants.<participant>.features.deprecated.enable-deprecated-endpoints-37 = true`). Use POST /v2/traffic/prune instead.
          *
          *     NOTE: This endpoint is exposed only when traffic enforcement feature is enabled (canton.participants.participant1.traffic-enforcement.enabled = true)
          */
@@ -1598,6 +1670,34 @@ export interface components {
          *     Its utility is predominantly for users that act on behalf of many parties.
          */
         CanActAsAnyParty1: Record<string, never>;
+        /** CanDebitTrafficFrom */
+        CanDebitTrafficFrom: {
+            value: components["schemas"]["CanDebitTrafficFrom1"];
+        };
+        /** CanDebitTrafficFrom */
+        CanDebitTrafficFrom1: {
+            /**
+             * @description The right to debit traffic from this local traffic account.
+             *
+             *     An account id is one or more non-empty segments joined by "/", at most 255 characters in total.
+             *     Segment characters are ASCII letters, digits, space, and any of @ ^ $ . ! ` - # + ' ~ _ | : ( )
+             *
+             *     Required
+             */
+            accountId: string;
+        };
+        /**
+         * CanDebitTrafficFromAnyAccount
+         * @description The right of a user to debit traffic from any account.
+         */
+        CanDebitTrafficFromAnyAccount: {
+            value: components["schemas"]["CanDebitTrafficFromAnyAccount1"];
+        };
+        /**
+         * CanDebitTrafficFromAnyAccount
+         * @description The right of a user to debit traffic from any account.
+         */
+        CanDebitTrafficFromAnyAccount1: Record<string, never>;
         /** CanExecuteAs */
         CanExecuteAs: {
             value: components["schemas"]["CanExecuteAs1"];
@@ -1891,6 +1991,52 @@ export interface components {
             permission?: "PARTICIPANT_PERMISSION_UNSPECIFIED" | "PARTICIPANT_PERMISSION_SUBMISSION" | "PARTICIPANT_PERMISSION_CONFIRMATION" | "PARTICIPANT_PERMISSION_OBSERVATION";
         };
         /**
+         * ContractIdFilter
+         * @description This filter matches contracts of a specific contract ID.
+         */
+        ContractIdFilter: {
+            /**
+             * @description The ID of the contract.
+             *     The events related to this contract will be included in the result.
+             *     Only contract ids known to the participant node at the time of query will be served
+             *     (in case of streaming queries it must be known when the streaming starts), contract ids that
+             *     are created later won't be visible even with tailing streams.
+             *     Must be a valid LedgerString (as described in ``value.proto``).
+             *
+             *     Required: must be non-empty
+             */
+            contractId: string[];
+            /**
+             * @description Whether to include a ``created_event_blob`` in the returned ``CreatedEvent``.
+             *     Use this to access the contract event payload in your API client
+             *     for submitting it as a disclosed contract with future commands.
+             *
+             *     Optional
+             */
+            includeCreatedEventBlob?: boolean;
+            /**
+             * @description Whether to include interface views on the contract in the returned ``CreatedEvent``.
+             *     Use this to access contract data in a uniform manner in your API client.
+             *     The ``include_interface_views`` instances MUST each use a unique Interface Identifier.
+             *     The ``include_interface_views`` need to be valid: corresponding interface should be defined in
+             *     one of the available packages at the time of the query.
+             *
+             *     Optional: can be empty
+             */
+            includeInterfaceViews?: string[];
+        };
+        /** ConvertRecordTimeToOffsetResponse */
+        ConvertRecordTimeToOffsetResponse: {
+            /**
+             * Format: int64
+             * @description The participant's offset, the details of the offset field are described in ``community/ledger-api/README.md``.
+             *     Must be a valid absolute offset (positive integer).
+             *
+             *     Required
+             */
+            offset: number;
+        };
+        /**
          * CostEstimation
          * @description Estimation of the cost of submitting the prepared transaction
          *     The estimation is done against the synchronizer chosen during preparation of the transaction
@@ -1927,6 +2073,12 @@ export interface components {
              *     Required
              */
             totalTrafficCostEstimation: number;
+            /**
+             * @description Estimated cost of re-assigning contracts if necessary
+             *
+             *     Optional: can be empty
+             */
+            reassignmentCosts?: components["schemas"]["ReassignmentCost"][];
         };
         /**
          * CostEstimationHints
@@ -2197,10 +2349,6 @@ export interface components {
              */
             acsDelta: boolean;
         };
-        /** CreatedTreeEvent */
-        CreatedTreeEvent: {
-            value: components["schemas"]["CreatedEvent"];
-        };
         /**
          * CumulativeFilter
          * @description A filter that matches all contracts that are either an instance of one of
@@ -2405,6 +2553,15 @@ export interface components {
              *     Optional
              */
             verbose?: boolean;
+            /**
+             * @description This filter matches events of specific contract IDs.
+             *     This filter cannot be used in combination with other filters.
+             *     This filter can be used only with some endpoints. If the endpoint
+             *     documentation does not explicitly mention supporting it, it must not be set in such request.
+             *
+             *     Optional
+             */
+            filtersByContractId?: components["schemas"]["ContractIdFilter"];
         };
         /** ExecuteSubmissionAndWaitResponse */
         ExecuteSubmissionAndWaitResponse: {
@@ -2629,10 +2786,6 @@ export interface components {
              */
             acsDelta: boolean;
         };
-        /** ExercisedTreeEvent */
-        ExercisedTreeEvent: {
-            value: components["schemas"]["ExercisedEvent"];
-        };
         /**
          * ExperimentalCommandInspectionService
          * @description Whether the Ledger API supports command inspection service
@@ -2778,6 +2931,17 @@ export interface components {
              *     Optional: can be empty
              */
             observingParticipantUids?: string[];
+            /**
+             * Format: int32
+             * @description The protocol version to create the topology transactions for, so that clients that only read topology
+             *     transactions of an older protocol version can read them, e.g. 36 on a synchronizer with protocol version 37.
+             *     Must be the synchronizer's protocol version or a lower one whose topology transactions the synchronizer admits:
+             *     from protocol version 37 on, a synchronizer admits those of protocol version 36.
+             *     Defaults to the synchronizer's protocol version.
+             *
+             *     Optional
+             */
+            protocolVersion?: number;
         };
         /**
          * GenerateExternalPartyTopologyResponse
@@ -2799,8 +2963,8 @@ export interface components {
             /**
              * @description The serialized topology transactions which need to be signed and submitted as part of the allocate party process
              *     Note that the serialization includes the versioning information. Therefore, the transaction here is serialized
-             *     as an `UntypedVersionedMessage` which in turn contains the serialized `TopologyTransaction` in the version
-             *     supported by the synchronizer.
+             *     as an `UntypedVersionedMessage` which in turn contains the serialized `TopologyTransaction` for the requested
+             *     protocol version, or for the synchronizer's protocol version if none is requested.
              *
              *     Required: must be non-empty
              */
@@ -2858,7 +3022,7 @@ export interface components {
              *     The page token only works if subsequent requests:
              *
              *     - are executed on the same participant,
-             *     - use the same active_at_offset and event_format,
+             *     - use the same active_at_offset, event_format and include_incomplete_reassignments,
              *     - and the participant's store was not pruned to after the active_at_offset.
              *
              *     If not specified, the first page of the active contracts snapshot will be returned.
@@ -2866,28 +3030,17 @@ export interface components {
              *     Optional: can be empty
              */
             pageToken?: string;
+            /**
+             * @description If this flag is true, the IncompleteAssigned and IncompleteUnassigned events will be included in the stream
+             *     based on the specified event_format.
+             *     If this flag is set to false, Incomplete Reassignments will be omitted.
+             *
+             *     Optional
+             */
+            includeIncompleteReassignments?: boolean;
         };
-        /**
-         * GetActiveContractsRequest
-         * @description If the given offset is different than the ledger end, and there are (un)assignments in-flight at the given offset,
-         *     the snapshot may fail with "FAILED_PRECONDITION/PARTICIPANT_PRUNED_DATA_ACCESSED".
-         *     Note that it is ok to request acs snapshots for party migration with offsets other than ledger end, because party
-         *     migration is not concerned with incomplete (un)assignments.
-         */
+        /** GetActiveContractsRequest */
         GetActiveContractsRequest: {
-            /**
-             * @description Deprecated: disabled unless `canton.participants.<participant>.features.deprecated.enable-deprecated-parameters-34 = true`; it will be removed in the Canton version 3.7.0.
-             *     Templates to include in the served snapshot, per party.
-             *     Optional, if specified event_format must be unset, if not specified event_format must be set.
-             */
-            filter?: components["schemas"]["TransactionFilter"];
-            /**
-             * @description Deprecated: disabled unless `canton.participants.<participant>.features.deprecated.enable-deprecated-parameters-34 = true`; it will be removed in the Canton version 3.7.0.
-             *     If enabled, values served over the API will contain more information than strictly necessary to interpret the data.
-             *     In particular, setting the verbose flag to true triggers the ledger to include labels for record fields.
-             *     Optional, if specified event_format must be unset.
-             */
-            verbose?: boolean;
             /**
              * Format: int64
              * @description The offset at which the snapshot of the active contracts will be computed.
@@ -2902,13 +3055,10 @@ export interface components {
             /**
              * @description Format of the contract_entries in the result. In case of CreatedEvent the presentation will be of
              *     TRANSACTION_SHAPE_ACS_DELTA.
-             *     Optional for backwards compatibility, defaults to an EventFormat where:
              *
-             *     - filters_by_party is the filter.filters_by_party from this request
-             *     - filters_for_any_party is the filter.filters_for_any_party from this request
-             *     - verbose is the verbose field from this request
+             *     Required
              */
-            eventFormat?: components["schemas"]["EventFormat"];
+            eventFormat: components["schemas"]["EventFormat"];
             /**
              * @description Opaque representation of a continuation token defining a position in the active contracts snapshot.
              *     The prefix of the active contracts snapshot will be omitted up to and including the element from which
@@ -2917,7 +3067,8 @@ export interface components {
              *
              *     - subsequent request must be executed on the same participant with the same version of canton,
              *     - subsequent request must have the same active_at_offset,
-             *     - subsequent request must have the same event_format
+             *     - subsequent request must have the same event_format,
+             *     - subsequent request must have the same include_incomplete_reassignments
              *     - and the participant must not have been pruned after the active_at_offset.
              *
              *     If not specified, the whole active contracts snapshot will be returned.
@@ -2925,6 +3076,14 @@ export interface components {
              *     Optional: can be empty
              */
             streamContinuationToken?: string;
+            /**
+             * @description If this flag is true, the IncompleteAssigned and IncompleteUnassigned events will be included in the stream
+             *     based on the specified event_format.
+             *     If this flag is set to false, Incomplete Reassignments will be omitted.
+             *
+             *     Optional
+             */
+            includeIncompleteReassignments?: boolean;
         };
         /** GetCompletionByHashRequest */
         GetCompletionByHashRequest: {
@@ -3034,6 +3193,129 @@ export interface components {
              */
             eventFormat: components["schemas"]["EventFormat"];
         };
+        /** GetHostedPartiesPageRequest */
+        GetHostedPartiesPageRequest: {
+            /**
+             * Format: int64
+             * @description The inclusive offset at which the snapshot of the hosted parties will be computed.
+             *     Must be no greater than the current ledger end offset.
+             *     Must be greater than or equal to the last pruning offset.
+             *     Optional, if defined, it must be a valid absolute offset (positive integer) or ledger begin offset (zero).
+             *     If zero, the empty set will be returned.
+             *     If not defined and no ``page_token`` is set, the current ledger end will be used and it will be populated in the response.
+             *     If not defined and a ``page_token`` is set, the ``hosted_at_offset`` used by the request from which
+             *     the ``page_token`` originates will be used.
+             *
+             *     Optional
+             */
+            hostedAtOffset?: number;
+            /**
+             * @description If not set, the default filter is used, which returns all parties hosted on any synchronizer on
+             *     the local participant.
+             *
+             *     Optional
+             */
+            filter?: components["schemas"]["HostedPartiesFilter"];
+            /**
+             * @description To get the next page of the hosted parties snapshot, the ``page_token`` should be set to the
+             *     ``next_page_token`` of the last ``GetHostedPartiesPageResponse``.
+             *     The page token only works if subsequent requests:
+             *
+             *     - are executed on the same participant,
+             *     - use the same ``hosted_at_offset`` and ``filter``
+             *     - and the participant's store was not pruned to after the ``hosted_at_offset``.
+             *
+             *     If not specified, the first page of the hosted parties snapshot will be returned.
+             *
+             *     Optional: can be empty
+             */
+            pageToken?: string;
+            /**
+             * Format: int32
+             * @description The result page will contain at most max_page_size hosted parties of the respective hosted parties snapshot.
+             *     The server might reject max_page_size breaching the server-specified limit.
+             *     Optional, if not defined, the default will be determined by the server.
+             *
+             *     Optional
+             */
+            maxPageSize?: number;
+        };
+        /** GetHostedPartiesPageResponse */
+        GetHostedPartiesPageResponse: {
+            /** @description Optional: can be empty */
+            hostedParties?: components["schemas"]["HostedParty"][];
+            /**
+             * Format: int64
+             * @description The ``hosted_at_offset`` which was specified in the request or calculated by the service.
+             *
+             *     Required
+             */
+            hostedAtOffset: number;
+            /**
+             * @description If not present this is the last page. If present, this token must be used to get the next page.
+             *
+             *     Optional: can be empty
+             */
+            nextPageToken?: string;
+        };
+        /** GetHostedPartiesRequest */
+        GetHostedPartiesRequest: {
+            /**
+             * Format: int64
+             * @description The inclusive offset at which the snapshot of the hosted parties will be computed.
+             *     Must be no greater than the current ledger end offset.
+             *     Must be greater than or equal to the last pruning offset.
+             *     Optional, if defined, it must be a valid absolute offset (positive integer) or ledger begin offset (zero).
+             *     If zero, the empty set will be returned.
+             *     If not defined and no ``stream_continuation_token`` is set, the current ledger end will be used and it will be populated in the responses.
+             *     If not defined and a ``stream_continuation_token`` is set, the ``hosted_at_offset`` used by the request from which
+             *     the ``stream_continuation_token`` originates will be used.
+             *
+             *     Optional
+             */
+            hostedAtOffset?: number;
+            /**
+             * @description If not set, the default filter is used, which returns all parties hosted on any synchronizer on
+             *     the local participant.
+             *
+             *     Optional
+             */
+            filter?: components["schemas"]["HostedPartiesFilter"];
+            /**
+             * @description Opaque representation of a continuation token defining a position in the hosted parties snapshot.
+             *     The prefix of the hosted parties snapshot will be omitted up to and including the element from which
+             *     the continuation token was read.
+             *     To reuse the continuation token from a `GetHostedPartiesResponse`:
+             *
+             *     - subsequent request must be executed on the same participant with the same version of canton,
+             *     - subsequent request must have the same ``hosted_at_offset`` and ``filter``,
+             *     - and the participant must not have been pruned after the ``hosted_at_offset``.
+             *
+             *     If not specified, the whole hosted parties snapshot will be returned.
+             *
+             *     Optional: can be empty
+             */
+            streamContinuationToken?: string;
+        };
+        /** GetHostedPartiesResponse */
+        GetHostedPartiesResponse: {
+            /** @description Required */
+            hostedParty: components["schemas"]["HostedParty"];
+            /**
+             * Format: int64
+             * @description The ``hosted_at_offset`` which was specified in the request or calculated by the service.
+             *
+             *     Required
+             */
+            hostedAtOffset: number;
+            /**
+             * @description Opaque representation of a continuation token which can be used in the request to bypass the already processed part
+             *     of the hosted parties snapshot.
+             *
+             *     Required: must be non-empty
+             */
+            streamContinuationToken: string;
+        };
         /** GetIdentityProviderConfigResponse */
         GetIdentityProviderConfigResponse: {
             /** @description Required */
@@ -3136,15 +3418,6 @@ export interface components {
              */
             partyDetails: components["schemas"]["PartyDetails"][];
         };
-        /** GetPreferredPackageVersionResponse */
-        GetPreferredPackageVersionResponse: {
-            /**
-             * @description Not populated when no preferred package is found
-             *
-             *     Optional
-             */
-            packagePreference?: components["schemas"]["PackagePreference"];
-        };
         /** GetPreferredPackagesRequest */
         GetPreferredPackagesRequest: {
             /**
@@ -3194,67 +3467,6 @@ export interface components {
              *     Required
              */
             synchronizerId: string;
-        };
-        /**
-         * GetTransactionByIdRequest
-         * @description Deprecated: disabled unless `canton.participants.<participant>.features.deprecated.enable-deprecated-endpoints-34 = true`; it will be removed in the Canton version 3.7.0.
-         */
-        GetTransactionByIdRequest: {
-            /**
-             * @description The ID of a particular transaction.
-             *     Must be a valid LedgerString (as described in ``value.proto``).
-             *     Required
-             */
-            updateId: string;
-            /**
-             * @description Deprecated: disabled unless `canton.participants.<participant>.features.deprecated.enable-deprecated-endpoints-34 = true`; it will be removed in the Canton version 3.7.0.
-             *     The parties whose events the client expects to see.
-             *     Events that are not visible for the parties in this collection will not be present in the response.
-             *     Each element must be a valid PartyIdString (as described in ``value.proto``).
-             *     Optional for backwards compatibility for GetTransactionById request: if defined transaction_format must be
-             *     unset (falling back to defaults).
-             */
-            requestingParties?: string[];
-            /**
-             * @description Optional for GetTransactionById request for backwards compatibility: defaults to a transaction_format, where:
-             *
-             *     - event_format.filters_by_party will have template-wildcard filters for all the requesting_parties
-             *     - event_format.filters_for_any_party is unset
-             *     - event_format.verbose = true
-             *     - transaction_shape = TRANSACTION_SHAPE_ACS_DELTA
-             */
-            transactionFormat?: components["schemas"]["TransactionFormat"];
-        };
-        /**
-         * GetTransactionByOffsetRequest
-         * @description Deprecated: disabled unless `canton.participants.<participant>.features.deprecated.enable-deprecated-endpoints-34 = true`; it will be removed in the Canton version 3.7.0.
-         */
-        GetTransactionByOffsetRequest: {
-            /**
-             * Format: int64
-             * @description The offset of the transaction being looked up.
-             *     Must be a valid absolute offset (positive integer).
-             *     Required
-             */
-            offset: number;
-            /**
-             * @description Deprecated: disabled unless `canton.participants.<participant>.features.deprecated.enable-deprecated-endpoints-34 = true`; it will be removed in the Canton version 3.7.0.
-             *     The parties whose events the client expects to see.
-             *     Events that are not visible for the parties in this collection will not be present in the response.
-             *     Each element must be a valid PartyIdString (as described in ``value.proto``).
-             *     Optional for backwards compatibility for GetTransactionByOffset request: if defined transaction_format must be
-             *     unset (falling back to defaults).
-             */
-            requestingParties?: string[];
-            /**
-             * @description Optional for GetTransactionByOffset request for backwards compatibility: defaults to a TransactionFormat, where:
-             *
-             *     - event_format.filters_by_party will have template-wildcard filters for all the requesting_parties
-             *     - event_format.filters_for_any_party is unset
-             *     - event_format.verbose = true
-             *     - transaction_shape = TRANSACTION_SHAPE_ACS_DELTA
-             */
-            transactionFormat?: components["schemas"]["TransactionFormat"];
         };
         /** GetUpdateByHashRequest */
         GetUpdateByHashRequest: {
@@ -3384,33 +3596,11 @@ export interface components {
              */
             endInclusive?: number;
             /**
-             * @description Deprecated: disabled unless `canton.participants.<participant>.features.deprecated.enable-deprecated-parameters-34 = true`; it will be removed in the Canton version 3.7.0.
-             *     Requesting parties with template filters.
-             *     Template filters must be empty for GetUpdateTrees requests.
-             *     Optional for backwards compatibility, if defined update_format must be unset
-             */
-            filter?: components["schemas"]["TransactionFilter"];
-            /**
-             * @description Deprecated: disabled unless `canton.participants.<participant>.features.deprecated.enable-deprecated-parameters-34 = true`; it will be removed in the Canton version 3.7.0.
-             *     If enabled, values served over the API will contain more information than strictly necessary to interpret the data.
-             *     In particular, setting the verbose flag to true triggers the ledger to include labels, record and variant type ids
-             *     for record fields.
-             *     Optional for backwards compatibility, if defined update_format must be unset
-             */
-            verbose?: boolean;
-            /**
-             * @description Must be unset for GetUpdateTrees request.
-             *     Optional for backwards compatibility for GetUpdates request: defaults to an UpdateFormat where:
+             * @description The update format for this request
              *
-             *     - include_transactions.event_format.filters_by_party = the filter.filters_by_party on this request
-             *     - include_transactions.event_format.filters_for_any_party = the filter.filters_for_any_party on this request
-             *     - include_transactions.event_format.verbose = the same flag specified on this request
-             *     - include_transactions.transaction_shape = TRANSACTION_SHAPE_ACS_DELTA
-             *     - include_reassignments.filter = the same filter specified on this request
-             *     - include_reassignments.verbose = the same flag specified on this request
-             *     - include_topology_events.include_participant_authorization_events.parties = all the parties specified in filter
+             *     Required
              */
-            updateFormat?: components["schemas"]["UpdateFormat"];
+            updateFormat: components["schemas"]["UpdateFormat"];
             /**
              * @description If set, the stream will populate the elements in descending order.
              *
@@ -3462,6 +3652,83 @@ export interface components {
              *     Optional: can be empty
              */
             newlyGrantedRights?: components["schemas"]["Right"][];
+        };
+        /** HostedPartiesFilter */
+        HostedPartiesFilter: {
+            /**
+             * @description The responses will be related to these parties only. If some parties cannot be found or no hosting information
+             *     is available, they will be omitted from the result.
+             *     If left empty: responses will be related to all parties.
+             *
+             *     Optional: can be empty
+             */
+            partyFilter?: string[];
+            /**
+             * @description By default the responses will be related to the local participant only.
+             *     If set: the responses will be related to all participants.
+             *     Please note: the party hosting information is only exhaustive for the local participant,
+             *     for non-local participants the topology information might be partial.
+             *
+             *     Optional
+             */
+            allParticipants?: boolean;
+            /**
+             * @description The responses will be related to these synchronizers only. If some synchronizers cannot be found
+             *     or no hosting information is available, they will be omitted from the result.
+             *     If left empty: responses will be related to all synchronizers.
+             *
+             *     Optional: can be empty
+             */
+            synchronizerIdFilter?: string[];
+        };
+        /** HostedParty */
+        HostedParty: {
+            /** @description Required */
+            party: string;
+            /**
+             * @description Includes one entry per participant and synchronizer where the party is hosted at the offset
+             *     of ``hosted_at_offset`` in the request.
+             *     The entries reflect only the ``PartyToParticipant`` topology mapping, which can differ from the effective hosting.
+             *     For details, see the description of ``com.daml.ledger.api.v2.TopologyEvent``.
+             *
+             *     Required: must be non-empty
+             */
+            hostingParticipants: components["schemas"]["HostingParticipant"][];
+        };
+        /** HostingParticipant */
+        HostingParticipant: {
+            /** @description Required */
+            participantId: string;
+            /**
+             * @description A valid synchronizer id.
+             *     Identifies the synchronizer where the party is hosted.
+             *
+             *     Required
+             */
+            synchronizerId: string;
+            /**
+             * @description The time at which the respective topology transaction became effective.
+             *
+             *     Required
+             */
+            recordTime: string;
+            /**
+             * Format: int64
+             * @description The offset at which the respective topology transaction became effective.
+             *
+             *     Required
+             */
+            offset: number;
+            /**
+             * @description Required
+             * @enum {string}
+             */
+            participantPermission: "PARTICIPANT_PERMISSION_UNSPECIFIED" | "PARTICIPANT_PERMISSION_SUBMISSION" | "PARTICIPANT_PERMISSION_CONFIRMATION" | "PARTICIPANT_PERMISSION_OBSERVATION";
+            /**
+             * @description Required
+             * @enum {string}
+             */
+            hostingState: "HOSTING_STATE_UNSPECIFIED" | "HOSTING_STATE_ONBOARDING" | "HOSTING_STATE_ACTIVE";
         };
         /**
          * IdentifierFilter
@@ -3555,8 +3822,8 @@ export interface components {
              * @description The interface that a matching contract must implement.
              *     The ``interface_id`` needs to be valid: corresponding interface should be defined in
              *     one of the available packages at the time of the query.
-             *     Both package-name and package-id reference formats for the identifier are supported.
-             *     Note: The package-id reference identifier format is deprecated. We plan to end support for this format in version 3.4.
+             *     Only package-name reference format for the identifier is supported.
+             *     Note: The package-id reference identifier format was removed in version 3.5.
              *
              *     Required
              */
@@ -3597,16 +3864,17 @@ export interface components {
             synchronizerId: string;
             /**
              * Format: int64
-             * @description The reassignment counter of this event.
-             *
-             *     Reassignment counters strictly increase with each unassign command for the same contract. Creation
-             *     of the contract corresponds to a reassignment_counter equal to zero.
-             *     This field will be the reassignment_counter of the latest observable activation event on this synchronizer,
-             *     which is before the active_at_offset.
+             * @description Deprecated: reassignment_counter should not be used and will be removed in a future version.
              *
              *     Required
              */
             reassignmentCounter: number;
+            /**
+             * @description The record time refers to the synchronizer which synchronized the transaction or reassignment leading to this activation.
+             *
+             *     Required
+             */
+            recordTime: string;
         };
         /** JsArchived */
         JsArchived: {
@@ -3656,10 +3924,7 @@ export interface components {
             submitter?: string;
             /**
              * Format: int64
-             * @description The reassignment counter associated with this assignment on the target synchronizer.
-             *
-             *     Reassignment counters strictly increase with each unassign command for the same contract.
-             *     Creation of the contract corresponds to reassignment_counter equal to zero.
+             * @description Deprecated: reassignment_counter should not be used and will be removed in a future version.
              *
              *     Required
              */
@@ -3824,6 +4089,19 @@ export interface components {
              *     Optional
              */
             tapsMaxPasses?: number;
+            /**
+             * @description The account to charge for this submission when traffic accounting is enabled.
+             *     Must have one or more non-empty segments separated by ``/``, with at most 255 characters total.
+             *     Segments allow UserIdString characters plus spaces, so every valid party id is also valid.
+             *     If empty, use the only acting party's account. With multiple acting parties, charge no account
+             *     or reject the submission, depending on the participant configuration.
+             *     With Ledger API authorization enabled, the user needs ``CanDebitTrafficFrom(account_id)``,
+             *     ``CanDebitTrafficFromAnyAccount``, or an act-as or execute-as right for a party with the same id.
+             *     ``CanActAsAnyParty`` and ``CanExecuteAsAnyParty`` allow any account, even if it isn't a party.
+             *
+             *     Optional
+             */
+            accountId?: string;
         };
         /**
          * JsContractEntry
@@ -3924,6 +4202,15 @@ export interface components {
              *     Optional
              */
             transactionFormat?: components["schemas"]["TransactionFormat"];
+            /**
+             * @description The account to charge for execution. It can be different from the one checked during preparation.
+             *     Party signatures don't cover this field.
+             *     Uses the same format, fallback, and required rights as ``Commands.account_id``.
+             *     The fallback uses the acting parties from the prepared transaction.
+             *
+             *     Optional
+             */
+            accountId?: string;
         };
         /** JsExecuteSubmissionAndWaitForTransactionResponse */
         JsExecuteSubmissionAndWaitForTransactionResponse: {
@@ -3986,6 +4273,15 @@ export interface components {
              *     Optional
              */
             minLedgerTime?: components["schemas"]["MinLedgerTime"];
+            /**
+             * @description The account to charge for execution. It can be different from the one checked during preparation.
+             *     Party signatures don't cover this field.
+             *     Uses the same format, fallback, and required rights as ``Commands.account_id``.
+             *     The fallback uses the acting parties from the prepared transaction.
+             *
+             *     Optional
+             */
+            accountId?: string;
         };
         /** JsExecuteSubmissionRequest */
         JsExecuteSubmissionRequest: {
@@ -4038,6 +4334,15 @@ export interface components {
              *     Optional
              */
             minLedgerTime?: components["schemas"]["MinLedgerTime"];
+            /**
+             * @description The account to charge for execution. It can be different from the one checked during preparation.
+             *     Party signatures don't cover this field.
+             *     Uses the same format, fallback, and required rights as ``Commands.account_id``.
+             *     The fallback uses the acting parties from the prepared transaction.
+             *
+             *     Optional
+             */
+            accountId?: string;
         };
         /** JsGetActiveContractsPageResponse */
         JsGetActiveContractsPageResponse: {
@@ -4099,32 +4404,9 @@ export interface components {
              */
             archived?: components["schemas"]["JsArchived"];
         };
-        /**
-         * JsGetTransactionResponse
-         * @description Deprecated: disabled unless `canton.participants.<participant>.features.deprecated.enable-deprecated-endpoints-34 = true`; it will be removed in the Canton version 3.7.0.
-         */
-        JsGetTransactionResponse: {
-            /** @description Required */
-            transaction: components["schemas"]["JsTransaction"];
-        };
-        /**
-         * JsGetTransactionTreeResponse
-         * @description Deprecated: disabled unless `canton.participants.<participant>.features.deprecated.enable-deprecated-endpoints-34 = true`; it will be removed in the Canton version 3.7.0.
-         */
-        JsGetTransactionTreeResponse: {
-            /** @description Required */
-            transaction: components["schemas"]["JsTransactionTree"];
-        };
         /** JsGetUpdateResponse */
         JsGetUpdateResponse: {
             update?: components["schemas"]["Update"];
-        };
-        /**
-         * JsGetUpdateTreesResponse
-         * @description Deprecated: disabled unless `canton.participants.<participant>.features.deprecated.enable-deprecated-endpoints-34 = true`; it will be removed in the Canton version 3.7.0.
-         */
-        JsGetUpdateTreesResponse: {
-            update?: components["schemas"]["Update1"];
         };
         /** JsGetUpdatesPageResponse */
         JsGetUpdatesPageResponse: {
@@ -4168,6 +4450,18 @@ export interface components {
         JsIncompleteAssigned: {
             /** @description Required */
             assignedEvent: components["schemas"]["JsAssignedEvent"];
+            /**
+             * @description A valid synchronizer id referring to the synchronzier which synchronized the assigned_event.
+             *
+             *     Required
+             */
+            synchronizerId: string;
+            /**
+             * @description The record time refers to the synchronizer which synchronized the assigned_event.
+             *
+             *     Required
+             */
+            recordTime: string;
         };
         /** JsIncompleteUnassigned */
         JsIncompleteUnassigned: {
@@ -4184,6 +4478,18 @@ export interface components {
             createdEvent: components["schemas"]["CreatedEvent"];
             /** @description Required */
             unassignedEvent: components["schemas"]["UnassignedEvent"];
+            /**
+             * @description A valid synchronizer id referring to the synchronzier which synchronized the unassigned_event.
+             *
+             *     Required
+             */
+            synchronizerId: string;
+            /**
+             * @description The record time refers to the synchronizer which synchronized the unassigned_event.
+             *
+             *     Required
+             */
+            recordTime: string;
         };
         /**
          * JsInterfaceView
@@ -4359,6 +4665,14 @@ export interface components {
              * @enum {string}
              */
             hashingSchemeVersion?: "HASHING_SCHEME_VERSION_UNSPECIFIED" | "HASHING_SCHEME_VERSION_V2" | "HASHING_SCHEME_VERSION_V3" | "HASHING_SCHEME_VERSION_V4";
+            /**
+             * @description The account used for the estimated cost check during preparation.
+             *     Not stored in the prepared transaction, so execution can use a different account.
+             *     Uses the same format, fallback, and required rights as ``Commands.account_id``.
+             *
+             *     Optional
+             */
+            accountId?: string;
         };
         /**
          * JsPrepareSubmissionResponse
@@ -4539,13 +4853,6 @@ export interface components {
              */
             transaction: components["schemas"]["JsTransaction"];
         };
-        /**
-         * JsSubmitAndWaitForTransactionTreeResponse
-         * @description Deprecated: disabled unless `canton.participants.<participant>.features.deprecated.enable-deprecated-endpoints-34 = true`; it will be removed in the Canton version 3.7.0.
-         */
-        JsSubmitAndWaitForTransactionTreeResponse: {
-            transactionTree?: components["schemas"]["JsTransactionTree"];
-        };
         /** JsTopologyTransaction */
         JsTopologyTransaction: {
             /**
@@ -4717,72 +5024,6 @@ export interface components {
             transactionHash?: string;
         };
         /**
-         * JsTransactionTree
-         * @description Deprecated: disabled unless `canton.participants.<participant>.features.deprecated.enable-deprecated-endpoints-34 = true`; it will be removed in the Canton version 3.7.0.
-         *     Complete view of an on-ledger transaction.
-         */
-        JsTransactionTree: {
-            /**
-             * @description Assigned by the server. Useful for correlating logs.
-             *     Must be a valid LedgerString (as described in ``value.proto``).
-             *     Required
-             */
-            updateId: string;
-            /**
-             * @description The ID of the command which resulted in this transaction. Missing for everyone except the submitting party.
-             *     Must be a valid LedgerString (as described in ``value.proto``).
-             *     Optional
-             */
-            commandId?: string;
-            /**
-             * @description The workflow ID used in command submission. Only set if the ``workflow_id`` for the command was set.
-             *     Must be a valid LedgerString (as described in ``value.proto``).
-             *     Optional
-             */
-            workflowId?: string;
-            /**
-             * @description Ledger effective time.
-             *     Required
-             */
-            effectiveAt: string;
-            /**
-             * Format: int64
-             * @description The absolute offset. The details of this field are described in ``community/ledger-api/README.md``.
-             *     Required, it is a valid absolute offset (positive integer).
-             */
-            offset: number;
-            /**
-             * @description Changes to the ledger that were caused by this transaction. Nodes of the transaction tree.
-             *     Each key must be a valid node ID (non-negative integer).
-             *     Required
-             */
-            eventsById: components["schemas"]["Map_Int_TreeEvent"];
-            /**
-             * @description A valid synchronizer id.
-             *     Identifies the synchronizer that synchronized the transaction.
-             *     Required
-             */
-            synchronizerId: string;
-            /**
-             * @description Optional; ledger API trace context
-             *
-             *     The trace context transported in this message corresponds to the trace context supplied
-             *     by the client application in a HTTP2 header of the original command submission.
-             *     We typically use a header to transfer this type of information. Here we use message
-             *     body, because it is used in gRPC streams which do not support per message headers.
-             *     This field will be populated with the trace context contained in the original submission.
-             *     If that was not provided, a unique ledger-api-server generated trace context will be used
-             *     instead.
-             */
-            traceContext?: components["schemas"]["TraceContext"];
-            /**
-             * @description The time at which the transaction was recorded. The record time refers to the synchronizer
-             *     which synchronized the transaction.
-             *     Required
-             */
-            recordTime: string;
-        };
-        /**
          * JsUnassignedEvent
          * @description Records that a contract has been unassigned, and it becomes unusable on the source synchronizer
          */
@@ -4798,6 +5039,10 @@ export interface components {
         } | {
             CanActAsAnyParty: components["schemas"]["CanActAsAnyParty"];
         } | {
+            CanDebitTrafficFrom: components["schemas"]["CanDebitTrafficFrom"];
+        } | {
+            CanDebitTrafficFromAnyAccount: components["schemas"]["CanDebitTrafficFromAnyAccount"];
+        } | {
             CanExecuteAs: components["schemas"]["CanExecuteAs"];
         } | {
             CanExecuteAsAnyParty: components["schemas"]["CanExecuteAsAnyParty"];
@@ -4811,6 +5056,23 @@ export interface components {
             IdentityProviderAdmin: components["schemas"]["IdentityProviderAdmin"];
         } | {
             ParticipantAdmin: components["schemas"]["ParticipantAdmin"];
+        };
+        /** ListAccountsResponse */
+        ListAccountsResponse: {
+            /**
+             * @description List of accounts and their details, ordered lexicographically by account ID,
+             *     up to the requested page size.
+             *
+             *     Optional: may be empty
+             */
+            accounts?: components["schemas"]["GetAccountResponse"][];
+            /**
+             * @description Token to fetch the next page.
+             *     Not set, if there are no further results.
+             *
+             *     Optional
+             */
+            nextPageToken?: string;
         };
         /** ListIdentityProviderConfigsResponse */
         ListIdentityProviderConfigsResponse: {
@@ -4950,10 +5212,6 @@ export interface components {
         Map_Int_Field: {
             [key: string]: components["schemas"]["Field"];
         };
-        /** Map_Int_TreeEvent */
-        Map_Int_TreeEvent: {
-            [key: string]: components["schemas"]["TreeEvent"];
-        };
         /** Map_String */
         Map_String: {
             [key: string]: string;
@@ -5067,16 +5325,6 @@ export interface components {
         OffsetCheckpoint2: {
             value: components["schemas"]["OffsetCheckpoint1"];
         };
-        /**
-         * OffsetCheckpoint
-         * @description OffsetCheckpoints may be used to:
-         *
-         *     - detect time out of commands.
-         *     - provide an offset which can be used to restart consumption.
-         */
-        OffsetCheckpoint3: {
-            value: components["schemas"]["OffsetCheckpoint1"];
-        };
         /** OffsetCheckpointFeature */
         OffsetCheckpointFeature: {
             /**
@@ -5133,22 +5381,6 @@ export interface components {
              *     Optional: can be empty
              */
             packageNamePrefixes?: string[];
-        };
-        /** PackagePreference */
-        PackagePreference: {
-            /**
-             * @description The package reference of the preferred package.
-             *
-             *     Required
-             */
-            packageReference: components["schemas"]["PackageReference"];
-            /**
-             * @description The synchronizer for which the preferred package was computed.
-             *     If the synchronizer_id was specified in the request, then it matches the request synchronizer_id.
-             *
-             *     Required
-             */
-            synchronizerId: string;
         };
         /** PackageReference */
         PackageReference: {
@@ -5388,18 +5620,45 @@ export interface components {
              */
             prunedEventCount: number;
         };
-        /**
-         * Reassignment
-         * @description Complete view of an on-ledger reassignment.
-         */
-        Reassignment: {
-            value: components["schemas"]["JsReassignment"];
+        /** PruneRequest */
+        PruneRequest: {
+            /**
+             * @description The timestamp before which events, submission correlations, and uncharged completions should be pruned.
+             *     Events, submission correlations, and uncharged completions with a timestamp less than or equal to this value will be pruned.
+             *
+             *     Required
+             */
+            beforeOrAt: string;
+        };
+        /** PruneResponse */
+        PruneResponse: {
+            /**
+             * Format: int32
+             * @description The number of events that were pruned.
+             *
+             *     Required
+             */
+            prunedEventCount: number;
+            /**
+             * Format: int32
+             * @description The number of submission correlations that were pruned.
+             *
+             *     Required
+             */
+            prunedCorrelationCount: number;
+            /**
+             * Format: int32
+             * @description The number of uncharged completions that were pruned.
+             *
+             *     Required
+             */
+            prunedUnchargedCompletionCount: number;
         };
         /**
          * Reassignment
          * @description Complete view of an on-ledger reassignment.
          */
-        Reassignment1: {
+        Reassignment: {
             value: components["schemas"]["JsReassignment"];
         };
         /** ReassignmentCommand */
@@ -5459,6 +5718,76 @@ export interface components {
              *     Required: must be non-empty
              */
             commands: components["schemas"]["ReassignmentCommand"][];
+            /**
+             * @description The account to charge for this reassignment when traffic accounting is enabled.
+             *     Uses the same format and required rights as ``Commands.account_id``.
+             *     If empty, the participant charges the submitter's account.
+             *
+             *     Optional
+             */
+            accountId?: string;
+        };
+        /**
+         * ReassignmentCost
+         * @description Estimation of re-assignment costs
+         *     This is the cost of re-assigning contracts from another synchronizer if necessary.
+         */
+        ReassignmentCost: {
+            /**
+             * @description The synchronizer the contracts are currently assigned to, and against whose traffic balance
+             *     the unassignment cost is charged
+             *
+             *     Required
+             */
+            sourceSynchronizerId: string;
+            /**
+             * @description The synchronizer the contracts will be re-assigned to, and against whose traffic balance
+             *     the assignment cost is charged
+             *
+             *     Required
+             */
+            targetSynchronizerId: string;
+            /**
+             * @description The contracts that will be unassigned together in this single unassignment request
+             *
+             *     Required: must be non-empty
+             */
+            contractIds: string[];
+            /**
+             * Format: int64
+             * @description Estimated traffic cost of the unassignment confirmation request
+             *
+             *     Required
+             */
+            unassignmentRequestTrafficCostEstimation: number;
+            /**
+             * Format: int64
+             * @description Estimated traffic cost of the unassignment confirmation response
+             *
+             *     Required
+             */
+            unassignmentResponseTrafficCostEstimation: number;
+            /**
+             * Format: int64
+             * @description Estimated traffic cost of the assignment confirmation request
+             *
+             *     Required
+             */
+            assignmentRequestTrafficCostEstimation: number;
+            /**
+             * Format: int64
+             * @description Estimated traffic cost of the assignment confirmation response
+             *
+             *     Required
+             */
+            assignmentResponseTrafficCostEstimation: number;
+            /**
+             * Format: int64
+             * @description Sum of the fields above
+             *
+             *     Required
+             */
+            totalReassignmentCostEstimation: number;
         };
         /**
          * RevokeUserRightsRequest
@@ -5671,8 +6000,8 @@ export interface components {
              * @description A template for which the payload should be included in the response.
              *     The ``template_id`` needs to be valid: corresponding template should be defined in
              *     one of the available packages at the time of the query.
-             *     Both package-name and package-id reference formats for the identifier are supported.
-             *     Note: The package-id reference identifier format is deprecated. We plan to end support for this format in version 3.4.
+             *     Only package-name reference format for the identifier is supported.
+             *     Note: The package-id reference identifier format was removed in version 3.5.
              *
              *     Required
              */
@@ -5697,7 +6026,31 @@ export interface components {
         } | {
             MinLedgerTimeRel: components["schemas"]["MinLedgerTimeRel"];
         };
-        /** TopologyEvent */
+        /**
+         * TopologyEvent
+         * @description A topology event is a change to the topology of the ledger. It can be one of the following:
+         *     - a change to the authorization of a participant for a party (``ParticipantAuthorizationChanged``)
+         *     - a revocation of the authorization of a participant for a party (``ParticipantAuthorizationRevoked``)
+         *     - an addition of a new authorization of a participant for a party (``ParticipantAuthorizationAdded``)
+         *     - an onboarding of a new party with a participant (``ParticipantAuthorizationOnboarding``)
+         *
+         *     The effective hosting on a synchronizer combines several topology mappings:
+         *
+         *     - ``PartyToParticipant``: the permission requested for each hosting participant of the party.
+         *     - ``ParticipantSynchronizerPermission``: the maximum permission of a participant on the synchronizer, independent
+         *       of the party. The effective permission is the lower of the ``PartyToParticipant`` and the
+         *       ``ParticipantSynchronizerPermission`` permissions.
+         *     - ``SynchronizerTrustCertificate``: a participant hosts parties on the synchronizer only while it has this certificate.
+         *     - The onboarding restriction in the synchronizer parameters: on a restricted synchronizer, only participants with a
+         *       ``ParticipantSynchronizerPermission`` can join.
+         *
+         *     Only the ``PartyToParticipant`` changes are reported here, with their unlowered permissions. As a consequence:
+         *
+         *     - The reported permission can be higher than the effective one, when a ``ParticipantSynchronizerPermission`` lowers it.
+         *     - Creating, changing or removing a ``ParticipantSynchronizerPermission`` produces no event.
+         *     - When a participant leaves the synchronizer (its ``SynchronizerTrustCertificate`` is removed), only the revocation of
+         *       its admin party is reported. Its other ``PartyToParticipant`` entries are not reported as revoked.
+         */
         TopologyEvent: {
             event?: components["schemas"]["TopologyEventEvent"];
         };
@@ -5780,32 +6133,6 @@ export interface components {
             value: components["schemas"]["JsTransaction"];
         };
         /**
-         * TransactionFilter
-         * @description Deprecated: disabled unless `canton.participants.<participant>.features.deprecated.enable-deprecated-parameters-34 = true`; it will be removed in the Canton version 3.7.0.
-         *     Used both for filtering create and archive events as well as for filtering transaction trees.
-         */
-        TransactionFilter: {
-            /**
-             * @description Each key must be a valid PartyIdString (as described in ``value.proto``).
-             *     The interpretation of the filter depends on the transaction-shape being filtered:
-             *
-             *     1. For **transaction trees** (used in GetUpdateTreesResponse for backwards compatibility) all party keys used as
-             *        wildcard filters, and all subtrees whose root has one of the listed parties as an informee are returned.
-             *        If there are ``CumulativeFilter``s, those will control returned ``CreatedEvent`` fields where applicable, but will
-             *        not be used for template/interface filtering.
-             *     2. For **ledger-effects** create and exercise events are returned, for which the witnesses include at least one of
-             *        the listed parties and match the per-party filter.
-             *     3. For **transaction and active-contract-set streams** create and archive events are returned for all contracts whose
-             *        stakeholders include at least one of the listed parties and match the per-party filter.
-             */
-            filtersByParty?: components["schemas"]["Map_Filters"];
-            /**
-             * @description Wildcard filters that apply to all the parties existing on the participant. The interpretation of the filters is the same
-             *     with the per-party filter as described above.
-             */
-            filtersForAnyParty?: components["schemas"]["Filters"];
-        };
-        /**
          * TransactionFormat
          * @description A format that specifies what events to include in Daml transactions
          *     and what data to compute and include for them.
@@ -5820,30 +6147,6 @@ export interface components {
              * @enum {string}
              */
             transactionShape: "TRANSACTION_SHAPE_UNSPECIFIED" | "TRANSACTION_SHAPE_ACS_DELTA" | "TRANSACTION_SHAPE_LEDGER_EFFECTS";
-        };
-        /**
-         * TransactionTree
-         * @description Deprecated: disabled unless `canton.participants.<participant>.features.deprecated.enable-deprecated-endpoints-34 = true`; it will be removed in the Canton version 3.7.0.
-         *     Complete view of an on-ledger transaction.
-         */
-        TransactionTree: {
-            value: components["schemas"]["JsTransactionTree"];
-        };
-        /**
-         * TreeEvent
-         * @description Deprecated: disabled unless `canton.participants.<participant>.features.deprecated.enable-deprecated-endpoints-34 = true`; it will be removed in the Canton version 3.7.0.
-         *     Each tree event message type below contains a ``witness_parties`` field which
-         *     indicates the subset of the requested parties that can see the event
-         *     in question.
-         *
-         *     Note that transaction trees might contain events with
-         *     _no_ witness parties, which were included simply because they were
-         *     children of events which have witnesses.
-         */
-        TreeEvent: {
-            CreatedTreeEvent: components["schemas"]["CreatedTreeEvent"];
-        } | {
-            ExercisedTreeEvent: components["schemas"]["ExercisedTreeEvent"];
         };
         /** Tuple2_String_String */
         Tuple2_String_String: string[];
@@ -5880,6 +6183,19 @@ export interface components {
              *     Required
              */
             target: string;
+            /**
+             * @description The package id used to validate the contract on the source synchronizer.
+             *
+             *     Optional
+             */
+            overrideSourceValidationPackageId?: string;
+            /**
+             * @description The package id used to validate the contract on the target synchronizer. This
+             *     package id will also become the representative package id used in the created event.
+             *
+             *     Optional
+             */
+            overrideTargetValidationPackageId?: string;
         };
         /**
          * UnassignedEvent
@@ -5931,10 +6247,7 @@ export interface components {
             submitter?: string;
             /**
              * Format: int64
-             * @description The reassignment counter associated with this unassignment on the source synchronizer.
-             *
-             *     Reassignment counters strictly increase with each unassign command for the same contract.
-             *     Creation of the contract corresponds to reassignment_counter equal to zero.
+             * @description Deprecated: reassignment_counter should not be used and will be removed in a future version.
              *
              *     Required
              */
@@ -5942,7 +6255,8 @@ export interface components {
             /**
              * @description Assignment exclusivity
              *     Before this time (measured on the target synchronizer), only the submitter of the unassignment can initiate the assignment
-             *     Defined for reassigning participants.
+             *     Defined for reassigning participants, up to protocol version 36.
+             *     Starting with protocol version 37, it is not set: any stakeholder can submit the assignment as soon as the unassignment is completed.
              *
              *     Optional
              */
@@ -6016,22 +6330,11 @@ export interface components {
         } | {
             Transaction: components["schemas"]["Transaction"];
         };
-        /** Update */
-        Update1: {
-            OffsetCheckpoint: components["schemas"]["OffsetCheckpoint3"];
-        } | {
-            Reassignment: components["schemas"]["Reassignment1"];
-        } | {
-            TransactionTree: components["schemas"]["TransactionTree"];
-        };
         /** UpdateAccountRequest */
         UpdateAccountRequest: {
             /**
              * @description The account ID whose account to update.
-             *
-             *     NOTE: Currently, the account ID is tied to and identified by a party ID.
-             *     This constraint is expected to be removed in a future release, allowing for user-defined
-             *     account IDs that are not necessarily tied to a specific party.
+             *     Uses the same format as `GetAccountRequest.account_id`.
              *
              *     Required
              */
@@ -6092,6 +6395,16 @@ export interface components {
              *     Optional
              */
             includeTopologyEvents?: components["schemas"]["TopologyFormat"];
+            /**
+             * @description Include both Daml transactions and (un)assignments in streams.
+             *     Shorthand for setting include_transactions to this format and include_reassignments
+             *     to its event_format.
+             *     The (un)assignments in the result take the shape TRANSACTION_SHAPE_ACS_DELTA.
+             *     If set, include_transactions and include_reassignments must be unset.
+             *
+             *     Optional
+             */
+            includeTransactionsAndReassignments?: components["schemas"]["TransactionFormat"];
         };
         /** UpdateIdentityProviderConfigRequest */
         UpdateIdentityProviderConfigRequest: {
@@ -6714,46 +7027,6 @@ export interface operations {
             };
         };
     };
-    "postV2CommandsSubmit-and-wait-for-transaction-tree": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["JsCommands"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["JsSubmitAndWaitForTransactionTreeResponse"];
-                };
-            };
-            /** @description Invalid value, Invalid value for: body */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": string;
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["JsCantonError"];
-                };
-            };
-        };
-    };
     postV2CommandsAsyncSubmit: {
         parameters: {
             query?: never;
@@ -7261,86 +7534,6 @@ export interface operations {
                 };
             };
             /** @description Invalid value */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": string;
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["JsCantonError"];
-                };
-            };
-        };
-    };
-    "getV2Package-vetting": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ListVettedPackagesRequest"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ListVettedPackagesResponse"];
-                };
-            };
-            /** @description Invalid value, Invalid value for: body */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": string;
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["JsCantonError"];
-                };
-            };
-        };
-    };
-    "postV2Package-vetting": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateVettedPackagesRequest"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["UpdateVettedPackagesResponse"];
-                };
-            };
-            /** @description Invalid value, Invalid value for: body */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -7960,6 +8153,130 @@ export interface operations {
             };
         };
     };
+    "getV2StateConvert-record-time-to-offset": {
+        parameters: {
+            query: {
+                "record-time": string;
+                "synchronizer-id"?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConvertRecordTimeToOffsetResponse"];
+                };
+            };
+            /** @description Invalid value, Invalid value for: query parameter record-time, Invalid value for: query parameter synchronizer-id */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JsCantonError"];
+                };
+            };
+        };
+    };
+    "postV2StateHosted-parties": {
+        parameters: {
+            query?: {
+                /** @description maximum number of elements to return, this param is ignored if is bigger than server setting */
+                limit?: number;
+                /** @description timeout to complete and send result if no new elements are received (for open ended streams) */
+                stream_idle_timeout_ms?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GetHostedPartiesRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GetHostedPartiesResponse"][];
+                };
+            };
+            /** @description Invalid value, Invalid value for: body, Invalid value for: query parameter limit, Invalid value for: query parameter stream_idle_timeout_ms */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JsCantonError"];
+                };
+            };
+        };
+    };
+    "postV2StateHosted-parties-page": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GetHostedPartiesPageRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GetHostedPartiesPageResponse"];
+                };
+            };
+            /** @description Invalid value, Invalid value for: body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JsCantonError"];
+                };
+            };
+        };
+    };
     postV2Updates: {
         parameters: {
             query?: {
@@ -7987,176 +8304,6 @@ export interface operations {
                 };
             };
             /** @description Invalid value, Invalid value for: body, Invalid value for: query parameter limit, Invalid value for: query parameter stream_idle_timeout_ms */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": string;
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["JsCantonError"];
-                };
-            };
-        };
-    };
-    postV2UpdatesFlats: {
-        parameters: {
-            query?: {
-                /** @description maximum number of elements to return, this param is ignored if is bigger than server setting */
-                limit?: number;
-                /** @description timeout to complete and send result if no new elements are received (for open ended streams) */
-                stream_idle_timeout_ms?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["GetUpdatesRequest"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["JsGetUpdatesResponse"][];
-                };
-            };
-            /** @description Invalid value, Invalid value for: body, Invalid value for: query parameter limit, Invalid value for: query parameter stream_idle_timeout_ms */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": string;
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["JsCantonError"];
-                };
-            };
-        };
-    };
-    postV2UpdatesTrees: {
-        parameters: {
-            query?: {
-                /** @description maximum number of elements to return, this param is ignored if is bigger than server setting */
-                limit?: number;
-                /** @description timeout to complete and send result if no new elements are received (for open ended streams) */
-                stream_idle_timeout_ms?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["GetUpdatesRequest"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["JsGetUpdateTreesResponse"][];
-                };
-            };
-            /** @description Invalid value, Invalid value for: body, Invalid value for: query parameter limit, Invalid value for: query parameter stream_idle_timeout_ms */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": string;
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["JsCantonError"];
-                };
-            };
-        };
-    };
-    "getV2UpdatesTransaction-tree-by-offsetOffset": {
-        parameters: {
-            query?: {
-                parties?: string[];
-            };
-            header?: never;
-            path: {
-                offset: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["JsGetTransactionTreeResponse"];
-                };
-            };
-            /** @description Invalid value, Invalid value for: path parameter offset, Invalid value for: query parameter parties */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": string;
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["JsCantonError"];
-                };
-            };
-        };
-    };
-    "postV2UpdatesTransaction-by-offset": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["GetTransactionByOffsetRequest"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["JsGetTransactionResponse"];
-                };
-            };
-            /** @description Invalid value, Invalid value for: body */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -8215,46 +8362,6 @@ export interface operations {
             };
         };
     };
-    "postV2UpdatesTransaction-by-id": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["GetTransactionByIdRequest"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["JsGetTransactionResponse"];
-                };
-            };
-            /** @description Invalid value, Invalid value for: body */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": string;
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["JsCantonError"];
-                };
-            };
-        };
-    };
     "postV2UpdatesUpdate-by-id": {
         parameters: {
             query?: never;
@@ -8277,46 +8384,6 @@ export interface operations {
                 };
             };
             /** @description Invalid value, Invalid value for: body */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": string;
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["JsCantonError"];
-                };
-            };
-        };
-    };
-    "getV2UpdatesTransaction-tree-by-idUpdate-id": {
-        parameters: {
-            query?: {
-                parties?: string[];
-            };
-            header?: never;
-            path: {
-                "update-id": string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["JsGetTransactionTreeResponse"];
-                };
-            };
-            /** @description Invalid value, Invalid value for: query parameter parties */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -9172,47 +9239,6 @@ export interface operations {
             };
         };
     };
-    "getV2Interactive-submissionPreferred-package-version": {
-        parameters: {
-            query: {
-                parties?: string[];
-                "package-name": string;
-                vetting_valid_at?: string;
-                "synchronizer-id"?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GetPreferredPackageVersionResponse"];
-                };
-            };
-            /** @description Invalid value, Invalid value for: query parameter parties, Invalid value for: query parameter package-name, Invalid value for: query parameter vetting_valid_at, Invalid value for: query parameter synchronizer-id */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": string;
-                };
-            };
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["JsCantonError"];
-                };
-            };
-        };
-    };
     "postV2Interactive-submissionPreferred-packages": {
         parameters: {
             query?: never;
@@ -9452,6 +9478,49 @@ export interface operations {
             };
         };
     };
+    getV2TrafficAccounts: {
+        parameters: {
+            query?: {
+                /** @description only list accounts whose ID starts with this prefix, leave out to list all accounts */
+                accountIdPrefix?: string;
+                /** @description maximum number of elements in a returned page */
+                pageSize?: number;
+                /** @description token - to continue results from a given page, leave empty to start from the beginning of the list, obtain token from the result of previous page */
+                pageToken?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListAccountsResponse"];
+                };
+            };
+            /** @description Invalid value, Invalid value for: query parameter accountIdPrefix, Invalid value for: query parameter pageSize, Invalid value for: query parameter pageToken */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JsCantonError"];
+                };
+            };
+        };
+    };
     postV2TrafficAccounts: {
         parameters: {
             query?: never;
@@ -9471,6 +9540,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UpdateAccountResponse"];
+                };
+            };
+            /** @description Invalid value, Invalid value for: body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JsCantonError"];
+                };
+            };
+        };
+    };
+    postV2TrafficPrune: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PruneRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PruneResponse"];
                 };
             };
             /** @description Invalid value, Invalid value for: body */

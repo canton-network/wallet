@@ -511,56 +511,6 @@ export interface components {
         LookupTransferPreapprovalByPartyResponse: {
             transfer_preapproval: components['schemas']['ContractWithState']
         }
-        PrepareTransferPreapprovalSendRequest: {
-            sender_party_id: string
-            receiver_party_id: string
-            amount: number
-            /** Format: date-time */
-            expires_at: string
-            /**
-             * Format: int64
-             * @description The expected value of the counter that is used to order and deduplicate TransferCommands. Starts at 0 and  increases
-             *     by 1 for each executed TransferCommand (independent of whether is succeeded or not). The most recent value can be read from scan
-             *     through /v0/transfer-command-counter/{party}
-             */
-            nonce: number
-            /**
-             * @description When true, the response will contain additional details on how the transaction was encoded and hashed.
-             *     This can be useful for troubleshooting of hash mismatches. Should only be used for debugging.
-             * @default false
-             */
-            verbose_hashing: boolean
-            description?: string
-        }
-        PrepareTransferPreapprovalSendResponse: {
-            /**
-             * @description base64-encoded transaction. The transaction corresponds to
-             *     the protobuf definition of a `PreparedTransaction`
-             *     https://github.com/digital-asset/canton/blob/main/community/ledger-api/src/main/protobuf/com/daml/ledger/api/v2/interactive_submission_data.proto#L18
-             *     and can be decoded using standard protobuf libraries.
-             */
-            transaction: string
-            /** @description Hex-encoded hash of the transaction */
-            tx_hash: string
-            /**
-             * @description Prefix of the ContractId of the created TransferCommand. Matches the contract id of the corresponding `Create` node in the prepared transaction which
-             *     also only contains the prefix. The final transaction observed on the update stream or in the result of looking up the transfer command status on Scan
-             *     adds an additional suffix to the contract id.
-             */
-            transfer_command_contract_id_prefix: string
-            /**
-             * @description Optional additional details on how the transaction was encoded and hashed. Only set if verbose_hashing=true in the request.
-             *     Note that there are no guarantees on the stability of the format or content of this field.
-             *     Its content should NOT be parsed and should only be used for troubleshooting purposes.
-             */
-            hashing_details?: string
-        }
-        SubmitTransferPreapprovalSendRequest: {
-            submission: components['schemas']['ExternalPartySubmission']
-        }
-        SubmitTransferPreapprovalSendResponse: {
-            update_id: string
-        }
         ExternalPartySubmission: {
             party_id: string
             /**
