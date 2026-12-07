@@ -11,6 +11,8 @@ import {
     type SDKOptions,
 } from '@canton-network/wallet-sdk'
 
+import { preferGlobalSynchronizer } from '@/shared/synchronizer.ts'
+
 /** The wallet SDK with its `token` namespace. */
 export type TokenSdk = SDKInterface<'token'>
 
@@ -43,17 +45,7 @@ export async function createTokenSdk({
     // default is the dApp API, and that `token` is configured.
     return SDK.create<LedgerTypes, SDKOptions<'token'>>({
         ledgerProvider,
-        // Without a default the SDK throws when the participant is connected
-        // to several synchronizers, as LocalNet's are. Pick as
-        // LedgerClient.getSynchronizerId() does: `global`, else the first.
-        synchronizerId:
-            network.synchronizerId ??
-            ((synchronizers) =>
-                (
-                    synchronizers.find(
-                        (s) => s.synchronizerAlias === 'global'
-                    ) ?? synchronizers[0]!
-                ).synchronizerId),
+        synchronizerId: network.synchronizerId ?? preferGlobalSynchronizer,
         token: {
             registries,
             auth: { method: 'static', token: accessToken },
