@@ -14,7 +14,8 @@ import type {
 
 /** Provider details reported by `status` and in `statusChanged` events. */
 export const extensionProvider: Provider = {
-    id: 'browser:ext:canton-wallet',
+    // The id the content script announces, which the extension's own pages also use.
+    id: `browser:ext:${browser.runtime.id}`,
     providerType: 'browser',
     // dapp-sdk `open()` needs a user URL. The content script forwards the
     // open request to the background, which opens the popup (see open-ui.ts).

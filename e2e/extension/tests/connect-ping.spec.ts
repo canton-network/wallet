@@ -15,7 +15,7 @@ test('creates and approves a Ping contract with the Wallet Extension', async ({
         extensionId,
         serviceWorker
     )
-    const ping = new PingPage(dappPage)
+    const ping = new PingPage(dappPage, extensionId)
     const partyHint = `extension-e2e-${Date.now()}`
 
     await test.step('set up the vault', async () => {
