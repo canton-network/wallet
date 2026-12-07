@@ -24,6 +24,9 @@
             "path": "../../core/wallet-services"
         },
         {
+            "path": "../../core/wallet-dapp-rpc-client"
+        },
+        {
             "path": "../../core/wallet-auth"
         },
         {
@@ -58,6 +61,9 @@
         },
         {
             "path": "../../core/rpc-transport"
+        },
+        {
+            "path": "../../core/provider-dapp"
         },
         {
             "path": "../../core/rpc-errors"
