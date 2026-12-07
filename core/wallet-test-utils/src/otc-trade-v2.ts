@@ -10,11 +10,12 @@ import type { PartyId } from '@canton-network/core-types'
 import {
     SDK,
     type TokenProviderConfig,
-    localNetGlobalSynchronizer,
     localNetStaticConfig,
 } from '@canton-network/wallet-sdk'
 import { getLogger } from '@logtape/logtape'
 import { Decimal } from 'decimal.js'
+
+import { localNetGlobalSynchronizer } from './localnet.ts'
 
 // This example needs the uploaded .dar for splice-token-test-trading-app-v2.
 // It ships with LocalNet but isn't uploaded to the participant, so we do it here.
