@@ -19,7 +19,7 @@ import {
     type Wallet,
 } from '@canton-network/core-wallet-store'
 import type { Kysely } from 'kysely'
-import { describe, expect, test, beforeEach, afterEach } from 'vitest'
+import { describe, expect, test, beforeEach, afterEach, vi } from 'vitest'
 
 import { migrator } from './migrator.ts'
 import type { DB } from './schema.ts'
@@ -117,6 +117,7 @@ implementations.forEach(([name, StoreImpl]) => {
         })
 
         afterEach(async () => {
+            vi.useRealTimers()
             await db.destroy()
         })
 
@@ -507,6 +508,7 @@ implementations.forEach(([name, StoreImpl]) => {
                 network: session.network,
                 accessTokenHash: sha256Hex('test-access-token'),
                 userId: authContextMock.userId,
+                createdAt: expect.any(Date),
             })
             await store.removeSession('test-access-token')
             const removed = await store.getSession('test-access-token')
@@ -761,6 +763,159 @@ implementations.forEach(([name, StoreImpl]) => {
             await expect(store.getSession('kept-token')).resolves.toEqual(
                 expect.objectContaining({ id: 'logged-in-session' })
             )
+        })
+
+        test('records when a session was created and when its token expires', async () => {
+            vi.useFakeTimers({ now: T0, toFake: ['Date'] })
+            const store = new StoreImpl(db, authContextMock)
+            const token = jwt({ sub: 'alice', exp: secondsAt(HOUR) })
+            await store.setSession({
+                id: 'with-exp',
+                origin: 'https://a.example',
+                network: 'network1',
+                accessToken: token,
+            })
+            await store.setSession({
+                id: 'no-exp',
+                origin: 'https://b.example',
+                network: 'network1',
+                accessToken: jwt({ sub: 'alice' }),
+            })
+            await store.setSession({
+                id: 'not-a-jwt',
+                origin: 'https://c.example',
+                network: 'network1',
+                accessToken: 'opaque-token',
+            })
+            await store.setSession({
+                id: 'onboarding',
+                origin: 'https://d.example',
+                network: 'network1',
+            })
+
+            await expect(store.getSession(token)).resolves.toEqual({
+                id: 'with-exp',
+                origin: 'https://a.example',
+                network: 'network1',
+                accessTokenHash: sha256Hex(token),
+                userId: authContextMock.userId,
+                createdAt: T0,
+                expiresAt: new Date(T0.getTime() + HOUR),
+            })
+            const byId = new Map(
+                (await store.listSessions()).map((s) => [s.id, s])
+            )
+            for (const id of ['no-exp', 'not-a-jwt', 'onboarding']) {
+                expect(byId.get(id)?.createdAt).toEqual(T0)
+                expect(byId.get(id)).not.toHaveProperty('expiresAt')
+            }
+        })
+
+        test('takes the expiry of a self-issued login session from the token it is upgraded with', async () => {
+            vi.useFakeTimers({ now: T0, toFake: ['Date'] })
+            const store = new StoreImpl(db, authContextMock)
+            await store.setSession({
+                id: 'onboarding-session',
+                origin: 'https://example.com',
+                network: 'network1',
+            })
+
+            const upgraded = await store.upgradeSelfIssuedLoginSession(
+                'onboarding-session',
+                jwt({ sub: 'alice', exp: secondsAt(HOUR) }),
+                'login-message'
+            )
+
+            const expected = {
+                createdAt: T0,
+                expiresAt: new Date(T0.getTime() + HOUR),
+            }
+            expect(upgraded).toEqual(expect.objectContaining(expected))
+            await expect(store.listSessions()).resolves.toEqual([
+                expect.objectContaining({
+                    id: 'onboarding-session',
+                    ...expected,
+                }),
+            ])
+        })
+
+        test('removes expired and abandoned sessions of every user and keeps the rest', async () => {
+            vi.useFakeTimers({ now: T0, toFake: ['Date'] })
+            const alice = new StoreImpl(db, authContextMock)
+            const bob = new StoreImpl(db, {
+                userId: 'bob',
+                accessToken: 'bob-token',
+            })
+            const session = (id: string, accessToken?: string) => ({
+                id,
+                origin: `https://${id}.example`,
+                network: 'network1',
+                ...(accessToken ? { accessToken } : {}),
+            })
+            await alice.setSession(
+                session('expired', jwt({ exp: secondsAt(HOUR) }))
+            )
+            await alice.setSession(
+                session('expires-now', jwt({ exp: secondsAt(2 * HOUR) }))
+            )
+            await alice.setSession(
+                session('valid', jwt({ exp: secondsAt(3 * HOUR) }))
+            )
+            await alice.setSession(session('no-expiry', 'opaque-token'))
+            await alice.setSession(session('old-partial'))
+            await bob.setSession(
+                session(
+                    'bob-expired',
+                    jwt({ sub: 'bob', exp: secondsAt(HOUR) })
+                )
+            )
+            vi.setSystemTime(new Date(T0.getTime() + 90 * MINUTE))
+            await alice.setSession(session('fresh-partial'))
+
+            const now = new Date(T0.getTime() + 2 * HOUR)
+            const partialCreatedBefore = new Date(T0.getTime() + HOUR)
+
+            await expect(
+                new StoreImpl(db).removeExpiredSessions(
+                    now,
+                    partialCreatedBefore
+                )
+            ).resolves.toBe(4)
+
+            const ids = (await alice.listSessions()).map((s) => s.id).sort()
+            expect(ids).toEqual(['fresh-partial', 'no-expiry', 'valid'])
+            await expect(bob.listSessions()).resolves.toEqual([])
+            await expect(
+                new StoreImpl(db).removeExpiredSessions(
+                    now,
+                    partialCreatedBefore
+                )
+            ).resolves.toBe(0)
+        })
+
+        test('keeps sessions without a recorded creation or expiry time', async () => {
+            const store = new StoreImpl(db, authContextMock)
+            await store.setSession({
+                id: 'legacy-login',
+                origin: 'https://a.example',
+                network: 'network1',
+                accessToken: 'legacy-token',
+            })
+            await store.setSession({
+                id: 'legacy-onboarding',
+                origin: 'https://b.example',
+                network: 'network1',
+            })
+            await db
+                .updateTable('sessions')
+                .set({ createdAt: null, expiresAt: null })
+                .execute()
+
+            const later = new Date(Date.now() + 365 * 24 * HOUR)
+            await expect(
+                store.removeExpiredSessions(later, later)
+            ).resolves.toBe(0)
+            await expect(store.listSessions()).resolves.toHaveLength(2)
         })
 
         test('should add, list, get, update, and remove networks', async () => {
@@ -1757,6 +1912,25 @@ implementations.forEach(([name, StoreImpl]) => {
         })
     })
 })
+
+const T0 = new Date('2026-12-07T10:00:00.000Z')
+const MINUTE = 60 * 1000
+const HOUR = 60 * MINUTE
+
+/** `exp` claim value, in seconds, `offsetMs` after T0. */
+function secondsAt(offsetMs: number): number {
+    return (T0.getTime() + offsetMs) / 1000
+}
+
+/** An unsigned JWT; stores only decode the claims. */
+function jwt(claims: Record<string, unknown>): string {
+    const encode = (value: object) =>
+        btoa(JSON.stringify(value))
+            .replace(/=+$/, '')
+            .replace(/\+/g, '-')
+            .replace(/\//g, '_')
+    return `${encode({ alg: 'none' })}.${encode(claims)}.signature`
+}
 
 function sha256Hex(value: string): string {
     return createHash('sha256').update(value, 'utf8').digest('hex')

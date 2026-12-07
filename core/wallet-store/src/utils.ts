@@ -1,6 +1,8 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import { jwtExpiresAt } from '@canton-network/core-wallet-auth'
+
 import type { Network } from './config/schema.ts'
 
 // Throws if the given network has a self-issued audience that is already used by another network.
@@ -65,4 +67,17 @@ export async function hashAccessToken(accessToken: string): Promise<string> {
     return Array.from(new Uint8Array(digest), (byte) =>
         byte.toString(16).padStart(2, '0')
     ).join('')
+}
+
+/**
+ * Returns when an access token expires, from its `exp` claim, or undefined
+ * when the token isn't a JWT or has no `exp`. Such tokens never expire on
+ * their own, so their sessions are kept until logout or the next login.
+ */
+export function sessionExpiry(accessToken: string): Date | undefined {
+    try {
+        return jwtExpiresAt(accessToken)
+    } catch {
+        return undefined
+    }
 }

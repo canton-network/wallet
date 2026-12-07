@@ -36,6 +36,7 @@ import {
     assertUniqueSelfIssuedAudience,
     hashAccessToken,
     resolveSelfIssuedNetworkByAudiences,
+    sessionExpiry,
 } from '@canton-network/core-wallet-store'
 import { getLogger } from '@logtape/logtape'
 import Database from 'better-sqlite3'
@@ -512,6 +513,9 @@ export class StoreSql implements BaseStore, AuthAware<StoreSql> {
         const tokenHash = session.accessToken
             ? await hashAccessToken(session.accessToken)
             : null
+        const expiresAt = session.accessToken
+            ? sessionExpiry(session.accessToken)
+            : undefined
 
         await this.db.transaction().execute(async (trx) => {
             if (session.accessToken) {
@@ -538,6 +542,8 @@ export class StoreSql implements BaseStore, AuthAware<StoreSql> {
                     network: session.network,
                     accessTokenHash: tokenHash,
                     userId,
+                    createdAt: new Date().toISOString(),
+                    expiresAt: expiresAt?.toISOString() ?? null,
                 })
                 .execute()
 
@@ -574,6 +580,7 @@ export class StoreSql implements BaseStore, AuthAware<StoreSql> {
     ): Promise<Session> {
         const userId = this.assertConnected()
         const tokenHash = await hashAccessToken(accessToken)
+        const expiresAt = sessionExpiry(accessToken)?.toISOString() ?? null
 
         return this.db.transaction().execute(async (trx) => {
             const row = await trx
@@ -595,7 +602,7 @@ export class StoreSql implements BaseStore, AuthAware<StoreSql> {
                 .execute()
             await trx
                 .updateTable('sessions')
-                .set({ accessTokenHash: tokenHash })
+                .set({ accessTokenHash: tokenHash, expiresAt })
                 .where('id', '=', sessionId)
                 .execute()
             await trx
@@ -605,8 +612,37 @@ export class StoreSql implements BaseStore, AuthAware<StoreSql> {
                 .where('networkId', '=', row.network)
                 .execute()
 
-            return toSession({ ...row, accessTokenHash: tokenHash })
+            return toSession({ ...row, accessTokenHash: tokenHash, expiresAt })
         })
+    }
+
+    async removeExpiredSessions(
+        now: Date,
+        partialCreatedBefore: Date
+    ): Promise<number> {
+        // ISO-8601 UTC strings sort in time order, so a string comparison
+        // works on both SQLite and Postgres.
+        const result = await this.db
+            .deleteFrom('sessions')
+            .where((eb) =>
+                eb.or([
+                    eb.and([
+                        eb('expiresAt', 'is not', null),
+                        eb('expiresAt', '<=', now.toISOString()),
+                    ]),
+                    eb.and([
+                        eb('accessTokenHash', 'is', null),
+                        eb('createdAt', 'is not', null),
+                        eb(
+                            'createdAt',
+                            '<',
+                            partialCreatedBefore.toISOString()
+                        ),
+                    ]),
+                ])
+            )
+            .executeTakeFirst()
+        return Number(result.numDeletedRows)
     }
 
     async removeSession(accessToken: string): Promise<void> {

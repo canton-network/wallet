@@ -158,6 +158,7 @@ describe('createWalletStore', () => {
                 .update(CONTEXT.accessToken)
                 .digest('hex'),
             userId: CONTEXT.userId,
+            createdAt: expect.any(Date),
         })
         expect(await reread.getWallets()).toEqual([wallet()])
         const read = await reread.getTransaction('tx-1')
