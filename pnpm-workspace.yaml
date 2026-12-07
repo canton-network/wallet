@@ -9,6 +9,7 @@ packages:
     - api-specs
     - core/**
     - docs/wallet-integration-guide/examples
+    - e2e/*
     - examples/**
     - sdk/**
     - scripts
