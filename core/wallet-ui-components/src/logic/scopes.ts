@@ -57,10 +57,12 @@ export type ScopesAssessment =
     // No scope is recognized, so the token likely has full access
     | { verdict: 'unrecognized'; unrecognized: string[] }
 
+const normalizeScopes = (scopes: string[]): string[] => [
+    ...new Set(scopes.map((scope) => scope.trim()).filter(Boolean)),
+]
+
 export function assessScopes(scopes: string[] = []): ScopesAssessment {
-    const requested = [
-        ...new Set(scopes.map((scope) => scope.trim()).filter(Boolean)),
-    ]
+    const requested = normalizeScopes(scopes)
     const recognized = requested.filter(isCantonScope)
     const unrecognized = requested.filter((scope) => !isCantonScope(scope))
 
@@ -68,4 +70,96 @@ export function assessScopes(scopes: string[] = []): ScopesAssessment {
     if (!unrecognized.length) return { verdict: 'scoped', recognized }
     if (!recognized.length) return { verdict: 'unrecognized', unrecognized }
     return { verdict: 'partial', recognized, unrecognized }
+}
+
+/** The scopes of an issued access token, compared with the scopes a dApp requested */
+export interface ScopeReviewInput {
+    /** Scopes the dApp requested */
+    requested: string[]
+    /** Scopes in the issued access token */
+    granted: string[]
+    /** Scopes the network itself asks for, expected in the token on top of the requested ones */
+    networkScopes?: string[]
+}
+
+/** How the scopes of an issued access token differ from the requested ones */
+export interface ScopesDiff {
+    /** Requested, but not in the token, so the dApp gets less access than it requested */
+    missing: string[]
+    /** Recognized scopes in the token that nobody requested, so the dApp gets more access than it requested */
+    extraRecognized: CantonScope[]
+    /** Unrecognized scopes in the token that nobody requested, e.g. defaults added by an identity provider */
+    extraUnrecognized: string[]
+}
+
+export function diffScopes({
+    requested,
+    granted,
+    networkScopes = [],
+}: ScopeReviewInput): ScopesDiff {
+    const requestedScopes = normalizeScopes(requested)
+    const grantedScopes = normalizeScopes(granted)
+    const expected = new Set([...requestedScopes, ...networkScopes])
+    const extra = grantedScopes.filter((scope) => !expected.has(scope))
+    return {
+        missing: requestedScopes.filter(
+            (scope) => !grantedScopes.includes(scope)
+        ),
+        extraRecognized: extra.filter(isCantonScope),
+        extraUnrecognized: extra.filter((scope) => !isCantonScope(scope)),
+    }
+}
+
+/** The token's scopes that matter to the dApp: the network's own scopes are left out unless the dApp requested them too */
+export function grantedDappScopes({
+    requested,
+    granted,
+    networkScopes = [],
+}: ScopeReviewInput): string[] {
+    const requestedScopes = new Set(normalizeScopes(requested))
+    const network = new Set(networkScopes)
+    return normalizeScopes(granted).filter(
+        (scope) => requestedScopes.has(scope) || !network.has(scope)
+    )
+}
+
+export type ScopeReviewReason =
+    // The token has recognized scopes the dApp didn't request
+    | 'extra-scopes'
+    // The token lacks recognized scopes the dApp requested, so the dApp may not work as expected
+    | 'missing-scopes'
+    // The dApp requested limited access, but no recognized scope made it into the token, so it likely has full access
+    | 'full-access'
+    // The dApp requested full access, but the token has recognized scopes, so its access is limited to them
+    | 'limited-access'
+
+/**
+ * Why the user has to approve the issued access token before it's handed to the dApp.
+ * Empty when the token's recognized scopes are exactly the ones the dApp requested.
+ */
+export function scopeReviewReasons(
+    input: ScopeReviewInput
+): ScopeReviewReason[] {
+    const requested = assessScopes(input.requested)
+    const granted = assessScopes(grantedDappScopes(input))
+    const requestedLimitedAccess =
+        requested.verdict === 'scoped' || requested.verdict === 'partial'
+    const grantedLimitedAccess =
+        granted.verdict === 'scoped' || granted.verdict === 'partial'
+
+    if (!requestedLimitedAccess) {
+        return grantedLimitedAccess ? ['limited-access'] : []
+    }
+
+    const diff = diffScopes(input)
+    const reasons: ScopeReviewReason[] = []
+    if (!grantedLimitedAccess) {
+        reasons.push('full-access')
+    } else if (diff.missing.some(isCantonScope)) {
+        reasons.push('missing-scopes')
+    }
+    if (diff.extraRecognized.length > 0) {
+        reasons.push('extra-scopes')
+    }
+    return reasons
 }
