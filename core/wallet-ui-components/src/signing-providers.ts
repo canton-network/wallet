@@ -6,33 +6,33 @@ import { WalletType } from '@canton-network/core-types'
 /**
  * Names and explanations of signing providers for people. The ids stay what
  * the configuration and the API use: only what the UI shows changes.
+ *
+ * The names of providers are supplied by the consumer of the components, with
+ * the providers themselves. What is listed here takes precedence, so the UI can still name
+ * a provider differently, and it is the only place for the hints.
  */
+
+/** A signing provider to choose from, with the name to show for it */
+export type SigningProviderOption = { id: string; label: string }
 
 type ProviderText = { label: string; hint?: string }
 
-type ProviderInfo = ProviderText & {
+type ProviderInfo = Partial<ProviderText> & {
     /** What differs when the provider runs in the browser extension */
     extension?: Partial<ProviderText>
 }
 
 const PROVIDERS = {
     participant: {
-        label: 'Participant node',
         hint: 'Your participant node holds the key and signs for this party.',
     },
     'wallet-kernel': {
-        label: 'Wallet Gateway (development only)',
         hint: 'The Wallet Gateway creates the key and stores it in its own database. Use it for development and testing only, never for valuable assets.',
         extension: {
             label: 'Browser Storage',
             hint: "The key is created in the browser and stored encrypted in the browser's local storage.",
         },
     },
-    fireblocks: { label: 'Fireblocks' },
-    blockdaemon: { label: 'Blockdaemon' },
-    dfns: { label: 'DFNS' },
-    securosys: { label: 'Securosys' },
-    bitgo: { label: 'BitGo' },
 } as const satisfies Record<string, ProviderInfo>
 
 type KnownProviderId = keyof typeof PROVIDERS
@@ -57,11 +57,18 @@ const EXTERNAL_HINT = 'Signed by an external signing provider.'
 const NO_SELECTION_HINT =
     "Choose who holds this party's key and signs its transactions."
 
-/** The name to show for a signing provider id, or the id itself if it is not known */
+/**
+ * The name to show for a signing provider id: the one the UI sets for it, else
+ * the one the consumer passes in with the provider, else the id itself
+ */
 export const signingProviderLabel = (
     providerId: string,
-    walletType: WalletType
-): string => providerText(providerId, walletType)?.label ?? providerId
+    walletType: WalletType,
+    providers: ReadonlyArray<SigningProviderOption> = []
+): string =>
+    providerText(providerId, walletType)?.label ??
+    providers.find((provider) => provider.id === providerId)?.label ??
+    providerId
 
 /**
  * What choosing a signing provider means for the party, to show under the

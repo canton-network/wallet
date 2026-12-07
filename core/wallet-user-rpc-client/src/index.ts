@@ -694,10 +694,20 @@ export type ApiKeys = ApiKey[]
 export type ApiKeysSupported = boolean
 /**
  *
- * The IDs of the available signing providers.
+ * The name to show for the signing provider.
  *
  */
-export type SigningProviders = SigningProviderId[]
+export type Label = string
+export interface SigningProvider {
+    id: Id
+    label: Label
+}
+/**
+ *
+ * The available signing providers.
+ *
+ */
+export type SigningProviders = SigningProvider[]
 /**
  *
  * Represents a null value, used in responses where no data is returned.

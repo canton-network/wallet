@@ -7,11 +7,12 @@ import { TextField } from '@mui/material'
 import {
     signingProviderHint,
     signingProviderLabel,
+    type SigningProviderOption,
 } from '../../signing-providers.ts'
 
 interface SigningProviderSelectProps {
-    /** The signing provider ids to choose from. `undefined` while they are loading, which disables the select */
-    signingProviders?: string[] | undefined
+    /** The signing providers to choose from. `undefined` while they are loading, which disables the select */
+    signingProviders?: SigningProviderOption[] | undefined
     /** The selected signing provider id, or '' when none is selected */
     value: string
     onChange: (signingProviderId: string) => void
@@ -60,13 +61,17 @@ export const SigningProviderSelect = ({
                       ? 'No signing providers available'
                       : 'Select signing provider'}
             </option>
-            {signingProviders?.map((providerId) => (
+            {signingProviders?.map((provider) => (
                 <option
-                    key={providerId}
-                    value={providerId}
-                    disabled={disabledProviders.includes(providerId)}
+                    key={provider.id}
+                    value={provider.id}
+                    disabled={disabledProviders.includes(provider.id)}
                 >
-                    {signingProviderLabel(providerId, walletType)}
+                    {signingProviderLabel(
+                        provider.id,
+                        walletType,
+                        signingProviders
+                    )}
                 </option>
             ))}
         </TextField>

@@ -11,7 +11,11 @@ const meta: Meta = {
     title: 'SigningProviderSelect',
     component: SigningProviderSelect,
     args: {
-        signingProviders: ['participant', 'wallet-kernel', 'fireblocks'],
+        signingProviders: [
+            { id: 'participant', label: 'Participant Node' },
+            { id: 'wallet-kernel', label: 'Wallet Gateway (development only)' },
+            { id: 'fireblocks', label: 'Fireblocks' },
+        ],
         value: '',
         onChange: fn(),
     },
@@ -111,7 +115,7 @@ export const DisabledProviders: Story = {
     play: async ({ canvas }) => {
         // Listed, but can't be chosen
         await expect(
-            canvas.getByRole('option', { name: 'Participant node' })
+            canvas.getByRole('option', { name: 'Participant Node' })
         ).toBeDisabled()
         await expect(
             canvas.getByRole('option', {

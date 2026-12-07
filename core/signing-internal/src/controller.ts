@@ -64,6 +64,7 @@ export class InternalSigningDriver implements SigningDriverInterface<'sub'> {
 
     public partyMode = PartyMode.EXTERNAL
     public signingProvider = SigningProvider.WALLET_KERNEL
+    public label = 'Wallet Gateway (development only)'
     public requiredClaims = ['sub'] as const
 
     constructor(store: SigningDriverStore) {

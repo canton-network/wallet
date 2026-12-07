@@ -159,17 +159,18 @@ class WgWalletCreateForm extends WgWalletForm {
                             }
                         </option>
                         ${this.signingProviders.map(
-                            (providerId) =>
+                            (provider) =>
                                 html`<option
-                                    value=${providerId}
+                                    value=${provider.id}
                                     .selected=${
                                         this.selectedSigningProvider ===
-                                        providerId
+                                        provider.id
                                     }
                                 >
                                     ${signingProviderLabel(
-                                        providerId,
-                                        this.walletType
+                                        provider.id,
+                                        this.walletType,
+                                        this.signingProviders
                                     )}
                                 </option>`
                         )}

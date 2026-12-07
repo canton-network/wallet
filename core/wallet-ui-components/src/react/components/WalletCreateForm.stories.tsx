@@ -35,7 +35,11 @@ const meta = {
     title: 'WalletCreateForm',
     component: WalletCreateForm,
     args: {
-        signingProviders: ['participant', 'wallet-kernel', 'fireblocks'],
+        signingProviders: [
+            { id: 'participant', label: 'Participant Node' },
+            { id: 'wallet-kernel', label: 'Wallet Gateway (development only)' },
+            { id: 'fireblocks', label: 'Fireblocks' },
+        ],
         onWalletCreate: fn(),
         onSigningProviderChange: fn(),
     },
@@ -49,7 +53,7 @@ export const Default: Story = {
     play: async ({ args, canvasElement, userEvent }) => {
         // Every signing provider is offered
         for (const provider of [
-            'Participant node',
+            'Participant Node',
             'Wallet Gateway (development only)',
             'Fireblocks',
         ]) {
@@ -266,7 +270,10 @@ export const VaultResetsWhenSigningProviderChanges: Story = {
     args: {
         keySigningProviders: ['fireblocks', 'dfns'],
         publicKeys: keys,
-        signingProviders: ['fireblocks', 'dfns'],
+        signingProviders: [
+            { id: 'fireblocks', label: 'Fireblocks' },
+            { id: 'dfns', label: 'DFNS' },
+        ],
     },
     play: async ({ canvasElement, userEvent }) => {
         const provider = await signingProviderSelect(canvasElement)
@@ -287,7 +294,7 @@ export const VaultResetsWhenSigningProviderChanges: Story = {
 
 export const VaultsLoading: Story = {
     args: {
-        signingProviders: ['fireblocks'],
+        signingProviders: [{ id: 'fireblocks', label: 'Fireblocks' }],
         keySigningProviders: ['fireblocks'],
         publicKeysLoading: true,
     },
@@ -368,7 +375,13 @@ const AppContainer = () => {
     return (
         <>
             <WalletCreateForm
-                signingProviders={['participant', 'wallet-kernel']}
+                signingProviders={[
+                    { id: 'participant', label: 'Participant Node' },
+                    {
+                        id: 'wallet-kernel',
+                        label: 'Wallet Gateway (development only)',
+                    },
+                ]}
                 submitting={submitting}
                 onWalletCreate={({ partyHint, signingProviderId, primary }) => {
                     setSubmitting(true)

@@ -23,7 +23,10 @@ const meta = {
     component: WalletEditForm,
     args: {
         partyId: 'alice::1220abcd',
-        signingProviders: ['participant', 'fireblocks'],
+        signingProviders: [
+            { id: 'participant', label: 'Participant Node' },
+            { id: 'fireblocks', label: 'Fireblocks' },
+        ],
         publicKeys: keys,
         onWalletEdit: fn(),
         onSigningProviderChange: fn(),
@@ -59,7 +62,7 @@ export const Default: Story = {
         // The signing providers passed in are offered
         await expect(
             await findByShadowRole(canvasElement, 'option', {
-                name: 'Participant node',
+                name: 'Participant Node',
             })
         ).toBeEnabled()
         await userEvent.selectOptions(
@@ -160,7 +163,7 @@ export const DisabledSigningProvider: Story = {
         // Listed but not selectable, and a wallet on it can't be submitted as is
         await expect(
             await findByShadowRole(canvasElement, 'option', {
-                name: 'Participant node',
+                name: 'Participant Node',
             })
         ).toBeDisabled()
         await expect(
@@ -271,7 +274,10 @@ const LoadingContainer = ({
             </button>
             <WalletEditForm
                 partyId="alice::1220abcd"
-                signingProviders={['participant', 'fireblocks']}
+                signingProviders={[
+                    { id: 'participant', label: 'Participant Node' },
+                    { id: 'fireblocks', label: 'Fireblocks' },
+                ]}
                 publicKeys={keys}
                 selectedSigningProvider={wallet?.provider ?? ''}
                 selectedPublicKey={wallet?.key ?? ''}

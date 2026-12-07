@@ -86,7 +86,10 @@ describe('UserUiEditParty', () => {
             }
             if (method === 'listSigningProviders') {
                 return {
-                    signingProviders: ['participant', 'fireblocks'],
+                    signingProviders: [
+                        { id: 'participant', label: 'participant' },
+                        { id: 'fireblocks', label: 'fireblocks' },
+                    ],
                 }
             }
             if (method === 'listSigningProviderKeys') {
@@ -172,7 +175,10 @@ describe('UserUiEditParty', () => {
             }
             if (method === 'listSigningProviders') {
                 return {
-                    signingProviders: ['participant', 'fireblocks'],
+                    signingProviders: [
+                        { id: 'participant', label: 'participant' },
+                        { id: 'fireblocks', label: 'fireblocks' },
+                    ],
                 }
             }
             return undefined
@@ -204,7 +210,10 @@ describe('UserUiEditParty', () => {
             }
             if (method === 'listSigningProviders') {
                 return {
-                    signingProviders: ['participant', 'fireblocks'],
+                    signingProviders: [
+                        { id: 'participant', label: 'participant' },
+                        { id: 'fireblocks', label: 'fireblocks' },
+                    ],
                 }
             }
             return undefined

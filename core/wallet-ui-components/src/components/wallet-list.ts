@@ -8,6 +8,7 @@ import { customElement, property } from 'lit/decorators.js'
 
 import { BaseElement } from '../internal/base-element.ts'
 import { isWalletEditable, partitionWallets } from '../logic/parties.ts'
+import type { SigningProviderOption } from '../signing-providers.ts'
 import './wallet-card.ts'
 
 /**
@@ -27,6 +28,9 @@ class WgWalletList extends BaseElement {
     @property() accessor nonEditableSigningProviderId = ''
     /** Where the wallets run, passed on to the cards */
     @property() accessor walletType: WalletType = WalletType.Remote
+    /** The signing providers, passed on to the cards to show their names */
+    @property({ type: Array })
+    accessor signingProviders: SigningProviderOption[] = []
 
     static styles = [
         BaseElement.styles,
@@ -58,6 +62,7 @@ class WgWalletList extends BaseElement {
                             <wg-wallet-card
                                 .wallet=${wallet}
                                 .walletType=${this.walletType}
+                                .signingProviders=${this.signingProviders}
                                 ?loading=${this.loading}
                             ></wg-wallet-card>
                         </div>
@@ -72,6 +77,7 @@ class WgWalletList extends BaseElement {
                             <wg-wallet-card
                                 .wallet=${wallet}
                                 .walletType=${this.walletType}
+                                .signingProviders=${this.signingProviders}
                                 verified
                                 .editable=${isWalletEditable(
                                     wallet,

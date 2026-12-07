@@ -10,6 +10,7 @@ import { css, html, nothing, type TemplateResult } from 'lit'
 import { property } from 'lit/decorators.js'
 
 import { BaseElement } from '../internal/base-element.ts'
+import type { SigningProviderOption } from '../signing-providers.ts'
 
 export class SigningProviderChangeEvent extends Event {
     constructor(public signingProviderId: SigningProviderId) {
@@ -26,7 +27,8 @@ export abstract class WgWalletForm extends BaseElement {
     protected abstract get isLoading(): boolean
     protected abstract get submitDisabled(): boolean
 
-    @property({ type: Array }) accessor signingProviders: string[] = []
+    @property({ type: Array })
+    accessor signingProviders: SigningProviderOption[] = []
     @property({ type: Boolean }) accessor signingProvidersLoading = false
     @property({ type: String }) accessor signingProvidersLoadingLabel =
         'Loading signing providers...'

@@ -7,7 +7,10 @@ import { css, html, nothing } from 'lit'
 import { customElement, property } from 'lit/decorators.js'
 
 import { BaseElement } from '../internal/base-element.ts'
-import { signingProviderLabel } from '../signing-providers.ts'
+import {
+    signingProviderLabel,
+    type SigningProviderOption,
+} from '../signing-providers.ts'
 import { cardStyles } from '../styles/card.ts'
 import './copy-button.ts'
 
@@ -47,6 +50,9 @@ class WgWalletCard extends BaseElement {
     @property({ type: Boolean }) accessor selecting = false
     /** Where the wallet runs, which changes how some signing providers are described */
     @property() accessor walletType: WalletType = WalletType.Remote
+    /** The signing providers, to show their names instead of their ids */
+    @property({ type: Array })
+    accessor signingProviders: SigningProviderOption[] = []
 
     static styles = [
         BaseElement.styles,
@@ -288,7 +294,8 @@ class WgWalletCard extends BaseElement {
                     >
                         ${signingProviderLabel(
                             this.wallet.signingProviderId,
-                            this.walletType
+                            this.walletType,
+                            this.signingProviders
                         )}
                     </p>
                 </div>

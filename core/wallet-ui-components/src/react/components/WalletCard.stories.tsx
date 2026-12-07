@@ -39,6 +39,9 @@ const meta = {
     component: WalletCard,
     args: {
         wallet,
+        signingProviders: [
+            { id: 'wallet-kernel', label: 'Wallet Gateway (development only)' },
+        ],
         onWalletAllocate: fn(),
         onWalletSetPrimary: fn(),
         onWalletEdit: fn(),
