@@ -6,12 +6,11 @@ import { argument, choice, message, option, text } from '@optique/core'
 import { path } from '@optique/run/valueparser'
 import { copyTemplate } from '../copy-template'
 
-export const dappTemplates = ['lit', 'vue', 'react'] as const
+export const dappTemplates = ['vue', 'react'] as const
 
 export type DappTemplate = (typeof dappTemplates)[number]
 
 export const dappTemplateNames: Record<DappTemplate, string> = {
-    lit: 'Lit',
     vue: 'Vue',
     react: 'React',
 }
