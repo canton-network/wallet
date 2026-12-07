@@ -1,7 +1,7 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import type { v3_6, v3_7 } from '@canton-network/core-ledger-client-types'
+import type { v3_7, v3_8 } from '@canton-network/core-ledger-client-types'
 import type { LedgerProvider } from '@canton-network/core-provider-ledger'
 import { vi, describe, it, expect, beforeEach, type Mocked } from 'vitest'
 
@@ -16,15 +16,15 @@ import txsMockJsonV1 from './__tests__/data/mock/v1/txs.json'
 import { TransactionParser } from './parser.ts'
 
 type JsTransaction =
-    | v3_6.components['schemas']['JsTransaction']
     | v3_7.components['schemas']['JsTransaction']
+    | v3_8.components['schemas']['JsTransaction']
 type CreatedEvent =
-    | v3_6.components['schemas']['CreatedEvent']
     | v3_7.components['schemas']['CreatedEvent']
+    | v3_8.components['schemas']['CreatedEvent']
 const EVENTS_BY_CID_PATH = '/v2/events/events-by-contract-id' as const
 type JsGetEventsByContractIdResponse =
-    | v3_6.components['schemas']['JsGetEventsByContractIdResponse']
     | v3_7.components['schemas']['JsGetEventsByContractIdResponse']
+    | v3_8.components['schemas']['JsGetEventsByContractIdResponse']
 /*oxlint-disable @typescript-eslint/no-explicit-any */
 
 const makeLedgerProviderMock = (

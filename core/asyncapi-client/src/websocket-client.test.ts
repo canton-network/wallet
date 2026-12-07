@@ -24,9 +24,9 @@ const mockEventFilterBySetup = vi.hoisted(() =>
 )
 vi.mock('@canton-network/core-ledger-client-types', () => ({
     asyncApiByVersion: {
-        '3.6': { CHANNELS: MOCK_CHANNELS },
+        '3.7': { CHANNELS: MOCK_CHANNELS },
     },
-    supportedAsyncApiVersions: ['3.6'],
+    supportedAsyncApiVersions: ['3.7'],
     EventFilterBySetup: mockEventFilterBySetup,
 }))
 
@@ -60,7 +60,7 @@ class MockWebSocket {
 
 let lastWsInstance: MockWebSocket
 
-const makeClient = (version?: '3.6') => {
+const makeClient = (version?: '3.7') => {
     const accessTokenProvider = {
         getAccessToken: vi.fn().mockResolvedValue('test-token'),
         getAuthContext: vi.fn().mockResolvedValue(''),
