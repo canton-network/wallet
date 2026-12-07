@@ -162,7 +162,7 @@ describe('scopeReviewState', () => {
         ).toBeUndefined()
     })
 
-    it('needs no review when the token has exactly the requested scopes', () => {
+    it('asks to approve the requested access when the token has exactly the requested scopes', () => {
         expect(
             scopeReviewState({
                 scopesSupport: 'supported',
@@ -170,10 +170,10 @@ describe('scopeReviewState', () => {
                 granted: ['daml_ledger_api', 'ledger:read'],
                 networkScopes,
             })
-        ).toBeUndefined()
+        ).toBe('as-requested')
     })
 
-    it('needs no review when the token only lacks unrecognized scopes or adds unrecognized ones', () => {
+    it('treats the access as requested when the token only lacks unrecognized scopes or adds unrecognized ones', () => {
         expect(
             scopeReviewState({
                 scopesSupport: 'supported',
@@ -181,7 +181,7 @@ describe('scopeReviewState', () => {
                 granted: ['ledger:read', 'offline_access'],
                 networkScopes,
             })
-        ).toBeUndefined()
+        ).toBe('as-requested')
     })
 
     it('needs a review when the token lacks recognized scopes the dApp requested', () => {

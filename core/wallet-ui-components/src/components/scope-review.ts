@@ -33,12 +33,18 @@ type OriginTemplate = (origin: TemplateResult) => TemplateResult
 const STATES: Record<
     ScopeReviewState,
     {
-        variant: 'danger' | 'warning'
+        variant: 'danger' | 'warning' | 'info'
         headline: OriginTemplate
         why: OriginTemplate
         hint?: string
     }
 > = {
+    'as-requested': {
+        variant: 'info',
+        headline: (origin) =>
+            html`${origin} will get the access scopes it requested`,
+        why: () => html`Only the scopes below.`,
+    },
     'full-access': {
         variant: 'danger',
         headline: (origin) => html`${origin} will get full ledger access`,
@@ -173,22 +179,32 @@ class WgScopeReview extends BaseElement {
 
         return html`<section class="review">
             ${this.renderOutcome(origin, state)}
-            <wg-scope-list
-                .scopes=${scopes.map(({ scope }) => scope)}
-                .statuses=${Object.fromEntries(
-                    scopes.map(({ scope, status }) => [scope, status])
-                )}
-            ></wg-scope-list>
+            ${
+                scopes.length
+                    ? html`<h2 class="h6 fw-bold mb-2">Ledger access scopes</h2>
+                          <wg-scope-list
+                              .scopes=${scopes.map(({ scope }) => scope)}
+                              .statuses=${Object.fromEntries(
+                                  scopes.map(({ scope, status }) => [
+                                      scope,
+                                      status,
+                                  ])
+                              )}
+                          ></wg-scope-list>`
+                    : nothing
+            }
             ${
                 unrecognized.length
-                    ? html`<p class="small text-body-secondary mt-3 mb-1">
-                              Wallet Gateway doesn't recognize these scopes.
-                              They may have no effect, or an effect it can't
-                              describe:
-                          </p>
+                    ? html`<h2 class="h6 fw-bold mt-3 mb-2">
+                              Unrecognized scopes
+                          </h2>
                           <wg-scope-list
                               .scopes=${unrecognized}
-                          ></wg-scope-list>`
+                          ></wg-scope-list>
+                          <p class="small text-body-secondary mt-2 mb-0">
+                              They may have no effect, or an effect Wallet
+                              Gateway can't describe.
+                          </p>`
                     : nothing
             }
             ${hint ? html`<p class="small mt-3 mb-0">${hint}</p>` : nothing}
@@ -208,7 +224,7 @@ class WgScopeReview extends BaseElement {
                     @click=${() =>
                         this.dispatchEvent(new ScopeReviewApproveEvent())}
                 >
-                    Connect anyway
+                    Connect
                 </button>
             </div>
             <p class="small text-body-secondary mt-2 mb-0">

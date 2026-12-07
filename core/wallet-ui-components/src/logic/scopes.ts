@@ -138,6 +138,8 @@ const hasLimitedAccess = (scopes: string[]): boolean => {
 }
 
 export type ScopeReviewState =
+    // The token has exactly the requested recognized scopes, on a ledger that enforces them
+    | 'as-requested'
     // The dApp requested limited access, but no recognized scope made it into the token, so it likely has full access
     | 'full-access'
     // The token has recognized scopes the dApp didn't request
@@ -157,8 +159,9 @@ export type ScopeReviewState =
 
 /**
  * What the user has to approve about the issued access token before it's handed to the dApp.
- * Undefined when nothing needs approval: the ledger enforces exactly the requested scopes,
- * or no scopes were requested on a ledger that may not enforce scopes.
+ * Requested limited access is always approved, even when the token matches the request.
+ * Undefined when nothing needs approval: no scopes were requested on a ledger that may not enforce scopes,
+ * or only the network's own scopes limit the token.
  */
 export function scopeReviewState(
     context: ScopeReviewContext
@@ -190,7 +193,7 @@ export function scopeReviewState(
     if (missing && extra) return 'different-access'
     if (extra) return 'more-access'
     if (missing) return 'less-access'
-    return undefined
+    return 'as-requested'
 }
 
 export type ScopeStatus =
