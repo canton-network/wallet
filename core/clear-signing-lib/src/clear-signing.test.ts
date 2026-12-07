@@ -14,6 +14,8 @@ import {
     type OperationStatus,
     type SigningPayload,
     SigningPayloadKind,
+    SUPPORTED_SCHEMA_VERSIONS,
+    schemaId,
 } from './index.ts'
 
 const template = { packageId: 'p', moduleName: 'M', entityName: 'E' }
@@ -210,13 +212,31 @@ describe('completeness', () => {
     })
 })
 
-describe('meta-schema', () => {
-    const schema = JSON.parse(
+const readSchema = (version: string) =>
+    JSON.parse(
         readFileSync(
-            new URL('../canton-clear-signing.schema.json', import.meta.url),
+            new URL(
+                `../../../api-specs/clear-signing/${version}/canton-clear-signing.schema.json`,
+                import.meta.url
+            ),
             'utf8'
         )
     )
+
+describe('supported schema versions', () => {
+    it.each(SUPPORTED_SCHEMA_VERSIONS)(
+        'has the schema %s in api-specs, identified by its directory',
+        (version) => {
+            const schema = readSchema(version)
+            expect(schema.version).toBe(version)
+            expect(schema.$id).toBe(schemaId(version))
+        }
+    )
+})
+
+describe('meta-schema', () => {
+    // The checks below are on the newest supported version.
+    const schema = readSchema(SUPPORTED_SCHEMA_VERSIONS.at(-1)!)
 
     it('leaves the choice of $schema to the processor', () => {
         // A processor ignores a descriptor whose $schema it does not support,
@@ -228,16 +248,6 @@ describe('meta-schema', () => {
     it('accepts only ed25519 signatures', () => {
         expect(schema.$defs.signature.properties.scheme.const).toBe('ed25519')
         expect(schema.$defs.signature.required).toContain('scheme')
-    })
-
-    it('uses the package version as its schema version', () => {
-        const pkg = JSON.parse(
-            readFileSync(new URL('../package.json', import.meta.url), 'utf8')
-        )
-        expect(schema.version).toBe(pkg.version)
-        expect(schema.$id).toBe(
-            `https://example.org/canton-clear-signing/${pkg.version}/schema.json`
-        )
     })
 
     it('envelopes the template binding under context.preparedTransaction', () => {

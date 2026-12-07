@@ -7,7 +7,7 @@ Clear signing describes what a user is asked to sign in words, before it is sign
 The package contains:
 
 - the interface `ClearSigner`, the enum `SigningPayloadKind`, and the types `ClearSignRequest`, `SigningPayload`, `HashingSchemeVersion`, `ClearSigningResult`, `OperationDescription`, `OperationStatus`, `DescribedField`, `TemplateRef`, `ClearSigningError` and `ClearSigningErrorCode`, exported from the package entry point;
-- the meta-schema, as the file `@canton-network/core-clear-signing-lib/canton-clear-signing.schema.json`. Its `version` is the package version.
+- the constants `SUPPORTED_SCHEMA_VERSIONS` and `schemaId`, which tie the package to versions of the descriptor meta-schema. The schema itself lives in `api-specs` ([The meta-schema](#the-meta-schema)).
 
 ## Comparison to ERC-7730
 
@@ -192,11 +192,23 @@ Which descriptors are trusted is up to the implementation. `publisher` is part o
 
 ## The meta-schema
 
-[canton-clear-signing.schema.json](canton-clear-signing.schema.json) is a JSON Schema 2020-12 document. It checks the structure of a descriptor and keeps its descriptions short, as ERC-7730's meta-schema does. This section is the specification of what a descriptor means, including the rules the schema does not check.
+[canton-clear-signing.schema.json](../../api-specs/clear-signing/0.1.0/canton-clear-signing.schema.json) is a JSON Schema 2020-12 document. It checks the structure of a descriptor and keeps its descriptions short, as ERC-7730's meta-schema does. This section is the specification of what a descriptor means, including the rules the schema does not check.
 
-A descriptor names the schema's `$id`, `https://example.org/canton-clear-signing/0.1.0/schema.json`, in its `$schema` member. The schema requires `$schema` but does not pin its value: a processor reads `$schema` before it validates, and ignores a descriptor whose `$schema` it does not support.
+A descriptor names the schema's `$id`, `https://raw.githubusercontent.com/canton-network/wallet/main/api-specs/clear-signing/0.1.0/canton-clear-signing.schema.json`, in its `$schema` member. The schema requires `$schema` but does not pin its value: a processor reads `$schema` before it validates, and ignores a descriptor whose `$schema` it does not support.
 
-The schema version is the package version, `0.1.0`. That version is the path segment in `$id`. A published package version is the identity of the schema it ships, so a schema change is a new package version and a new `$id`. The host in `$id` is not final. The version segment stays `0.1.0` if the file moves, including to `api-specs/clear-signing/0.1.0/`.
+### Schema versions
+
+The schema and this package are versioned independently. The schema is a stable specification; the package is code that implements the interface around it.
+
+- **Where it lives.** Each schema version has its own directory in [api-specs/clear-signing/](../../api-specs/clear-signing/), `0.1.0` today. The package does not ship the schema.
+- **Identity.** The version is the path segment in `$id`, and `$id` is what a descriptor names in `$schema`. `schemaId(version)` returns it.
+- **Immutable.** A published version is never edited. A change to the schema is a new version directory with a new `$id`, and earlier versions stay, because descriptors in circulation still name them.
+- **What the package supports.** `SUPPORTED_SCHEMA_VERSIONS` lists the schema versions an implementation built on this package can read. A descriptor whose `$schema` is not in that list is ignored, as described above. A test checks that every listed version exists in `api-specs`, and that its `version` and `$id` match its directory.
+- **How package releases follow.** Adding a schema version to `SUPPORTED_SCHEMA_VERSIONS` is a minor release of the package. Removing one is a major release. A schema change that alters what the package's types describe ships as a new schema version together with a package release that lists it.
+
+A consumer that validates descriptors takes the schema from `api-specs` or fetches it by `$id`, and picks the version a descriptor names.
+
+`$id` is the raw GitHub URL of the schema file on the `main` branch of the published repository, so it resolves to the document itself. Because a published version is never edited or moved, the URL stays valid for as long as the repository does.
 
 ### The document
 
@@ -346,8 +358,9 @@ The schema's `$defs` come in two groups:
 ### Validating
 
 ```typescript
-import schema from '@canton-network/core-clear-signing-lib/canton-clear-signing.schema.json' with { type: 'json' }
 import Ajv2020 from 'ajv/dist/2020.js'
+
+import schema from './api-specs/clear-signing/0.1.0/canton-clear-signing.schema.json' with { type: 'json' }
 
 const validate = new Ajv2020({ strict: false }).compile(schema)
 ```

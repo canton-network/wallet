@@ -1,6 +1,6 @@
 {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "https://example.org/canton-clear-signing/0.1.0/schema.json",
+    "$id": "https://raw.githubusercontent.com/canton-network/wallet/main/api-specs/clear-signing/0.1.0/canton-clear-signing.schema.json",
     "version": "0.1.0",
     "type": "object",
     "description": "Canton Clear Signing Descriptor Schema. A descriptor describes in words what a wallet is asked to sign. The README of @canton-network/core-clear-signing-lib is the full specification.",
