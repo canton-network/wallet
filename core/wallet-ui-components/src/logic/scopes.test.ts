@@ -4,10 +4,11 @@
 import { describe, expect, it } from 'vitest'
 
 import {
-    scopeReviewReasons,
+    scopeReviewState,
     assessScopes,
     diffScopes,
     grantedDappScopes,
+    reviewedScopes,
 } from './scopes.ts'
 
 describe('assessScopes', () => {
@@ -116,70 +117,70 @@ describe('grantedDappScopes', () => {
     })
 })
 
-describe('scopeReviewReasons', () => {
+describe('scopeReviewState', () => {
     it('needs no review when no scopes were requested and the token has full access', () => {
         expect(
-            scopeReviewReasons({
+            scopeReviewState({
                 requested: [],
                 granted: ['daml_ledger_api', 'offline_access'],
                 networkScopes,
             })
-        ).toEqual([])
+        ).toBeUndefined()
     })
 
     it('needs a review when no scopes were requested but the token has recognized scopes', () => {
         expect(
-            scopeReviewReasons({
+            scopeReviewState({
                 requested: [],
                 granted: ['daml_ledger_api', 'ledger:read'],
                 networkScopes,
             })
-        ).toEqual(['limited-access'])
+        ).toBe('limited-access')
     })
 
     it('needs a review when only unrecognized scopes were requested but the token has recognized scopes', () => {
         expect(
-            scopeReviewReasons({
+            scopeReviewState({
                 requested: ['made:up'],
                 granted: ['daml_ledger_api', 'ledger:act'],
                 networkScopes,
             })
-        ).toEqual(['limited-access'])
+        ).toBe('limited-access')
     })
 
     it('needs no review when no scopes were requested and the recognized scopes come from the network', () => {
         expect(
-            scopeReviewReasons({
+            scopeReviewState({
                 requested: [],
                 granted: ['daml_ledger_api', 'ledger:read'],
                 networkScopes: [...networkScopes, 'ledger:read'],
             })
-        ).toEqual([])
+        ).toBeUndefined()
     })
 
     it('needs no review when the token has exactly the requested scopes', () => {
         expect(
-            scopeReviewReasons({
+            scopeReviewState({
                 requested: ['ledger:read'],
                 granted: ['daml_ledger_api', 'ledger:read'],
                 networkScopes,
             })
-        ).toEqual([])
+        ).toBeUndefined()
     })
 
     it('needs no review when the token only lacks unrecognized scopes or adds unrecognized ones', () => {
         expect(
-            scopeReviewReasons({
+            scopeReviewState({
                 requested: ['ledger:read', 'made:up'],
                 granted: ['ledger:read', 'offline_access'],
                 networkScopes,
             })
-        ).toEqual([])
+        ).toBeUndefined()
     })
 
     it('needs a review when the token lacks recognized scopes the dApp requested', () => {
         expect(
-            scopeReviewReasons({
+            scopeReviewState({
                 requested: ['ledger:read', 'users:self'],
                 granted: [
                     'daml_ledger_api',
@@ -195,46 +196,90 @@ describe('scopeReviewReasons', () => {
                     'offline_access',
                 ],
             })
-        ).toEqual(['missing-scopes'])
+        ).toBe('less-access')
     })
 
     it('reports both missing and extra recognized scopes', () => {
         expect(
-            scopeReviewReasons({
+            scopeReviewState({
                 requested: ['ledger:read', 'users:self'],
                 granted: ['ledger:read', 'ledger:act'],
                 networkScopes,
             })
-        ).toEqual(['missing-scopes', 'extra-scopes'])
+        ).toBe('different-access')
     })
 
     it('needs a review when the token has recognized scopes nobody requested', () => {
         expect(
-            scopeReviewReasons({
+            scopeReviewState({
                 requested: ['ledger:read'],
                 granted: ['ledger:read', 'ledger:act'],
                 networkScopes,
             })
-        ).toEqual(['extra-scopes'])
+        ).toBe('more-access')
     })
 
     it('needs a review when no requested scope made it into the token', () => {
         expect(
-            scopeReviewReasons({
+            scopeReviewState({
                 requested: ['ledger:read'],
                 granted: ['openid', 'daml_ledger_api', 'offline_access'],
                 networkScopes,
             })
-        ).toEqual(['full-access'])
+        ).toBe('full-access')
     })
 
     it('needs no full access review when only unrecognized scopes were requested', () => {
         expect(
-            scopeReviewReasons({
+            scopeReviewState({
                 requested: ['made:up'],
                 granted: ['daml_ledger_api'],
                 networkScopes,
             })
-        ).toEqual([])
+        ).toBeUndefined()
+    })
+})
+
+describe('reviewedScopes', () => {
+    it('lists added scopes first, then missing and granted ones', () => {
+        expect(
+            reviewedScopes({
+                requested: ['ledger:read', 'users:self'],
+                granted: [
+                    'openid',
+                    'daml_ledger_api',
+                    'ledger:read',
+                    'ledger:act',
+                ],
+                networkScopes,
+            }).scopes
+        ).toEqual([
+            { scope: 'ledger:act', status: 'added' },
+            { scope: 'users:self', status: 'missing' },
+            { scope: 'ledger:read', status: 'granted' },
+        ])
+    })
+
+    it('treats every scope as granted when no limited access was requested', () => {
+        expect(
+            reviewedScopes({
+                requested: ['made:up'],
+                granted: ['daml_ledger_api', 'ledger:read'],
+                networkScopes,
+            }).scopes
+        ).toEqual([{ scope: 'ledger:read', status: 'granted' }])
+    })
+
+    it("leaves unrecognized and network scopes out of the dApp's scopes", () => {
+        expect(
+            reviewedScopes({
+                requested: ['ledger:read', 'made:up'],
+                granted: ['openid', 'ledger:read', 'offline_access', 'made:up'],
+                networkScopes,
+            })
+        ).toEqual({
+            scopes: [{ scope: 'ledger:read', status: 'granted' }],
+            unrecognized: ['offline_access', 'made:up'],
+        })
     })
 })

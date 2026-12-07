@@ -3,6 +3,7 @@
 
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import {
+    findAllByShadowText,
     findByShadowRole,
     findByShadowText,
     queryByShadowText,
@@ -35,31 +36,33 @@ export default meta
 
 type Story = StoryObj<typeof meta>
 
-export const ExtraScopes: Story = {
+export const MoreAccess: Story = {
     play: async ({ args, canvasElement, userEvent }) => {
         await expect(
             await findByShadowText(
                 canvasElement,
-                /was granted scopes it didn't request/
+                /will get more access than it requested/
             )
         ).toBeInTheDocument()
         await expect(
-            await findByShadowText(canvasElement, /these ledger access scopes/)
+            await findByShadowText(canvasElement, 'Added')
         ).toBeInTheDocument()
         await expect(
-            await findByShadowText(canvasElement, /Not requested, but granted/)
-        ).toBeInTheDocument()
+            await findAllByShadowText(canvasElement, 'Granted')
+        ).toHaveLength(2)
         // The network's own scopes are not listed as the dApp's
         await expect(
             queryByShadowText(canvasElement, 'daml_ledger_api')
         ).not.toBeInTheDocument()
 
         await userEvent.click(
-            await findByShadowRole(canvasElement, 'button', { name: 'Approve' })
+            await findByShadowRole(canvasElement, 'button', {
+                name: 'Connect anyway',
+            })
         )
         await expect(args.onApprove).toHaveBeenCalledOnce()
         await userEvent.click(
-            await findByShadowRole(canvasElement, 'button', { name: 'Deny' })
+            await findByShadowRole(canvasElement, 'button', { name: 'Cancel' })
         )
         await expect(args.onDeny).toHaveBeenCalledOnce()
     },
@@ -71,27 +74,46 @@ export const FullAccess: Story = {
     },
     play: async ({ canvasElement }) => {
         await expect(
-            await findByShadowText(
-                canvasElement,
-                /None of the requested scopes were granted/
-            )
+            await findByShadowText(canvasElement, /will get full ledger access/)
         ).toBeInTheDocument()
         await expect(
-            queryByShadowText(canvasElement, /these ledger access scopes/)
-        ).not.toBeInTheDocument()
-        await expect(
-            await findByShadowText(canvasElement, /Requested, but not granted/)
-        ).toBeInTheDocument()
+            await findAllByShadowText(canvasElement, 'Missing')
+        ).toHaveLength(2)
         await expect(
             await findByShadowText(
                 canvasElement,
-                /not recognized by Wallet Gateway/
+                /Other scopes in the token: offline_access/
             )
         ).toBeInTheDocument()
     },
 }
 
-export const MissingScopes: Story = {
+export const DifferentAccess: Story = {
+    args: {
+        grantedScopes: [
+            'openid',
+            'daml_ledger_api',
+            'ledger:read',
+            'ledger:act',
+        ],
+    },
+    play: async ({ canvasElement }) => {
+        await expect(
+            await findByShadowText(
+                canvasElement,
+                /will get different access than it requested/
+            )
+        ).toBeInTheDocument()
+        await expect(
+            await findByShadowText(canvasElement, 'Added')
+        ).toBeInTheDocument()
+        await expect(
+            await findByShadowText(canvasElement, 'Missing')
+        ).toBeInTheDocument()
+    },
+}
+
+export const LessAccess: Story = {
     args: {
         grantedScopes: ['openid', 'daml_ledger_api', 'ledger:read'],
     },
@@ -99,14 +121,14 @@ export const MissingScopes: Story = {
         await expect(
             await findByShadowText(
                 canvasElement,
-                /wasn't granted all the scopes it requested/
+                /will get less access than it requested/
             )
         ).toBeInTheDocument()
         await expect(
-            await findByShadowText(canvasElement, /Requested, but not granted/)
+            await findByShadowText(canvasElement, /may not allow these scopes/)
         ).toBeInTheDocument()
         await expect(
-            queryByShadowText(canvasElement, /Not requested, but granted/)
+            queryByShadowText(canvasElement, 'Added')
         ).not.toBeInTheDocument()
     },
 }
@@ -118,16 +140,13 @@ export const LimitedAccess: Story = {
     },
     play: async ({ canvasElement }) => {
         await expect(
-            await findByShadowText(
-                canvasElement,
-                /requested full ledger access, but was only granted/
-            )
+            await findByShadowText(canvasElement, /access will be limited/)
         ).toBeInTheDocument()
         await expect(
-            await findByShadowText(canvasElement, /Not requested, but granted/)
+            await findByShadowText(canvasElement, 'Granted')
         ).toBeInTheDocument()
         await expect(
-            queryByShadowText(canvasElement, /Requested, but not granted/)
+            queryByShadowText(canvasElement, 'Added')
         ).not.toBeInTheDocument()
     },
 }
@@ -136,10 +155,12 @@ export const Busy: Story = {
     args: { busy: true },
     play: async ({ canvasElement }) => {
         await expect(
-            await findByShadowRole(canvasElement, 'button', { name: 'Approve' })
+            await findByShadowRole(canvasElement, 'button', {
+                name: 'Connect anyway',
+            })
         ).toBeDisabled()
         await expect(
-            await findByShadowRole(canvasElement, 'button', { name: 'Deny' })
+            await findByShadowRole(canvasElement, 'button', { name: 'Cancel' })
         ).toBeDisabled()
     },
 }

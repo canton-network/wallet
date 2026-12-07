@@ -123,43 +123,88 @@ export function grantedDappScopes({
     )
 }
 
-export type ScopeReviewReason =
-    // The token has recognized scopes the dApp didn't request
-    | 'extra-scopes'
-    // The token lacks recognized scopes the dApp requested, so the dApp may not work as expected
-    | 'missing-scopes'
+const hasLimitedAccess = (scopes: string[]): boolean => {
+    const { verdict } = assessScopes(scopes)
+    return verdict === 'scoped' || verdict === 'partial'
+}
+
+export type ScopeReviewState =
     // The dApp requested limited access, but no recognized scope made it into the token, so it likely has full access
     | 'full-access'
+    // The token has recognized scopes the dApp didn't request
+    | 'more-access'
+    // The token has recognized scopes the dApp didn't request, and lacks some it requested
+    | 'different-access'
+    // The token lacks recognized scopes the dApp requested, so the dApp may not work as expected
+    | 'less-access'
     // The dApp requested full access, but the token has recognized scopes, so its access is limited to them
     | 'limited-access'
 
 /**
- * Why the user has to approve the issued access token before it's handed to the dApp.
- * Empty when the token's recognized scopes are exactly the ones the dApp requested.
+ * How the issued access token's access differs from what the dApp requested, so the user has to approve it
+ * before it's handed to the dApp. Undefined when the token's recognized scopes are exactly the requested ones.
  */
-export function scopeReviewReasons(
+export function scopeReviewState(
     input: ScopeReviewInput
-): ScopeReviewReason[] {
-    const requested = assessScopes(input.requested)
-    const granted = assessScopes(grantedDappScopes(input))
-    const requestedLimitedAccess =
-        requested.verdict === 'scoped' || requested.verdict === 'partial'
-    const grantedLimitedAccess =
-        granted.verdict === 'scoped' || granted.verdict === 'partial'
+): ScopeReviewState | undefined {
+    const grantedLimitedAccess = hasLimitedAccess(grantedDappScopes(input))
 
-    if (!requestedLimitedAccess) {
-        return grantedLimitedAccess ? ['limited-access'] : []
+    if (!hasLimitedAccess(input.requested)) {
+        return grantedLimitedAccess ? 'limited-access' : undefined
     }
+    if (!grantedLimitedAccess) return 'full-access'
 
     const diff = diffScopes(input)
-    const reasons: ScopeReviewReason[] = []
-    if (!grantedLimitedAccess) {
-        reasons.push('full-access')
-    } else if (diff.missing.some(isCantonScope)) {
-        reasons.push('missing-scopes')
+    const missing = diff.missing.some(isCantonScope)
+    const extra = diff.extraRecognized.length > 0
+    if (missing && extra) return 'different-access'
+    if (extra) return 'more-access'
+    if (missing) return 'less-access'
+    return undefined
+}
+
+export type ScopeStatus =
+    // Requested, and in the token
+    | 'granted'
+    // In the token, but not requested
+    | 'added'
+    // Requested, but not in the token
+    | 'missing'
+
+/** The token's scopes as the user reviews them */
+export interface ReviewedScopes {
+    /** Recognized scopes, the added ones first, then the missing and the granted ones */
+    scopes: { scope: CantonScope; status: ScopeStatus }[]
+    /** Unrecognized scopes in the token, left out of {@link scopes} */
+    unrecognized: string[]
+}
+
+export function reviewedScopes(input: ScopeReviewInput): ReviewedScopes {
+    const granted = grantedDappScopes(input)
+    const grantedRecognized = granted.filter(isCantonScope)
+    const unrecognized = granted.filter((scope) => !isCantonScope(scope))
+
+    // Without limited access requested, every scope in the token is within what the dApp requested
+    if (!hasLimitedAccess(input.requested)) {
+        return {
+            scopes: grantedRecognized.map((scope) => ({
+                scope,
+                status: 'granted',
+            })),
+            unrecognized,
+        }
     }
-    if (diff.extraRecognized.length > 0) {
-        reasons.push('extra-scopes')
-    }
-    return reasons
+
+    const requested = normalizeScopes(input.requested).filter(isCantonScope)
+    const status = (scope: CantonScope): ScopeStatus =>
+        !requested.includes(scope)
+            ? 'added'
+            : grantedRecognized.includes(scope)
+              ? 'granted'
+              : 'missing'
+    const order: ScopeStatus[] = ['added', 'missing', 'granted']
+    const scopes = [...new Set([...grantedRecognized, ...requested])]
+        .map((scope) => ({ scope, status: status(scope) }))
+        .sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status))
+    return { scopes, unrecognized }
 }

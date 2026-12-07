@@ -44,6 +44,27 @@ describe('wg-scope-list', () => {
         expect(unrecognized!.querySelector('button')).toBeNull()
     })
 
+    it('shows the status of scopes that have one', async () => {
+        const el = await fixture<WgScopeList>(
+            html`<wg-scope-list
+                .scopes=${['ledger:act', 'users:self', 'ledger:read']}
+                .statuses=${{
+                    'ledger:act': 'added',
+                    'users:self': 'missing',
+                    'ledger:read': 'granted',
+                }}
+            ></wg-scope-list>`
+        )
+
+        const labels = [...el.shadowRoot!.querySelectorAll('li')].map(
+            (item) => item.querySelector('.status-label')?.textContent
+        )
+        expect(labels).toEqual(['Added', 'Missing', 'Granted'])
+        expect(el.shadowRoot!.querySelector('ul')?.classList).toContain(
+            'list-unstyled'
+        )
+    })
+
     it('renders nothing when there are no scopes', async () => {
         const el = await fixture<WgScopeList>(
             html`<wg-scope-list .scopes=${[]}></wg-scope-list>`

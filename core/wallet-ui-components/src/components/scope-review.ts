@@ -6,14 +6,11 @@ import { customElement, property } from 'lit/decorators.js'
 
 import { BaseElement } from '../internal/base-element.ts'
 import {
-    scopeReviewReasons,
-    diffScopes,
-    grantedDappScopes,
-    isCantonScope,
+    reviewedScopes,
+    scopeReviewState,
     type ScopeReviewInput,
-    type ScopeReviewReason,
+    type ScopeReviewState,
 } from '../logic/scopes.ts'
-import './scope-diff.ts'
 import './scope-list.ts'
 
 /** Emitted when the user approves handing the access token to the dApp */
@@ -30,26 +27,55 @@ export class ScopeReviewDenyEvent extends Event {
     }
 }
 
-const REASONS: Record<
-    ScopeReviewReason,
-    (origin: TemplateResult) => TemplateResult
+type OriginTemplate = (origin: TemplateResult) => TemplateResult
+
+const STATES: Record<
+    ScopeReviewState,
+    {
+        variant: 'danger' | 'warning'
+        headline: OriginTemplate
+        why: OriginTemplate
+        hint?: string
+    }
 > = {
-    'full-access': (origin) =>
-        html`None of the requested scopes were granted, so ${origin} gets full
-        ledger access instead of the limited access it requested.`,
-    'limited-access': (origin) =>
-        html`${origin} requested full ledger access, but was only granted the
-        scopes below, so it may not work as expected.`,
-    'extra-scopes': (origin) =>
-        html`${origin} was granted scopes it didn't request.`,
-    'missing-scopes': (origin) =>
-        html`${origin} wasn't granted all the scopes it requested, so it may not
-        work as expected.`,
+    'full-access': {
+        variant: 'danger',
+        headline: (origin) => html`${origin} will get full ledger access`,
+        why: () =>
+            html`None of the requested scopes are in the access token, so its
+            access isn't limited.`,
+    },
+    'more-access': {
+        variant: 'danger',
+        headline: (origin) =>
+            html`${origin} will get more access than it requested`,
+        why: (origin) =>
+            html`The access token has scopes ${origin} didn't request.`,
+    },
+    'different-access': {
+        variant: 'danger',
+        headline: (origin) =>
+            html`${origin} will get different access than it requested`,
+        why: () => html`Some scopes are added and some are missing.`,
+    },
+    'less-access': {
+        variant: 'warning',
+        headline: (origin) =>
+            html`${origin} will get less access than it requested`,
+        why: () => html`It may not work as expected.`,
+        hint: 'The identity provider may not allow these scopes. Ask your network operator.',
+    },
+    'limited-access': {
+        variant: 'warning',
+        headline: (origin) => html`${origin}'s access will be limited`,
+        why: () =>
+            html`It requested full ledger access, but only got the scopes below.`,
+    },
 }
 
 /**
  * Asks the user to approve an issued access token whose ledger access scopes differ from the ones the dApp requested,
- * before the token is handed to the dApp. Use {@link scopeReviewReasons} to decide whether it's needed.
+ * before the token is handed to the dApp. Use {@link scopeReviewState} to decide whether it's needed.
  */
 export
 @customElement('wg-scope-review')
@@ -96,16 +122,17 @@ class WgScopeReview extends BaseElement {
         }
     }
 
-    private renderGranted(origin: TemplateResult) {
-        const granted = grantedDappScopes(this.input).filter(isCantonScope)
-        if (!granted.length) {
-            return nothing
+    private renderOutcome(
+        origin: TemplateResult,
+        state: ScopeReviewState | undefined
+    ) {
+        if (!state) {
+            return html`<h1 class="h5 fw-bold mb-3">Review dApp access</h1>`
         }
-        return html`<div class="alert alert-info mb-3">
-            <p class="mb-2">
-                The access token gives ${origin} these ledger access scopes:
-            </p>
-            <wg-scope-list .scopes=${granted}></wg-scope-list>
+        const { variant, headline, why } = STATES[state]
+        return html`<div class="alert alert-${variant} mb-3">
+            <h1 class="h5 fw-bold mb-1">${headline(origin)}</h1>
+            <p class="mb-0">${why(origin)}</p>
         </div>`
     }
 
@@ -113,27 +140,34 @@ class WgScopeReview extends BaseElement {
         const origin = html`<strong class="text-break"
             >${this.origin || 'This dApp'}</strong
         >`
-        const reasons = scopeReviewReasons(this.input)
+        const { scopes, unrecognized } = reviewedScopes(this.input)
+        const state = scopeReviewState(this.input)
+        const hint = state && STATES[state].hint
 
         return html`<section class="review">
-            <h1 class="h4 fw-bold mb-3">Review dApp access</h1>
-            <p class="mb-2">
-                The access token's ledger access scopes differ from the ones the
-                dApp requested. Approve only if you accept the access below.
-            </p>
-            <ul class="mb-3">
-                ${reasons.map((reason) => html`<li>${REASONS[reason](origin)}</li>`)}
-            </ul>
-            ${this.renderGranted(origin)}
-            <wg-scope-diff .diff=${diffScopes(this.input)}></wg-scope-diff>
-            <div class="actions mt-3">
+            ${this.renderOutcome(origin, state)}
+            <wg-scope-list
+                .scopes=${scopes.map(({ scope }) => scope)}
+                .statuses=${Object.fromEntries(
+                    scopes.map(({ scope, status }) => [scope, status])
+                )}
+            ></wg-scope-list>
+            ${
+                unrecognized.length
+                    ? html`<p class="small text-body-secondary mt-2 mb-0">
+                          Other scopes in the token: ${unrecognized.join(', ')}
+                      </p>`
+                    : nothing
+            }
+            ${hint ? html`<p class="small mt-3 mb-0">${hint}</p>` : nothing}
+            <div class="actions mt-4">
                 <button
                     type="button"
-                    class="btn btn-outline-danger rounded-pill"
+                    class="btn btn-outline-secondary rounded-pill"
                     ?disabled=${this.busy}
                     @click=${() => this.dispatchEvent(new ScopeReviewDenyEvent())}
                 >
-                    Deny
+                    Cancel
                 </button>
                 <button
                     type="button"
@@ -142,9 +176,13 @@ class WgScopeReview extends BaseElement {
                     @click=${() =>
                         this.dispatchEvent(new ScopeReviewApproveEvent())}
                 >
-                    Approve
+                    Connect anyway
                 </button>
             </div>
+            <p class="small text-body-secondary mt-2 mb-0">
+                If you cancel, ${origin} won't be connected. You can log in
+                again.
+            </p>
         </section>`
     }
 }
