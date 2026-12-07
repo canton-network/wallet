@@ -24,6 +24,11 @@ export default {
         signingWorker: {
             pollInterval: 5000,
         },
+        sessionCleanup: {
+            enabled: true,
+            interval: 300000,
+            partialSessionMaxAge: 86400000,
+        },
     },
     signingProviders: {
         walletKernel: {},
