@@ -6,6 +6,7 @@ import {
     findAllByShadowText,
     findByShadowRole,
     findByShadowText,
+    queryByShadowRole,
     queryByShadowText,
 } from 'shadow-dom-testing-library'
 import { expect, fn } from 'storybook/test'
@@ -83,8 +84,11 @@ export const FullAccess: Story = {
         await expect(
             await findByShadowText(
                 canvasElement,
-                /Other scopes in the token: offline_access/
+                /doesn't recognize these scopes/
             )
+        ).toBeInTheDocument()
+        await expect(
+            await findByShadowText(canvasElement, 'offline_access')
         ).toBeInTheDocument()
     },
 }
@@ -185,6 +189,37 @@ export const Unsupported: Story = {
         // Which scopes the token has doesn't matter when the ledger ignores them
         await expect(
             queryByShadowText(canvasElement, 'Added')
+        ).not.toBeInTheDocument()
+    },
+}
+
+export const UnsupportedUnrecognized: Story = {
+    args: {
+        scopesSupport: 'unsupported',
+        requestedScopes: ['made:up'],
+        grantedScopes: ['openid', 'daml_ledger_api', 'made:up'],
+    },
+    play: async ({ canvasElement }) => {
+        await expect(
+            await findByShadowText(canvasElement, /will get full ledger access/)
+        ).toBeInTheDocument()
+        await expect(
+            await findByShadowText(
+                canvasElement,
+                /doesn't recognize these scopes/
+            )
+        ).toBeInTheDocument()
+        await expect(
+            await findByShadowText(canvasElement, 'made:up')
+        ).toBeInTheDocument()
+        // Nothing is known about unrecognized scopes, so they get no status or description
+        await expect(
+            queryByShadowText(canvasElement, 'Not enforced')
+        ).not.toBeInTheDocument()
+        await expect(
+            queryByShadowRole(canvasElement, 'button', {
+                name: 'About made:up',
+            })
         ).not.toBeInTheDocument()
     },
 }

@@ -292,6 +292,19 @@ describe('scopeReviewState', () => {
         ).toBe('unconfirmed')
     })
 
+    it('reports unrecognized requested scopes when the ledger may not enforce scopes', () => {
+        const states = (['unsupported', 'unknown'] as const).map(
+            (scopesSupport) =>
+                scopeReviewState({
+                    scopesSupport,
+                    requested: ['made:up'],
+                    granted: ['daml_ledger_api', 'made:up'],
+                    networkScopes,
+                })
+        )
+        expect(states).toEqual(['unsupported', 'unconfirmed'])
+    })
+
     it('needs no review without requested scopes when the ledger may not enforce scopes', () => {
         for (const scopesSupport of ['unsupported', 'unknown'] as const) {
             expect(
@@ -351,7 +364,7 @@ describe('reviewedScopes', () => {
                 { scope: 'ledger:read', status: 'not-enforced' },
                 { scope: 'users:self', status: 'not-enforced' },
             ],
-            unrecognized: [],
+            unrecognized: ['made:up'],
         })
     })
 

@@ -181,9 +181,14 @@ class WgScopeReview extends BaseElement {
             ></wg-scope-list>
             ${
                 unrecognized.length
-                    ? html`<p class="small text-body-secondary mt-2 mb-0">
-                          Other scopes in the token: ${unrecognized.join(', ')}
-                      </p>`
+                    ? html`<p class="small text-body-secondary mt-3 mb-1">
+                              Wallet Gateway doesn't recognize these scopes.
+                              They may have no effect, or an effect it can't
+                              describe:
+                          </p>
+                          <wg-scope-list
+                              .scopes=${unrecognized}
+                          ></wg-scope-list>`
                     : nothing
             }
             ${hint ? html`<p class="small mt-3 mb-0">${hint}</p>` : nothing}
