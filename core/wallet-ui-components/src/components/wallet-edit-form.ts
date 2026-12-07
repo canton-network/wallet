@@ -10,6 +10,10 @@ import { css, html, nothing } from 'lit'
 import { customElement, property } from 'lit/decorators.js'
 
 import { chevronDownIcon } from '../icons/index.ts'
+import {
+    signingProviderHint,
+    signingProviderLabel,
+} from '../signing-providers.ts'
 import { SigningProviderChangeEvent, WgWalletForm } from './wallet-form.ts'
 
 export class WalletEditEvent extends Event {
@@ -133,6 +137,7 @@ class WgWalletEditForm extends WgWalletForm {
                         }
                         class="form-select field-control"
                         id="signing-provider-id"
+                        aria-describedby="signing-provider-help"
                         required
                         @change=${this.onSigningProviderChange}
                     >
@@ -150,21 +155,31 @@ class WgWalletEditForm extends WgWalletForm {
                             }
                         </option>
                         ${this.signingProviders.map(
-                            (providerId) =>
+                            (provider) =>
                                 html`<option
-                                    value=${providerId}
+                                    value=${provider.id}
                                     .selected=${
                                         this.selectedSigningProvider ===
-                                        providerId
+                                        provider.id
                                     }
-                                    ?disabled=${this.disabledSigningProviders.includes(providerId)}
+                                    ?disabled=${this.disabledSigningProviders.includes(provider.id)}
                                 >
-                                    ${providerId}
+                                    ${signingProviderLabel(
+                                        provider.id,
+                                        this.walletType,
+                                        this.signingProviders
+                                    )}
                                 </option>`
                         )}
                     </select>
                     <span class="select-chevron">${chevronDownIcon}</span>
                 </div>
+                <p id="signing-provider-help" class="form-text mt-0 mb-0">
+                    ${signingProviderHint(
+                        this.selectedSigningProvider,
+                        this.walletType
+                    )}
+                </p>
             </div>
 
             <div class="field-group d-flex flex-column">

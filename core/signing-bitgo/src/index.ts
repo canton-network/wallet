@@ -59,6 +59,7 @@ export default class BitGoSigningDriver implements SigningDriverInterface {
     public requiredClaims = []
     public partyMode = PartyMode.EXTERNAL
     public signingProvider = SigningProvider.BITGO
+    public label = 'BitGo'
 
     public controller = () =>
         buildController({

@@ -85,6 +85,7 @@ export default class BlockdaemonSigningDriver implements SigningDriverInterface<
 
     public partyMode = PartyMode.EXTERNAL
     public signingProvider = SigningProvider.BLOCKDAEMON
+    public label = 'Blockdaemon'
     public requiredClaims = ['email'] as const
 
     public controller = ({ email }: ClaimsFor<'email'>) =>

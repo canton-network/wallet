@@ -65,6 +65,7 @@ export default class SecurosysSigningDriver implements SigningDriverInterface<'s
 
     public partyMode = PartyMode.EXTERNAL
     public signingProvider = SECUROSYS_SIGNING_PROVIDER
+    public label = 'Securosys'
     public requiredClaims = ['sub'] as const
 
     public controller = ({ sub }: ClaimsFor<'sub'>) =>
