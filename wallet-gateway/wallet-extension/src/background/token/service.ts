@@ -31,7 +31,7 @@ import {
     preapprovalCommand,
     preapprovalRows,
     type PreapprovalStatus,
-    readAmuletPreapproval,
+    hasAmuletPreapproval,
     readPreapprovalStatuses,
     type RegistryInstrument,
     resolveTransferVersion,
@@ -1103,12 +1103,9 @@ export function createTokenService({
                         context,
                         settings
                     )
-                    return (
-                        (await readAmuletPreapproval(amuletSdk, partyId)) !==
-                        null
-                    )
+                    return hasAmuletPreapproval(amuletSdk, partyId)
                 },
-                ...utilityReadsOf(writer, partyId),
+                utility: utilityReadsOf(writer, partyId),
             })
             return await pendingTogglesOn(network.id).annotate(
                 partyId,

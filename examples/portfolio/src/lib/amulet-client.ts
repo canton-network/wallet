@@ -13,7 +13,7 @@ import {
     preapprovalKey,
     preapprovalKind,
     preapprovalRows,
-    readAmuletPreapproval,
+    hasAmuletPreapproval,
     readPreapprovalStatuses,
     type AmuletClient,
     type PreapprovalParams,
@@ -107,9 +107,8 @@ export function createPortfolioAmuletClient({
         const statuses = await readPreapprovalStatuses({
             partyId,
             rows: preapprovalRows(instruments, amuletRegistryUrl),
-            amulet: async () =>
-                (await readAmuletPreapproval(sdk, partyId)) !== null,
-            ...utilityReads(partyId),
+            amulet: () => hasAmuletPreapproval(sdk, partyId),
+            utility: utilityReads(partyId),
         })
         return pending.annotate(partyId, statuses)
     }

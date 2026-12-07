@@ -30,9 +30,8 @@ export {
 export {
     findRowInstrument,
     preapprovalCommand,
-    readAmuletPreapproval,
+    hasAmuletPreapproval,
     readPreapprovalStatuses,
-    type AmuletPreapprovalReader,
     type AmuletPreapprovalSdk,
     type UtilityPreapprovalReads,
 } from './preapproval-adapter.ts'

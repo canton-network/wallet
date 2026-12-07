@@ -21,15 +21,6 @@ import { normalizeRegistryUrl } from './registry-url.ts'
 
 type Receiver = { parties: { receiver: PartyId } }
 
-/** The part of the wallet SDK's Amulet namespace that reads a preapproval. */
-export interface AmuletPreapprovalReader<T> {
-    amulet: {
-        preapproval: {
-            fetchQuick(partyId: PartyId): Promise<T | null | undefined>
-        }
-    }
-}
-
 /** The part of the wallet SDK's Amulet namespace that toggles a preapproval. */
 export interface AmuletPreapprovalSdk<Create, Cancel, Disclosed> {
     amulet: {
@@ -71,17 +62,21 @@ function messageOf(cause: unknown): string {
     return "Couldn't read the preapproval"
 }
 
-/** `null` when scan has none; rejects when scan can't say. */
-export async function readAmuletPreapproval<T>(
-    sdk: AmuletPreapprovalReader<T>,
+/** Whether scan has the party's Amulet preapproval; rejects when scan can't say. */
+export async function hasAmuletPreapproval(
+    sdk: {
+        amulet: {
+            preapproval: { fetchQuick(partyId: PartyId): Promise<unknown> }
+        }
+    },
     partyId: PartyId
-): Promise<T | null> {
+): Promise<boolean> {
     const preapproval = await sdk.amulet.preapproval.fetchQuick(partyId)
     // The SDK swallows scan's other errors as `undefined`.
     if (preapproval === undefined) {
         throw new Error("Couldn't read the Amulet preapproval from scan")
     }
-    return preapproval
+    return preapproval !== null
 }
 
 /**
@@ -91,7 +86,7 @@ export async function readAmuletPreapproval<T>(
 export function findRowInstrument<
     T extends { admin: string; id: string; registryUrl: string },
 >(
-    candidates: Iterable<T>,
+    candidates: readonly T[],
     {
         registryPartyId,
         instrumentId,
@@ -102,7 +97,7 @@ export function findRowInstrument<
     >
 ): T {
     const wanted = normalizeRegistryUrl(registryUrl)
-    const matches = Array.from(candidates).filter(
+    const matches = candidates.filter(
         (instrument) =>
             instrument.admin === registryPartyId &&
             instrument.id === instrumentId &&
@@ -143,7 +138,7 @@ export async function preapprovalCommand<Create, Cancel, Disclosed>({
 }): Promise<[Create | Cancel | UtilityCommand, Disclosed[]] | null> {
     if (kind === 'amulet') {
         const sdk = await amuletSdk()
-        const current = await readAmuletPreapproval(sdk, partyId)
+        const current = await hasAmuletPreapproval(sdk, partyId)
         const parties = { receiver: partyId }
         if (enabled) {
             return current
@@ -187,22 +182,21 @@ export async function readPreapprovalStatuses({
     partyId,
     rows,
     amulet,
-    ...utility
+    utility,
 }: {
     partyId: PartyId
     rows: readonly PreapprovalRow[]
     /** Whether the party has an Amulet preapproval. */
     amulet: () => Promise<boolean>
-} & UtilityPreapprovalReads): Promise<PreapprovalStatus[]> {
+    utility: UtilityPreapprovalReads
+}): Promise<PreapprovalStatus[]> {
     const utilityRows = rows.filter(({ kind }) => kind === 'utility')
     const [amuletEnabled, utilityReads] = await Promise.all([
         rows.some(({ kind }) => kind === 'amulet')
-            ? Promise.resolve()
-                  .then(amulet)
-                  .then(
-                      (enabled) => ({ enabled }),
-                      (cause: unknown) => ({ error: messageOf(cause) })
-                  )
+            ? amulet().then(
+                  (enabled) => ({ enabled }),
+                  (cause: unknown) => ({ error: messageOf(cause) })
+              )
             : undefined,
         readUtilityPreapprovals(
             partyId,
