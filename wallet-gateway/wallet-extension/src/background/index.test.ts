@@ -123,9 +123,7 @@ describe('startBackground', () => {
             name: VaultErrorName.Locked,
         })
         await vault.create('abcde1')
-        await expect(
-            token.token.v1.utxos.list({ partyId: 'alice::1220' })
-        ).rejects.toThrow('Not signed in')
+        await expect(token.token.instruments()).rejects.toThrow('Not signed in')
     })
 
     it('answers only the dApp dispatcher from the content script', async () => {

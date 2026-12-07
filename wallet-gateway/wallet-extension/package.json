@@ -19,6 +19,7 @@
     "dependencies": {
         "@canton-network/core-ledger-client": "workspace:",
         "@canton-network/core-ledger-client-types": "workspace:",
+        "@canton-network/core-provider-dapp": "workspace:",
         "@canton-network/core-rpc-errors": "workspace:",
         "@canton-network/core-rpc-transport": "workspace:",
         "@canton-network/core-signing-internal": "workspace:",
@@ -31,6 +32,7 @@
         "@canton-network/core-tx-visualizer": "workspace:",
         "@canton-network/core-types": "workspace:",
         "@canton-network/core-wallet-auth": "workspace:",
+        "@canton-network/core-wallet-dapp-rpc-client": "workspace:",
         "@canton-network/core-wallet-services": "workspace:",
         "@canton-network/core-wallet-store": "workspace:",
         "@canton-network/core-wallet-store-inmemory": "workspace:",

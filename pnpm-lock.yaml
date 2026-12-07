@@ -3393,6 +3393,9 @@ importers:
       '@canton-network/core-ledger-client-types':
         specifier: 'workspace:'
         version: link:../../core/ledger-client-types
+      '@canton-network/core-provider-dapp':
+        specifier: 'workspace:'
+        version: link:../../core/provider-dapp
       '@canton-network/core-rpc-errors':
         specifier: 'workspace:'
         version: link:../../core/rpc-errors
@@ -3429,6 +3432,9 @@ importers:
       '@canton-network/core-wallet-auth':
         specifier: 'workspace:'
         version: link:../../core/wallet-auth
+      '@canton-network/core-wallet-dapp-rpc-client':
+        specifier: 'workspace:'
+        version: link:../../core/wallet-dapp-rpc-client
       '@canton-network/core-wallet-services':
         specifier: 'workspace:'
         version: link:../../core/wallet-services

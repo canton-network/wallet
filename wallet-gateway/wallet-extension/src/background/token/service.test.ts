@@ -65,7 +65,6 @@ function fakeSdk(transferVersions = ['v1', 'v2']) {
                 },
             ]),
             v1: {
-                utxos: { list: vi.fn(async () => [{ contractId: 'v1' }]) },
                 transfer: transfer(),
                 allocation: {
                     pending: vi.fn(async () => []),
@@ -75,7 +74,6 @@ function fakeSdk(transferVersions = ['v1', 'v2']) {
                 },
             },
             v2: {
-                utxos: { list: vi.fn(async () => [{ contractId: 'v2' }]) },
                 transfer: transfer(),
             },
         },
@@ -236,10 +234,10 @@ describe('createTokenService', () => {
         const tokenService = await signedIn()
 
         await expect(
-            tokenService.token.v1.utxos.list({ partyId: 'mallory::1220' })
+            tokenService.token.v1.transfer.pending('mallory::1220')
         ).rejects.toThrow('Party mallory::1220 does not belong to user')
         await expect(
-            tokenService.token.v2.utxos.list({ partyId: 'mallory::1220' })
+            tokenService.token.v2.transfer.pending('mallory::1220')
         ).rejects.toThrow('does not belong to user')
         await expect(
             tokenService.token.v1.allocation.pending('mallory::1220')
@@ -251,39 +249,20 @@ describe('createTokenService', () => {
     })
 
     it.each([
-        ['missing', {}],
-        ['null', { partyId: null }],
-        ['not a string', { partyId: 42 }],
-        ['empty', { partyId: '' }],
-        ['no params', undefined],
-    ])('rejects a %s partyId', async (_, params) => {
+        ['missing', undefined],
+        ['null', null],
+        ['not a string', 42],
+        ['empty', ''],
+    ])('rejects a %s partyId', async (_, partyId) => {
         const tokenService = await signedIn()
 
         await expect(
-            tokenService.token.v1.utxos.list(params as never)
+            tokenService.token.v1.transfer.pending(partyId as never)
         ).rejects.toThrow('A partyId is required')
         await expect(
-            tokenService.token.v2.utxos.list(params as never)
+            tokenService.token.v2.transfer.pending(partyId as never)
         ).rejects.toThrow('A partyId is required')
         expect(createSdk).not.toHaveBeenCalled()
-    })
-
-    it('lists the holdings of one of the user’s wallets', async () => {
-        const tokenService = await signedIn()
-        const params = { partyId: wallet.partyId, limit: 10 }
-
-        await expect(tokenService.token.v1.utxos.list(params)).resolves.toEqual(
-            [{ contractId: 'v1' }]
-        )
-        await expect(tokenService.token.v2.utxos.list(params)).resolves.toEqual(
-            [{ contractId: 'v2' }]
-        )
-        expect(sdk.token.v1.utxos.list).toHaveBeenCalledWith(
-            expect.objectContaining(params)
-        )
-        expect(sdk.token.v2.utxos.list).toHaveBeenCalledWith(
-            expect.objectContaining(params)
-        )
     })
 
     it('builds the SDK with the user whose wallets it checked', async () => {
@@ -299,24 +278,11 @@ describe('createTokenService', () => {
                       identityProviderId: 'idp-mock-oauth',
                   }
 
-        await tokenService.token.v1.utxos.list({ partyId: wallet.partyId })
+        await tokenService.token.v1.allocation.pending(wallet.partyId)
 
         expect(loads).toBe(1)
         expect(createSdk).toHaveBeenCalledWith(
             expect.objectContaining({ accessToken: context.accessToken })
-        )
-    })
-
-    it('doesn’t pass options it doesn’t expose', async () => {
-        const tokenService = await signedIn()
-
-        await tokenService.token.v1.utxos.list({
-            partyId: wallet.partyId,
-            continueUntilCompletion: true,
-        } as never)
-
-        expect(sdk.token.v1.utxos.list).toHaveBeenCalledWith(
-            expect.not.objectContaining({ continueUntilCompletion: true })
         )
     })
 
@@ -328,7 +294,7 @@ describe('createTokenService', () => {
             'Not signed in'
         )
         await expect(
-            tokenService.token.v1.utxos.list({ partyId: wallet.partyId })
+            tokenService.token.v1.transfer.pending(wallet.partyId)
         ).rejects.toThrow('Not signed in')
         expect(createSdk).not.toHaveBeenCalled()
     })
@@ -510,7 +476,7 @@ describe('createTokenService', () => {
     it('builds the SDK for the current network, its registries and the user’s token', async () => {
         const tokenService = await signedIn()
 
-        await tokenService.token.v1.utxos.list({ partyId: wallet.partyId })
+        await tokenService.token.v1.allocation.pending(wallet.partyId)
 
         expect(createSdk).toHaveBeenCalledWith({
             network: expect.objectContaining({ id: networkId }),
