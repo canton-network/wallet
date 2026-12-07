@@ -1,0 +1,32 @@
+{
+    "name": "@canton-network/e2e-ping",
+    "version": "0.0.0",
+    "private": true,
+    "description": "Playwright e2e tests for the ping example dApp against the remote Wallet Gateway",
+    "author": "Pascal Honegger <pascal.honegger@digitalasset.com>",
+    "type": "module",
+    "scripts": {
+        "e2e": "nx playwright:e2e --ui",
+        "e2e2": "nx playwright:e2e",
+        "mock:signing-providers": "node tests/mock-signing-providers-server.ts all",
+        "mock:signing-providers:blockdaemon": "node tests/mock-signing-providers-server.ts blockdaemon",
+        "mock:signing-providers:dfns": "node tests/mock-signing-providers-server.ts dfns",
+        "mock:signing-providers:fireblocks": "node tests/mock-signing-providers-server.ts fireblocks"
+    },
+    "devDependencies": {
+        "@canton-network/core-rpc-errors": "workspace:",
+        "@canton-network/core-wallet-test-utils": "workspace:",
+        "@playwright/test": "catalog:",
+        "@types/node": "catalog:",
+        "dotenv": "catalog:",
+        "nx": "catalog:",
+        "typescript": "catalog:"
+    },
+    "nx": {
+        "implicitDependencies": [
+            "@canton-network/example-ping",
+            "@canton-network/wallet-gateway-remote",
+            "@canton-network/mock-oauth2"
+        ]
+    }
+}
