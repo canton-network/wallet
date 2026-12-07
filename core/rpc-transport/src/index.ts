@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {
+    JsonRpcError,
     providerErrors,
     rpcErrors,
     toJsonRpcError,
@@ -251,5 +252,56 @@ export class HttpTransport implements RpcTransport {
         }
 
         return SuccessResponse.parse(json)
+    }
+}
+
+export type CallbackTransportOptions = {
+    /**
+     * Answers a JSON-RPC request with a JSON-RPC response, an error response
+     * when the wallet refuses it. No answer, or a rejection, means the wallet
+     * couldn't be reached, unless it rejects with a `JsonRpcError`.
+     */
+    request: (request: JsonRpcRequest) => Promise<JsonRpcResponse>
+    /**
+     * Subscribes a handler to the wallet's notifications. Called once for
+     * every `onNotification` call; the function it returns must stop
+     * delivering to that handler. Without it, the transport has no
+     * `onNotification`.
+     */
+    subscribe?: ((handler: NotificationHandler) => () => void) | undefined
+}
+
+/**
+ * A transport over a function that answers JSON-RPC requests, for a page
+ * that reaches its wallet through a channel of its own, such as a browser
+ * extension's own pages, which reach its background over runtime messaging,
+ * or a test double. It adds the request ids and, as the other transports
+ * do, rejects with a `JsonRpcError`.
+ */
+export class CallbackTransport implements RpcTransport {
+    readonly onNotification?: (handler: NotificationHandler) => () => void
+
+    constructor(private readonly options: CallbackTransportOptions) {
+        if (options.subscribe) this.onNotification = options.subscribe
+    }
+
+    submit = async (payload: RequestPayload): Promise<SuccessResponse> => {
+        try {
+            const response = await this.options.request(
+                jsonRpcRequest(crypto.randomUUID(), payload)
+            )
+            if (!response) {
+                throw rpcErrors.resourceUnavailable(
+                    'The wallet sent no response'
+                )
+            }
+            if ('error' in response) throw toJsonRpcError(response.error)
+            return { result: response.result }
+        } catch (error) {
+            if (error instanceof JsonRpcError) throw error
+            // As a failed fetch for HttpTransport: the wallet wasn't reached.
+            const { message, data } = toJsonRpcError(error)
+            throw rpcErrors.resourceUnavailable({ message, data })
+        }
     }
 }

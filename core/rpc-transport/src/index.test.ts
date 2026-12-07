@@ -2,9 +2,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { errorCodes, JsonRpcError } from '@canton-network/core-rpc-errors'
+import type { JsonRpcRequest } from '@canton-network/core-types'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { HttpTransport, jsonRpcRequest, jsonRpcResponse } from './index.ts'
+import {
+    CallbackTransport,
+    HttpTransport,
+    jsonRpcRequest,
+    jsonRpcResponse,
+} from './index.ts'
 
 describe('jsonRpc helpers', () => {
     it('builds request and response envelopes', () => {
@@ -137,4 +143,96 @@ describe('HttpTransport', () => {
             })
         }
     )
+})
+
+describe('CallbackTransport', () => {
+    it('sends a JSON-RPC request and resolves with its result', async () => {
+        const request = vi.fn(async ({ id }: JsonRpcRequest) =>
+            jsonRpcResponse(id ?? null, { result: { accounts: [] } })
+        )
+
+        await expect(
+            new CallbackTransport({ request }).submit({
+                method: 'listAccounts',
+            })
+        ).resolves.toEqual({ result: { accounts: [] } })
+        expect(request).toHaveBeenCalledWith({
+            jsonrpc: '2.0',
+            id: expect.any(String),
+            method: 'listAccounts',
+        })
+    })
+
+    it("rejects with the wallet's error", async () => {
+        const transport = new CallbackTransport({
+            request: async ({ id }) =>
+                jsonRpcResponse(id ?? null, {
+                    error: { code: -32601, message: 'Method not found' },
+                }),
+        })
+
+        const error = await transport
+            .submit({ method: 'nope' })
+            .catch((e: unknown) => e)
+        expect(error).toBeInstanceOf(JsonRpcError)
+        expect(error).toMatchObject({ code: errorCodes.rpc.methodNotFound })
+    })
+
+    it('rejects as unavailable when the wallet is unreachable', async () => {
+        const transport = new CallbackTransport({
+            request: async () => {
+                throw new Error('Extension context invalidated.')
+            },
+        })
+
+        await expect(
+            transport.submit({ method: 'status' })
+        ).rejects.toMatchObject({
+            code: errorCodes.rpc.resourceUnavailable,
+            message: 'Extension context invalidated.',
+        })
+    })
+
+    it('keeps a JsonRpcError the callback rejects with', async () => {
+        const transport = new CallbackTransport({
+            request: async () => {
+                throw new JsonRpcError(errorCodes.provider.unauthorized, 'No')
+            },
+        })
+
+        await expect(
+            transport.submit({ method: 'status' })
+        ).rejects.toMatchObject({ code: errorCodes.provider.unauthorized })
+    })
+
+    it('rejects as unavailable when the wallet sends no response', async () => {
+        const transport = new CallbackTransport({
+            request: async () => undefined as never,
+        })
+
+        await expect(
+            transport.submit({ method: 'status' })
+        ).rejects.toMatchObject({ code: errorCodes.rpc.resourceUnavailable })
+    })
+
+    it('subscribes through the callback', () => {
+        const unsubscribe = vi.fn()
+        const subscribe = vi.fn(() => unsubscribe)
+        const transport = new CallbackTransport({
+            request: vi.fn(),
+            subscribe,
+        })
+        const handler = vi.fn()
+
+        transport.onNotification?.(handler)()
+
+        expect(subscribe).toHaveBeenCalledWith(handler)
+        expect(unsubscribe).toHaveBeenCalledOnce()
+    })
+
+    it('has no notifications without a subscribe callback', () => {
+        expect(
+            new CallbackTransport({ request: vi.fn() }).onNotification
+        ).toBeUndefined()
+    })
 })
