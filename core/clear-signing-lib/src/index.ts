@@ -14,4 +14,8 @@ export type {
     SigningPayload,
     TemplateRef,
 } from './clear-signing.ts'
-export { SigningPayloadKind } from './clear-signing.ts'
+export {
+    SigningPayloadKind,
+    SUPPORTED_SCHEMA_VERSIONS,
+    schemaId,
+} from './clear-signing.ts'

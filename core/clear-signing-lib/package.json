@@ -13,8 +13,7 @@
         "directory": "core/clear-signing-lib"
     },
     "files": [
-        "dist/**",
-        "canton-clear-signing.schema.json"
+        "dist/**"
     ],
     "type": "module",
     "sideEffects": false,
@@ -28,8 +27,7 @@
             "import": "./dist/index.js",
             "require": "./dist/index.cjs",
             "default": "./dist/index.js"
-        },
-        "./canton-clear-signing.schema.json": "./canton-clear-signing.schema.json"
+        }
     },
     "publishConfig": {
         "access": "public"
