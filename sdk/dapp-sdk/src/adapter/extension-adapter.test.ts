@@ -1,6 +1,10 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import {
+    CallbackTransport,
+    jsonRpcResponse,
+} from '@canton-network/core-rpc-transport'
 import { WalletEvent } from '@canton-network/core-types'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -127,5 +131,45 @@ describe('ExtensionAdapter', () => {
         vi.spyOn(adapter, 'provider').mockReturnValue(mockProvider)
 
         await expect(adapter.restore()).resolves.toBeNull()
+    })
+
+    describe('with a transport', () => {
+        const statusTransport = (isConnected: boolean) =>
+            new CallbackTransport({
+                request: async ({ id }) =>
+                    jsonRpcResponse(id ?? null, {
+                        result: { connection: { isConnected } },
+                    }),
+                subscribe: () => () => {},
+            })
+
+        it('counts as detected without asking the page', async () => {
+            const postMessage = vi.spyOn(window, 'postMessage')
+
+            await expect(
+                new ExtensionAdapter({
+                    transport: statusTransport(true),
+                }).detect()
+            ).resolves.toBe(true)
+            expect(postMessage).not.toHaveBeenCalled()
+        })
+
+        it('hands out one provider on the transport', async () => {
+            const transport = statusTransport(true)
+            const subscribe = vi.spyOn(transport, 'onNotification')
+            const adapter = new ExtensionAdapter({ transport })
+
+            expect(adapter.provider()).toBe(adapter.provider())
+            await expect(adapter.restore()).resolves.toBe(adapter.provider())
+            expect(subscribe).toHaveBeenCalledOnce()
+        })
+
+        it('restores nothing when the wallet is not connected', async () => {
+            await expect(
+                new ExtensionAdapter({
+                    transport: statusTransport(false),
+                }).restore()
+            ).resolves.toBeNull()
+        })
     })
 })
