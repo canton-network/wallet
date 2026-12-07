@@ -13,6 +13,10 @@ CanActAs: {value: components['schemas']['CanActAs1']};
 CanActAs1: {party: string};
 CanActAsAnyParty: {value: components['schemas']['CanActAsAnyParty1']};
 CanActAsAnyParty1: Record<string, never>;
+CanDebitTrafficFrom: {value: components['schemas']['CanDebitTrafficFrom1']};
+CanDebitTrafficFrom1: {accountId: string};
+CanDebitTrafficFromAnyAccount: {value: components['schemas']['CanDebitTrafficFromAnyAccount1']};
+CanDebitTrafficFromAnyAccount1: Record<string, never>;
 CanExecuteAs: {value: components['schemas']['CanExecuteAs1']};
 CanExecuteAs1: {party: string};
 CanExecuteAsAnyParty: {value: components['schemas']['CanExecuteAsAnyParty1']};
@@ -29,7 +33,9 @@ CompletionResponse: {Completion: components['schemas']['Completion']} | {Empty: 
 CompletionStreamRequest: {userId?: string; parties: Array<string>; beginExclusive?: number};
 CompletionStreamResponse: {completionResponse?: components['schemas']['CompletionResponse']};
 ConnectedSynchronizer: {synchronizerAlias: string; synchronizerId: string; permission?: 'PARTICIPANT_PERMISSION_UNSPECIFIED' | 'PARTICIPANT_PERMISSION_SUBMISSION' | 'PARTICIPANT_PERMISSION_CONFIRMATION' | 'PARTICIPANT_PERMISSION_OBSERVATION'};
-CostEstimation: {estimationTimestamp: string; confirmationRequestTrafficCostEstimation: number; confirmationResponseTrafficCostEstimation: number; totalTrafficCostEstimation: number};
+ContractIdFilter: {contractId: Array<string>; includeCreatedEventBlob?: boolean; includeInterfaceViews?: Array<string>};
+ConvertRecordTimeToOffsetResponse: {offset: number};
+CostEstimation: {estimationTimestamp: string; confirmationRequestTrafficCostEstimation: number; confirmationResponseTrafficCostEstimation: number; totalTrafficCostEstimation: number; reassignmentCosts?: Array<components['schemas']['ReassignmentCost']>};
 CostEstimationHints: {disabled?: boolean; expectedSignatures?: Array<'SIGNING_ALGORITHM_SPEC_UNSPECIFIED' | 'SIGNING_ALGORITHM_SPEC_ED25519' | 'SIGNING_ALGORITHM_SPEC_EC_DSA_SHA_256' | 'SIGNING_ALGORITHM_SPEC_EC_DSA_SHA_384' | 'SIGNING_ALGORITHM_SPEC_ML_DSA_65'>};
 CreateAndExerciseCommand: {templateId: string; createArguments: unknown; choice: string; choiceArgument: unknown};
 CreateCommand: {templateId: string; createArguments: unknown};
@@ -38,7 +44,6 @@ CreateIdentityProviderConfigResponse: {identityProviderConfig: components['schem
 CreateUserRequest: {user: components['schemas']['User']; rights?: Array<components['schemas']['Right']>};
 CreateUserResponse: {user: components['schemas']['User']};
 CreatedEvent: {offset: number; nodeId: number; contractId: string; templateId: string; contractKey?: unknown; contractKeyHash?: string; createArgument: unknown; createdEventBlob?: string; interfaceViews?: Array<components['schemas']['JsInterfaceView']>; witnessParties: Array<string>; signatories: Array<string>; observers?: Array<string>; createdAt: string; packageName: string; representativePackageId: string; acsDelta: boolean};
-CreatedTreeEvent: {value: components['schemas']['CreatedEvent']};
 CumulativeFilter: {identifierFilter?: components['schemas']['IdentifierFilter']};
 DeduplicationDuration: {value: components['schemas']['Duration']};
 DeduplicationDuration1: {value: components['schemas']['Duration']};
@@ -64,13 +69,12 @@ Empty7: Record<string, never>;
 Empty8: Record<string, never>;
 Empty9: Record<string, never>;
 Event: {ArchivedEvent: components['schemas']['ArchivedEvent']} | {CreatedEvent: components['schemas']['CreatedEvent']} | {ExercisedEvent: components['schemas']['ExercisedEvent']};
-EventFormat: {filtersByParty?: components['schemas']['Map_Filters']; filtersForAnyParty?: components['schemas']['Filters']; verbose?: boolean};
+EventFormat: {filtersByParty?: components['schemas']['Map_Filters']; filtersForAnyParty?: components['schemas']['Filters']; verbose?: boolean; filtersByContractId?: components['schemas']['ContractIdFilter']};
 ExecuteSubmissionAndWaitResponse: {updateId: string; completionOffset: number};
 ExecuteSubmissionResponse: Record<string, never>;
 ExerciseByKeyCommand: {templateId: string; contractKey: unknown; choice: string; choiceArgument: unknown};
 ExerciseCommand: {templateId: string; contractId: string; choice: string; choiceArgument: unknown};
 ExercisedEvent: {offset: number; nodeId: number; contractId: string; templateId: string; interfaceId?: string; choice: string; choiceArgument: unknown; actingParties: Array<string>; consuming: boolean; witnessParties: Array<string>; lastDescendantNodeId: number; exerciseResult?: unknown; packageName: string; implementedInterfaces?: Array<string>; acsDelta: boolean};
-ExercisedTreeEvent: {value: components['schemas']['ExercisedEvent']};
 ExperimentalCommandInspectionService: {supported: boolean};
 ExperimentalFeatures: {staticTime?: components['schemas']['ExperimentalStaticTime']; commandInspectionService?: components['schemas']['ExperimentalCommandInspectionService']};
 ExperimentalStaticTime: {supported: boolean};
@@ -78,11 +82,11 @@ FeaturesDescriptor: {experimental: components['schemas']['ExperimentalFeatures']
 Field: {varint?: Array<number>; fixed64?: Array<number>; fixed32?: Array<number>; lengthDelimited?: Array<string>};
 FieldMask: {paths?: Array<string>; unknownFields: components['schemas']['UnknownFieldSet']};
 Filters: {cumulative?: Array<components['schemas']['CumulativeFilter']>};
-GenerateExternalPartyTopologyRequest: {synchronizer: string; partyHint: string; publicKey: components['schemas']['SigningPublicKey']; localParticipantObservationOnly?: boolean; otherConfirmingParticipantUids?: Array<string>; confirmationThreshold?: number; observingParticipantUids?: Array<string>};
+GenerateExternalPartyTopologyRequest: {synchronizer: string; partyHint: string; publicKey: components['schemas']['SigningPublicKey']; localParticipantObservationOnly?: boolean; otherConfirmingParticipantUids?: Array<string>; confirmationThreshold?: number; observingParticipantUids?: Array<string>; protocolVersion?: number};
 GenerateExternalPartyTopologyResponse: {partyId: string; publicKeyFingerprint: string; topologyTransactions: Array<string>; multiHash: string};
 GetAccountResponse: {accountId: string; balance: number};
-GetActiveContractsPageRequest: {activeAtOffset?: number; eventFormat: components['schemas']['EventFormat']; maxPageSize?: number; pageToken?: string};
-GetActiveContractsRequest: {filter?: components['schemas']['TransactionFilter']; verbose?: boolean; activeAtOffset: number; eventFormat?: components['schemas']['EventFormat']; streamContinuationToken?: string};
+GetActiveContractsPageRequest: {activeAtOffset?: number; eventFormat: components['schemas']['EventFormat']; maxPageSize?: number; pageToken?: string; includeIncompleteReassignments?: boolean};
+GetActiveContractsRequest: {activeAtOffset: number; eventFormat: components['schemas']['EventFormat']; streamContinuationToken?: string; includeIncompleteReassignments?: boolean};
 GetCompletionByHashRequest: {transactionHash: string};
 GetCompletionByHashResponse: {acceptedCompletion?: components['schemas']['Completion1']; lastRejectedCompletions?: Array<components['schemas']['Completion1']>};
 GetCompletionsRequest: {parties?: Array<string>; beginExclusive?: number};
@@ -90,6 +94,10 @@ GetConnectedSynchronizersResponse: {connectedSynchronizers?: Array<components['s
 GetContractRequest: {contractId: string; queryingParties?: Array<string>};
 GetContractResponse: {createdEvent: components['schemas']['CreatedEvent']};
 GetEventsByContractIdRequest: {contractId: string; eventFormat: components['schemas']['EventFormat']};
+GetHostedPartiesPageRequest: {hostedAtOffset?: number; filter?: components['schemas']['HostedPartiesFilter']; pageToken?: string; maxPageSize?: number};
+GetHostedPartiesPageResponse: {hostedParties?: Array<components['schemas']['HostedParty']>; hostedAtOffset: number; nextPageToken?: string};
+GetHostedPartiesRequest: {hostedAtOffset?: number; filter?: components['schemas']['HostedPartiesFilter']; streamContinuationToken?: string};
+GetHostedPartiesResponse: {hostedParty: components['schemas']['HostedParty']; hostedAtOffset: number; streamContinuationToken: string};
 GetIdentityProviderConfigResponse: {identityProviderConfig: components['schemas']['IdentityProviderConfig']};
 GetLatestPrunedOffsetsResponse: {participantPrunedUpToInclusive?: number; allDivulgedContractsPrunedUpToInclusive?: number};
 GetLedgerApiVersionResponse: {version: string; features: components['schemas']['FeaturesDescriptor']};
@@ -97,51 +105,48 @@ GetLedgerEndResponse: {offset?: number; synchronizerTimes?: Array<components['sc
 GetPackageStatusResponse: {packageStatus: 'PACKAGE_STATUS_UNSPECIFIED' | 'PACKAGE_STATUS_REGISTERED'};
 GetParticipantIdResponse: {participantId: string};
 GetPartiesResponse: {partyDetails: Array<components['schemas']['PartyDetails']>};
-GetPreferredPackageVersionResponse: {packagePreference?: components['schemas']['PackagePreference']};
 GetPreferredPackagesRequest: {packageVettingRequirements: Array<components['schemas']['PackageVettingRequirement']>; synchronizerId?: string; vettingValidAt?: string};
 GetPreferredPackagesResponse: {packageReferences: Array<components['schemas']['PackageReference']>; synchronizerId: string};
-GetTransactionByIdRequest: {updateId: string; requestingParties?: Array<string>; transactionFormat?: components['schemas']['TransactionFormat']};
-GetTransactionByOffsetRequest: {offset: number; requestingParties?: Array<string>; transactionFormat?: components['schemas']['TransactionFormat']};
 GetUpdateByHashRequest: {transactionHash: string; updateFormat: components['schemas']['UpdateFormat']};
 GetUpdateByIdRequest: {updateId: string; updateFormat: components['schemas']['UpdateFormat']};
 GetUpdateByOffsetRequest: {offset: number; updateFormat: components['schemas']['UpdateFormat']};
 GetUpdatesPageRequest: {beginOffsetExclusive?: number; endOffsetInclusive?: number; maxPageSize?: number; updateFormat: components['schemas']['UpdateFormat']; descendingOrder?: boolean; pageToken?: string};
-GetUpdatesRequest: {beginExclusive: number; endInclusive?: number; filter?: components['schemas']['TransactionFilter']; verbose?: boolean; updateFormat?: components['schemas']['UpdateFormat']; descendingOrder?: boolean};
+GetUpdatesRequest: {beginExclusive: number; endInclusive?: number; updateFormat: components['schemas']['UpdateFormat']; descendingOrder?: boolean};
 GetUserResponse: {user: components['schemas']['User']};
 GrantUserRightsRequest: {userId: string; rights?: Array<components['schemas']['Right']>; identityProviderId?: string};
 GrantUserRightsResponse: {newlyGrantedRights?: Array<components['schemas']['Right']>};
+HostedPartiesFilter: {partyFilter?: Array<string>; allParticipants?: boolean; synchronizerIdFilter?: Array<string>};
+HostedParty: {party: string; hostingParticipants: Array<components['schemas']['HostingParticipant']>};
+HostingParticipant: {participantId: string; synchronizerId: string; recordTime: string; offset: number; participantPermission: 'PARTICIPANT_PERMISSION_UNSPECIFIED' | 'PARTICIPANT_PERMISSION_SUBMISSION' | 'PARTICIPANT_PERMISSION_CONFIRMATION' | 'PARTICIPANT_PERMISSION_OBSERVATION'; hostingState: 'HOSTING_STATE_UNSPECIFIED' | 'HOSTING_STATE_ONBOARDING' | 'HOSTING_STATE_ACTIVE'};
 IdentifierFilter: {Empty: components['schemas']['Empty1']} | {InterfaceFilter: components['schemas']['InterfaceFilter']} | {TemplateFilter: components['schemas']['TemplateFilter']} | {WildcardFilter: components['schemas']['WildcardFilter']};
 IdentityProviderAdmin: {value: components['schemas']['IdentityProviderAdmin1']};
 IdentityProviderAdmin1: Record<string, never>;
 IdentityProviderConfig: {identityProviderId: string; isDeactivated?: boolean; issuer: string; jwksUrl: string; audience?: string};
 InterfaceFilter: {value: components['schemas']['InterfaceFilter1']};
 InterfaceFilter1: {interfaceId: string; includeInterfaceView?: boolean; includeCreatedEventBlob?: boolean};
-JsActiveContract: {createdEvent: components['schemas']['CreatedEvent']; synchronizerId: string; reassignmentCounter: number};
+JsActiveContract: {createdEvent: components['schemas']['CreatedEvent']; synchronizerId: string; reassignmentCounter: number; recordTime: string};
 JsArchived: {archivedEvent: components['schemas']['ArchivedEvent']; synchronizerId: string};
 JsAssignedEvent: {source: string; target: string; reassignmentId: string; submitter?: string; reassignmentCounter: number; createdEvent: components['schemas']['CreatedEvent']};
 JsAssignmentEvent: {source: string; target: string; reassignmentId: string; submitter: string; reassignmentCounter: number; createdEvent: components['schemas']['CreatedEvent']};
 JsCantonError: {code: string; cause: string; correlationId?: string; traceId?: string; context: components['schemas']['Map_String']; resources?: Array<components['schemas']['Tuple2_String_String']>; errorCategory: number; grpcCodeValue?: number; retryInfo?: string; definiteAnswer?: boolean};
-JsCommands: {commands: Array<components['schemas']['Command']>; commandId: string; actAs: Array<string>; userId?: string; readAs?: Array<string>; workflowId?: string; deduplicationPeriod?: components['schemas']['DeduplicationPeriod']; minLedgerTimeAbs?: string; minLedgerTimeRel?: components['schemas']['Duration']; submissionId?: string; disclosedContracts?: Array<components['schemas']['DisclosedContract']>; synchronizerId?: string; packageIdSelectionPreference?: Array<string>; prefetchContractKeys?: Array<components['schemas']['PrefetchContractKey']>; tapsMaxPasses?: number};
+JsCommands: {commands: Array<components['schemas']['Command']>; commandId: string; actAs: Array<string>; userId?: string; readAs?: Array<string>; workflowId?: string; deduplicationPeriod?: components['schemas']['DeduplicationPeriod']; minLedgerTimeAbs?: string; minLedgerTimeRel?: components['schemas']['Duration']; submissionId?: string; disclosedContracts?: Array<components['schemas']['DisclosedContract']>; synchronizerId?: string; packageIdSelectionPreference?: Array<string>; prefetchContractKeys?: Array<components['schemas']['PrefetchContractKey']>; tapsMaxPasses?: number; accountId?: string};
 JsContractEntry: {JsActiveContract: components['schemas']['JsActiveContract']} | {JsEmpty: components['schemas']['JsEmpty']} | {JsIncompleteAssigned: components['schemas']['JsIncompleteAssigned']} | {JsIncompleteUnassigned: components['schemas']['JsIncompleteUnassigned']};
 JsCreated: {createdEvent: components['schemas']['CreatedEvent']; synchronizerId: string};
 JsEmpty: Record<string, never>;
-JsExecuteSubmissionAndWaitForTransactionRequest: {preparedTransaction: string; partySignatures: components['schemas']['PartySignatures']; deduplicationPeriod?: components['schemas']['DeduplicationPeriod2']; submissionId: string; userId?: string; hashingSchemeVersion: 'HASHING_SCHEME_VERSION_UNSPECIFIED' | 'HASHING_SCHEME_VERSION_V2' | 'HASHING_SCHEME_VERSION_V3' | 'HASHING_SCHEME_VERSION_V4'; minLedgerTime?: components['schemas']['MinLedgerTime']; transactionFormat?: components['schemas']['TransactionFormat']};
+JsExecuteSubmissionAndWaitForTransactionRequest: {preparedTransaction: string; partySignatures: components['schemas']['PartySignatures']; deduplicationPeriod?: components['schemas']['DeduplicationPeriod2']; submissionId: string; userId?: string; hashingSchemeVersion: 'HASHING_SCHEME_VERSION_UNSPECIFIED' | 'HASHING_SCHEME_VERSION_V2' | 'HASHING_SCHEME_VERSION_V3' | 'HASHING_SCHEME_VERSION_V4'; minLedgerTime?: components['schemas']['MinLedgerTime']; transactionFormat?: components['schemas']['TransactionFormat']; accountId?: string};
 JsExecuteSubmissionAndWaitForTransactionResponse: {transaction: components['schemas']['JsTransaction']};
-JsExecuteSubmissionAndWaitRequest: {preparedTransaction: string; partySignatures: components['schemas']['PartySignatures']; deduplicationPeriod?: components['schemas']['DeduplicationPeriod2']; submissionId: string; userId?: string; hashingSchemeVersion: 'HASHING_SCHEME_VERSION_UNSPECIFIED' | 'HASHING_SCHEME_VERSION_V2' | 'HASHING_SCHEME_VERSION_V3' | 'HASHING_SCHEME_VERSION_V4'; minLedgerTime?: components['schemas']['MinLedgerTime']};
-JsExecuteSubmissionRequest: {preparedTransaction: string; partySignatures: components['schemas']['PartySignatures']; deduplicationPeriod?: components['schemas']['DeduplicationPeriod2']; submissionId: string; userId?: string; hashingSchemeVersion: 'HASHING_SCHEME_VERSION_UNSPECIFIED' | 'HASHING_SCHEME_VERSION_V2' | 'HASHING_SCHEME_VERSION_V3' | 'HASHING_SCHEME_VERSION_V4'; minLedgerTime?: components['schemas']['MinLedgerTime']};
+JsExecuteSubmissionAndWaitRequest: {preparedTransaction: string; partySignatures: components['schemas']['PartySignatures']; deduplicationPeriod?: components['schemas']['DeduplicationPeriod2']; submissionId: string; userId?: string; hashingSchemeVersion: 'HASHING_SCHEME_VERSION_UNSPECIFIED' | 'HASHING_SCHEME_VERSION_V2' | 'HASHING_SCHEME_VERSION_V3' | 'HASHING_SCHEME_VERSION_V4'; minLedgerTime?: components['schemas']['MinLedgerTime']; accountId?: string};
+JsExecuteSubmissionRequest: {preparedTransaction: string; partySignatures: components['schemas']['PartySignatures']; deduplicationPeriod?: components['schemas']['DeduplicationPeriod2']; submissionId: string; userId?: string; hashingSchemeVersion: 'HASHING_SCHEME_VERSION_UNSPECIFIED' | 'HASHING_SCHEME_VERSION_V2' | 'HASHING_SCHEME_VERSION_V3' | 'HASHING_SCHEME_VERSION_V4'; minLedgerTime?: components['schemas']['MinLedgerTime']; accountId?: string};
 JsGetActiveContractsPageResponse: {activeContracts: Array<components['schemas']['JsGetActiveContractsResponse']>; activeAtOffset: number; nextPageToken?: string};
 JsGetActiveContractsResponse: {workflowId?: string; contractEntry?: components['schemas']['JsContractEntry']; streamContinuationToken?: string};
 JsGetEventsByContractIdResponse: {created?: components['schemas']['JsCreated']; archived?: components['schemas']['JsArchived']};
-JsGetTransactionResponse: {transaction: components['schemas']['JsTransaction']};
-JsGetTransactionTreeResponse: {transaction: components['schemas']['JsTransactionTree']};
 JsGetUpdateResponse: {update?: components['schemas']['Update']};
-JsGetUpdateTreesResponse: {update?: components['schemas']['Update1']};
 JsGetUpdatesPageResponse: {updates?: Array<components['schemas']['JsGetUpdateResponse']>; lowestPageOffsetExclusive: number; highestPageOffsetInclusive: number; nextPageToken?: string};
 JsGetUpdatesResponse: {update?: components['schemas']['Update']};
-JsIncompleteAssigned: {assignedEvent: components['schemas']['JsAssignedEvent']};
-JsIncompleteUnassigned: {createdEvent: components['schemas']['CreatedEvent']; unassignedEvent: components['schemas']['UnassignedEvent']};
+JsIncompleteAssigned: {assignedEvent: components['schemas']['JsAssignedEvent']; synchronizerId: string; recordTime: string};
+JsIncompleteUnassigned: {createdEvent: components['schemas']['CreatedEvent']; unassignedEvent: components['schemas']['UnassignedEvent']; synchronizerId: string; recordTime: string};
 JsInterfaceView: {interfaceId: string; viewStatus: components['schemas']['JsStatus']; viewValue?: unknown; implementationPackageId?: string};
-JsPrepareSubmissionRequest: {userId?: string; commandId: string; commands: Array<components['schemas']['Command']>; minLedgerTime?: components['schemas']['MinLedgerTime']; actAs: Array<string>; readAs?: Array<string>; disclosedContracts?: Array<components['schemas']['DisclosedContract']>; synchronizerId?: string; packageIdSelectionPreference?: Array<string>; verboseHashing?: boolean; prefetchContractKeys?: Array<components['schemas']['PrefetchContractKey']>; maxRecordTime?: string; estimateTrafficCost?: components['schemas']['CostEstimationHints']; tapsMaxPasses?: number; hashingSchemeVersion?: 'HASHING_SCHEME_VERSION_UNSPECIFIED' | 'HASHING_SCHEME_VERSION_V2' | 'HASHING_SCHEME_VERSION_V3' | 'HASHING_SCHEME_VERSION_V4'};
+JsPrepareSubmissionRequest: {userId?: string; commandId: string; commands: Array<components['schemas']['Command']>; minLedgerTime?: components['schemas']['MinLedgerTime']; actAs: Array<string>; readAs?: Array<string>; disclosedContracts?: Array<components['schemas']['DisclosedContract']>; synchronizerId?: string; packageIdSelectionPreference?: Array<string>; verboseHashing?: boolean; prefetchContractKeys?: Array<components['schemas']['PrefetchContractKey']>; maxRecordTime?: string; estimateTrafficCost?: components['schemas']['CostEstimationHints']; tapsMaxPasses?: number; hashingSchemeVersion?: 'HASHING_SCHEME_VERSION_UNSPECIFIED' | 'HASHING_SCHEME_VERSION_V2' | 'HASHING_SCHEME_VERSION_V3' | 'HASHING_SCHEME_VERSION_V4'; accountId?: string};
 JsPrepareSubmissionResponse: {preparedTransaction: string; preparedTransactionHash: string; hashingSchemeVersion: 'HASHING_SCHEME_VERSION_UNSPECIFIED' | 'HASHING_SCHEME_VERSION_V2' | 'HASHING_SCHEME_VERSION_V3' | 'HASHING_SCHEME_VERSION_V4'; hashingDetails?: string; costEstimation?: components['schemas']['CostEstimation']};
 JsReassignment: {updateId: string; commandId?: string; workflowId?: string; offset: number; events: Array<components['schemas']['JsReassignmentEvent']>; traceContext?: components['schemas']['TraceContext']; recordTime: string; synchronizerId: string; paidTrafficCost?: number};
 JsReassignmentEvent: {JsAssignmentEvent: components['schemas']['JsAssignmentEvent']} | {JsUnassignedEvent: components['schemas']['JsUnassignedEvent']};
@@ -149,12 +154,11 @@ JsStatus: {code: number; message: string; details?: Array<components['schemas'][
 JsSubmitAndWaitForReassignmentResponse: {reassignment: components['schemas']['JsReassignment']};
 JsSubmitAndWaitForTransactionRequest: {commands: components['schemas']['JsCommands']; transactionFormat?: components['schemas']['TransactionFormat']};
 JsSubmitAndWaitForTransactionResponse: {transaction: components['schemas']['JsTransaction']};
-JsSubmitAndWaitForTransactionTreeResponse: {transactionTree?: components['schemas']['JsTransactionTree']};
 JsTopologyTransaction: {updateId: string; offset: number; synchronizerId: string; recordTime: string; events: Array<components['schemas']['TopologyEvent']>; traceContext?: components['schemas']['TraceContext']};
 JsTransaction: {updateId: string; commandId?: string; workflowId?: string; effectiveAt: string; events: Array<components['schemas']['Event']>; offset: number; synchronizerId: string; traceContext?: components['schemas']['TraceContext']; recordTime: string; externalTransactionHash?: string; paidTrafficCost?: number; transactionHash?: string};
-JsTransactionTree: {updateId: string; commandId?: string; workflowId?: string; effectiveAt: string; offset: number; eventsById: components['schemas']['Map_Int_TreeEvent']; synchronizerId: string; traceContext?: components['schemas']['TraceContext']; recordTime: string};
 JsUnassignedEvent: {value: components['schemas']['UnassignedEvent']};
-Kind: {CanActAs: components['schemas']['CanActAs']} | {CanActAsAnyParty: components['schemas']['CanActAsAnyParty']} | {CanExecuteAs: components['schemas']['CanExecuteAs']} | {CanExecuteAsAnyParty: components['schemas']['CanExecuteAsAnyParty']} | {CanReadAs: components['schemas']['CanReadAs']} | {CanReadAsAnyParty: components['schemas']['CanReadAsAnyParty']} | {Empty: components['schemas']['Empty8']} | {IdentityProviderAdmin: components['schemas']['IdentityProviderAdmin']} | {ParticipantAdmin: components['schemas']['ParticipantAdmin']};
+Kind: {CanActAs: components['schemas']['CanActAs']} | {CanActAsAnyParty: components['schemas']['CanActAsAnyParty']} | {CanDebitTrafficFrom: components['schemas']['CanDebitTrafficFrom']} | {CanDebitTrafficFromAnyAccount: components['schemas']['CanDebitTrafficFromAnyAccount']} | {CanExecuteAs: components['schemas']['CanExecuteAs']} | {CanExecuteAsAnyParty: components['schemas']['CanExecuteAsAnyParty']} | {CanReadAs: components['schemas']['CanReadAs']} | {CanReadAsAnyParty: components['schemas']['CanReadAsAnyParty']} | {Empty: components['schemas']['Empty8']} | {IdentityProviderAdmin: components['schemas']['IdentityProviderAdmin']} | {ParticipantAdmin: components['schemas']['ParticipantAdmin']};
+ListAccountsResponse: {accounts?: Array<components['schemas']['GetAccountResponse']>; nextPageToken?: string};
 ListIdentityProviderConfigsResponse: {identityProviderConfigs: Array<components['schemas']['IdentityProviderConfig']>};
 ListKnownPartiesResponse: {partyDetails: Array<components['schemas']['PartyDetails']>; nextPageToken?: string};
 ListPackagesResponse: {packageIds: Array<string>};
@@ -164,7 +168,6 @@ ListVettedPackagesRequest: {packageMetadataFilter?: components['schemas']['Packa
 ListVettedPackagesResponse: {vettedPackages?: Array<components['schemas']['VettedPackages']>; nextPageToken?: string};
 Map_Filters: { [key: string]: components['schemas']['Filters'] };
 Map_Int_Field: { [key: string]: components['schemas']['Field'] };
-Map_Int_TreeEvent: { [key: string]: components['schemas']['TreeEvent'] };
 Map_String: { [key: string]: string };
 MinLedgerTime: {time?: components['schemas']['Time']};
 MinLedgerTimeAbs: {value: string};
@@ -174,12 +177,10 @@ ObjectMeta: {resourceVersion?: string; annotations?: components['schemas']['Map_
 OffsetCheckpoint: {value: components['schemas']['OffsetCheckpoint1']};
 OffsetCheckpoint1: {offset: number; synchronizerTimes?: Array<components['schemas']['SynchronizerTime']>};
 OffsetCheckpoint2: {value: components['schemas']['OffsetCheckpoint1']};
-OffsetCheckpoint3: {value: components['schemas']['OffsetCheckpoint1']};
 OffsetCheckpointFeature: {maxOffsetCheckpointEmissionDelay: components['schemas']['Duration']};
 Operation: {Empty: components['schemas']['Empty5']} | {Unvet: components['schemas']['Unvet']} | {Vet: components['schemas']['Vet']};
 PackageFeature: {maxVettedPackagesPageSize: number};
 PackageMetadataFilter: {packageIds?: Array<string>; packageNamePrefixes?: Array<string>};
-PackagePreference: {packageReference: components['schemas']['PackageReference']; synchronizerId: string};
 PackageReference: {packageId: string; packageName: string; packageVersion: string};
 PackageVettingRequirement: {parties: Array<string>; packageName: string};
 ParticipantAdmin: {value: components['schemas']['ParticipantAdmin1']};
@@ -202,10 +203,12 @@ PriorTopologySerial: {serial?: components['schemas']['Serial']};
 ProtoAny: {typeUrl: string; value: string; unknownFields: components['schemas']['UnknownFieldSet']; valueDecoded?: string};
 PruneEventsRequest: {beforeOrAt: string};
 PruneEventsResponse: {prunedEventCount: number};
+PruneRequest: {beforeOrAt: string};
+PruneResponse: {prunedEventCount: number; prunedCorrelationCount: number; prunedUnchargedCompletionCount: number};
 Reassignment: {value: components['schemas']['JsReassignment']};
-Reassignment1: {value: components['schemas']['JsReassignment']};
 ReassignmentCommand: {command?: components['schemas']['Command1']};
-ReassignmentCommands: {workflowId?: string; userId?: string; commandId: string; submitter: string; submissionId?: string; commands: Array<components['schemas']['ReassignmentCommand']>};
+ReassignmentCommands: {workflowId?: string; userId?: string; commandId: string; submitter: string; submissionId?: string; commands: Array<components['schemas']['ReassignmentCommand']>; accountId?: string};
+ReassignmentCost: {sourceSynchronizerId: string; targetSynchronizerId: string; contractIds: Array<string>; unassignmentRequestTrafficCostEstimation: number; unassignmentResponseTrafficCostEstimation: number; assignmentRequestTrafficCostEstimation: number; assignmentResponseTrafficCostEstimation: number; totalReassignmentCostEstimation: number};
 RevokeUserRightsRequest: {userId: string; rights?: Array<components['schemas']['Right']>; identityProviderId?: string};
 RevokeUserRightsResponse: {newlyRevokedRights?: Array<components['schemas']['Right']>};
 Right: {kind?: components['schemas']['Kind']};
@@ -230,22 +233,18 @@ TopologyStateFilter: {participantIds?: Array<string>; synchronizerIds?: Array<st
 TopologyTransaction: {value: components['schemas']['JsTopologyTransaction']};
 TraceContext: {traceparent?: string; tracestate?: string};
 Transaction: {value: components['schemas']['JsTransaction']};
-TransactionFilter: {filtersByParty?: components['schemas']['Map_Filters']; filtersForAnyParty?: components['schemas']['Filters']};
 TransactionFormat: {eventFormat: components['schemas']['EventFormat']; transactionShape: 'TRANSACTION_SHAPE_UNSPECIFIED' | 'TRANSACTION_SHAPE_ACS_DELTA' | 'TRANSACTION_SHAPE_LEDGER_EFFECTS'};
-TransactionTree: {value: components['schemas']['JsTransactionTree']};
-TreeEvent: {CreatedTreeEvent: components['schemas']['CreatedTreeEvent']} | {ExercisedTreeEvent: components['schemas']['ExercisedTreeEvent']};
 Tuple2_String_String: Array<string>;
 UnassignCommand: {value: components['schemas']['UnassignCommand1']};
-UnassignCommand1: {contractId: string; source: string; target: string};
+UnassignCommand1: {contractId: string; source: string; target: string; overrideSourceValidationPackageId?: string; overrideTargetValidationPackageId?: string};
 UnassignedEvent: {reassignmentId: string; contractId: string; templateId: string; source: string; target: string; submitter?: string; reassignmentCounter: number; assignmentExclusivity?: string; witnessParties: Array<string>; packageName: string; offset: number; nodeId: number};
 UnknownFieldSet: {fields: components['schemas']['Map_Int_Field']};
 Unvet: {value: components['schemas']['Unvet1']};
 Unvet1: {packages: Array<components['schemas']['VettedPackagesRef']>};
 Update: {OffsetCheckpoint: components['schemas']['OffsetCheckpoint2']} | {Reassignment: components['schemas']['Reassignment']} | {TopologyTransaction: components['schemas']['TopologyTransaction']} | {Transaction: components['schemas']['Transaction']};
-Update1: {OffsetCheckpoint: components['schemas']['OffsetCheckpoint3']} | {Reassignment: components['schemas']['Reassignment1']} | {TransactionTree: components['schemas']['TransactionTree']};
 UpdateAccountRequest: {accountId: string; balanceDelta?: number; deduplicationId: string};
 UpdateAccountResponse: {response: components['schemas']['GetAccountResponse']};
-UpdateFormat: {includeTransactions?: components['schemas']['TransactionFormat']; includeReassignments?: components['schemas']['EventFormat']; includeTopologyEvents?: components['schemas']['TopologyFormat']};
+UpdateFormat: {includeTransactions?: components['schemas']['TransactionFormat']; includeReassignments?: components['schemas']['EventFormat']; includeTopologyEvents?: components['schemas']['TopologyFormat']; includeTransactionsAndReassignments?: components['schemas']['TransactionFormat']};
 UpdateIdentityProviderConfigRequest: {identityProviderConfig: components['schemas']['IdentityProviderConfig']; updateMask: components['schemas']['FieldMask']};
 UpdateIdentityProviderConfigResponse: {identityProviderConfig: components['schemas']['IdentityProviderConfig']};
 UpdatePartyDetailsRequest: {partyDetails: components['schemas']['PartyDetails']; updateMask: components['schemas']['FieldMask']};
@@ -301,18 +300,6 @@ export type PostV2CommandsSubmitAndWaitForReassignment = {
             headers?: Record<string, string>
           }
         result: components['schemas']['JsSubmitAndWaitForReassignmentResponse']
-    }
-  };
-/** @deprecated Deprecated since Canton 3.4: disabled by default since Canton 3.6 (re-enable temporarily with `canton.participants.<participant>.features.deprecated.enable-deprecated-endpoints-34 = true`) and will be removed in Canton 3.7. Use POST /v2/commands/submit-and-wait-for-transaction instead. */
-export type PostV2CommandsSubmitAndWaitForTransactionTree = {
-      ledgerApi: {
-          params: {
-            resource: '/v2/commands/submit-and-wait-for-transaction-tree'
-            requestMethod: 'post'
-            body: components['schemas']['JsCommands']
-            headers?: Record<string, string>
-          }
-        result: components['schemas']['JsSubmitAndWaitForTransactionTreeResponse']
     }
   };
 export type PostV2CommandsAsyncSubmit = {
@@ -482,30 +469,6 @@ export type GetV2PackagesPackageIdStatus = {
         result: components['schemas']['GetPackageStatusResponse']
     }
   };
-/** @deprecated Deprecated since Canton 3.5: disabled by default since Canton 3.6 (re-enable temporarily with `canton.participants.<participant>.features.deprecated.enable-deprecated-endpoints-35 = true`) and will be removed in Canton 3.7. Use POST /v2/package-vetting/list instead. */
-export type GetV2PackageVetting = {
-      ledgerApi: {
-          params: {
-            resource: '/v2/package-vetting'
-            requestMethod: 'get'
-            body: components['schemas']['ListVettedPackagesRequest']
-            headers?: Record<string, string>
-          }
-        result: components['schemas']['ListVettedPackagesResponse']
-    }
-  };
-/** @deprecated Deprecated since Canton 3.5: disabled by default since Canton 3.6 (re-enable temporarily with `canton.participants.<participant>.features.deprecated.enable-deprecated-endpoints-35 = true`) and will be removed in Canton 3.7. Use POST /v2/package-vetting/update instead. */
-export type PostV2PackageVetting = {
-      ledgerApi: {
-          params: {
-            resource: '/v2/package-vetting'
-            requestMethod: 'post'
-            body: components['schemas']['UpdateVettedPackagesRequest']
-            headers?: Record<string, string>
-          }
-        result: components['schemas']['UpdateVettedPackagesResponse']
-    }
-  };
 export type PostV2PackageVettingList = {
       ledgerApi: {
           params: {
@@ -635,7 +598,7 @@ export type PostV2StateActiveContracts = {
         result: Array<components['schemas']['JsGetActiveContractsResponse']>
     }
   };
-/** @deprecated Deprecated since Canton 3.5: disabled by default since Canton 3.6 (re-enable temporarily with `canton.participants.<participant>.features.deprecated.enable-deprecated-endpoints-35 = true`) and will be removed in Canton 3.7. Use POST /v2/state/active-contracts-page instead. */
+/** @deprecated Use POST version of this endpoint */
 export type GetV2StateActiveContractsPage = {
       ledgerApi: {
           params: {
@@ -695,6 +658,47 @@ export type GetV2StateLatestPrunedOffsets = {
         result: components['schemas']['GetLatestPrunedOffsetsResponse']
     }
   };
+export type GetV2StateConvertRecordTimeToOffset = {
+      ledgerApi: {
+          params: {
+            resource: '/v2/state/convert-record-time-to-offset'
+            requestMethod: 'get'
+            query: {
+'record-time': string;
+'synchronizer-id'?: string;
+}
+
+          }
+        result: components['schemas']['ConvertRecordTimeToOffsetResponse']
+    }
+  };
+export type PostV2StateHostedParties = {
+      ledgerApi: {
+          params: {
+            resource: '/v2/state/hosted-parties'
+            requestMethod: 'post'
+            body: components['schemas']['GetHostedPartiesRequest']
+            headers?: Record<string, string>
+            query?: {
+'limit'?: number;
+'stream_idle_timeout_ms'?: number;
+}
+
+          }
+        result: Array<components['schemas']['GetHostedPartiesResponse']>
+    }
+  };
+export type PostV2StateHostedPartiesPage = {
+      ledgerApi: {
+          params: {
+            resource: '/v2/state/hosted-parties-page'
+            requestMethod: 'post'
+            body: components['schemas']['GetHostedPartiesPageRequest']
+            headers?: Record<string, string>
+          }
+        result: components['schemas']['GetHostedPartiesPageResponse']
+    }
+  };
 export type PostV2Updates = {
       ledgerApi: {
           params: {
@@ -711,70 +715,6 @@ export type PostV2Updates = {
         result: Array<components['schemas']['JsGetUpdatesResponse']>
     }
   };
-/** @deprecated Deprecated since Canton 3.4: disabled by default since Canton 3.6 (re-enable temporarily with `canton.participants.<participant>.features.deprecated.enable-deprecated-endpoints-34 = true`) and will be removed in Canton 3.7. Use POST /v2/updates instead. */
-export type PostV2UpdatesFlats = {
-      ledgerApi: {
-          params: {
-            resource: '/v2/updates/flats'
-            requestMethod: 'post'
-            body: components['schemas']['GetUpdatesRequest']
-            headers?: Record<string, string>
-            query?: {
-'limit'?: number;
-'stream_idle_timeout_ms'?: number;
-}
-
-          }
-        result: Array<components['schemas']['JsGetUpdatesResponse']>
-    }
-  };
-/** @deprecated Deprecated since Canton 3.4: disabled by default since Canton 3.6 (re-enable temporarily with `canton.participants.<participant>.features.deprecated.enable-deprecated-endpoints-34 = true`) and will be removed in Canton 3.7. Use POST /v2/updates instead. Notice: This endpoint should be used for small results set. When number of results exceeded node configuration limit (`http-list-max-elements-limit`) there will be an error (`413 Content Too Large`) returned. Increasing this limit may lead to performance issues and high memory consumption. Consider using websockets (asyncapi) for better efficiency with larger results. */
-export type PostV2UpdatesTrees = {
-      ledgerApi: {
-          params: {
-            resource: '/v2/updates/trees'
-            requestMethod: 'post'
-            body: components['schemas']['GetUpdatesRequest']
-            headers?: Record<string, string>
-            query?: {
-'limit'?: number;
-'stream_idle_timeout_ms'?: number;
-}
-
-          }
-        result: Array<components['schemas']['JsGetUpdateTreesResponse']>
-    }
-  };
-/** @deprecated Deprecated since Canton 3.4: disabled by default since Canton 3.6 (re-enable temporarily with `canton.participants.<participant>.features.deprecated.enable-deprecated-endpoints-34 = true`) and will be removed in Canton 3.7. Use POST /v2/updates/update-by-offset instead. */
-export type GetV2UpdatesTransactionTreeByOffsetOffset = {
-      ledgerApi: {
-          params: {
-            resource: '/v2/updates/transaction-tree-by-offset/{offset}'
-            requestMethod: 'get'
-            path: {
-'offset': number;
-}
-
-            query?: {
-'parties'?: Array<string>;
-}
-
-          }
-        result: components['schemas']['JsGetTransactionTreeResponse']
-    }
-  };
-/** @deprecated Deprecated since Canton 3.4: disabled by default since Canton 3.6 (re-enable temporarily with `canton.participants.<participant>.features.deprecated.enable-deprecated-endpoints-34 = true`) and will be removed in Canton 3.7. Use POST /v2/updates/update-by-offset instead. */
-export type PostV2UpdatesTransactionByOffset = {
-      ledgerApi: {
-          params: {
-            resource: '/v2/updates/transaction-by-offset'
-            requestMethod: 'post'
-            body: components['schemas']['GetTransactionByOffsetRequest']
-            headers?: Record<string, string>
-          }
-        result: components['schemas']['JsGetTransactionResponse']
-    }
-  };
 export type PostV2UpdatesUpdateByOffset = {
       ledgerApi: {
           params: {
@@ -786,18 +726,6 @@ export type PostV2UpdatesUpdateByOffset = {
         result: components['schemas']['JsGetUpdateResponse']
     }
   };
-/** @deprecated Deprecated since Canton 3.4: disabled by default since Canton 3.6 (re-enable temporarily with `canton.participants.<participant>.features.deprecated.enable-deprecated-endpoints-34 = true`) and will be removed in Canton 3.7. Use POST /v2/updates/update-by-id instead. */
-export type PostV2UpdatesTransactionById = {
-      ledgerApi: {
-          params: {
-            resource: '/v2/updates/transaction-by-id'
-            requestMethod: 'post'
-            body: components['schemas']['GetTransactionByIdRequest']
-            headers?: Record<string, string>
-          }
-        result: components['schemas']['JsGetTransactionResponse']
-    }
-  };
 export type PostV2UpdatesUpdateById = {
       ledgerApi: {
           params: {
@@ -807,24 +735,6 @@ export type PostV2UpdatesUpdateById = {
             headers?: Record<string, string>
           }
         result: components['schemas']['JsGetUpdateResponse']
-    }
-  };
-/** @deprecated Deprecated since Canton 3.4: disabled by default since Canton 3.6 (re-enable temporarily with `canton.participants.<participant>.features.deprecated.enable-deprecated-endpoints-34 = true`) and will be removed in Canton 3.7. Use POST /v2/updates/update-by-id instead. */
-export type GetV2UpdatesTransactionTreeByIdUpdateId = {
-      ledgerApi: {
-          params: {
-            resource: '/v2/updates/transaction-tree-by-id/{update-id}'
-            requestMethod: 'get'
-            path: {
-'update-id': string;
-}
-
-            query?: {
-'parties'?: Array<string>;
-}
-
-          }
-        result: components['schemas']['JsGetTransactionTreeResponse']
     }
   };
 export type PostV2UpdatesUpdateByHash = {
@@ -1095,23 +1005,6 @@ export type PostV2InteractiveSubmissionExecuteAndWaitForTransaction = {
         result: components['schemas']['JsExecuteSubmissionAndWaitForTransactionResponse']
     }
   };
-/** @deprecated Deprecated since Canton 3.4: disabled by default since Canton 3.6 (re-enable temporarily with `canton.participants.<participant>.features.deprecated.enable-deprecated-endpoints-34 = true`) and will be removed in Canton 3.7. Use POST /v2/interactive-submission/preferred-packages instead. */
-export type GetV2InteractiveSubmissionPreferredPackageVersion = {
-      ledgerApi: {
-          params: {
-            resource: '/v2/interactive-submission/preferred-package-version'
-            requestMethod: 'get'
-            query: {
-'parties'?: Array<string>;
-'package-name': string;
-'vetting_valid_at'?: string;
-'synchronizer-id'?: string;
-}
-
-          }
-        result: components['schemas']['GetPreferredPackageVersionResponse']
-    }
-  };
 export type PostV2InteractiveSubmissionPreferredPackages = {
       ledgerApi: {
           params: {
@@ -1179,6 +1072,21 @@ export type GetV2TrafficAccountsAccountId = {
         result: components['schemas']['GetAccountResponse']
     }
   };
+export type GetV2TrafficAccounts = {
+      ledgerApi: {
+          params: {
+            resource: '/v2/traffic/accounts'
+            requestMethod: 'get'
+            query?: {
+'accountIdPrefix'?: string;
+'pageSize'?: number;
+'pageToken'?: string;
+}
+
+          }
+        result: components['schemas']['ListAccountsResponse']
+    }
+  };
 export type PostV2TrafficAccounts = {
       ledgerApi: {
           params: {
@@ -1190,6 +1098,18 @@ export type PostV2TrafficAccounts = {
         result: components['schemas']['UpdateAccountResponse']
     }
   };
+export type PostV2TrafficPrune = {
+      ledgerApi: {
+          params: {
+            resource: '/v2/traffic/prune'
+            requestMethod: 'post'
+            body: components['schemas']['PruneRequest']
+            headers?: Record<string, string>
+          }
+        result: components['schemas']['PruneResponse']
+    }
+  };
+/** @deprecated Deprecated since Canton 3.7, disabled by default since Canton 3.8 and removed in Canton 3.9 (re-enable it until then with `canton.participants.<participant>.features.deprecated.enable-deprecated-endpoints-37 = true`). Use POST /v2/traffic/prune instead. NOTE: This endpoint is exposed only when traffic enforcement feature is enabled (canton.participants.participant1.traffic-enforcement.enabled = true) */
 export type PostV2TrafficEventsPrune = {
       ledgerApi: {
           params: {
@@ -1206,7 +1126,6 @@ export type LedgerTypes =
   | PostV2CommandsSubmitAndWait
   | PostV2CommandsSubmitAndWaitForTransaction
   | PostV2CommandsSubmitAndWaitForReassignment
-  | PostV2CommandsSubmitAndWaitForTransactionTree
   | PostV2CommandsAsyncSubmit
   | PostV2CommandsAsyncSubmitReassignment
   | PostV2CommandsCompletions
@@ -1220,8 +1139,6 @@ export type LedgerTypes =
   | PostV2Packages
   | GetV2PackagesPackageId
   | GetV2PackagesPackageIdStatus
-  | GetV2PackageVetting
-  | PostV2PackageVetting
   | PostV2PackageVettingList
   | PostV2PackageVettingUpdate
   | GetV2Parties
@@ -1237,15 +1154,12 @@ export type LedgerTypes =
   | GetV2StateConnectedSynchronizers
   | GetV2StateLedgerEnd
   | GetV2StateLatestPrunedOffsets
+  | GetV2StateConvertRecordTimeToOffset
+  | PostV2StateHostedParties
+  | PostV2StateHostedPartiesPage
   | PostV2Updates
-  | PostV2UpdatesFlats
-  | PostV2UpdatesTrees
-  | GetV2UpdatesTransactionTreeByOffsetOffset
-  | PostV2UpdatesTransactionByOffset
   | PostV2UpdatesUpdateByOffset
-  | PostV2UpdatesTransactionById
   | PostV2UpdatesUpdateById
-  | GetV2UpdatesTransactionTreeByIdUpdateId
   | PostV2UpdatesUpdateByHash
   | PostV2UpdatesGetUpdatesPage
   | GetV2Users
@@ -1267,13 +1181,14 @@ export type LedgerTypes =
   | PostV2InteractiveSubmissionExecute
   | PostV2InteractiveSubmissionExecuteAndWait
   | PostV2InteractiveSubmissionExecuteAndWaitForTransaction
-  | GetV2InteractiveSubmissionPreferredPackageVersion
   | PostV2InteractiveSubmissionPreferredPackages
   | GetLivez
   | GetReadyz
   | PostV2ContractsContractById
   | GetV2JoseJwksSynchronizerSynchronizerPartyParty
   | GetV2TrafficAccountsAccountId
+  | GetV2TrafficAccounts
   | PostV2TrafficAccounts
+  | PostV2TrafficPrune
   | PostV2TrafficEventsPrune
 

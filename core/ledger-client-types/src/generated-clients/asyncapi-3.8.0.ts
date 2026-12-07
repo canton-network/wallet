@@ -327,6 +327,13 @@ In particular, setting the verbose flag to true triggers the ledger to include l
 
 Optional **/
  verbose?: boolean
+ /** This filter matches events of specific contract IDs.
+This filter cannot be used in combination with other filters.
+This filter can be used only with some endpoints. If the endpoint
+documentation does not explicitly mention supporting it, it must not be set in such request.
+
+Optional **/
+ filtersByContractId?: ContractIdFilter
 }
 
 export type Map_Filters = Record<string, Filters>
@@ -417,6 +424,32 @@ Optional **/
  includeCreatedEventBlob?: boolean
 }
 
+export interface ContractIdFilter {
+ /** The ID of the contract.
+The events related to this contract will be included in the result.
+Only contract ids known to the participant node at the time of query will be served
+(in case of streaming queries it must be known when the streaming starts), contract ids that
+are created later won't be visible even with tailing streams.
+Must be a valid LedgerString (as described in ``value.proto``).
+
+Required: must be non-empty **/
+ contractId: string[]
+ /** Whether to include a ``created_event_blob`` in the returned ``CreatedEvent``.
+Use this to access the contract event payload in your API client
+for submitting it as a disclosed contract with future commands.
+
+Optional **/
+ includeCreatedEventBlob?: boolean
+ /** Whether to include interface views on the contract in the returned ``CreatedEvent``.
+Use this to access contract data in a uniform manner in your API client.
+The ``include_interface_views`` instances MUST each use a unique Interface Identifier.
+The ``include_interface_views`` need to be valid: corresponding interface should be defined in
+one of the available packages at the time of the query.
+
+Optional: can be empty **/
+ includeInterfaceViews?: string[]
+}
+
 export type Either_JsCantonError_JsGetActiveContractsResponse = 
  | JsCantonError
  | JsGetActiveContractsResponse;
@@ -456,15 +489,14 @@ Required **/
 
 Required **/
  synchronizerId: string
- /** The reassignment counter of this event.
-
-Reassignment counters strictly increase with each unassign command for the same contract. Creation
-of the contract corresponds to a reassignment_counter equal to zero.
-This field will be the reassignment_counter of the latest observable activation event on this synchronizer,
-which is before the active_at_offset.
+ /** Deprecated: reassignment_counter should not be used and will be removed in a future version.
 
 Required **/
  reassignmentCounter: number
+ /** The record time refers to the synchronizer which synchronized the transaction or reassignment leading to this activation.
+
+Required **/
+ recordTime: string
 }
 
 export interface CreatedEvent {
@@ -616,6 +648,14 @@ export type JsEmpty = Record<string, any>
 export interface JsIncompleteAssigned {
  /** Required **/
  assignedEvent: JsAssignedEvent
+ /** A valid synchronizer id referring to the synchronzier which synchronized the assigned_event.
+
+Required **/
+ synchronizerId: string
+ /** The record time refers to the synchronizer which synchronized the assigned_event.
+
+Required **/
+ recordTime: string
 }
 
 export interface JsAssignedEvent {
@@ -641,10 +681,7 @@ Must be a valid PartyIdString (as described in ``value.proto``).
 
 Optional **/
  submitter?: string
- /** The reassignment counter associated with this assignment on the target synchronizer.
-
-Reassignment counters strictly increase with each unassign command for the same contract.
-Creation of the contract corresponds to reassignment_counter equal to zero.
+ /** Deprecated: reassignment_counter should not be used and will be removed in a future version.
 
 Required **/
  reassignmentCounter: number
@@ -667,6 +704,14 @@ Required **/
  createdEvent: CreatedEvent
  /** Required **/
  unassignedEvent: UnassignedEvent
+ /** A valid synchronizer id referring to the synchronzier which synchronized the unassigned_event.
+
+Required **/
+ synchronizerId: string
+ /** The record time refers to the synchronizer which synchronized the unassigned_event.
+
+Required **/
+ recordTime: string
 }
 
 export interface UnassignedEvent {
@@ -701,10 +746,7 @@ Must be a valid PartyIdString (as described in ``value.proto``).
 
 Optional **/
  submitter?: string
- /** The reassignment counter associated with this unassignment on the source synchronizer.
-
-Reassignment counters strictly increase with each unassign command for the same contract.
-Creation of the contract corresponds to reassignment_counter equal to zero.
+ /** Deprecated: reassignment_counter should not be used and will be removed in a future version.
 
 Required **/
  reassignmentCounter: number
@@ -737,6 +779,112 @@ Must be valid node ID (non-negative integer)
 
 Required **/
  nodeId: number
+}
+
+export interface GetHostedPartiesRequest {
+ /** The inclusive offset at which the snapshot of the hosted parties will be computed.
+Must be no greater than the current ledger end offset.
+Must be greater than or equal to the last pruning offset.
+Optional, if defined, it must be a valid absolute offset (positive integer) or ledger begin offset (zero).
+If zero, the empty set will be returned.
+If not defined and no ``stream_continuation_token`` is set, the current ledger end will be used and it will be populated in the responses.
+If not defined and a ``stream_continuation_token`` is set, the ``hosted_at_offset`` used by the request from which
+the ``stream_continuation_token`` originates will be used.
+
+Optional **/
+ hostedAtOffset?: number
+ /** If not set, the default filter is used, which returns all parties hosted on any synchronizer on
+the local participant.
+
+Optional **/
+ filter?: HostedPartiesFilter
+ /** Opaque representation of a continuation token defining a position in the hosted parties snapshot.
+The prefix of the hosted parties snapshot will be omitted up to and including the element from which
+the continuation token was read.
+To reuse the continuation token from a `GetHostedPartiesResponse`:
+
+- subsequent request must be executed on the same participant with the same version of canton,
+- subsequent request must have the same ``hosted_at_offset`` and ``filter``,
+- and the participant must not have been pruned after the ``hosted_at_offset``.
+
+If not specified, the whole hosted parties snapshot will be returned.
+
+Optional: can be empty **/
+ streamContinuationToken?: string
+}
+
+export interface HostedPartiesFilter {
+ /** The responses will be related to these parties only. If some parties cannot be found or no hosting information
+is available, they will be omitted from the result.
+If left empty: responses will be related to all parties.
+
+Optional: can be empty **/
+ partyFilter?: string[]
+ /** By default the responses will be related to the local participant only.
+If set: the responses will be related to all participants.
+Please note: the party hosting information is only exhaustive for the local participant,
+for non-local participants the topology information might be partial.
+
+Optional **/
+ allParticipants?: boolean
+ /** The responses will be related to these synchronizers only. If some synchronizers cannot be found
+or no hosting information is available, they will be omitted from the result.
+If left empty: responses will be related to all synchronizers.
+
+Optional: can be empty **/
+ synchronizerIdFilter?: string[]
+}
+
+export type Either_JsCantonError_GetHostedPartiesResponse = 
+ | GetHostedPartiesResponse
+ | JsCantonError;
+
+export interface GetHostedPartiesResponse {
+ /** Required **/
+ hostedParty: HostedParty
+ /** The ``hosted_at_offset`` which was specified in the request or calculated by the service.
+
+Required **/
+ hostedAtOffset: number
+ /** Opaque representation of a continuation token which can be used in the request to bypass the already processed part
+of the hosted parties snapshot.
+
+Required: must be non-empty **/
+ streamContinuationToken: string
+}
+
+export interface HostedParty {
+ /** Required **/
+ party: string
+ /** Includes one entry per participant and synchronizer where the party is hosted at the offset
+of ``hosted_at_offset`` in the request.
+The entries reflect only the ``PartyToParticipant`` topology mapping, which can differ from the effective hosting.
+For details, see the description of ``com.daml.ledger.api.v2.TopologyEvent``.
+
+Required: must be non-empty **/
+ hostingParticipants: HostingParticipant[]
+}
+
+export interface HostingParticipant {
+ /** Required **/
+ participantId: string
+ /** A valid synchronizer id.
+Identifies the synchronizer where the party is hosted.
+
+Required **/
+ synchronizerId: string
+ /** The time at which the respective topology transaction became effective.
+
+Required **/
+ recordTime: string
+ /** The offset at which the respective topology transaction became effective.
+
+Required **/
+ offset: number
+ /** Required **/
+ participantPermission: 'PARTICIPANT_PERMISSION_UNSPECIFIED' | 'PARTICIPANT_PERMISSION_SUBMISSION' | 'PARTICIPANT_PERMISSION_CONFIRMATION' | 'PARTICIPANT_PERMISSION_OBSERVATION'
+ /** Required **/
+ hostingState: 'HOSTING_STATE_UNSPECIFIED' | 'HOSTING_STATE_ONBOARDING' | 'HOSTING_STATE_ACTIVE'
 }
 
 export interface GetUpdatesRequest {
@@ -782,6 +930,14 @@ If unset no topology events are emitted in the stream.
 
 Optional **/
  includeTopologyEvents?: TopologyFormat
+ /** Include both Daml transactions and (un)assignments in streams.
+Shorthand for setting include_transactions to this format and include_reassignments
+to its event_format.
+The (un)assignments in the result take the shape TRANSACTION_SHAPE_ACS_DELTA.
+If set, include_transactions and include_reassignments must be unset.
+
+Optional **/
+ includeTransactionsAndReassignments?: TransactionFormat
 }
 
 export interface TransactionFormat {
@@ -1280,6 +1436,11 @@ export interface WebSocketChannels{
                         publish: GetActiveContractsRequest;
 
                     };
+   '/v2/state/hosted-parties': {
+                        subscribe: Either_JsCantonError_GetHostedPartiesResponse;
+                        publish: GetHostedPartiesRequest;
+
+                    };
    '/v2/updates': {
                         subscribe: Either_JsCantonError_JsGetUpdatesResponse;
                         publish: GetUpdatesRequest;
@@ -1294,11 +1455,13 @@ export const CHANNELS = {
 
   v2_state_active_contracts: '/v2/state/active-contracts' as const,
 
+  v2_state_hosted_parties: '/v2/state/hosted-parties' as const,
+
   v2_updates: '/v2/updates' as const,
 
 }
 // API Info
  export const API_INFO = {
   title: 'JSON Ledger API WebSocket endpoints',
-  version: '3.7.2',
+  version: '3.8.0',
 } as const;
