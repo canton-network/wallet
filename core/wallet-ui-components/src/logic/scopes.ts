@@ -1,6 +1,8 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import type { ScopesSupport } from '@canton-network/core-wallet-user-rpc-client'
+
 // Follows Canton's ClaimApiArea (scopes and what they imply) and the Ledger API's *ServiceAuthorization checks
 export const CANTON_SCOPES = {
     'base:read':
@@ -82,6 +84,13 @@ export interface ScopeReviewInput {
     networkScopes?: string[]
 }
 
+export type { ScopesSupport }
+
+/** The token's scopes compared with the requested ones, on a ledger with the given scopes support */
+export interface ScopeReviewContext extends ScopeReviewInput {
+    scopesSupport: ScopesSupport
+}
+
 /** How the scopes of an issued access token differ from the requested ones */
 export interface ScopesDiff {
     /** Requested, but not in the token, so the dApp gets less access than it requested */
@@ -139,22 +148,40 @@ export type ScopeReviewState =
     | 'less-access'
     // The dApp requested full access, but the token has recognized scopes, so its access is limited to them
     | 'limited-access'
+    // The dApp requested full access and gets it, on a ledger that enforces scopes
+    | 'unrestricted'
+    // The dApp requested limited access, but the ledger doesn't enforce scopes, so it gets full access
+    | 'unsupported'
+    // The dApp requested limited access, but it's unknown whether the ledger enforces scopes
+    | 'unconfirmed'
 
 /**
- * How the issued access token's access differs from what the dApp requested, so the user has to approve it
- * before it's handed to the dApp. Undefined when the token's recognized scopes are exactly the requested ones.
+ * What the user has to approve about the issued access token before it's handed to the dApp.
+ * Undefined when nothing needs approval: the ledger enforces exactly the requested scopes,
+ * or no limited access was requested on a ledger that may not enforce scopes.
  */
 export function scopeReviewState(
-    input: ScopeReviewInput
+    context: ScopeReviewContext
 ): ScopeReviewState | undefined {
-    const grantedLimitedAccess = hasLimitedAccess(grantedDappScopes(input))
-
-    if (!hasLimitedAccess(input.requested)) {
-        return grantedLimitedAccess ? 'limited-access' : undefined
+    const requestedLimitedAccess = hasLimitedAccess(context.requested)
+    if (context.scopesSupport === 'unsupported') {
+        return requestedLimitedAccess ? 'unsupported' : undefined
     }
-    if (!grantedLimitedAccess) return 'full-access'
+    if (context.scopesSupport === 'unknown') {
+        return requestedLimitedAccess ? 'unconfirmed' : undefined
+    }
 
-    const diff = diffScopes(input)
+    // The network's own scopes limit the token too, but only the other ones need the user's approval
+    const tokenLimitedAccess = hasLimitedAccess(context.granted)
+    if (!requestedLimitedAccess) {
+        if (hasLimitedAccess(grantedDappScopes(context))) {
+            return 'limited-access'
+        }
+        return tokenLimitedAccess ? undefined : 'unrestricted'
+    }
+    if (!tokenLimitedAccess) return 'full-access'
+
+    const diff = diffScopes(context)
     const missing = diff.missing.some(isCantonScope)
     const extra = diff.extraRecognized.length > 0
     if (missing && extra) return 'different-access'
@@ -170,6 +197,8 @@ export type ScopeStatus =
     | 'added'
     // Requested, but not in the token
     | 'missing'
+    // Requested, but the ledger doesn't enforce scopes
+    | 'not-enforced'
 
 /** The token's scopes as the user reviews them */
 export interface ReviewedScopes {
@@ -179,13 +208,26 @@ export interface ReviewedScopes {
     unrecognized: string[]
 }
 
-export function reviewedScopes(input: ScopeReviewInput): ReviewedScopes {
-    const granted = grantedDappScopes(input)
+export function reviewedScopes(context: ScopeReviewContext): ReviewedScopes {
+    const requested = normalizeScopes(context.requested).filter(isCantonScope)
+
+    // Which scopes the token has doesn't matter when the ledger ignores them
+    if (context.scopesSupport === 'unsupported') {
+        return {
+            scopes: requested.map((scope) => ({
+                scope,
+                status: 'not-enforced',
+            })),
+            unrecognized: [],
+        }
+    }
+
+    const granted = grantedDappScopes(context)
     const grantedRecognized = granted.filter(isCantonScope)
     const unrecognized = granted.filter((scope) => !isCantonScope(scope))
 
     // Without limited access requested, every scope in the token is within what the dApp requested
-    if (!hasLimitedAccess(input.requested)) {
+    if (!hasLimitedAccess(context.requested)) {
         return {
             scopes: grantedRecognized.map((scope) => ({
                 scope,
@@ -195,7 +237,6 @@ export function reviewedScopes(input: ScopeReviewInput): ReviewedScopes {
         }
     }
 
-    const requested = normalizeScopes(input.requested).filter(isCantonScope)
     const status = (scope: CantonScope): ScopeStatus =>
         !requested.includes(scope)
             ? 'added'

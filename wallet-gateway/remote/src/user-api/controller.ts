@@ -44,6 +44,7 @@ import type { KernelInfo } from '../config/Config.ts'
 import type { ConfigManagedIds } from '../config/ConfigUtils.ts'
 import type { StatusEvent } from '../dapp-api/rpc-gen/typings.ts'
 import type { TxChangedFailedEvent } from '../dapp-api/rpc-gen/typings.ts'
+import { getLedgerScopesSupport } from '../ledger/ledger-scopes-support.ts'
 import { PartyAllocationService } from '../ledger/party-allocation-service.ts'
 import { WalletAllocationService } from '../ledger/wallet-allocation/wallet-allocation-service.ts'
 import { WalletSyncService } from '../ledger/wallet-sync-service.ts'
@@ -62,6 +63,8 @@ import type {
     DeleteMessageToSignParams,
     AddSessionParams,
     AddSessionResult,
+    GetLedgerScopesSupportParams,
+    GetLedgerScopesSupportResult,
     ListSessionsResult,
     SetPrimaryWalletParams,
     SyncWalletsResult,
@@ -1045,6 +1048,23 @@ export const userController = ({
             })
 
             return response
+        },
+        getLedgerScopesSupport: async function (
+            params: GetLedgerScopesSupportParams
+        ): Promise<GetLedgerScopesSupportResult> {
+            assertIsConnected(authContext)
+            const { accessToken } = authContext
+            const network = await store.getNetwork(params.networkId)
+            const idp = await store.getIdp(network.identityProviderId)
+
+            // The token is sent to the network's ledger, so it must belong to that network
+            assertTokenClaimsMatchNetwork(accessToken, network, idp)
+
+            const ledgerClient = new LedgerClient({
+                baseUrl: new URL(network.ledgerApi.baseUrl),
+                accessTokenProvider: AuthTokenProvider.fromToken(accessToken),
+            })
+            return getLedgerScopesSupport(ledgerClient, logger)
         },
         addSession: async function (
             params: AddSessionParams

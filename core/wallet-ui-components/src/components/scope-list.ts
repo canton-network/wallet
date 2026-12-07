@@ -9,6 +9,7 @@ import {
     infoCircleFillIcon,
     minusIcon,
     plusIcon,
+    slashCircleIcon,
 } from '../icons/index.ts'
 import { BaseElement } from '../internal/base-element.ts'
 import {
@@ -24,6 +25,11 @@ const STATUSES = {
         icon: minusIcon,
         label: 'Missing',
         color: 'text-warning-emphasis',
+    },
+    'not-enforced': {
+        icon: slashCircleIcon,
+        label: 'Not enforced',
+        color: 'text-body-secondary',
     },
 } satisfies Record<ScopeStatus, unknown>
 
@@ -98,7 +104,7 @@ class WgScopeList extends BaseElement {
                 display: inline-flex;
                 align-items: center;
                 gap: var(--wg-space-1);
-                min-width: 5.5rem;
+                min-width: 7.5rem;
                 font-family: var(--bs-body-font-family);
             }
         `,

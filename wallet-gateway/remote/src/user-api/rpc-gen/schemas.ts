@@ -1024,6 +1024,20 @@ export const paramSchemas: Record<string, z.ZodType> = {
         },
         required: ['networkId', 'origin'],
     }),
+    getLedgerScopesSupport: z.fromJSONSchema({
+        title: 'GetLedgerScopesSupportParams',
+        type: 'object',
+        additionalProperties: { type: 'null' },
+        properties: {
+            networkId: {
+                title: 'networkId',
+                type: 'string',
+                minLength: 1,
+                description: 'Network Id',
+            },
+        },
+        required: ['networkId'],
+    }),
     removeSession: noParams,
     listSessions: noParams,
     getTransaction: z.fromJSONSchema({

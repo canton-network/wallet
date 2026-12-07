@@ -553,6 +553,18 @@ export type UserLevelRight = 'CanReadAsAnyParty' | 'CanExecuteAsAnyParty'
 export type UserRights = UserLevelRight[]
 /**
  *
+ * supported from Canton 3.8, unsupported before it, unknown when the version couldn't be checked.
+ *
+ */
+export type ScopesSupport = 'supported' | 'unsupported' | 'unknown'
+/**
+ *
+ * Ledger API version reported by the validator, when it could be checked.
+ *
+ */
+export type LedgerApiVersion = string
+/**
+ *
  * Structure representing the connected network session
  *
  */
@@ -809,6 +821,9 @@ export interface AddSessionParams {
     origin: Origin
     networkId: NetworkId
 }
+export interface GetLedgerScopesSupportParams {
+    networkId: NetworkId
+}
 export interface GetTransactionParams {
     transactionId: TransactionId
 }
@@ -944,6 +959,10 @@ export interface AddSessionResult {
     reason?: Reason
     rights: UserRights
 }
+export interface GetLedgerScopesSupportResult {
+    scopesSupport: ScopesSupport
+    ledgerApiVersion?: LedgerApiVersion
+}
 export interface ListSessionsResult {
     sessions: Sessions
 }
@@ -1061,6 +1080,9 @@ export type DeleteMessageToSign = (
 ) => Promise<Null>
 export type Execute = (params: ExecuteParams) => Promise<ExecuteResult>
 export type AddSession = (params: AddSessionParams) => Promise<AddSessionResult>
+export type GetLedgerScopesSupport = (
+    params: GetLedgerScopesSupportParams
+) => Promise<GetLedgerScopesSupportResult>
 export type RemoveSession = () => Promise<Null>
 export type ListSessions = () => Promise<ListSessionsResult>
 export type GetTransaction = (

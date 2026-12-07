@@ -256,6 +256,9 @@ export const userController = (
                 'Function removeSelfIssuedLoginSession not implemented.'
             )
         },
+        getLedgerScopesSupport: async () => {
+            throw new Error('Function getLedgerScopesSupport not implemented.')
+        },
         allocatePartyForWallet: async () => {
             throw new Error('Function allocatePartyForWallet not implemented.')
         },

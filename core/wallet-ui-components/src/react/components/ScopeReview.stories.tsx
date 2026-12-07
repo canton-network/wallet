@@ -20,6 +20,7 @@ const meta = {
         origin: 'https://dapp.example',
         requestedScopes: ['ledger:read', 'users:self'],
         networkScopes: ['openid', 'daml_ledger_api'],
+        scopesSupport: 'supported',
         grantedScopes: [
             'openid',
             'daml_ledger_api',
@@ -148,6 +149,59 @@ export const LimitedAccess: Story = {
         await expect(
             queryByShadowText(canvasElement, 'Added')
         ).not.toBeInTheDocument()
+    },
+}
+
+export const Unrestricted: Story = {
+    args: {
+        requestedScopes: [],
+        grantedScopes: ['openid', 'daml_ledger_api'],
+    },
+    play: async ({ canvasElement }) => {
+        await expect(
+            await findByShadowText(canvasElement, /will get full ledger access/)
+        ).toBeInTheDocument()
+        await expect(
+            await findByShadowText(
+                canvasElement,
+                "It didn't request any scopes."
+            )
+        ).toBeInTheDocument()
+    },
+}
+
+export const Unsupported: Story = {
+    args: { scopesSupport: 'unsupported' },
+    play: async ({ canvasElement }) => {
+        await expect(
+            await findByShadowText(canvasElement, /will get full ledger access/)
+        ).toBeInTheDocument()
+        await expect(
+            await findAllByShadowText(canvasElement, 'Not enforced')
+        ).toHaveLength(2)
+        await expect(
+            await findByShadowText(canvasElement, /need Canton 3.8 or later/)
+        ).toBeInTheDocument()
+        // Which scopes the token has doesn't matter when the ledger ignores them
+        await expect(
+            queryByShadowText(canvasElement, 'Added')
+        ).not.toBeInTheDocument()
+    },
+}
+
+export const Unconfirmed: Story = {
+    args: { scopesSupport: 'unknown' },
+    play: async ({ canvasElement }) => {
+        await expect(
+            await findByShadowText(
+                canvasElement,
+                /can't confirm the validator enforces these scopes/
+            )
+        ).toBeInTheDocument()
+        // The comparison still shows what the token gives if the validator enforces it
+        await expect(
+            await findByShadowText(canvasElement, 'Added')
+        ).toBeInTheDocument()
     },
 }
 

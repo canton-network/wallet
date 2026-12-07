@@ -8,8 +8,9 @@ import { BaseElement } from '../internal/base-element.ts'
 import {
     reviewedScopes,
     scopeReviewState,
-    type ScopeReviewInput,
+    type ScopeReviewContext,
     type ScopeReviewState,
+    type ScopesSupport,
 } from '../logic/scopes.ts'
 import './scope-list.ts'
 
@@ -71,11 +72,33 @@ const STATES: Record<
         why: () =>
             html`It requested full ledger access, but only got the scopes below.`,
     },
+    unrestricted: {
+        variant: 'warning',
+        headline: (origin) => html`${origin} will get full ledger access`,
+        why: () => html`It didn't request any scopes.`,
+    },
+    unsupported: {
+        variant: 'danger',
+        headline: (origin) => html`${origin} will get full ledger access`,
+        why: () =>
+            html`The validator doesn't support access scopes yet, so the
+            requested scopes aren't enforced.`,
+        hint: 'Access scopes need Canton 3.8 or later on the validator.',
+    },
+    unconfirmed: {
+        variant: 'warning',
+        headline: () =>
+            html`Wallet Gateway can't confirm the validator enforces these
+            scopes`,
+        why: (origin) =>
+            html`It couldn't check the validator's Ledger API version. If the
+            validator doesn't support scopes, ${origin} gets full ledger access.`,
+    },
 }
 
 /**
- * Asks the user to approve an issued access token whose ledger access scopes differ from the ones the dApp requested,
- * before the token is handed to the dApp. Use {@link scopeReviewState} to decide whether it's needed.
+ * Asks the user to approve the ledger access an issued access token gives a dApp, before the token is handed to it.
+ * Use {@link scopeReviewState} to decide whether it's needed.
  */
 export
 @customElement('wg-scope-review')
@@ -87,6 +110,9 @@ class WgScopeReview extends BaseElement {
     @property({ type: Array }) accessor grantedScopes: string[] = []
     /** Scopes the network itself asks for, expected in the token on top of the requested ones */
     @property({ type: Array }) accessor networkScopes: string[] = []
+    /** Whether the network's ledger enforces token scopes. Unknown until it's checked */
+    @property({ type: String }) accessor scopesSupport: ScopesSupport =
+        'unknown'
     /** Disables both buttons while the decision is processed */
     @property({ type: Boolean }) accessor busy = false
 
@@ -114,11 +140,12 @@ class WgScopeReview extends BaseElement {
         `,
     ]
 
-    private get input(): ScopeReviewInput {
+    private get input(): ScopeReviewContext {
         return {
             requested: this.requestedScopes,
             granted: this.grantedScopes,
             networkScopes: this.networkScopes,
+            scopesSupport: this.scopesSupport,
         }
     }
 
