@@ -4,6 +4,8 @@
 import { exec } from 'child_process'
 import crypto from 'crypto'
 import * as fs from 'fs'
+import * as http from 'http'
+import * as https from 'https'
 import { tmpdir } from 'os'
 import * as path from 'path'
 import * as process from 'process'
@@ -103,7 +105,40 @@ export function getSupportedSpliceVersions(): string[] {
     ]
 }
 
-/** Downloads `url` to `destination`, retrying any failure with exponential backoff. */
+function httpGet(url: URL, redirectsLeft = 5): Promise<http.IncomingMessage> {
+    const client = url.protocol === 'http:' ? http : https
+    return new Promise((resolve, reject) => {
+        client
+            .get(url, (res) => {
+                const status = res.statusCode ?? 0
+                if (status >= 300 && status < 400 && res.headers.location) {
+                    res.resume()
+                    if (redirectsLeft <= 0) {
+                        reject(new Error(`Too many redirects for ${url}`))
+                        return
+                    }
+                    httpGet(
+                        new URL(res.headers.location, url),
+                        redirectsLeft - 1
+                    ).then(resolve, reject)
+                    return
+                }
+                if (status < 200 || status >= 300) {
+                    res.resume()
+                    reject(
+                        new Error(`Failed to download ${url}: HTTP ${status}`)
+                    )
+                    return
+                }
+                resolve(res)
+            })
+            .on('error', reject)
+    })
+}
+
+/**
+ * Downloads `url` to `destination`, retrying any failure with exponential backoff.
+ */
 export async function downloadWithRetry(
     url: string | URL,
     destination: string,
@@ -111,11 +146,19 @@ export async function downloadWithRetry(
 ) {
     for (let attempt = 1; ; attempt++) {
         try {
-            const res = await fetch(url)
-            if (!res.ok || !res.body) {
-                throw new Error(`Failed to download ${url}: HTTP ${res.status}`)
+            const res = await httpGet(new URL(url))
+            const expectedLength = Number(res.headers['content-length'])
+            let received = 0
+            res.on('data', (chunk: Buffer) => (received += chunk.length))
+            await pipeline(res, fs.createWriteStream(destination))
+            if (
+                Number.isFinite(expectedLength) &&
+                received !== expectedLength
+            ) {
+                throw new Error(
+                    `Truncated download of ${url}: got ${received} of ${expectedLength} bytes`
+                )
             }
-            await pipeline(res.body, fs.createWriteStream(destination))
             return
         } catch (e) {
             if (attempt >= attempts) throw e
