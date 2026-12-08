@@ -63,6 +63,9 @@ const createPkcePair = async (): Promise<{
     }
 }
 
+const getScopesFromUrl = (): string[] =>
+    new URLSearchParams(window.location.search).getAll('scopes')
+
 @customElement('user-ui-login')
 export class LoginUI extends BaseElement {
     @state()
@@ -80,6 +83,10 @@ export class LoginUI extends BaseElement {
     @state()
     accessor connectingMessage = 'Connecting...'
 
+    @state()
+    accessor origin = ''
+
+    private readonly scopes = getScopesFromUrl()
     // The form stays hidden until it is known that the user isn't logged in
     // already. Otherwise it shows up briefly before the redirect to the wallet.
     @state()
@@ -123,12 +130,14 @@ export class LoginUI extends BaseElement {
         try {
             // Connecting needs both, so fetch them together and publish them update once both are resolved
 
-            const [networks, idps] = await Promise.all([
+            const [networks, idps, origin] = await Promise.all([
                 this.loadNetworks(),
                 this.loadIdps(),
+                detectCurrentOrigin(),
             ])
             this.networks = networks
             this.idps = idps
+            this.origin = origin
         } catch (e) {
             handleErrorToast(e)
         } finally {
@@ -323,6 +332,8 @@ export class LoginUI extends BaseElement {
                 .idps=${this.idps}
                 .loading=${this.loading}
                 .connecting=${this.connecting}
+                .scopes=${this.scopes}
+                .origin=${this.origin}
                 @login-connect=${this.handleConnect}
             ></wg-login-form>
         `
