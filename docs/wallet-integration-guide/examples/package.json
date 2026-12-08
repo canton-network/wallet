@@ -7,7 +7,6 @@
     "author": "Phillip Olesen <phillip.olesen@digitalasset.com>",
     "type": "module",
     "scripts": {
-        "build": "tsc -b",
         "clean": "tsc -b --clean",
         "snippets": "vitest run",
         "snippets-update": "vitest run -u",
@@ -63,5 +62,15 @@
         "tsx": "catalog:",
         "typescript": "catalog:",
         "vitest": "catalog:"
+    },
+    "nx": {
+        "targets": {
+            "build": {
+                "executor": "nx:noop",
+                "dependsOn": [
+                    "^build"
+                ]
+            }
+        }
     }
 }

@@ -200,17 +200,29 @@ export class DiscoveryClient {
     }
 
     async disconnect(): Promise<void> {
-        if (!this.session) return
+        const session = this.session
+        if (!session) return
 
-        const { providerId, adapter, provider } = this.session
         try {
-            await provider.request({ method: 'disconnect' })
+            await session.provider.request({ method: 'disconnect' })
         } finally {
-            adapter.teardown()
-            this.session = null
-            clearPersistedSession()
-            this.events.emit('discovery:disconnected', { providerId })
+            this.endSession(session)
         }
+    }
+
+    /**
+     * Forgets the active session without asking the wallet, for a session
+     * the wallet already ended. Given a session, it only ends that one, so
+     * a late call can't end a session that was connected in the meantime.
+     */
+    endSession(session: ActiveSession | null = this.session): void {
+        if (!session || session !== this.session) return
+
+        const { providerId, adapter } = this.session
+        adapter.teardown()
+        this.session = null
+        clearPersistedSession()
+        this.events.emit('discovery:disconnected', { providerId })
     }
 
     getActiveSession(): ActiveSession | null {

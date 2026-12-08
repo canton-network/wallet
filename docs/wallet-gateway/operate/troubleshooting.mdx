@@ -50,6 +50,28 @@ The Wallet Gateway cannot connect to a configured network or Ledger API.
 - **SSL/TLS issues**: verify certificates for HTTPS endpoints. In development you may need HTTP
   or to configure certificate trust.
 
+## dApp blocked by CORS
+
+A dApp cannot connect, and the browser console shows an error such as
+`blocked by CORS policy: No 'Access-Control-Allow-Origin' header is present`.
+
+The Wallet Gateway answers cross-origin requests itself, from `server.allowedOrigins`. A dApp can
+only connect if its origin is in that list, or if the list is `"*"`.
+
+- **Add the dApp's origin** to `server.allowedOrigins`, or set it to `"*"` to allow every dApp.
+  Origins must match exactly: scheme, host, and port, with no path or trailing slash. For
+  example, `https://registry.example.com`, not `https://registry.example.com/`.
+- **Check the deployment's defaults.** The Wallet Gateway itself defaults to `"*"`, but a
+  deployment can set its own list. The Splice validator's Docker Compose setup
+  (`compose-wallet-gateway.yaml`) allows only `http://portfolio.localhost`, so other dApps are
+  blocked until you add their origins. Set the list in that file's Wallet Gateway configuration.
+- **Do not add CORS headers in a reverse proxy** such as nginx in front of the Wallet Gateway.
+  It bypasses `server.allowedOrigins`, and once that setting allows the origin too, the response
+  carries two `Access-Control-Allow-Origin` headers, which browsers reject. Change
+  `server.allowedOrigins` instead.
+
+See [Configure the Wallet Gateway](configure.mdx#server) for the setting.
+
 ## Port already in use
 
 `EADDRINUSE: address already in use :::3030`.

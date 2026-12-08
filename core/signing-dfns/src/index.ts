@@ -81,6 +81,7 @@ export default class DfnsSigningDriver implements SigningDriverInterface {
 
     public partyMode = PartyMode.EXTERNAL
     public signingProvider = SigningProvider.DFNS
+    public label = 'DFNS'
     public requiredClaims = []
 
     private async resolveKeyId(keyIdentifier: {

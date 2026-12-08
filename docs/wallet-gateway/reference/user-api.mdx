@@ -69,6 +69,7 @@ Requests are rate-limited to prevent abuse. Configure the limits in the
 
 ## CORS
 
-Cross-origin access is controlled by `server.allowedOrigins`. It defaults to `["*"]`; in
+Cross-origin access is controlled by `server.allowedOrigins`. It defaults to `"*"`; in
 production, restrict it to known origins. See
-[Configure the Wallet Gateway](../operate/configure.mdx#server).
+[Configure the Wallet Gateway](../operate/configure.mdx#server). If a dApp is blocked, see
+[dApp blocked by CORS](../operate/troubleshooting.mdx#dapp-blocked-by-cors).

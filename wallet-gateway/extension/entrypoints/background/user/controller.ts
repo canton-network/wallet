@@ -595,7 +595,9 @@ export const userController = (
             throw new Error('Function getTransactionStatus not implemented.')
         },
         listSigningProviders: async () => ({
-            signingProviders: Object.keys(signingDrivers),
+            signingProviders: Object.entries(signingDrivers).map(
+                ([id, driver]) => ({ id, label: driver.label })
+            ),
         }),
         listSigningProviderKeys: async () => {
             throw new Error('Function listSigningProviderKeys not implemented.')

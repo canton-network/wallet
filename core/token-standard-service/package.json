@@ -30,6 +30,7 @@
             "default": "./dist/index.js"
         },
         "./lock": {
+            "@canton-network/source": "./src/lock.ts",
             "types": "./dist/lock.d.ts",
             "import": "./dist/lock.js",
             "require": "./dist/lock.cjs",

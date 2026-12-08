@@ -1,11 +1,16 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import { WalletType } from '@canton-network/core-types'
 import { PartyLevelRight, type Wallet } from '@canton-network/core-wallet-store'
 import { css, html, nothing } from 'lit'
 import { customElement, property } from 'lit/decorators.js'
 
 import { BaseElement } from '../internal/base-element.ts'
+import {
+    signingProviderLabel,
+    type SigningProviderOption,
+} from '../signing-providers.ts'
 import { cardStyles } from '../styles/card.ts'
 import './copy-button.ts'
 
@@ -43,6 +48,11 @@ class WgWalletCard extends BaseElement {
     // When set, the card has action button instead of edit, allocate, or set-primary
     @property() accessor selectLabel = ''
     @property({ type: Boolean }) accessor selecting = false
+    /** Where the wallet runs, which changes how some signing providers are described */
+    @property() accessor walletType: WalletType = WalletType.Remote
+    /** The signing providers, to show their names instead of their ids */
+    @property({ type: Array })
+    accessor signingProviders: SigningProviderOption[] = []
 
     static styles = [
         BaseElement.styles,
@@ -282,7 +292,11 @@ class WgWalletCard extends BaseElement {
                         class="meta-value"
                         title=${this.wallet.signingProviderId}
                     >
-                        ${this.wallet.signingProviderId}
+                        ${signingProviderLabel(
+                            this.wallet.signingProviderId,
+                            this.walletType,
+                            this.signingProviders
+                        )}
                     </p>
                 </div>
 

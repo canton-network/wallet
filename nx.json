@@ -189,8 +189,98 @@
                 "testStorybookTargetName": "test-storybook",
                 "staticStorybookTargetName": "static-storybook"
             }
+        },
+        {
+            "plugin": "./scripts/src/nx-layer-tags.ts",
+            "options": {
+                "layers": {
+                    "core/*": "core",
+                    "sdk/*": "sdk",
+                    "wallet-gateway/*": "wallet",
+                    "e2e/*": "e2e",
+                    "examples/*": "app",
+                    "tools/*": "app",
+                    "docs/wallet-integration-guide/examples": "docs",
+                    "api-specs": "tooling",
+                    "mock-oauth2": "tooling",
+                    "scripts": "tooling",
+                    "core/rpc-generator": "tooling"
+                }
+            }
         }
     ],
     "analytics": false,
-    "neverConnectToCloud": true
+    "neverConnectToCloud": true,
+    "conformance": {
+        "rules": [
+            {
+                "rule": "@nx/conformance/enforce-project-boundaries",
+                "projects": [
+                    "*",
+                    {
+                        "matcher": "!@canton-network/core-wallet-test-utils",
+                        "explanation": "TODO: e2e helper built on wallet-sdk"
+                    }
+                ],
+                "options": {
+                    "depConstraints": [
+                        {
+                            "sourceTag": "layer:core",
+                            "onlyDependOnProjectsWithTags": ["layer:core"]
+                        },
+                        {
+                            "sourceTag": "layer:sdk",
+                            "onlyDependOnProjectsWithTags": ["layer:core"]
+                        },
+                        {
+                            "sourceTag": "layer:wallet",
+                            "onlyDependOnProjectsWithTags": [
+                                "layer:core",
+                                "layer:sdk"
+                            ]
+                        },
+                        {
+                            "sourceTag": "layer:app",
+                            "onlyDependOnProjectsWithTags": [
+                                "layer:core",
+                                "layer:sdk",
+                                "layer:app"
+                            ]
+                        },
+                        {
+                            "sourceTag": "layer:docs",
+                            "onlyDependOnProjectsWithTags": [
+                                "layer:core",
+                                "layer:sdk",
+                                "layer:app"
+                            ]
+                        },
+                        {
+                            "sourceTag": "layer:tooling",
+                            "onlyDependOnProjectsWithTags": []
+                        },
+                        {
+                            "sourceTag": "layer:e2e",
+                            "onlyDependOnProjectsWithTags": ["layer:*"]
+                        }
+                    ]
+                }
+            },
+            {
+                "rule": "@nx/conformance/enforce-project-boundaries",
+                "options": {
+                    "depConstraints": [
+                        {
+                            "sourceTag": "npm:public",
+                            "notDependOnProjectsWithTags": ["npm:private"]
+                        },
+                        {
+                            "sourceTag": "npm:private",
+                            "onlyDependOnProjectsWithTags": ["*"]
+                        }
+                    ]
+                }
+            }
+        ]
+    }
 }

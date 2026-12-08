@@ -48,7 +48,8 @@ export class RemoteAdapter implements ProviderAdapter {
     readonly type: ProviderType = 'remote'
     readonly icon: string | undefined
     readonly rpcUrl: string
-    private _provider: Provider<DappRpcTypes> | undefined
+    // An ended session's provider may still get events, e.g. over SSE
+    private stopListening = () => {}
     private description: string | undefined
 
     constructor(config: RemoteAdapterConfig) {
@@ -80,12 +81,15 @@ export class RemoteAdapter implements ProviderAdapter {
             new URL(this.rpcUrl),
             storage.getKernelSession()?.session?.accessToken
         )
-        this._provider = new RemoteMappedProvider(remoteProvider)
-        this.setupSessionListeners(this._provider)
-        return this._provider
+        const provider = new RemoteMappedProvider(remoteProvider)
+        this.stopListening()
+        this.stopListening = this.setupSessionListeners(provider)
+        return provider
     }
 
     teardown(): void {
+        this.stopListening()
+        this.stopListening = () => {}
         popup.close()
     }
 
@@ -109,22 +113,23 @@ export class RemoteAdapter implements ProviderAdapter {
         return null
     }
 
-    private setupSessionListeners(provider: Provider<DappRpcTypes>): void {
-        provider.on<StatusEvent>('statusChanged', (event) => {
+    /** Returns the function that removes the listeners again. */
+    private setupSessionListeners(
+        provider: Provider<DappRpcTypes>
+    ): () => void {
+        const onStatus = (event: StatusEvent) => {
             console.log('statusChanged', event)
             if (event.connection.isConnected && event.session) {
                 console.log('setting kernel session', event)
                 storage.setKernelSession(event)
             }
-        })
-
-        provider.on<StatusEvent>('statusChanged', (event) => {
             if (!event.connection.isConnected) {
                 clearAllLocalState({ closePopup: true })
             }
-        })
+        }
+        provider.on<StatusEvent>('statusChanged', onStatus)
 
-        window.addEventListener('message', (event: MessageEvent) => {
+        const onMessage = (event: MessageEvent) => {
             if (event.data?.type === WalletEvent.SPLICE_WALLET_LOGOUT) {
                 clearAllLocalState({ closePopup: true })
                 provider.emit<StatusEvent>('statusChanged', {
@@ -140,7 +145,13 @@ export class RemoteAdapter implements ProviderAdapter {
                     },
                 })
             }
-        })
+        }
+        window.addEventListener('message', onMessage)
+
+        return () => {
+            provider.removeListener('statusChanged', onStatus)
+            window.removeEventListener('message', onMessage)
+        }
     }
 }
 

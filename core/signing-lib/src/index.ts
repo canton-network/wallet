@@ -12,8 +12,8 @@ import type { Error as RpcError } from './rpc-gen/typings.ts'
 export { SigningProvider }
 
 export { default as buildController, type Methods } from './rpc-gen/index.ts'
-export * from './rpc-gen/typings.ts'
-export * from './SigningDriverStore.ts'
+export type * from './rpc-gen/typings.ts'
+export type * from './SigningDriverStore.ts'
 export * from './config/schema.ts'
 
 export const CC_COIN_TYPE = 6767
@@ -46,6 +46,8 @@ export type ClaimsFor<C extends ClaimName> = Pick<Required<IdentityClaims>, C>
 export interface SigningDriverInterface<C extends ClaimName = ClaimName> {
     partyMode: PartyMode
     signingProvider: SigningProvider
+    /** Name of the provider to show to people, instead of its configuration id */
+    label: string
     requiredClaims: ReadonlyArray<C>
     controller: (claims: ClaimsFor<C>) => Methods
 }

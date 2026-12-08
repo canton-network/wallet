@@ -165,6 +165,9 @@ jobs:
             - name: check TypeScript project references are in sync
               run: pnpm nx sync:check
 
+            - name: check project dependency layers
+              run: pnpm nx conformance:check
+
             - name: run typechecking
               run: pnpm nx "$NX_SELECT" -t typecheck --parallel
 
@@ -330,7 +333,7 @@ jobs:
                     export FIREBLOCKS_API_PATH="${{ vars.FIREBLOCKS_API_PATH }}"
                     export DFNS_BASE_URL="${{ vars.DFNS_BASE_URL }}"
                   fi
-                  pnpm nx playwright:e2e @canton-network/example-ping -- --project=${{ matrix.browser }}
+                  pnpm nx playwright:e2e @canton-network/e2e-ping -- --project=${{ matrix.browser }}
 
             - name: Collect remote PM2 logs
               if: ${{ !cancelled() }}
@@ -347,7 +350,7 @@ jobs:
               if: ${{ !cancelled() }}
               with:
                   name: example-ping-playwright-report-${{ matrix.network }}-${{ matrix.db }}-${{ matrix.browser }}
-                  path: examples/ping/playwright-report/
+                  path: e2e/ping/playwright-report/
                   retention-days: 5
 
             # Only published once the scan came back clean, otherwise the leaked
@@ -408,13 +411,13 @@ jobs:
             - uses: ./.github/actions/setup_playwright
 
             - name: Run extension e2e
-              run: pnpm nx playwright:e2e @canton-network/wallet-gateway-extension
+              run: pnpm nx playwright:e2e @canton-network/e2e-extension
 
             - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               if: ${{ !cancelled() }}
               with:
                   name: wallet-gateway-extension-playwright-report-${{ matrix.network }}
-                  path: wallet-gateway/extension/playwright-report/
+                  path: e2e/extension/playwright-report/
                   retention-days: 5
 
     test-extension-e2e:
@@ -468,7 +471,7 @@ jobs:
             - uses: ./.github/actions/setup_playwright
 
             - name: Run example e2e
-              run: pnpm nx playwright:e2e @canton-network/example-portfolio
+              run: pnpm nx playwright:e2e @canton-network/e2e-portfolio
 
             - name: Collect remote PM2 logs
               if: ${{ !cancelled() }}
@@ -485,7 +488,7 @@ jobs:
               if: ${{ !cancelled() }}
               with:
                   name: example-portfolio-playwright-report-${{ matrix.network }}
-                  path: examples/portfolio/playwright-report/
+                  path: e2e/portfolio/playwright-report/
                   retention-days: 5
 
             # Only published once the scan came back clean, otherwise the leaked

@@ -1478,7 +1478,9 @@ export const userController = ({
         },
         listSigningProviders:
             async (): Promise<ListSigningProvidersResult> => ({
-                signingProviders: Object.keys(drivers),
+                signingProviders: Object.entries(drivers).map(
+                    ([id, driver]) => ({ id, label: driver.label })
+                ),
             }),
         listSigningProviderKeys: async (
             params: ListSigningProviderKeysParams

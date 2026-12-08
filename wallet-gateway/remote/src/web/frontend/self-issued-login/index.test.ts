@@ -155,7 +155,11 @@ describe('UserUiSelfIssuedLogin', () => {
         handleErrorToast.mockReset()
         showToast.mockReset()
         listSigningProvidersRequest.mockResolvedValue({
-            signingProviders: ['participant', 'wallet-kernel', 'fireblocks'],
+            signingProviders: [
+                { id: 'participant', label: 'participant' },
+                { id: 'wallet-kernel', label: 'wallet-kernel' },
+                { id: 'fireblocks', label: 'fireblocks' },
+            ],
         })
         mockCreateUserClient.mockResolvedValue(createMockUserClient())
     })
@@ -186,8 +190,8 @@ describe('UserUiSelfIssuedLogin', () => {
             await waitUntil(() => form.signingProviders.length > 0)
             expect(listSigningProvidersRequest).toHaveBeenCalledOnce()
             expect(form.signingProviders).toEqual([
-                'wallet-kernel',
-                'fireblocks',
+                { id: 'wallet-kernel', label: 'wallet-kernel' },
+                { id: 'fireblocks', label: 'fireblocks' },
             ])
             expect(form.signingProvidersLoading).toBe(false)
         })

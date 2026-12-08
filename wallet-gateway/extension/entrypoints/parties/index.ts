@@ -1,6 +1,7 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import { WalletType } from '@canton-network/core-types'
 import {
     BaseElement,
     type WalletSetPrimaryEvent,
@@ -103,6 +104,7 @@ export class UserUiParties extends BaseElement {
 
             <wg-wallet-list
                 .wallets=${this.wallets}
+                .walletType=${WalletType.Extension}
                 ?loading=${this.loading}
                 @wallet-allocate=${this._onAllocateParty}
                 @wallet-set-primary=${this._onSetPrimary}

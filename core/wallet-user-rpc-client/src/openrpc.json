@@ -1571,10 +1571,24 @@
                             "title": "signingProviders",
                             "type": "array",
                             "items": {
-                                "title": "signingProviderId",
-                                "type": "string"
+                                "title": "signingProvider",
+                                "type": "object",
+                                "additionalProperties": false,
+                                "properties": {
+                                    "id": {
+                                        "title": "id",
+                                        "type": "string",
+                                        "description": "The ID of the signing provider, as used in the configuration and the API."
+                                    },
+                                    "label": {
+                                        "title": "label",
+                                        "type": "string",
+                                        "description": "The name to show for the signing provider."
+                                    }
+                                },
+                                "required": ["id", "label"]
                             },
-                            "description": "The IDs of the available signing providers."
+                            "description": "The available signing providers."
                         }
                     },
                     "required": ["signingProviders"]

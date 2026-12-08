@@ -20,7 +20,10 @@ import {
     syncWallets,
     walletSyncResultToast,
 } from '@canton-network/core-wallet-ui-components/logic'
-import type { Wallet } from '@canton-network/core-wallet-user-rpc-client'
+import type {
+    SigningProviders,
+    Wallet,
+} from '@canton-network/core-wallet-user-rpc-client'
 import type UserApiClient from '@canton-network/core-wallet-user-rpc-client'
 import { css, html } from 'lit'
 import { customElement, state } from 'lit/decorators.js'
@@ -42,6 +45,9 @@ export class UserUiParties extends BaseElement {
 
     @state()
     accessor client: UserApiClient | null = null
+
+    @state()
+    accessor signingProviders: SigningProviders = []
 
     @state()
     accessor syncNeeded = false
@@ -103,6 +109,7 @@ export class UserUiParties extends BaseElement {
 
             <wg-wallet-list
                 .wallets=${this.wallets}
+                .signingProviders=${this.signingProviders}
                 ?loading=${this.loading}
                 nonEditableSigningProviderId=${SigningProvider.PARTICIPANT}
                 @wallet-allocate=${this._onAllocateParty}
@@ -120,6 +127,7 @@ export class UserUiParties extends BaseElement {
         )
         this.showCreationToastIfNeeded()
         void this.refreshSyncNeeded()
+        void this.loadSigningProviders()
         void this.updateWallets()
     }
 
@@ -132,6 +140,19 @@ export class UserUiParties extends BaseElement {
 
         url.searchParams.delete(PARTY_STATUS_PARAM)
         window.history.replaceState({}, '', url.toString())
+    }
+
+    /** The signing providers, to show their names instead of their ids */
+    private async loadSigningProviders() {
+        if (!this.client) return
+        try {
+            const { signingProviders } = await this.client.request({
+                method: 'listSigningProviders',
+            })
+            this.signingProviders = signingProviders
+        } catch {
+            // Without the names, the cards show the ids
+        }
     }
 
     private async refreshSyncNeeded() {
