@@ -11,6 +11,7 @@ import type {
 } from '@canton-network/core-wallet-user-rpc-client'
 import { css, html, nothing } from 'lit'
 import { customElement, property, state } from 'lit/decorators.js'
+import { repeat } from 'lit/directives/repeat.js'
 
 import { chevronDownIcon } from '../icons/index.ts'
 import { BaseElement } from '../internal/base-element.ts'
@@ -416,11 +417,15 @@ class NetworkForm extends BaseElement {
                                 >
                                     Select an identity provider
                                 </option>
-                                ${this.idpOptions().map(
+                                ${repeat(
+                                    this.idpOptions(),
+                                    // Keyed, so a re-render doesn't reuse the
+                                    // option the user picked for another IdP
+                                    (id) => id,
                                     (id) =>
                                         html`<option
                                             value=${id}
-                                            ?selected=${
+                                            .selected=${
                                                 id ===
                                                 this.network.identityProviderId
                                             }

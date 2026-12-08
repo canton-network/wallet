@@ -276,6 +276,39 @@ export const Delete: Story = {
     },
 }
 
+export const ReplacesMissingIdp: Story = {
+    args: {
+        mode: 'review',
+        network: makeNetwork({ identityProviderId: 'deleted-idp' }),
+    },
+    play: async ({ args, canvasElement, userEvent }) => {
+        const select = (await field(
+            canvasElement,
+            'Identity provider'
+        )) as HTMLSelectElement
+        // The deleted IdP stays listed so the form shows what is saved
+        await expect(select).toHaveValue('deleted-idp')
+
+        await userEvent.selectOptions(select, 'idp-1')
+        // Typing the delete confirmation re-renders the form
+        await fillField(
+            userEvent,
+            await findByShadowRole(canvasElement, 'textbox', {
+                name: 'Type canton:devnet to confirm.',
+            }),
+            'x'
+        )
+        await expect(select).toHaveValue('idp-1')
+
+        await userEvent.click(
+            await findByShadowRole(canvasElement, 'button', { name: 'Update' })
+        )
+        await expect(
+            savedNetwork(args.onNetworkEditSave).identityProviderId
+        ).toBe('idp-1')
+    },
+}
+
 export const EnterInDeleteConfirmationDoesNotSave: Story = {
     args: { mode: 'review', network: makeNetwork() },
     play: async ({ args, canvasElement, userEvent }) => {
