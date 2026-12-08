@@ -555,7 +555,7 @@ export class TrafficAccountNamespace {
     }
 
     /**
-     * Notes a served rate that the ledger looks likely to refuse.
+     * Logs a served rate that the ledger is likely to refuse.
      *
      * Logged rather than thrown, deliberately. Both figures are the paymaster's
      * *off-ledger* view and are judged here against this machine's clock, so
