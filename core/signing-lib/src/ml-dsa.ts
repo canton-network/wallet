@@ -1,9 +1,10 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import naclUtil from 'tweetnacl-util'
+// import naclUtil from 'tweetnacl-util'
 
 import type { KeyPair } from './index.ts'
+import { base64ToBytes, bytesToBase64, base64UrlToBytes } from './utils.ts'
 
 /**
  * Use the `@noble/post-quantum` when the
@@ -101,12 +102,6 @@ interface MlDsaSubtleCrypto {
 
 const ML_DSA_65 = { name: 'ML-DSA-65' }
 
-const base64UrlToBytes = (value: string): Uint8Array =>
-    naclUtil.decodeBase64(
-        value.replace(/-/g, '+').replace(/_/g, '/') +
-            '='.repeat((4 - (value.length % 4)) % 4)
-    )
-
 const webCryptoImplementation = (
     s: MlDsaSubtleCrypto
 ): MlDsa65Implementation => ({
@@ -184,7 +179,7 @@ const implementation = async (
 }
 
 const decodeSeed = (privateKey: string): Uint8Array => {
-    const seed = naclUtil.decodeBase64(privateKey)
+    const seed = base64ToBytes(privateKey)
     if (seed.length !== ML_DSA_65_SEED_LENGTH) {
         throw new Error(
             `ML-DSA-65 private key must be a ${ML_DSA_65_SEED_LENGTH}-byte seed, got ${seed.length} bytes`
@@ -212,8 +207,8 @@ export const createMlDsa65KeyPair = async (
     }
     const rawPublicKey = await impl.publicKeyFromSeed(seed)
     return {
-        publicKey: naclUtil.encodeBase64(mlDsa65PublicKeyToDer(rawPublicKey)),
-        privateKey: naclUtil.encodeBase64(seed),
+        publicKey: bytesToBase64(mlDsa65PublicKeyToDer(rawPublicKey)),
+        privateKey: bytesToBase64(seed),
     }
 }
 
@@ -225,10 +220,10 @@ export const signTransactionHashMlDsa65 = async (
 ): Promise<string> => {
     const impl = await implementation(options)
     const signature = await impl.sign(
-        naclUtil.decodeBase64(txHash),
+        base64ToBytes(txHash),
         decodeSeed(privateKey)
     )
-    return naclUtil.encodeBase64(signature)
+    return bytesToBase64(signature)
 }
 
 /** Verifies an ML-DSA-65 signature; the public key is base64 DER X.509 SubjectPublicKeyInfo. */
@@ -240,8 +235,8 @@ export const verifySignedTxHashMlDsa65 = async (
 ): Promise<boolean> => {
     const impl = await implementation(options)
     return impl.verify(
-        naclUtil.decodeBase64(signature),
-        naclUtil.decodeBase64(txHash),
-        mlDsa65PublicKeyFromDer(naclUtil.decodeBase64(publicKey))
+        base64ToBytes(signature),
+        base64ToBytes(txHash),
+        mlDsa65PublicKeyFromDer(base64ToBytes(publicKey))
     )
 }
