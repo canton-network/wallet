@@ -1,6 +1,7 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+export * from './components/ScopeReview.tsx'
 export * from './components/ApiKeyCard.tsx'
 export * from './components/ApprovalActions.tsx'
 export * from './components/ApiKeyForm.tsx'

@@ -1247,6 +1247,74 @@ describe('userController', () => {
             )
             expect(header.kid).toBe('network-self-signed')
             expect(payload.sub).toBe('test-user')
+            expect(payload.scope).toBe('scope')
+        })
+
+        it('adds the requested scopes to the network scope', async () => {
+            const store = new StoreInternal(
+                {
+                    idps: [selfSignedIdp],
+                    networks: [
+                        {
+                            ...selfSignedNetwork,
+                            auth: {
+                                ...selfSignedNetwork.auth,
+                                scope: 'daml_ledger_api openid',
+                            },
+                        },
+                    ],
+                },
+                getLogger('mock')
+            )
+            const controller = createController(
+                store,
+                notificationService,
+                logger,
+                undefined
+            )
+
+            const result = await controller.selfSignedAccessToken({
+                networkId: 'network-self-signed',
+                clientId: 'test-user',
+                clientSecret: 'network-secret',
+                scopes: [' ledger:read ', 'openid', '', '  ', 'l:pkg:#pkg-one'],
+            })
+
+            const payload = JSON.parse(
+                Buffer.from(
+                    result.accessToken.split('.')[1]!,
+                    'base64url'
+                ).toString()
+            )
+            expect(payload.scope).toBe(
+                'daml_ledger_api openid ledger:read l:pkg:#pkg-one'
+            )
+        })
+
+        it('rejects a requested scope containing whitespace', async () => {
+            const store = new StoreInternal(
+                { idps: [selfSignedIdp], networks: [selfSignedNetwork] },
+                getLogger('mock')
+            )
+            const controller = createController(
+                store,
+                notificationService,
+                logger,
+                undefined
+            )
+
+            await expect(
+                controller.selfSignedAccessToken({
+                    networkId: 'network-self-signed',
+                    clientId: 'test-user',
+                    clientSecret: 'network-secret',
+                    scopes: ['ledger:read daml_admin'],
+                })
+            ).rejects.toMatchObject({
+                code: errorCodes.rpc.invalidParams,
+                message:
+                    'Scope "ledger:read daml_admin" must not contain whitespace',
+            })
         })
 
         it('rejects when the client secret does not match', async () => {
@@ -2326,6 +2394,49 @@ describe('userController', () => {
                     networkId: 'network1',
                 })
             ).rejects.toThrow('Failed to add session')
+        })
+
+        it("getLedgerScopesSupport reports the network ledger's scopes support", async () => {
+            ledgerMocks.get.mockResolvedValueOnce({ version: '3.8.0' })
+            const authWithValidClaims = createAuthWithAddSessionClaims()
+            const store = await createStore(logger, authWithValidClaims, {
+                withWallet: false,
+            })
+            const controller = createController(
+                store,
+                notificationService,
+                logger,
+                authWithValidClaims
+            )
+
+            await expect(
+                controller.getLedgerScopesSupport({ networkId: 'network1' })
+            ).resolves.toEqual({
+                scopesSupport: 'supported',
+                ledgerApiVersion: '3.8.0',
+            })
+            expect(ledgerMocks.get).toHaveBeenCalledWith('/v2/version')
+        })
+
+        it("getLedgerScopesSupport doesn't send a token of another network to the ledger", async () => {
+            const authWithInvalidIssuer = createAuthWithAddSessionClaims({
+                iss: 'http://wrong-issuer',
+            })
+            const store = await createStore(logger, authWithInvalidIssuer, {
+                withWallet: false,
+            })
+            const controller = createController(
+                store,
+                notificationService,
+                logger,
+                authWithInvalidIssuer
+            )
+            ledgerMocks.get.mockClear()
+
+            await expect(
+                controller.getLedgerScopesSupport({ networkId: 'network1' })
+            ).rejects.toThrow()
+            expect(ledgerMocks.get).not.toHaveBeenCalled()
         })
 
         it('addSession rejects token with audience mismatch', async () => {

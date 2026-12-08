@@ -4,15 +4,46 @@
 import { css, html, nothing } from 'lit'
 import { customElement, property } from 'lit/decorators.js'
 
-import { infoCircleFillIcon } from '../icons/index.ts'
+import {
+    checkIcon,
+    infoCircleFillIcon,
+    minusIcon,
+    plusIcon,
+    slashCircleIcon,
+} from '../icons/index.ts'
 import { BaseElement } from '../internal/base-element.ts'
-import { CANTON_SCOPES, isCantonScope } from '../logic/scopes.ts'
+import {
+    CANTON_SCOPES,
+    isCantonScope,
+    type ScopeStatus,
+} from '../logic/scopes.ts'
 
-/** Read-only list of Ledger API access token scopes requested by a dApp. Scopes recognized by Canton explain what they allow in a tooltip */
+const STATUSES = {
+    granted: { icon: checkIcon, label: 'Granted', color: 'text-success' },
+    added: { icon: plusIcon, label: 'Added', color: 'text-danger' },
+    missing: {
+        icon: minusIcon,
+        label: 'Missing',
+        color: 'text-warning-emphasis',
+    },
+    'not-enforced': {
+        icon: slashCircleIcon,
+        label: 'Not enforced',
+        color: 'text-body-secondary',
+    },
+} satisfies Record<ScopeStatus, unknown>
+
+/** Read-only list of Ledger API access token scopes. Scopes recognized by Canton explain what they allow in a tooltip */
 export
 @customElement('wg-scope-list')
 class WgScopeList extends BaseElement {
     @property({ type: Array }) accessor scopes: string[] = []
+    /** Shows the status of each scope that has one in front of it */
+    @property({ attribute: false }) accessor statuses: Partial<
+        Record<string, ScopeStatus>
+    > = {}
+    /** Shows the statuses without colors, for scopes whose effect is unknown */
+    @property({ type: Boolean }) accessor neutral = false
 
     static styles = [
         BaseElement.styles,
@@ -70,6 +101,14 @@ class WgScopeList extends BaseElement {
                 opacity: 1;
                 visibility: visible;
             }
+
+            .status {
+                display: inline-flex;
+                align-items: center;
+                gap: var(--wg-space-1);
+                min-width: 7.5rem;
+                font-family: var(--bs-body-font-family);
+            }
         `,
     ]
 
@@ -77,17 +116,36 @@ class WgScopeList extends BaseElement {
         if (!this.scopes.length) {
             return nothing
         }
+        const withStatuses = this.scopes.some((scope) => this.statuses[scope])
         return html`
-            <ul class="mb-0 font-monospace small text-break">
+            <ul
+                class="mb-0 font-monospace small text-break ${
+                    withStatuses ? 'list-unstyled' : ''
+                }"
+            >
                 ${this.scopes.map(
                     (scope, index) =>
                         html`<li>
-                            <span class="scope">${scope}</span
+                            ${this.renderStatus(scope)}<span class="scope"
+                                >${scope}</span
                             >${this.renderInfo(scope, index)}
                         </li>`
                 )}
             </ul>
         `
+    }
+
+    private renderStatus(scope: string) {
+        const status = this.statuses[scope]
+        if (!status) {
+            return nothing
+        }
+        const { icon, label, color } = STATUSES[status]
+        return html`<span
+            class="status ${this.neutral ? 'text-body-secondary' : color}"
+            ><span aria-hidden="true">${icon}</span
+            ><span class="status-label">${label}</span></span
+        > `
     }
 
     private renderInfo(scope: string, index: number) {
