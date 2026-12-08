@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import type {
+    AllocationRequestView,
+    AllocationSpecification,
+    AllocationView,
     HoldingView,
     TransferInstructionView,
 } from '@canton-network/core-token-standard'
@@ -38,6 +41,19 @@ export interface TransferChoiceParams {
     actors?: PartyId[] | undefined
 }
 
+/** Allocates a v1 transfer leg that `partyId` sends. */
+export interface CreateAllocationParams {
+    partyId: PartyId
+    allocationSpecification: AllocationSpecification
+}
+
+/** Withdraws a v1 allocation that `partyId` made. */
+export interface WithdrawAllocationParams {
+    partyId: PartyId
+    contractId: string
+    instrumentId: { admin: PartyId; id: string }
+}
+
 export interface ListHoldingsParams {
     partyId: PartyId
     includeLocked?: boolean
@@ -58,6 +74,10 @@ export interface TokenClient {
             accept(params: TransferChoiceParams): Promise<void>
             reject(params: TransferChoiceParams): Promise<void>
         }
+        allocation: {
+            create(params: CreateAllocationParams): Promise<void>
+            withdraw(params: WithdrawAllocationParams): Promise<void>
+        }
         v1: {
             utxos: {
                 list(
@@ -68,6 +88,16 @@ export interface TokenClient {
                 pending(
                     partyId: PartyId
                 ): Promise<PrettyContract<TransferInstructionView>[]>
+            }
+            allocation: {
+                pending(
+                    partyId: PartyId
+                ): Promise<PrettyContract<AllocationView>[]>
+                request: {
+                    pending(
+                        partyId: PartyId
+                    ): Promise<PrettyContract<AllocationRequestView>[]>
+                }
             }
         }
         v2: {

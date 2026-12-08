@@ -4,7 +4,9 @@
 import type { PartyId } from '@canton-network/core-types'
 import {
     transferActionVersion,
+    useCreateAllocation,
     useExerciseTransfer,
+    useWithdrawAllocation,
 } from '@canton-network/core-wallet-ui-components/react/token'
 import {
     AllocationActionDialogContent,
@@ -22,8 +24,6 @@ import type {
     TransferLegWithAllocation,
 } from '@components/types'
 import { useAllocationRequestV2Actions } from '@hooks/useAllocationRequestV2Actions'
-import { useCreateAllocation } from '@hooks/useCreateAllocation'
-import { useWithdrawAllocation } from '@hooks/useWithdrawAllocation'
 import { useWithdrawAllocationV2 } from '@hooks/useWithdrawAllocationV2'
 import { Dialog, DialogContent, Typography } from '@mui/material'
 import { useState } from 'react'

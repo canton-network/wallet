@@ -20,4 +20,15 @@ export const tokenQueryKeys = {
         forVersion: (partyId: string | undefined, version: 'v1' | 'v2') =>
             [...token, 'pendingTransfers', partyId, version] as const,
     },
+
+    // Each kind under the party, so one invalidation refreshes them all.
+    allocations: {
+        all: [...token, 'allocations'] as const,
+        forParty: (partyId: string | undefined) =>
+            [...token, 'allocations', partyId] as const,
+        forKind: (
+            partyId: string | undefined,
+            kind: 'v1Requests' | 'v1Allocations'
+        ) => [...token, 'allocations', partyId, kind] as const,
+    },
 }

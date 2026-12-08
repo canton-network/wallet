@@ -17,7 +17,7 @@ import type { TransactionSubmitter } from '../controllers/user/transactions.ts'
 import type { RegistryStore } from '../store/registries.ts'
 import { createTestWalletStore } from '../store/test-store.ts'
 import type { TokenSdk, TokenSdkConfig } from './sdk.ts'
-import { createTokenService } from './service.ts'
+import { createTokenService, type TokenService } from './service.ts'
 
 const networkId = 'canton:localnet'
 const context: SignedInContext = {
@@ -65,6 +65,12 @@ function fakeSdk(transferVersions = ['v1', 'v2']) {
             v1: {
                 utxos: { list: vi.fn(async () => [{ contractId: 'v1' }]) },
                 transfer: transfer(),
+                allocation: {
+                    pending: vi.fn(async () => []),
+                    request: { pending: vi.fn(async () => []) },
+                    instruction: { create: vi.fn(async () => command()) },
+                    withdraw: vi.fn(async () => command()),
+                },
             },
             v2: {
                 utxos: { list: vi.fn(async () => [{ contractId: 'v2' }]) },
@@ -73,6 +79,25 @@ function fakeSdk(transferVersions = ['v1', 'v2']) {
         },
     }
 }
+
+const allocationSpecification = (sender: string) => ({
+    settlement: {
+        executor: 'venue::1220',
+        settlementRef: { id: 'trade-1', cid: null },
+        requestedAt: '2026-01-01T00:00:00.000Z',
+        allocateBefore: '2026-01-02T00:00:00.000Z',
+        settleBefore: '2026-01-03T00:00:00.000Z',
+        meta: { values: {} },
+    },
+    transferLegId: 'leg-1',
+    transferLeg: {
+        sender,
+        receiver: 'bob::1220',
+        amount: '5',
+        instrumentId: amulet,
+        meta: { values: {} },
+    },
+})
 
 const transferParams = {
     sender: wallet.partyId,
@@ -201,6 +226,12 @@ describe('createTokenService', () => {
         ).rejects.toThrow('Party mallory::1220 does not belong to user')
         await expect(
             tokenService.token.v2.utxos.list({ partyId: 'mallory::1220' })
+        ).rejects.toThrow('does not belong to user')
+        await expect(
+            tokenService.token.v1.allocation.pending('mallory::1220')
+        ).rejects.toThrow('does not belong to user')
+        await expect(
+            tokenService.token.v1.allocation.request.pending('mallory::1220')
         ).rejects.toThrow('does not belong to user')
         expect(createSdk).not.toHaveBeenCalled()
     })
@@ -1001,5 +1032,150 @@ describe('createTokenService', () => {
                 expect(execute).toHaveBeenCalledTimes(2)
             }
         )
+    })
+
+    describe('allocations', () => {
+        it('refuses a leg that the party doesn’t send', async () => {
+            const tokenService = await signedIn()
+
+            const error: unknown = await tokenService.token.allocation
+                .create({
+                    partyId: wallet.partyId,
+                    allocationSpecification:
+                        allocationSpecification('bob::1220'),
+                })
+                .catch((cause: unknown) => cause)
+
+            expect(isNotSubmitted(error)).toBe(true)
+            expect(
+                sdk.token.v1.allocation.instruction.create
+            ).not.toHaveBeenCalled()
+            expect(prepare).not.toHaveBeenCalled()
+        })
+
+        it.each([
+            [
+                'an unowned party naming itself the sender',
+                (service: TokenService) =>
+                    service.token.allocation.create({
+                        partyId: 'mallory::1220',
+                        allocationSpecification:
+                            allocationSpecification('mallory::1220'),
+                    }),
+            ],
+            [
+                'an instrument not in the registries',
+                (service: TokenService) =>
+                    service.token.allocation.create({
+                        partyId: wallet.partyId,
+                        allocationSpecification: {
+                            ...allocationSpecification(wallet.partyId),
+                            transferLeg: {
+                                ...allocationSpecification(wallet.partyId)
+                                    .transferLeg,
+                                instrumentId: {
+                                    admin: 'dso::1220',
+                                    id: 'Gold',
+                                },
+                            },
+                        },
+                    }),
+            ],
+            [
+                'a null specification',
+                (service: TokenService) =>
+                    service.token.allocation.create({
+                        partyId: wallet.partyId,
+                        allocationSpecification: null as never,
+                    }),
+            ],
+            [
+                'a withdrawal without an instrumentId',
+                (service: TokenService) =>
+                    service.token.allocation.withdraw({
+                        partyId: wallet.partyId,
+                        contractId: 'allocation-1',
+                    } as never),
+            ],
+            [
+                'an allocation without parameters',
+                (service: TokenService) =>
+                    service.token.allocation.create(undefined as never),
+            ],
+            [
+                'a withdrawal with null parameters',
+                (service: TokenService) =>
+                    service.token.allocation.withdraw(null as never),
+            ],
+            [
+                'a transfer choice with null parameters',
+                (service: TokenService) =>
+                    service.token.transfer.accept(null as never),
+            ],
+        ])('refuses %s before preparing', async (_, call) => {
+            const tokenService = await signedIn()
+
+            const error: unknown = await call(tokenService).catch(
+                (cause: unknown) => cause
+            )
+
+            expect(isNotSubmitted(error)).toBe(true)
+            expect(prepare).not.toHaveBeenCalled()
+        })
+
+        it('tells a signed allocation whose outcome is unknown from a failed one', async () => {
+            const tokenService = await signedIn()
+            const create = () =>
+                tokenService.token.allocation
+                    .create({
+                        partyId: wallet.partyId,
+                        allocationSpecification: allocationSpecification(
+                            wallet.partyId
+                        ),
+                    })
+                    .catch((cause: unknown) => cause)
+
+            sign.mockRejectedValueOnce(new Error('signer unavailable'))
+            const notSigned = await create()
+            expect(notSigned).toMatchObject({ data: NOT_SUBMITTED })
+            expect(isNotSubmitted(notSigned)).toBe(true)
+
+            execute.mockRejectedValueOnce(new Error('connection lost'))
+            const unknown = await create()
+            expect(unknown).toMatchObject({ code: errorCodes.rpc.internal })
+            expect(isNotSubmitted(unknown)).toBe(false)
+        })
+
+        it('sends create and withdraw to their own SDK call', async () => {
+            const tokenService = await signedIn()
+            const spec = allocationSpecification(wallet.partyId)
+            const asset = expect.objectContaining({ ...amulet, registryUrl })
+
+            await tokenService.token.allocation.create({
+                partyId: wallet.partyId,
+                allocationSpecification: spec,
+            })
+            expect(
+                sdk.token.v1.allocation.instruction.create
+            ).toHaveBeenCalledWith({
+                allocationSpecification: spec,
+                asset,
+            })
+            expect(sdk.token.v1.allocation.withdraw).not.toHaveBeenCalled()
+
+            await tokenService.token.allocation.withdraw({
+                partyId: wallet.partyId,
+                contractId: 'allocation-1',
+                instrumentId: amulet,
+            })
+            expect(sdk.token.v1.allocation.withdraw).toHaveBeenCalledWith({
+                allocationCid: 'allocation-1',
+                asset,
+            })
+            expect(
+                sdk.token.v1.allocation.instruction.create
+            ).toHaveBeenCalledTimes(1)
+            expect(execute).toHaveBeenCalledTimes(2)
+        })
     })
 })

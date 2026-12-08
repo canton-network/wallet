@@ -4,11 +4,13 @@
 import type { PartyId } from '@canton-network/core-types'
 import {
     resolveTransferVersion,
+    type RegistryInstrumentsByAdmin,
     type TokenClient,
     type TransferChoiceParams,
 } from '@canton-network/core-wallet-ui-components/react/token'
 import type { PreparedCommand } from '@canton-network/wallet-sdk'
 import { submitViaProvider } from '@lib/submit'
+import { resolveAllocationAsset } from '@utils/allocation'
 
 import { fetchRegistryInstruments } from '../hooks/useInstruments.ts'
 import type { ReadyWalletSdk } from '../hooks/useWalletSdk.ts'
@@ -23,11 +25,13 @@ export function createPortfolioTokenClient({
     sdk,
     registryUrls,
     reachableRegistryUrls,
+    instruments,
     onSubmitted,
 }: {
     sdk: ReadyWalletSdk
     registryUrls: ReadonlyMap<PartyId, string>
     reachableRegistryUrls: ReadonlyMap<PartyId, string>
+    instruments: RegistryInstrumentsByAdmin
     /** After a transaction the client sent succeeds. */
     onSubmitted: () => void
 }): TokenClient {
@@ -46,6 +50,14 @@ export function createPortfolioTokenClient({
         }
         return registryUrl
     }
+
+    const allocationAsset = (instrumentId: { admin: PartyId; id: string }) =>
+        resolveAllocationAsset({
+            instrumentId,
+            instruments,
+            registryUrls,
+            reachableRegistryUrls,
+        })
 
     const exercise =
         (choice: TransferChoice) =>
@@ -109,11 +121,41 @@ export function createPortfolioTokenClient({
                 reject: exercise('reject'),
                 withdraw: exercise('withdraw'),
             },
+            allocation: {
+                async create({ partyId, allocationSpecification }) {
+                    const asset = allocationAsset(
+                        allocationSpecification.transferLeg.instrumentId
+                    )
+                    const preparedCommand =
+                        await sdk.token.v1.allocation.instruction.create({
+                            allocationSpecification,
+                            asset,
+                        })
+                    await submit(preparedCommand, partyId)
+                },
+                async withdraw({ partyId, contractId, instrumentId }) {
+                    const asset = allocationAsset(instrumentId)
+                    const preparedCommand =
+                        await sdk.token.v1.allocation.withdraw({
+                            allocationCid: contractId,
+                            asset,
+                        })
+                    await submit(preparedCommand, partyId)
+                },
+            },
             v1: {
                 utxos: { list: (params) => sdk.token.v1.utxos.list(params) },
                 transfer: {
                     pending: (partyId) =>
                         sdk.token.v1.transfer.pending(partyId),
+                },
+                allocation: {
+                    pending: (partyId) =>
+                        sdk.token.v1.allocation.pending(partyId),
+                    request: {
+                        pending: (partyId) =>
+                            sdk.token.v1.allocation.request.pending(partyId),
+                    },
                 },
             },
             v2: {

@@ -3,9 +3,8 @@
 
 import type { PartyId } from '@canton-network/core-types'
 import {
-    getInstrumentKey,
+    getInsufficientLegIds,
     useAggregatedHoldings,
-    type AggregatedHolding,
 } from '@canton-network/core-wallet-ui-components/react/token'
 import { CopyableIdentifier } from '@components/copyable-identifier'
 import { DateTimeText } from '@components/date-time-text'
@@ -38,7 +37,6 @@ import {
     netAmounts,
     type InstrumentAmount,
 } from '@utils/v2-allocation-items'
-import { Decimal } from 'decimal.js'
 import { useMemo, useState, type ReactNode } from 'react'
 
 import { LegList, LockedAmounts } from './allocation-v2-dialog-parts.tsx'
@@ -324,7 +322,11 @@ export function AllocationActionDialogContent({
         () =>
             isHoldingsLoading
                 ? new Set<string>()
-                : getInsufficientLegIds(item, availableHoldings),
+                : getInsufficientLegIds(
+                      item.currentPartyId,
+                      item.transferLegs,
+                      availableHoldings
+                  ),
         [availableHoldings, isHoldingsLoading, item]
     )
     const allLegsExpanded = expandedLegIds.size === item.transferLegs.length
@@ -789,33 +791,6 @@ function SubtleChip({ label }: { label: string }) {
             }}
         />
     )
-}
-
-function getInsufficientLegIds(
-    item: AllocationActionItem,
-    availableHoldings: AggregatedHolding[]
-) {
-    return item.transferLegs.reduce((insufficientLegIds, leg) => {
-        if (
-            !isSenderOfLeg(item.currentPartyId, leg) ||
-            leg.allocations.length
-        ) {
-            return insufficientLegIds
-        }
-
-        const availableAmount =
-            availableHoldings.find(
-                (holding) =>
-                    getInstrumentKey(holding.instrumentId) ===
-                    getInstrumentKey(leg.transferLeg.instrumentId)
-            )?.availableAmount ?? '0'
-
-        if (new Decimal(availableAmount).lt(leg.transferLeg.amount)) {
-            insufficientLegIds.add(leg.transferLegId)
-        }
-
-        return insufficientLegIds
-    }, new Set<string>())
 }
 
 function getAmountColor(isSender: boolean, isReceiver: boolean) {

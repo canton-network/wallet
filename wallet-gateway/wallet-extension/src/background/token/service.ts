@@ -2,6 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { rpcErrors } from '@canton-network/core-rpc-errors'
+import type {
+    AllocationRequestView,
+    AllocationView,
+} from '@canton-network/core-token-standard'
+import type { PrettyContract } from '@canton-network/core-tx-parser'
 import type { PartyId } from '@canton-network/core-types'
 import type { AuthContext } from '@canton-network/core-wallet-auth'
 import {
@@ -11,11 +16,13 @@ import {
     type Transaction,
 } from '@canton-network/core-wallet-store'
 import {
+    type CreateAllocationParams,
     type CreateTransferParams,
     normalizeRegistryUrl,
     type RegistryInstrument,
     resolveTransferVersion,
     type TransferChoiceParams,
+    type WithdrawAllocationParams,
 } from '@canton-network/core-wallet-ui-components/react/token'
 import type { AssetBody, PreparedCommand } from '@canton-network/wallet-sdk'
 import { storage } from 'wxt/utils/storage'
@@ -153,12 +160,31 @@ export type TokenService = {
             accept(params: TransferChoiceParams): Promise<void>
             reject(params: TransferChoiceParams): Promise<void>
         }
+        /**
+         * v1 allocations. Each write prepares, signs and executes in one
+         * call, with the transfer choices' errors.
+         */
+        allocation: {
+            /** Only for a leg that `partyId` sends. */
+            create(params: CreateAllocationParams): Promise<void>
+            withdraw(params: WithdrawAllocationParams): Promise<void>
+        }
         v1: {
             utxos: {
                 list(params: ListHoldingsParams): Promise<Holdings<'v1'>>
             }
             transfer: {
                 pending(partyId: PartyId): Promise<PendingTransfers<'v1'>>
+            }
+            allocation: {
+                pending(
+                    partyId: PartyId
+                ): Promise<PrettyContract<AllocationView>[]>
+                request: {
+                    pending(
+                        partyId: PartyId
+                    ): Promise<PrettyContract<AllocationRequestView>[]>
+                }
             }
         }
         v2: {
@@ -308,6 +334,17 @@ async function beforeSigning<T>(step: () => Promise<T>): Promise<T> {
     } catch (cause) {
         throw notSubmittedError(toError(cause).message)
     }
+}
+
+/**
+ * Messaging doesn't check types: refuses a call without its parameters
+ * before they are read.
+ */
+function paramsOf<T extends object>(params: T | null | undefined): T {
+    if (typeof params !== 'object' || params === null) {
+        throw notSubmittedError('The request has no parameters')
+    }
+    return params
 }
 
 export function createTokenService({
@@ -854,36 +891,64 @@ export function createTokenService({
         }
     }
 
+    /**
+     * Builds a command for `instrumentId` as `partyId`, then prepares, signs
+     * and executes it.
+     */
+    async function write(
+        partyId: PartyId,
+        instrumentId: CreateTransferParams['instrumentId'],
+        build: (sdk: TokenSdk, asset: AssetBody) => Promise<PreparedCommand>
+    ): Promise<void> {
+        const [writer, transactionId] = await beforeSigning(async () => {
+            const writer = await writerFor(partyId)
+            const sdk = await sdkOn(writer.network, writer.context)
+            const command = await build(sdk, await findAsset(sdk, instrumentId))
+            return [
+                writer,
+                await prepareCommand(writer, partyId, command),
+            ] as const
+        })
+        await signAndExecute(writer, transactionId)
+    }
+
     const exercise =
         (choice: 'accept' | 'reject' | 'withdraw') =>
-        async ({
-            partyId,
-            contractId,
-            instrumentId,
-            version,
-        }: TransferChoiceParams): Promise<void> => {
-            const [writer, transactionId] = await beforeSigning(async () => {
-                const writer = await writerFor(partyId)
-                const sdk = await sdkOn(writer.network, writer.context)
-                const { registryUrl } = await findAsset(sdk, instrumentId)
-                const command =
-                    version === 'v2'
-                        ? await sdk.token.v2.transfer[choice](
-                              contractId,
-                              [partyId],
-                              registryUrl
-                          )
-                        : await sdk.token.v1.transfer[choice]({
-                              transferInstructionCid: contractId,
-                              registryUrl,
-                          })
-                return [
-                    writer,
-                    await prepareCommand(writer, partyId, command),
-                ] as const
-            })
-            await signAndExecute(writer, transactionId)
+        async (params: TransferChoiceParams): Promise<void> => {
+            const { partyId, contractId, instrumentId, version } =
+                paramsOf(params)
+            await write(partyId, instrumentId, (sdk, { registryUrl }) =>
+                version === 'v2'
+                    ? sdk.token.v2.transfer[choice](
+                          contractId,
+                          [partyId],
+                          registryUrl
+                      )
+                    : sdk.token.v1.transfer[choice]({
+                          transferInstructionCid: contractId,
+                          registryUrl,
+                      })
+            )
         }
+
+    async function createAllocation(
+        params: CreateAllocationParams
+    ): Promise<void> {
+        const { partyId, allocationSpecification } = paramsOf(params)
+        // Messaging doesn't check types.
+        const leg = allocationSpecification?.transferLeg
+        if (typeof partyId !== 'string' || leg?.sender !== partyId) {
+            throw notSubmittedError(
+                `Party ${String(partyId)} doesn't send this transfer leg`
+            )
+        }
+        await write(partyId, leg.instrumentId, (sdk, asset) =>
+            sdk.token.v1.allocation.instruction.create({
+                allocationSpecification,
+                asset,
+            })
+        )
+    }
 
     return {
         token: {
@@ -927,6 +992,19 @@ export function createTokenService({
                 accept: exercise('accept'),
                 reject: exercise('reject'),
             },
+            allocation: {
+                create: createAllocation,
+                async withdraw(params) {
+                    const { partyId, contractId, instrumentId } =
+                        paramsOf(params)
+                    await write(partyId, instrumentId, (sdk, asset) =>
+                        sdk.token.v1.allocation.withdraw({
+                            allocationCid: contractId,
+                            asset,
+                        })
+                    )
+                },
+            },
             v1: {
                 utxos: {
                     async list(params) {
@@ -938,6 +1016,20 @@ export function createTokenService({
                     async pending(partyId) {
                         const sdk = await sdkForParty(partyId)
                         return sdk.token.v1.transfer.pending(partyId)
+                    },
+                },
+                allocation: {
+                    async pending(partyId) {
+                        const sdk = await sdkForParty(partyId)
+                        return sdk.token.v1.allocation.pending(partyId)
+                    },
+                    request: {
+                        async pending(partyId) {
+                            const sdk = await sdkForParty(partyId)
+                            return sdk.token.v1.allocation.request.pending(
+                                partyId
+                            )
+                        },
                     },
                 },
             },
