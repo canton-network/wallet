@@ -10,28 +10,35 @@ export interface RegistryConfig {
     synchronizerId: string
     operator: {
         party: string
-        keys: ReturnType<SDKInterface['keys']['generate']>
+        keys: Awaited<ReturnType<SDKInterface['keys']['generate']>>
     }
     port: number
     logger: Console
 }
 
-const createDefaultConfig = (): RegistryConfig => ({
+const createDefaultConfig = async (): Promise<RegistryConfig> => ({
     sdk: defaultSdk,
     synchronizerId: '',
     operator: {
         party: '',
-        keys: defaultSdk.keys.generate(),
+        keys: await defaultSdk.keys.generate({ algorithm: 'ed25519' }),
     },
     port: 0,
     logger: console,
 })
 
-export const defaultConfig: RegistryConfig = createDefaultConfig()
+export const defaultConfig: RegistryConfig = await createDefaultConfig()
 
+const copyConfig = (config: RegistryConfig): RegistryConfig => ({
+    ...config,
+    operator: { ...config.operator },
+})
 export class RegistryState implements RegistryConfig {
-    protected constructor(private config: Partial<RegistryConfig>) {
-        Object.assign(this, createDefaultConfig(), config)
+    protected constructor(
+        defaults: RegistryConfig,
+        private config: Partial<RegistryConfig>
+    ) {
+        Object.assign(this, defaults, config)
     }
     sdk!: RegistryConfig['sdk']
     synchronizerId!: RegistryConfig['synchronizerId']
@@ -47,7 +54,7 @@ export class RegistryState implements RegistryConfig {
     }
 
     public static async instantiate(config: Partial<RegistryConfig>) {
-        this._instance = new RegistryState(config)
+        this._instance = new RegistryState(await createDefaultConfig(), config)
         if (!config.operator?.party) {
             const result = await this._instance.sdk.party.external
                 .create(this._instance.operator.keys.publicKey, {
@@ -61,6 +68,6 @@ export class RegistryState implements RegistryConfig {
     }
 
     public reset() {
-        Object.assign(this, createDefaultConfig())
+        Object.assign(this, copyConfig(defaultConfig))
     }
 }
