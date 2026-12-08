@@ -12,10 +12,11 @@ import { describe, it, expect } from 'vitest'
 
 import { KeysNamespace } from './index.ts'
 
-/* oxlint-disable typescript/no-deprecated */
 describe('Keys namespace', () => {
     it('should generate a valid keypair to sign transactions with', () => {
         const keys = new KeysNamespace()
+        // disable for testing backwards compatibility
+        // oxlint-disable-next-line typescript/no-deprecated
         const keyPair = keys.generate()
 
         const messageToSign = 'EiAbC9+Qc4sRfwZLpRB7+ZtCgLHYiIhiENMoM6DsFhcFHQ=='
@@ -66,6 +67,8 @@ describe('Keys namespace', () => {
     it('should generate ed25519 keys by default', async () => {
         const keys = new KeysNamespace()
 
+        // disable for testing backwards compatibility
+        // oxlint-disable-next-line typescript/no-deprecated
         expect(base64ToBytes(keys.generate().publicKey)).toHaveLength(32)
         expect(
             base64ToBytes(

@@ -22,7 +22,7 @@ export class KeysNamespace {
      * @returns A Promise resolving to a base64-encoded public/private key pair.
      */
     public generate(
-        options?: { algorithm?: SigningAlgorithm } & MlDsaOptions
+        options: { algorithm?: SigningAlgorithm } & MlDsaOptions
     ): Promise<KeyPair>
 
     /**
