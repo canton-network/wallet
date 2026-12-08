@@ -32,7 +32,7 @@ import type { TrafficAccountNamespace } from '../namespace.ts'
 /**
  * The interface whose `TrafficCreditReporter_PublishCredit` exercises this scan
  * reads, by package *name*: its id is package-name qualified, e.g.
- * `#canton-traffic-credit:Canton.Api.Traffic.CreditV1:TrafficCreditReporter`. An
+ * `#canton-api-traffic-credit-v1:Canton.Api.Traffic.CreditV1:TrafficCreditReporter`. An
  * exercised event carries this as its `interfaceId`, so matching on it keeps
  * this working across the package upgrades that change the id but not the name.
  */
@@ -280,7 +280,7 @@ export class TrafficScan {
         // qualified (e.g.
         // `<pkgid>:Canton.Api.Traffic.CreditV1:TrafficCreditReporter`), while the
         // generated companion's id is package-*name* qualified
-        // (`#canton-traffic-credit:...`); comparing the `Module:Entity` part
+        // (`#canton-api-traffic-credit-v1:...`); comparing the `Module:Entity` part
         // keeps the match working across both forms and across the package
         // upgrades that change the id but not the name.
         if (
