@@ -742,7 +742,7 @@ export class WalletGateway {
     ): Promise<void> {
         const clientId = credentials?.clientId
         if (clientId !== undefined) {
-            const clientIdInput = page.getByLabel('Client ID')
+            const clientIdInput = page.getByLabel('Client ID', { exact: true })
             await expect(
                 clientIdInput,
                 'Client ID was provided but the login form has no Client ID input'
@@ -752,7 +752,9 @@ export class WalletGateway {
 
         const clientSecret = credentials?.clientSecret
         if (clientSecret !== undefined) {
-            const clientSecretInput = page.getByLabel('Client Secret')
+            const clientSecretInput = page.getByLabel('Client Secret', {
+                exact: true,
+            })
             await expect(
                 clientSecretInput,
                 'Client Secret was provided but the login form has no Client Secret input'
