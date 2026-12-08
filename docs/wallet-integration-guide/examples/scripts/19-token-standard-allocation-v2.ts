@@ -87,7 +87,7 @@ const bobSendAmount = 20
 
 const allocatedParties = await Promise.all(
     ['v2-04-alice', 'v2-04-bob', 'v2-04-venue'].map(async (partyHint) => {
-        const partyKeys = basicSdk.keys.generate()
+        const partyKeys = await basicSdk.keys.generate({ algorithm: 'ed25519' })
         const party = await basicSdk.party.external
             .create(partyKeys.publicKey, {
                 partyHint,
@@ -108,7 +108,7 @@ const allocatedParties = await Promise.all(
     })
 )
 
-const adminKeys = basicSdk.keys.generate()
+const adminKeys = await basicSdk.keys.generate({ algorithm: 'ed25519' })
 const admin = await basicSdk.party.external
     .create(adminKeys.publicKey, {
         partyHint: 'admin',

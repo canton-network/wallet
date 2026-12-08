@@ -34,8 +34,7 @@ offlineLogger.info(
     '===================== OFFLINE CREATED KEYS SENDER ====================='
 )
 
-const keyPairSender = offlineSdk.keys.generate()
-
+const keyPairSender = await offlineSdk.keys.generate({ algorithm: 'ed25519' })
 onlineLogger.info(
     '===================== ONLINE CREATED TOPOLOGY TRANSACTIONS SENDER ====================='
 )
@@ -86,8 +85,7 @@ offlineLogger.info(
     '===================== OFFLINE GENERATE KEYS RECEIVER ====================='
 )
 
-const keyPairReceiver = offlineSdk.keys.generate()
-
+const keyPairReceiver = await offlineSdk.keys.generate({ algorithm: 'ed25519' })
 offlineLogger.info('Created sender keyPair')
 
 onlineLogger.info(

@@ -109,7 +109,9 @@ async function beforeEachSetup() {
 
     // ========= Setup Existing Party 1 =========
 
-    global.EXISTING_PARTY_1_KEYS = sdk.keys.generate()
+    global.EXISTING_PARTY_1_KEYS = await sdk.keys.generate({
+        algorithm: 'ed25519',
+    })
     global.EXISTING_PARTY_1 = (
         await sdk.party.external
             .create(global.EXISTING_PARTY_1_KEYS.publicKey, {})
@@ -118,7 +120,9 @@ async function beforeEachSetup() {
     ).partyId
 
     // ========= Setup Existing Party 2 =========
-    global.EXISTING_PARTY_2_KEYS = sdk.keys.generate()
+    global.EXISTING_PARTY_2_KEYS = await sdk.keys.generate({
+        algorithm: 'ed25519',
+    })
     global.EXISTING_PARTY_2 = (
         await sdk.party.external
             .create(global.EXISTING_PARTY_2_KEYS.publicKey, {})
@@ -163,7 +167,9 @@ async function beforeEachSetup() {
     // ========= Setup Validator Operator Party =========
 
     // ========= Setup Existing Party with Preapproval =========
-    global.EXISTING_PARTY_WITH_PREAPPROVAL_KEYS = sdk.keys.generate()
+    global.EXISTING_PARTY_WITH_PREAPPROVAL_KEYS = await sdk.keys.generate({
+        algorithm: 'ed25519',
+    })
     global.EXISTING_PARTY_WITH_PREAPPROVAL = (
         await sdk.party.external
             .create(global.EXISTING_PARTY_WITH_PREAPPROVAL_KEYS.publicKey, {})

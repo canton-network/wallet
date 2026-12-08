@@ -22,8 +22,7 @@ const sdk = await SDK.create({
     amulet: AMULET_NAMESPACE_CONFIG,
 })
 
-const senderKeys = sdk.keys.generate()
-
+const senderKeys = await sdk.keys.generate({ algorithm: 'ed25519' })
 const sender = await sdk.party.external
     .create(senderKeys.publicKey, {
         partyHint: 'v1-02-alice',
@@ -31,8 +30,7 @@ const sender = await sdk.party.external
     .sign(senderKeys.privateKey)
     .execute()
 
-const receiverKeys = sdk.keys.generate()
-
+const receiverKeys = await sdk.keys.generate({ algorithm: 'ed25519' })
 const receiver = await sdk.party.external
     .create(receiverKeys.publicKey, {
         partyHint: 'v1-02-bob',

@@ -49,8 +49,7 @@ await sdk.ledger.dar.upload(
 
 logger.info(`DAR ${PATH_TO_DAR_IN_LOCALNET} successfully uploaded`)
 
-const aliceKeys = sdk.keys.generate()
-
+const aliceKeys = await sdk.keys.generate({ algorithm: 'ed25519' })
 const alice = await sdk.party.external
     .create(aliceKeys.publicKey, {
         partyHint: 'v1-08-alice',

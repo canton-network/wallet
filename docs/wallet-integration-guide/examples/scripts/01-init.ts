@@ -22,8 +22,7 @@ const sdk = await SDK.create({
     amulet: AMULET_NAMESPACE_CONFIG,
 })
 
-const senderKeys = sdk.keys.generate()
-
+const senderKeys = await sdk.keys.generate({ algorithm: 'ed25519' })
 const sender = await sdk.party.external
     .create(senderKeys.publicKey, {
         partyHint: 'v1-01-alice',
@@ -38,8 +37,7 @@ logger.info({ sender, senderFingerprint }, 'Sender party representation:')
 if (sender.publicKeyFingerprint !== senderFingerprint)
     throw Error('Inconsistent fingerprints')
 
-const receiverKeys = sdk.keys.generate()
-
+const receiverKeys = await sdk.keys.generate({ algorithm: 'ed25519' })
 const receiverPartyCreation = sdk.party.external.create(
     receiverKeys.publicKey,
     {

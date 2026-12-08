@@ -21,8 +21,7 @@ const sdk = await SDK.create({
 
 await sdk.amulet.tapInternal('1000')
 
-const aliceKeys = sdk.keys.generate()
-
+const aliceKeys = await sdk.keys.generate({ algorithm: 'ed25519' })
 const alice = await sdk.party.external
     .create(aliceKeys.publicKey, {
         partyHint: 'v1-05-alice',
@@ -44,8 +43,7 @@ await sdk.ledger
     .sign(aliceKeys.privateKey)
     .execute({ partyId: alice.partyId })
 
-const bobKeys = sdk.keys.generate()
-
+const bobKeys = await sdk.keys.generate({ algorithm: 'ed25519' })
 const bob = await sdk.party.external
     .create(bobKeys.publicKey, {
         partyHint: 'v1-05-bob',

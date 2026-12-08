@@ -16,8 +16,7 @@ const sdk = await SDK.create({
     token: TOKEN_NAMESPACE_CONFIG,
     amulet: AMULET_NAMESPACE_CONFIG,
 })
-const aliceKeys = sdk.keys.generate()
-
+const aliceKeys = await sdk.keys.generate({ algorithm: 'ed25519' })
 const alice = await sdk.party.external
     .create(aliceKeys.publicKey, {
         partyHint: 'v1-07-alice',
@@ -25,8 +24,7 @@ const alice = await sdk.party.external
     .sign(aliceKeys.privateKey)
     .execute()
 
-const bobKeys = sdk.keys.generate()
-
+const bobKeys = await sdk.keys.generate({ algorithm: 'ed25519' })
 const bob = await sdk.party.external
     .create(bobKeys.publicKey, {
         partyHint: 'v1-07-bob',

@@ -12,8 +12,7 @@ export default async function () {
     })
 
     //Online signing
-    const keys = sdk.keys.generate()
-
+    const keys = await sdk.keys.generate({ algorithm: 'ed25519' })
     await sdk.party.external
         .create(keys.publicKey, {
             partyHint: 'snippet-party-hint',
@@ -22,8 +21,7 @@ export default async function () {
         .execute()
 
     //offline signing where the keys are held externally
-    const offlineSigningKeys = sdk.keys.generate()
-
+    const offlineSigningKeys = await sdk.keys.generate({ algorithm: 'ed25519' })
     const receiverPartyCreation = sdk.party.external.create(
         offlineSigningKeys.publicKey,
         {
