@@ -3,7 +3,10 @@
 
 import {
     LoginConnectEvent,
+    ScopeReviewApproveEvent,
+    ScopeReviewDenyEvent,
     type WgLoginForm,
+    type WgScopeReview,
 } from '@canton-network/core-wallet-ui-components'
 import { fixture, waitUntil } from '@open-wc/testing-helpers'
 import { html } from 'lit'
@@ -44,14 +47,17 @@ const {
     showToast: vi.fn(),
 }))
 
-const defaultAccessToken =
+const makeAccessToken = (claims: Record<string, unknown> = {}) =>
     'eyJ0eXAiOiJKV1QiLCJraWQiOiJrZXlJZCIsImFsZyI6IlJTMjU2In0=.' +
     btoa(
         JSON.stringify({
             exp: Math.floor(Date.now() / 1000) + 3600,
+            ...claims,
         })
     ) +
     '.signature'
+
+const defaultAccessToken = makeAccessToken()
 
 vi.mock('../index.ts', () => ({
     redirectToIntendedOrDefault: mockRedirectToIntendedOrDefault,
@@ -200,11 +206,51 @@ describe('LoginUI', () => {
             if (method === 'startSelfIssuedLoginSession') {
                 return { sessionId: 'onboarding-session-1' }
             }
+            if (method === 'getLedgerScopesSupport') {
+                return { scopesSupport: 'unknown' }
+            }
             return undefined
         })
         el = await fixture<LoginUI>(componentFixture)
         await settleAuth(el, 'show-page')
     })
+
+    // Answers the token and scopes support requests, the rest as by default
+    function mockSelfSignedLogin(
+        accessToken: string,
+        scopesSupport: 'supported' | 'unsupported' | 'unknown'
+    ) {
+        const defaultRequest = mockRequest.getMockImplementation()!
+        mockRequest.mockImplementation(async (args) => {
+            if (args.method === 'selfSignedAccessToken') return { accessToken }
+            if (args.method === 'getLedgerScopesSupport') {
+                return { scopesSupport }
+            }
+            return defaultRequest(args)
+        })
+    }
+
+    async function withUrlQuery(query: string, test: () => Promise<void>) {
+        const originalUrl = window.location.href
+        window.history.replaceState(null, '', query)
+        try {
+            await test()
+        } finally {
+            window.history.replaceState(null, '', originalUrl)
+        }
+    }
+
+    async function connectedFixture(): Promise<LoginUI> {
+        const loginEl = await fixture<LoginUI>(componentFixture)
+        await settleAuth(loginEl, 'show-page')
+        await waitUntil(() => loginEl.networks.length === 1)
+        dispatchConnect(loginEl)
+        return loginEl
+    }
+
+    function getScopeReview(loginEl: LoginUI): WgScopeReview | null {
+        return loginEl.shadowRoot?.querySelector('wg-scope-review') ?? null
+    }
 
     afterEach(() => {
         // make sure toast is gone from DOM
@@ -398,6 +444,10 @@ describe('LoginUI', () => {
             '',
             '?scopes=ledger%3Aread&scopes=l%3Apkg%3A%23pkg-one'
         )
+        mockSelfSignedLogin(
+            makeAccessToken({ scope: 'ledger:read l:pkg:#pkg-one' }),
+            'supported'
+        )
         try {
             const scopedEl = await fixture<LoginUI>(componentFixture)
             await settleAuth(scopedEl, 'show-page')
@@ -411,6 +461,10 @@ describe('LoginUI', () => {
                 'network-secret'
             )
 
+            await waitUntil(() => getScopeReview(scopedEl))
+            getScopeReview(scopedEl)!.dispatchEvent(
+                new ScopeReviewApproveEvent()
+            )
             await waitUntil(
                 () => mockRedirectToIntendedOrDefault.mock.calls.length > 0
             )
@@ -428,6 +482,112 @@ describe('LoginUI', () => {
         } finally {
             window.history.replaceState(null, '', originalUrl)
         }
+    })
+
+    it("checks the network's scopes support with the issued token", async () => {
+        await waitUntil(() => el.networks.length === 1)
+
+        dispatchConnect(el)
+
+        await waitUntil(
+            () => mockRedirectToIntendedOrDefault.mock.calls.length > 0
+        )
+        expect(mockCreateUserClient).toHaveBeenCalledWith(defaultAccessToken)
+        expect(mockRequest).toHaveBeenCalledWith({
+            method: 'getLedgerScopesSupport',
+            params: { networkId: 'net-1' },
+        })
+    })
+
+    it("asks to approve the token's access before adding the session", async () => {
+        await withUrlQuery('?scopes=ledger%3Aread', async () => {
+            const accessToken = makeAccessToken({ scope: 'ledger:read' })
+            mockSelfSignedLogin(accessToken, 'unsupported')
+
+            const loginEl = await connectedFixture()
+
+            await waitUntil(() => getScopeReview(loginEl))
+            const review = getScopeReview(loginEl)!
+            expect(review.requestedScopes).toEqual(['ledger:read'])
+            expect(review.grantedScopes).toEqual(['ledger:read'])
+            expect(review.scopesSupport).toBe('unsupported')
+            expect(mockAccessTokenSet).not.toHaveBeenCalled()
+            expect(mockAddUserSession).not.toHaveBeenCalled()
+
+            review.dispatchEvent(new ScopeReviewApproveEvent())
+
+            await waitUntil(
+                () => mockRedirectToIntendedOrDefault.mock.calls.length > 0
+            )
+            expect(mockAccessTokenSet).toHaveBeenCalledWith(
+                accessToken,
+                expect.any(String)
+            )
+            expect(mockAddUserSession).toHaveBeenCalledWith(
+                accessToken,
+                'net-1'
+            )
+        })
+    })
+
+    it('asks to approve a token with exactly the requested scopes', async () => {
+        await withUrlQuery('?scopes=ledger%3Aread', async () => {
+            const accessToken = makeAccessToken({ scope: 'ledger:read' })
+            mockSelfSignedLogin(accessToken, 'supported')
+
+            const loginEl = await connectedFixture()
+
+            await waitUntil(() => getScopeReview(loginEl))
+            const review = getScopeReview(loginEl)!
+            expect(review.requestedScopes).toEqual(['ledger:read'])
+            expect(review.grantedScopes).toEqual(['ledger:read'])
+            expect(review.scopesSupport).toBe('supported')
+            expect(mockAccessTokenSet).not.toHaveBeenCalled()
+            expect(mockAddUserSession).not.toHaveBeenCalled()
+
+            review.dispatchEvent(new ScopeReviewApproveEvent())
+
+            await waitUntil(
+                () => mockRedirectToIntendedOrDefault.mock.calls.length > 0
+            )
+            expect(mockAddUserSession).toHaveBeenCalledWith(
+                accessToken,
+                'net-1'
+            )
+        })
+    })
+
+    it('drops the token when the user cancels the access review', async () => {
+        await withUrlQuery('?scopes=ledger%3Aread', async () => {
+            mockSelfSignedLogin(
+                makeAccessToken({ scope: 'ledger:read' }),
+                'unknown'
+            )
+
+            const loginEl = await connectedFixture()
+
+            await waitUntil(() => getScopeReview(loginEl))
+            getScopeReview(loginEl)!.dispatchEvent(new ScopeReviewDenyEvent())
+
+            await waitUntil(() => getLoginForm(loginEl))
+            expect(getLoginForm(loginEl)?.message).toBe(
+                'Connection cancelled. You can log in again.'
+            )
+            expect(getLoginForm(loginEl)?.messageType).toBe('info')
+            expect(mockAccessTokenSet).not.toHaveBeenCalled()
+            expect(mockAddUserSession).not.toHaveBeenCalled()
+            expect(mockRedirectToIntendedOrDefault).not.toHaveBeenCalled()
+        })
+    })
+
+    it('asks to approve full access on a ledger that enforces scopes', async () => {
+        mockSelfSignedLogin(defaultAccessToken, 'supported')
+
+        const loginEl = await connectedFixture()
+
+        await waitUntil(() => getScopeReview(loginEl))
+        expect(getScopeReview(loginEl)!.requestedScopes).toEqual([])
+        expect(mockAddUserSession).not.toHaveBeenCalled()
     })
 
     it('shows loading state while connecting', async () => {

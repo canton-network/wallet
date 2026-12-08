@@ -30,6 +30,7 @@ import { detectCurrentOrigin } from '../listeners.ts'
 import '../index.ts'
 import { setLocationHref } from '../navigation.ts'
 import { createUserClient } from '../rpc-client.ts'
+import { pendingScopeReview, type PendingScopeReview } from '../scope-review.ts'
 import { stateManager } from '../state-manager.ts'
 import { showToast } from '../utils.ts'
 
@@ -85,6 +86,12 @@ export class LoginUI extends BaseElement {
 
     @state()
     accessor origin = ''
+
+    @state()
+    accessor pendingReview: PendingScopeReview | undefined
+
+    @state()
+    accessor approving = false
 
     private readonly scopes = getScopesFromUrl()
     // The form stays hidden until it is known that the user isn't logged in
@@ -201,12 +208,23 @@ export class LoginUI extends BaseElement {
             }
 
             if (selectedIdp.type === 'self_signed') {
-                await this.selfSign(
+                const accessToken = await this.selfSign(
                     selectedNetwork.id,
                     clientId ?? '',
                     clientSecret ?? ''
                 )
-                await redirectToIntendedOrDefault()
+                const review = await pendingScopeReview({
+                    accessToken,
+                    networkId: selectedNetwork.id,
+                    requested: this.scopes,
+                    networkScope: selectedNetwork.scope,
+                })
+                if (review) {
+                    this.pendingReview = review
+                    this.connecting = false
+                    return
+                }
+                await this.completeLogin(accessToken, selectedNetwork.id)
                 return
             }
 
@@ -291,7 +309,7 @@ export class LoginUI extends BaseElement {
         networkId: string,
         clientId: string,
         clientSecret: string
-    ) {
+    ): Promise<string> {
         const currentOrigin = await detectCurrentOrigin()
         const userClient = await createUserClient(
             await stateManager.accessToken.get(currentOrigin)
@@ -305,7 +323,11 @@ export class LoginUI extends BaseElement {
                 ...(this.scopes.length > 0 && { scopes: this.scopes }),
             },
         })
+        return accessToken
+    }
 
+    private async completeLogin(accessToken: string, networkId: string) {
+        const currentOrigin = await detectCurrentOrigin()
         stateManager.expirationDate.set(
             jwtExpiresAt(accessToken).toISOString(),
             currentOrigin
@@ -313,9 +335,54 @@ export class LoginUI extends BaseElement {
         await stateManager.accessToken.set(accessToken, currentOrigin)
 
         await addUserSession(accessToken, networkId)
+        await redirectToIntendedOrDefault()
+    }
+
+    private async approveReview() {
+        const review = this.pendingReview
+        if (!review) return
+        this.approving = true
+        try {
+            await this.completeLogin(review.accessToken, review.networkId)
+        } catch (error) {
+            this.pendingReview = undefined
+            handleErrorToast(error)
+            await this.updateComplete
+            this._loginForm?.setMessage(
+                'Unable to connect. Please try again.',
+                'error'
+            )
+        } finally {
+            this.approving = false
+        }
+    }
+
+    // Nothing was stored yet, so dropping the token is enough
+    private async denyReview() {
+        this.pendingReview = undefined
+        await this.updateComplete
+        this._loginForm?.setMessage(
+            'Connection cancelled. You can log in again.',
+            'info'
+        )
     }
 
     protected render() {
+        if (this.pendingReview) {
+            const { requested, granted, networkScopes, scopesSupport } =
+                this.pendingReview
+            return html`<wg-scope-review
+                .origin=${this.origin}
+                .requestedScopes=${requested}
+                .grantedScopes=${granted}
+                .networkScopes=${networkScopes ?? []}
+                .scopesSupport=${scopesSupport}
+                .busy=${this.approving}
+                @scope-review-approve=${this.approveReview}
+                @scope-review-deny=${this.denyReview}
+            ></wg-scope-review>`
+        }
+
         if (this.connecting) {
             return html`<wg-loading-state
                 .text=${this.connectingMessage}
