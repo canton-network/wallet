@@ -3,10 +3,10 @@
 
 import { generateKeyPairSync } from 'crypto'
 
-import naclUtil from 'tweetnacl-util'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import * as mlDsa from './ml-dsa.ts'
+import { base64ToBytes, bytesToBase64 } from './utils.ts'
 
 const TX_HASH = 'iL6weD45T2EoaZutQpBjdKtkGX0mDbBbsM/utRi6OsI='
 
@@ -65,8 +65,8 @@ describe.each(implementations)('%s', (_name, load, available) => {
             const { publicKey, privateKey } =
                 await lib.createMlDsa65KeyPair(options)
 
-            expect(naclUtil.decodeBase64(publicKey)).toHaveLength(1974)
-            expect(naclUtil.decodeBase64(privateKey)).toHaveLength(32)
+            expect(base64ToBytes(publicKey)).toHaveLength(1974)
+            expect(base64ToBytes(privateKey)).toHaveLength(32)
         }
     )
 
@@ -91,7 +91,7 @@ describe.each(implementations)('%s', (_name, load, available) => {
                 options
             )
 
-            expect(naclUtil.decodeBase64(signature)).toHaveLength(3309)
+            expect(base64ToBytes(signature)).toHaveLength(3309)
             expect(
                 await lib.verifySignedTxHashMlDsa65(
                     TX_HASH,
@@ -201,7 +201,7 @@ describe('without WebCrypto support', () => {
         await expect(
             lib.signTransactionHashMlDsa65(
                 TX_HASH,
-                naclUtil.encodeBase64(new Uint8Array(4032))
+                bytesToBase64(new Uint8Array(4032))
             )
         ).rejects.toThrow(/32-byte seed/)
     })
