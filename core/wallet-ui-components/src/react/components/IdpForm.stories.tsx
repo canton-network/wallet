@@ -15,6 +15,7 @@ import {
 } from 'shadow-dom-testing-library'
 import { expect, fn, waitFor } from 'storybook/test'
 
+import { fillField } from '../__tests__/fields.ts'
 import { IdpForm } from './IdpForm.tsx'
 
 const oauthIdp: OauthIdp = {
@@ -267,17 +268,25 @@ export const Review: Story = {
         )
         await expect(args.onIdpFormCancel).toHaveBeenCalledOnce()
 
-        // Delete reports the identity provider as passed in, not the edited one
+        // Delete reports the identity provider as passed in, not the edited
+        // one, once its ID is typed
         await expect(
             await findByShadowRole(canvasElement, 'heading', {
                 name: 'Delete identity provider',
             })
         ).toBeInTheDocument()
-        await userEvent.click(
-            await findByShadowRole(canvasElement, 'button', {
-                name: 'Delete identity provider',
-            })
+        const deleteButton = await findByShadowRole(canvasElement, 'button', {
+            name: 'Delete identity provider',
+        })
+        await expect(deleteButton).toBeDisabled()
+        await fillField(
+            userEvent,
+            await findByShadowRole(canvasElement, 'textbox', {
+                name: 'Type review-idp to confirm.',
+            }),
+            'review-idp'
         )
+        await userEvent.click(deleteButton)
         await expect(args.onIdpFormDelete).toHaveBeenCalledOnce()
         await expect(args.onIdpFormDelete).toHaveBeenCalledWith(
             expect.objectContaining({ idp: oauthIdp })
@@ -301,6 +310,11 @@ export const DeleteBlockedByNetworks: Story = {
                 'Used by Main Net. Change or delete that network first.'
             )
         ).toBeInTheDocument()
+        await expect(
+            queryByShadowRole(canvasElement, 'textbox', {
+                name: 'Type review-idp to confirm.',
+            })
+        ).not.toBeInTheDocument()
     },
 }
 

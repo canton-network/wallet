@@ -127,7 +127,7 @@ export class UserUiReviewIdp extends BaseElement {
     }
 
     private async onDelete(e: IdpFormDeleteEvent) {
-        if (!confirm(`Delete identity provider "${e.idp.id}"?`)) return
+        // The form already made the user type the IdP ID to confirm
 
         try {
             const currentOrigin = await detectCurrentOrigin()

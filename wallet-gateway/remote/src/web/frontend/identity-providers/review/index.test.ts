@@ -63,10 +63,6 @@ describe('UserUiReviewIdp', () => {
         mockCreateUserClient.mockResolvedValue(createMockUserClient())
         mockIdpsPageFlow([idp])
         history.replaceState({}, '', '?id=idp-review')
-        vi.stubGlobal(
-            'confirm',
-            vi.fn(() => true)
-        )
         el = await fixture<UserUiReviewIdp>(componentFixture)
     })
 
@@ -102,7 +98,7 @@ describe('UserUiReviewIdp', () => {
         )
     })
 
-    it('calls removeIdp when delete is confirmed', async () => {
+    it('calls removeIdp when the form confirms the delete', async () => {
         await waitUntil(() => el.idp !== null)
 
         el.shadowRoot
@@ -210,19 +206,6 @@ describe('UserUiReviewIdp', () => {
         await waitUntil(() => handleErrorToast.mock.calls.length > 0)
 
         expect(handleErrorToast).toHaveBeenCalled()
-    })
-
-    it('does not delete when confirmation is declined', async () => {
-        await waitUntil(() => el.idp !== null)
-        vi.mocked(confirm).mockReturnValue(false)
-
-        el.shadowRoot
-            ?.querySelector('idp-form')
-            ?.dispatchEvent(new IdpFormDeleteEvent(idp))
-
-        expect(
-            mockRequest.mock.calls.some((c) => c[0]?.method === 'removeIdp')
-        ).toBe(false)
     })
 
     it('calls handleErrorToast when delete fails', async () => {

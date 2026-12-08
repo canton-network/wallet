@@ -17,6 +17,7 @@ import { chevronDownIcon } from '../icons/index.ts'
 import { BaseElement } from '../internal/base-element.ts'
 import { AuthEditor, type AuthEditorChangeEvent } from './auth-editor.ts'
 import './auth-editor.ts'
+import './delete-confirmation.ts'
 import './info-tip.ts'
 
 /** Docs pages that the info icons of the auth sections link to */
@@ -88,7 +89,6 @@ class NetworkForm extends BaseElement {
     accessor docsUrls!: NetworkFormDocsUrls
 
     @state() private accessor _error = ''
-    @state() private accessor deleteConfirmation = ''
 
     static styles = [
         BaseElement.styles,
@@ -174,56 +174,6 @@ class NetworkForm extends BaseElement {
                 font-size: var(--wg-font-size-base);
                 font-weight: var(--wg-font-weight-bold);
                 color: var(--wg-text);
-            }
-
-            .delete-section {
-                margin-top: var(--wg-space-8);
-                padding-top: var(--wg-space-6);
-                border-top: 1px solid var(--wg-border);
-            }
-
-            .delete-title {
-                margin: 0 0 var(--wg-space-2);
-                font-size: var(--wg-font-size-base);
-                font-weight: var(--wg-font-weight-bold);
-                color: var(--wg-text);
-            }
-
-            .delete-desc {
-                margin: 0 0 var(--wg-space-4);
-                font-size: var(--wg-font-size-sm);
-                color: var(--wg-text-secondary);
-            }
-
-            .btn-delete {
-                display: inline-flex;
-                align-items: center;
-                gap: var(--wg-space-1);
-                border: 1px solid var(--wg-error);
-                border-radius: var(--wg-radius-full);
-                background: transparent;
-                color: var(--wg-error);
-                font-size: var(--wg-font-size-sm);
-                font-weight: var(--wg-font-weight-semibold);
-                padding: 0.4rem 1rem;
-                cursor: pointer;
-                transition:
-                    background 0.2s ease,
-                    color 0.2s ease;
-            }
-
-            .btn-delete:hover:not(:disabled) {
-                background: rgba(var(--wg-error-rgb), 0.08);
-            }
-
-            .btn-delete:disabled {
-                opacity: 0.5;
-                cursor: not-allowed;
-            }
-
-            .delete-confirm {
-                max-width: 24rem;
-                margin-bottom: var(--wg-space-3);
             }
 
             .form-error {
@@ -536,53 +486,18 @@ class NetworkForm extends BaseElement {
                 ${
                     isReview
                         ? html`
-                              <div class="delete-section">
-                                  <h4 class="delete-title">Delete network</h4>
-                                  <p class="delete-desc">
-                                      Deleting this network also deletes the
-                                      parties and activity history that the
-                                      Wallet Gateway stores for it, for every
-                                      user. You can't undo this.
-                                  </p>
-                                  <label
-                                      class="delete-desc d-block"
-                                      for="delete-confirmation"
-                                      >Type <code>${this.network.id}</code> to
-                                      confirm.</label
-                                  >
-                                  <input
-                                      id="delete-confirmation"
-                                      class="form-control field-control delete-confirm"
-                                      autocomplete="off"
-                                      .value=${this.deleteConfirmation}
-                                      @input=${(e: InputEvent) => {
-                                          this.deleteConfirmation = (
-                                              e.target as HTMLInputElement
-                                          ).value
-                                      }}
-                                      @keydown=${(e: KeyboardEvent) => {
-                                          // Enter would submit, and save, the form
-                                          if (e.key === 'Enter')
-                                              e.preventDefault()
-                                      }}
-                                  />
-                                  <button
-                                      type="button"
-                                      class="btn-delete"
-                                      ?disabled=${
-                                          this.deleteConfirmation !==
-                                          this.network.id
-                                      }
-                                      @click=${() =>
-                                          this.dispatchEvent(
-                                              new NetworkDeleteEvent(
-                                                  this.network
-                                              )
-                                          )}
-                                  >
-                                      Delete Network
-                                  </button>
-                              </div>
+                              <wg-delete-confirmation
+                                  heading="Delete network"
+                                  description="Deleting this network also deletes the parties and activity history that the Wallet Gateway stores for it, for every user. You can't undo this."
+                                  .confirmValue=${this.network.id}
+                                  buttonLabel="Delete Network"
+                                  @delete-confirm=${(e: Event) => {
+                                      e.stopPropagation()
+                                      this.dispatchEvent(
+                                          new NetworkDeleteEvent(this.network)
+                                      )
+                                  }}
+                              ></wg-delete-confirmation>
 
                               <div class="form-actions">
                                   <button
