@@ -38,6 +38,7 @@
         "clean": "rm -rf dist"
     },
     "dependencies": {
+        "@noble/post-quantum": "catalog:",
         "tweetnacl": "catalog:",
         "tweetnacl-util": "catalog:",
         "zod": "catalog:"
