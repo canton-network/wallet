@@ -350,6 +350,7 @@ class IdpFormComponent extends BaseElement {
                     class="form-control field-control"
                     id="idp-id"
                     type="text"
+                    ?readonly=${this.mode === 'review'}
                     placeholder="Enter the identity provider ID"
                     .value=${this._draftId}
                     @input=${(event: Event) => {
@@ -358,7 +359,11 @@ class IdpFormComponent extends BaseElement {
                     required
                 />
                 <p class="field-help mb-0">
-                    A unique identifier for the identity provider
+                    ${
+                        this.mode === 'review'
+                            ? "A unique identifier for the identity provider. It can't be changed."
+                            : 'A unique identifier for the identity provider'
+                    }
                 </p>
             </div>
 

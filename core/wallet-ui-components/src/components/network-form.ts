@@ -317,6 +317,7 @@ class NetworkForm extends BaseElement {
                             class="form-control field-control"
                             type="text"
                             required
+                            ?readonly=${isReview}
                             .value=${this.network.id ?? ''}
                             @change=${(e: Event) => {
                                 this.network.id = (
@@ -325,7 +326,11 @@ class NetworkForm extends BaseElement {
                             }}
                         />
                         <p class="field-help mb-0">
-                            A unique identifier for the network
+                            ${
+                                isReview
+                                    ? "A unique identifier for the network. It can't be changed."
+                                    : 'A unique identifier for the network'
+                            }
                         </p>
                     </div>
 

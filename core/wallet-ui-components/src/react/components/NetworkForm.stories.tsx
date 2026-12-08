@@ -207,6 +207,11 @@ export const Review: Story = {
         await expect(await field(canvasElement, 'Network ID')).toHaveValue(
             'canton:devnet'
         )
+        // Saving adds or updates by ID, so a changed ID would save a copy or
+        // overwrite another network
+        await expect(await field(canvasElement, 'Network ID')).toHaveAttribute(
+            'readonly'
+        )
         await expect(
             await findByShadowRole(canvasElement, 'heading', {
                 name: 'Configure user auth',

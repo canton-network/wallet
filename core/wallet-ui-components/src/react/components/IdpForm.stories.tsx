@@ -225,6 +225,9 @@ export const Review: Story = {
         await expect(await field(canvasElement, /^ID/)).toHaveValue(
             'review-idp'
         )
+        await expect(await field(canvasElement, /^ID/)).toHaveAttribute(
+            'readonly'
+        )
         await expect(await typeSelect(canvasElement)).toHaveValue('oauth')
         await expect(await field(canvasElement, /^Issuer URL/)).toHaveValue(
             'https://old-issuer.example'
@@ -349,9 +352,12 @@ export const StartsOverWhenIdpChanges: Story = {
         )
     },
     play: async ({ canvasElement, userEvent }) => {
-        await userEvent.type(await field(canvasElement, /^ID/), '-edited')
-        await expect(await field(canvasElement, /^ID/)).toHaveValue(
-            'review-idp-edited'
+        await userEvent.type(
+            await field(canvasElement, /^Issuer URL/),
+            '-edited'
+        )
+        await expect(await field(canvasElement, /^Issuer URL/)).toHaveValue(
+            'https://old-issuer.example-edited'
         )
 
         await userEvent.click(
