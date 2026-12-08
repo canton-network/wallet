@@ -1364,6 +1364,9 @@ importers:
 
   core/signing-lib:
     dependencies:
+      '@canton-network/core-types':
+        specifier: 'workspace:'
+        version: link:../types
       '@noble/post-quantum':
         specifier: 'catalog:'
         version: 0.7.1
