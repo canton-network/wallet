@@ -15,6 +15,7 @@ export { default as buildController, type Methods } from './rpc-gen/index.ts'
 export type * from './rpc-gen/typings.ts'
 export type * from './SigningDriverStore.ts'
 export * from './config/schema.ts'
+export * from './ml-dsa.ts'
 
 export const CC_COIN_TYPE = 6767
 
@@ -42,6 +43,7 @@ export interface IdentityClaims {
 
 export type ClaimName = keyof IdentityClaims
 export type ClaimsFor<C extends ClaimName> = Pick<Required<IdentityClaims>, C>
+export type SigningAlgorithm = 'ed25519' | 'ml-dsa-65'
 
 export interface SigningDriverInterface<C extends ClaimName = ClaimName> {
     partyMode: PartyMode
