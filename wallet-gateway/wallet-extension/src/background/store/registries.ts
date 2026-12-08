@@ -11,10 +11,23 @@ const DEFAULT_REGISTRIES: Registries = {
     'canton:localnet': ['http://scan.localhost:4000'],
 }
 
-/** The token standard registries the wallet SDK reads from, per network. */
+export function defaultRegistryUrls(networkId: string): readonly string[] {
+    return DEFAULT_REGISTRIES[networkId] ?? []
+}
+
+/**
+ * The token standard registries the wallet SDK reads from, per network.
+ * Every method throws `VaultLockedError` while locked. The writes save and
+ * remove the exact URL they are given: callers normalise it.
+ */
 export interface RegistryStore {
-    /** An empty list when the network has none. Throws `VaultLockedError` while locked. */
+    /** An empty list when the network has none. */
     forNetwork(networkId: string): Promise<string[]>
+    /** Adds `url` unless the network has it already. */
+    add(networkId: string, url: string): Promise<void>
+    remove(networkId: string, url: string): Promise<void>
+    /** Adds the network's default registries it lacks, and keeps the others. */
+    restoreDefaults(networkId: string): Promise<void>
 }
 
 /** Keeps the registry URLs in the vault item `registries`. */
@@ -24,9 +37,40 @@ export function createRegistryStore(
     const item = vault.defineItem<Registries>('registries', {
         fallback: DEFAULT_REGISTRIES,
     })
+
+    // In the vault's queue, so that two writes at once can't save one
+    // without the other's change.
+    async function edit(
+        networkId: string,
+        change: (urls: string[]) => string[]
+    ): Promise<void> {
+        await item.update((registries) => ({
+            ...registries,
+            [networkId]: change(registries[networkId] ?? []),
+        }))
+    }
+
+    const withUrls = (urls: string[], added: readonly string[]) => [
+        ...urls,
+        ...added.filter((url) => !urls.includes(url)),
+    ]
+
     return {
         async forNetwork(networkId) {
             return (await item.getValue())[networkId] ?? []
+        },
+        add(networkId, url) {
+            return edit(networkId, (urls) => withUrls(urls, [url]))
+        },
+        remove(networkId, url) {
+            return edit(networkId, (urls) =>
+                urls.filter((candidate) => candidate !== url)
+            )
+        },
+        restoreDefaults(networkId) {
+            return edit(networkId, (urls) =>
+                withUrls(urls, defaultRegistryUrls(networkId))
+            )
         },
     }
 }
