@@ -66,3 +66,22 @@ export async function hashAccessToken(accessToken: string): Promise<string> {
         byte.toString(16).padStart(2, '0')
     ).join('')
 }
+
+/**
+ * The IDs of the identity providers a network uses: its default one and any
+ * that a client_credentials auth overrides it with
+ */
+export function referencedIdentityProviderIds(network: Network): Set<string> {
+    return new Set([
+        network.identityProviderId,
+        ...[
+            network.auth,
+            network.adminAuth,
+            network.serviceAccountAuth,
+        ].flatMap((auth) =>
+            auth?.method === 'client_credentials' && auth.identityProviderId
+                ? [auth.identityProviderId]
+                : []
+        ),
+    ])
+}
