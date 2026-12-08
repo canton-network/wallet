@@ -46,6 +46,7 @@ async function main() {
 
     const service = server.service
     const authCodeChallengeByCode = new Map<string, string>()
+    const authCodeScopeByCode = new Map<string, string>()
 
     service.on('beforeAuthorizeRedirect', (authorizeRedirectUri, req) => {
         const responseType = readQueryParam(req, 'response_type')
@@ -80,6 +81,7 @@ async function main() {
         const authCode = authorizeRedirectUri.url.searchParams.get('code')
         if (authCode) {
             authCodeChallengeByCode.set(authCode, codeChallenge)
+            authCodeScopeByCode.set(authCode, readQueryParam(req, 'scope'))
         }
     })
 
@@ -145,7 +147,12 @@ async function main() {
         logger.info({ body: req.body }, 'Received token request')
         const credentials = parseBasicAuth(req.headers.authorization ?? '')
         const clientId = credentials ? credentials.name : req.body.client_id
-        const scope = 'openid email daml_ledger_api offline_access'
+        const code = req.body.code as string | undefined
+        const requestedScope = code ? authCodeScopeByCode.get(code) : undefined
+        if (code) authCodeScopeByCode.delete(code)
+        const scope =
+            requestedScope?.trim() ||
+            'openid email daml_ledger_api offline_access'
 
         token.payload.iss = `${protocol}://${host}:${port}`
         const aud = req.body.audience
