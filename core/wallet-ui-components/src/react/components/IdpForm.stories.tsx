@@ -15,6 +15,7 @@ import {
 } from 'shadow-dom-testing-library'
 import { expect, fn, waitFor } from 'storybook/test'
 
+import { fillField } from '../__tests__/fields.ts'
 import { IdpForm } from './IdpForm.tsx'
 
 const oauthIdp: OauthIdp = {
@@ -225,6 +226,9 @@ export const Review: Story = {
         await expect(await field(canvasElement, /^ID/)).toHaveValue(
             'review-idp'
         )
+        await expect(await field(canvasElement, /^ID/)).toHaveAttribute(
+            'readonly'
+        )
         await expect(await typeSelect(canvasElement)).toHaveValue('oauth')
         await expect(await field(canvasElement, /^Issuer URL/)).toHaveValue(
             'https://old-issuer.example'
@@ -264,22 +268,53 @@ export const Review: Story = {
         )
         await expect(args.onIdpFormCancel).toHaveBeenCalledOnce()
 
-        // Delete reports the identity provider as passed in, not the edited one
+        // Delete reports the identity provider as passed in, not the edited
+        // one, once its ID is typed
         await expect(
             await findByShadowRole(canvasElement, 'heading', {
                 name: 'Delete identity provider',
             })
         ).toBeInTheDocument()
-        await userEvent.click(
-            await findByShadowRole(canvasElement, 'button', {
-                name: 'Delete identity provider',
-            })
+        const deleteButton = await findByShadowRole(canvasElement, 'button', {
+            name: 'Delete identity provider',
+        })
+        await expect(deleteButton).toBeDisabled()
+        await fillField(
+            userEvent,
+            await findByShadowRole(canvasElement, 'textbox', {
+                name: 'Type review-idp to confirm.',
+            }),
+            'review-idp'
         )
+        await userEvent.click(deleteButton)
         await expect(args.onIdpFormDelete).toHaveBeenCalledOnce()
         await expect(args.onIdpFormDelete).toHaveBeenCalledWith(
             expect.objectContaining({ idp: oauthIdp })
         )
         await expect(args.onIdpFormSave).toHaveBeenCalledOnce()
+    },
+}
+
+export const DeleteBlockedByNetworks: Story = {
+    args: { mode: 'review', idp: oauthIdp, usedByNetworks: ['Main Net'] },
+    play: async ({ canvasElement }) => {
+        // Deleting fails on the server while networks use the IdP, so say so up front
+        await expect(
+            await findByShadowRole(canvasElement, 'button', {
+                name: 'Delete identity provider',
+            })
+        ).toBeDisabled()
+        await expect(
+            await findByShadowText(
+                canvasElement,
+                'Used by Main Net. Change or delete that network first.'
+            )
+        ).toBeInTheDocument()
+        await expect(
+            queryByShadowRole(canvasElement, 'textbox', {
+                name: 'Type review-idp to confirm.',
+            })
+        ).not.toBeInTheDocument()
     },
 }
 
@@ -331,9 +366,12 @@ export const StartsOverWhenIdpChanges: Story = {
         )
     },
     play: async ({ canvasElement, userEvent }) => {
-        await userEvent.type(await field(canvasElement, /^ID/), '-edited')
-        await expect(await field(canvasElement, /^ID/)).toHaveValue(
-            'review-idp-edited'
+        await userEvent.type(
+            await field(canvasElement, /^Issuer URL/),
+            '-edited'
+        )
+        await expect(await field(canvasElement, /^Issuer URL/)).toHaveValue(
+            'https://old-issuer.example-edited'
         )
 
         await userEvent.click(

@@ -7,6 +7,7 @@ import { customElement, property, query, state } from 'lit/decorators.js'
 
 import { chevronDownIcon } from '../icons/index.ts'
 import { BaseElement } from '../internal/base-element.ts'
+import './delete-confirmation.ts'
 import { IDP_TYPE_LABELS } from './idp-type.ts'
 
 /** Emitted when the user saves (add or update) an IDP */
@@ -53,6 +54,8 @@ class IdpFormComponent extends BaseElement {
     }
 
     @property({ type: Boolean }) accessor loading = false
+    /** Names of the networks that use this IdP, which block deleting it */
+    @property({ type: Array }) accessor usedByNetworks: string[] = []
 
     @state() private accessor _error = ''
     @state() private accessor selectedType: Idp['type'] = 'oauth'
@@ -141,46 +144,6 @@ class IdpFormComponent extends BaseElement {
                 color: var(--wg-text-secondary);
                 pointer-events: none;
                 display: inline-flex;
-            }
-
-            .delete-section {
-                margin-top: var(--wg-space-8);
-                padding-top: var(--wg-space-6);
-                border-top: 1px solid var(--wg-border);
-            }
-
-            .delete-title {
-                margin: 0 0 var(--wg-space-2);
-                font-size: var(--wg-font-size-base);
-                font-weight: var(--wg-font-weight-bold);
-                color: var(--wg-text);
-            }
-
-            .delete-desc {
-                margin: 0 0 var(--wg-space-4);
-                font-size: var(--wg-font-size-sm);
-                color: var(--wg-text-secondary);
-            }
-
-            .btn-delete {
-                display: inline-flex;
-                align-items: center;
-                gap: var(--wg-space-1);
-                border: 1px solid var(--wg-error);
-                border-radius: var(--wg-radius-full);
-                background: transparent;
-                color: var(--wg-error);
-                font-size: var(--wg-font-size-sm);
-                font-weight: var(--wg-font-weight-semibold);
-                padding: 0.4rem 1rem;
-                cursor: pointer;
-                transition:
-                    background 0.2s ease,
-                    color 0.2s ease;
-            }
-
-            .btn-delete:hover {
-                background: rgba(var(--wg-error-rgb), 0.08);
             }
 
             .form-error {
@@ -343,6 +306,7 @@ class IdpFormComponent extends BaseElement {
                     class="form-control field-control"
                     id="idp-id"
                     type="text"
+                    ?readonly=${this.mode === 'review'}
                     placeholder="Enter the identity provider ID"
                     .value=${this._draftId}
                     @input=${(event: Event) => {
@@ -351,7 +315,11 @@ class IdpFormComponent extends BaseElement {
                     required
                 />
                 <p class="field-help mb-0">
-                    A unique identifier for the identity provider
+                    ${
+                        this.mode === 'review'
+                            ? "A unique identifier for the identity provider. It can't be changed."
+                            : 'A unique identifier for the identity provider'
+                    }
                 </p>
             </div>
 
@@ -409,25 +377,23 @@ class IdpFormComponent extends BaseElement {
                 ${
                     isReview
                         ? html`
-                              <div class="delete-section">
-                                  <h4 class="delete-title">
-                                      Delete identity provider
-                                  </h4>
-                                  <p class="delete-desc">
-                                      You will not be able to undo the change
-                                      once you delete this Identity Provider.
-                                  </p>
-                                  <button
-                                      type="button"
-                                      class="btn-delete"
-                                      @click=${() =>
-                                          this.dispatchEvent(
-                                              new IdpFormDeleteEvent(this.idp)
-                                          )}
-                                  >
-                                      Delete identity provider
-                                  </button>
-                              </div>
+                              <wg-delete-confirmation
+                                  heading="Delete identity provider"
+                                  description="You can't undo this."
+                                  .confirmValue=${this.idp.id}
+                                  buttonLabel="Delete identity provider"
+                                  .blockedReason=${
+                                      this.usedByNetworks.length > 0
+                                          ? `Used by ${this.usedByNetworks.join(', ')}. Change or delete ${this.usedByNetworks.length === 1 ? 'that network' : 'those networks'} first.`
+                                          : ''
+                                  }
+                                  @delete-confirm=${(e: Event) => {
+                                      e.stopPropagation()
+                                      this.dispatchEvent(
+                                          new IdpFormDeleteEvent(this.idp)
+                                      )
+                                  }}
+                              ></wg-delete-confirmation>
 
                               <div class="form-actions">
                                   <button
