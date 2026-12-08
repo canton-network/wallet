@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {
+    ScopeReviewApproveEvent,
+    ScopeReviewDenyEvent,
     SigningProviderChangeEvent,
     WalletCardSelectEvent,
     WalletCreateEvent,
@@ -52,7 +54,10 @@ const {
 vi.mock('../rpc-client.ts', () => ({
     createUserClient: mockCreateUserClient,
 }))
-vi.mock('../utils.ts', () => ({ showToast }))
+vi.mock('../utils.ts', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('../utils.ts')>()),
+    showToast,
+}))
 vi.mock('../index.ts', () => ({
     shareUserSession,
     redirectToIntendedOrDefault,
@@ -61,6 +66,7 @@ vi.mock('../state-manager.ts', () => ({
     stateManager: {
         accessToken: { set: accessTokenSet },
         expirationDate: { set: vi.fn() },
+        networkId: { get: () => 'network-1' },
         selfIssuedLoginSessionId: {
             get: selfIssuedLoginSessionIdGet,
             clear: selfIssuedLoginSessionIdClear,
@@ -93,22 +99,28 @@ import type { UserUiSelfIssuedLogin } from './index.ts'
 const accessToken = `header.${btoa(JSON.stringify({ exp: 2_000_000_000 }))}.sig`
 const POLL_INTERVAL_MS = 3000
 const listSigningProvidersRequest = vi.fn()
-const getLoginModeRequest = vi.fn()
+const getLoginStateRequest = vi.fn()
 const listSigningProviderKeysRequest = vi.fn()
 const createWalletRequest = vi.fn()
 const allocateWalletRequest = vi.fn()
 const signAccessTokenRequest = vi.fn()
 const getAccessTokenStatusRequest = vi.fn()
+const completeLoginRequest = vi.fn()
 const removeLoginSessionRequest = vi.fn()
+const listNetworksRequest = vi.fn()
+const getLedgerScopesSupportRequest = vi.fn()
 const selfIssuedApiRequests = [
     listSigningProvidersRequest,
-    getLoginModeRequest,
+    getLoginStateRequest,
     listSigningProviderKeysRequest,
     createWalletRequest,
     allocateWalletRequest,
     signAccessTokenRequest,
     getAccessTokenStatusRequest,
+    completeLoginRequest,
     removeLoginSessionRequest,
+    listNetworksRequest,
+    getLedgerScopesSupportRequest,
 ]
 
 async function advanceTimersByTime(ms: number) {
@@ -125,8 +137,8 @@ function routeSelfIssuedApiRequest({
     switch (method) {
         case 'listSigningProviders':
             return listSigningProvidersRequest(params)
-        case 'getSelfIssuedLoginMode':
-            return getLoginModeRequest(params)
+        case 'getSelfIssuedLoginState':
+            return getLoginStateRequest(params)
         case 'listSelfIssuedSigningProviderKeys':
             return listSigningProviderKeysRequest(params)
         case 'createSelfIssuedWallet':
@@ -137,8 +149,14 @@ function routeSelfIssuedApiRequest({
             return signAccessTokenRequest(params)
         case 'getSignSelfIssuedAccessTokenStatus':
             return getAccessTokenStatusRequest(params)
+        case 'completeSelfIssuedLogin':
+            return completeLoginRequest(params)
         case 'removeSelfIssuedLoginSession':
             return removeLoginSessionRequest(params)
+        case 'listNetworks':
+            return listNetworksRequest(params)
+        case 'getLedgerScopesSupport':
+            return getLedgerScopesSupportRequest(params)
         default:
             throw new Error(`Unexpected user API method: ${method}`)
     }
@@ -160,6 +178,18 @@ describe('UserUiSelfIssuedLogin', () => {
                 { id: 'wallet-kernel', label: 'wallet-kernel' },
                 { id: 'fireblocks', label: 'fireblocks' },
             ],
+        })
+        listNetworksRequest.mockResolvedValue({
+            networks: [{ id: 'network-1', scope: 'daml_ledger_api' }],
+        })
+        getLedgerScopesSupportRequest.mockResolvedValue({
+            scopesSupport: 'unknown',
+        })
+        completeLoginRequest.mockResolvedValue({
+            status: 'connected',
+            wallet: makeWallet({ isAuthParty: true }),
+            accessToken,
+            sessionId: 'onboarding-session-1',
         })
         mockCreateUserClient.mockResolvedValue(createMockUserClient())
     })
@@ -184,7 +214,7 @@ describe('UserUiSelfIssuedLogin', () => {
 
     describe('signing provider list', () => {
         it('offers only the configured signing providers that can sign messages', async () => {
-            getLoginModeRequest.mockResolvedValue({ mode: 'create' })
+            getLoginStateRequest.mockResolvedValue({ mode: 'create' })
             const form = await renderCreateForm()
 
             await waitUntil(() => form.signingProviders.length > 0)
@@ -199,7 +229,7 @@ describe('UserUiSelfIssuedLogin', () => {
         it('shows an error and no signing providers when listing them fails', async () => {
             const error = new Error('listing failed')
             listSigningProvidersRequest.mockRejectedValue(error)
-            getLoginModeRequest.mockResolvedValue({ mode: 'create' })
+            getLoginStateRequest.mockResolvedValue({ mode: 'create' })
             const form = await renderCreateForm()
 
             await vi.waitFor(() =>
@@ -209,7 +239,7 @@ describe('UserUiSelfIssuedLogin', () => {
         })
 
         it('does not list signing providers when selecting an existing party', async () => {
-            getLoginModeRequest.mockResolvedValue({
+            getLoginStateRequest.mockResolvedValue({
                 mode: 'select',
                 wallet: makeWallet({ status: 'allocated' }),
             })
@@ -226,7 +256,7 @@ describe('UserUiSelfIssuedLogin', () => {
     })
 
     it('shows the create-party form, without a primary-wallet option, when login mode is create', async () => {
-        getLoginModeRequest.mockResolvedValue({ mode: 'create' })
+        getLoginStateRequest.mockResolvedValue({ mode: 'create' })
         const element = await fixture<UserUiSelfIssuedLogin>(
             html`<user-ui-self-issued-login></user-ui-self-issued-login>`
         )
@@ -243,7 +273,7 @@ describe('UserUiSelfIssuedLogin', () => {
 
     describe('signing provider key selection', () => {
         it('lists the keys of a vault-based signing provider and creates the wallet with the selected key', async () => {
-            getLoginModeRequest.mockResolvedValue({ mode: 'create' })
+            getLoginStateRequest.mockResolvedValue({ mode: 'create' })
             listSigningProviderKeysRequest.mockResolvedValue({
                 keys: [
                     { id: 'key-2', name: 'Vault B', publicKey: 'pk2' },
@@ -288,7 +318,7 @@ describe('UserUiSelfIssuedLogin', () => {
         })
 
         it('does not list keys for a signing provider that generates its own key', async () => {
-            getLoginModeRequest.mockResolvedValue({ mode: 'create' })
+            getLoginStateRequest.mockResolvedValue({ mode: 'create' })
             const form = await renderCreateForm()
 
             form.dispatchEvent(new SigningProviderChangeEvent('wallet-kernel'))
@@ -299,7 +329,7 @@ describe('UserUiSelfIssuedLogin', () => {
         })
 
         it('tells the user when the signing provider has no keys', async () => {
-            getLoginModeRequest.mockResolvedValue({ mode: 'create' })
+            getLoginStateRequest.mockResolvedValue({ mode: 'create' })
             listSigningProviderKeysRequest.mockResolvedValue({ keys: [] })
             const form = await renderCreateForm()
 
@@ -319,13 +349,13 @@ describe('UserUiSelfIssuedLogin', () => {
             partyId: 'alice::namespace',
             status: 'allocated',
         })
-        getLoginModeRequest.mockResolvedValue({ mode: 'create' })
+        getLoginStateRequest.mockResolvedValue({ mode: 'create' })
         createWalletRequest.mockResolvedValue({ wallet: initializedWallet })
         signAccessTokenRequest.mockResolvedValue({
-            status: 'connected',
+            status: 'signed',
+            messageId: 'login-message-1',
             wallet: { ...initializedWallet, isAuthParty: true },
             accessToken,
-            sessionId: 'onboarding-session-1',
         })
 
         const element = await fixture<UserUiSelfIssuedLogin>(
@@ -346,7 +376,7 @@ describe('UserUiSelfIssuedLogin', () => {
             expect(signAccessTokenRequest).toHaveBeenCalled()
         )
 
-        expect(getLoginModeRequest).toHaveBeenCalledWith({
+        expect(getLoginStateRequest).toHaveBeenCalledWith({
             sessionId: 'onboarding-session-1',
         })
         expect(createWalletRequest).toHaveBeenCalledWith({
@@ -361,6 +391,10 @@ describe('UserUiSelfIssuedLogin', () => {
         await vi.waitFor(() =>
             expect(redirectToIntendedOrDefault).toHaveBeenCalledOnce()
         )
+        expect(completeLoginRequest).toHaveBeenCalledWith({
+            sessionId: 'onboarding-session-1',
+            messageId: 'login-message-1',
+        })
         expect(accessTokenSet).toHaveBeenCalledWith(
             accessToken,
             'https://app.example'
@@ -375,6 +409,163 @@ describe('UserUiSelfIssuedLogin', () => {
         )
     })
 
+    describe('access review', () => {
+        type ScopeReviewElement = HTMLElement & {
+            requestedScopes: string[]
+            grantedScopes: string[]
+            networkScopes: string[]
+            scopesSupport: string
+        }
+        const scopedAccessToken = `header.${btoa(
+            JSON.stringify({
+                exp: 2_000_000_000,
+                scope: 'daml_ledger_api ledger:read',
+            })
+        )}.sig`
+
+        beforeEach(() => {
+            for (const mock of [
+                accessTokenSet,
+                shareUserSession,
+                redirectToIntendedOrDefault,
+                setLocationHref,
+                selfIssuedLoginSessionIdClear,
+            ]) {
+                mock.mockClear()
+            }
+            const wallet = makeWallet({
+                partyId: 'alice::namespace',
+                status: 'allocated',
+            })
+            getLoginStateRequest.mockResolvedValue({
+                mode: 'create',
+                scopes: ['ledger:read'],
+            })
+            createWalletRequest.mockResolvedValue({ wallet })
+            signAccessTokenRequest.mockResolvedValue({
+                status: 'signed',
+                messageId: 'login-message-1',
+                wallet: { ...wallet, isAuthParty: true },
+                accessToken: scopedAccessToken,
+            })
+            completeLoginRequest.mockResolvedValue({
+                status: 'connected',
+                wallet: { ...wallet, isAuthParty: true },
+                accessToken: scopedAccessToken,
+                sessionId: 'onboarding-session-1',
+            })
+            getLedgerScopesSupportRequest.mockResolvedValue({
+                scopesSupport: 'supported',
+            })
+        })
+
+        async function signedInReview() {
+            const element = await fixture<UserUiSelfIssuedLogin>(
+                html`<user-ui-self-issued-login></user-ui-self-issued-login>`
+            )
+            await waitUntil(
+                () =>
+                    element.shadowRoot?.querySelector(
+                        'wg-wallet-create-form'
+                    ) !== null
+            )
+            element.shadowRoot
+                ?.querySelector('wg-wallet-create-form')
+                ?.dispatchEvent(
+                    new WalletCreateEvent('auth-party', 'wallet-kernel', false)
+                )
+            await waitUntil(
+                () => element.shadowRoot?.querySelector('wg-scope-review'),
+                'the access review was not shown'
+            )
+            return element.shadowRoot!.querySelector<ScopeReviewElement>(
+                'wg-scope-review'
+            )!
+        }
+
+        it("asks to approve the token's access before handing it to the dApp", async () => {
+            const review = await signedInReview()
+
+            expect(mockCreateUserClient).toHaveBeenCalledWith(scopedAccessToken)
+            expect(getLedgerScopesSupportRequest).toHaveBeenCalledWith({
+                networkId: 'network-1',
+            })
+            expect(review.requestedScopes).toEqual(['ledger:read'])
+            expect(review.grantedScopes).toEqual([
+                'daml_ledger_api',
+                'ledger:read',
+            ])
+            expect(review.networkScopes).toEqual(['daml_ledger_api'])
+            expect(review.scopesSupport).toBe('supported')
+            expect(completeLoginRequest).not.toHaveBeenCalled()
+            expect(accessTokenSet).not.toHaveBeenCalled()
+            expect(shareUserSession).not.toHaveBeenCalled()
+
+            review.dispatchEvent(new ScopeReviewApproveEvent())
+
+            await vi.waitFor(() =>
+                expect(redirectToIntendedOrDefault).toHaveBeenCalledOnce()
+            )
+            expect(completeLoginRequest).toHaveBeenCalledWith({
+                sessionId: 'onboarding-session-1',
+                messageId: 'login-message-1',
+            })
+            expect(accessTokenSet).toHaveBeenCalledWith(
+                scopedAccessToken,
+                'https://app.example'
+            )
+            expect(shareUserSession).toHaveBeenCalledWith(
+                scopedAccessToken,
+                'onboarding-session-1',
+                'https://app.example'
+            )
+        })
+
+        it('shows why and lets the user try again when the approved token is no longer accepted', async () => {
+            completeLoginRequest.mockResolvedValue({
+                status: 'failed',
+                messageId: 'login-message-1',
+                failureReason: 'Self-issued access token expired',
+            })
+            const review = await signedInReview()
+            const element = review.getRootNode() as ShadowRoot
+
+            review.dispatchEvent(new ScopeReviewApproveEvent())
+
+            await vi.waitFor(() =>
+                expect(
+                    element.querySelector('[role="alert"]')?.textContent
+                ).toContain('Self-issued access token expired')
+            )
+            expect(element.querySelector('wg-scope-review')).toBeNull()
+            expect(
+                element.querySelector('[data-testid="self-issued-login-retry"]')
+            ).not.toBeNull()
+            expect(shareUserSession).not.toHaveBeenCalled()
+        })
+
+        it('removes the tokenless login session and returns to login when the user cancels', async () => {
+            removeLoginSessionRequest.mockResolvedValue(null)
+            const review = await signedInReview()
+
+            review.dispatchEvent(new ScopeReviewDenyEvent())
+
+            await vi.waitFor(() =>
+                expect(setLocationHref).toHaveBeenCalledOnce()
+            )
+            expect(removeLoginSessionRequest).toHaveBeenCalledWith({
+                sessionId: 'onboarding-session-1',
+            })
+            expect(completeLoginRequest).not.toHaveBeenCalled()
+            expect(selfIssuedLoginSessionIdClear).toHaveBeenCalledWith(
+                'https://app.example'
+            )
+            expect(setLocationHref.mock.calls[0]![0]).toMatch(/\/login\/?$/)
+            expect(accessTokenSet).not.toHaveBeenCalled()
+            expect(shareUserSession).not.toHaveBeenCalled()
+        })
+    })
+
     describe('party awaiting signing provider approval', () => {
         const pendingWallet = makeWallet({
             partyId: 'alice::namespace',
@@ -384,11 +575,11 @@ describe('UserUiSelfIssuedLogin', () => {
             partyId: 'alice::namespace',
             status: 'allocated',
         })
-        const connected = {
-            status: 'connected',
+        const signed = {
+            status: 'signed',
+            messageId: 'login-message-1',
             wallet: { ...allocatedWallet, isAuthParty: true },
             accessToken,
-            sessionId: 'onboarding-session-1',
         } satisfies SignSelfIssuedAccessTokenResult
 
         let el: UserUiSelfIssuedLogin | undefined
@@ -398,8 +589,8 @@ describe('UserUiSelfIssuedLogin', () => {
         beforeEach(() => {
             vi.useFakeTimers()
             allocationResult = { wallet: pendingWallet }
-            loginResult = connected
-            getLoginModeRequest.mockResolvedValue({ mode: 'create' })
+            loginResult = signed
+            getLoginStateRequest.mockResolvedValue({ mode: 'create' })
             createWalletRequest.mockResolvedValue({ wallet: pendingWallet })
             allocateWalletRequest.mockImplementation(
                 async () => allocationResult
@@ -565,7 +756,7 @@ describe('UserUiSelfIssuedLogin', () => {
     })
 
     it('shows the primary-party wallet when login mode is select', async () => {
-        getLoginModeRequest.mockResolvedValue({
+        getLoginStateRequest.mockResolvedValue({
             mode: 'select',
             wallet: makeWallet(),
         })
@@ -602,7 +793,7 @@ describe('UserUiSelfIssuedLogin', () => {
     })
 
     it('shows the select view with an error when select mode has no wallet', async () => {
-        getLoginModeRequest.mockResolvedValue({ mode: 'select' })
+        getLoginStateRequest.mockResolvedValue({ mode: 'select' })
 
         const element = await fixture<UserUiSelfIssuedLogin>(
             html`<user-ui-self-issued-login></user-ui-self-issued-login>`
@@ -631,7 +822,7 @@ describe('UserUiSelfIssuedLogin', () => {
     })
 
     it('removes the tokenless session and returns to login when Back is clicked', async () => {
-        getLoginModeRequest.mockResolvedValue({ mode: 'create' })
+        getLoginStateRequest.mockResolvedValue({ mode: 'create' })
         removeLoginSessionRequest.mockResolvedValue(undefined)
         const element = await fixture<UserUiSelfIssuedLogin>(
             html`<user-ui-self-issued-login></user-ui-self-issued-login>`
@@ -659,6 +850,38 @@ describe('UserUiSelfIssuedLogin', () => {
         expect(setLocationHref).toHaveBeenCalledWith(
             expect.stringContaining('/login')
         )
+        expect(setLocationHref.mock.calls[0]![0]).not.toContain('?')
+    })
+
+    // The login page restores the stored scopes, a scopes param would make it a new connect request
+    it('returns to login without a scopes param when scopes were requested', async () => {
+        getLoginStateRequest.mockResolvedValue({
+            mode: 'create',
+            scopes: ['ledger:read', 'l:pkg:#pkg-one'],
+        })
+        removeLoginSessionRequest.mockResolvedValue(undefined)
+        const element = await fixture<UserUiSelfIssuedLogin>(
+            html`<user-ui-self-issued-login></user-ui-self-issued-login>`
+        )
+
+        await waitUntil(
+            () =>
+                element.shadowRoot?.querySelector('wg-wallet-create-form') !==
+                null
+        )
+        element.shadowRoot
+            ?.querySelector<HTMLButtonElement>(
+                '[data-testid="self-issued-login-back"]'
+            )
+            ?.click()
+
+        await vi.waitFor(() => expect(setLocationHref).toHaveBeenCalledOnce())
+        const redirectUrl = new URL(
+            setLocationHref.mock.calls[0]![0],
+            window.location.origin
+        )
+        expect(redirectUrl.pathname).toMatch(/\/login\/$/)
+        expect(redirectUrl.searchParams.has('scopes')).toBe(false)
     })
 
     describe('access token awaiting signing provider approval', () => {
@@ -668,11 +891,11 @@ describe('UserUiSelfIssuedLogin', () => {
             status: 'allocated',
             isAuthParty: true,
         })
-        const connected = {
-            status: 'connected',
+        const signed = {
+            status: 'signed',
+            messageId: 'login-message-1',
             wallet: authWallet,
             accessToken,
-            sessionId: 'onboarding-session-1',
         } satisfies SignSelfIssuedAccessTokenResult
         const awaitingSignature = {
             status: 'awaiting-signature',
@@ -694,7 +917,7 @@ describe('UserUiSelfIssuedLogin', () => {
             vi.useFakeTimers()
             loginResult = awaitingSignature
             statusResult = awaitingSignature
-            getLoginModeRequest.mockResolvedValue({
+            getLoginStateRequest.mockResolvedValue({
                 mode: 'select',
                 wallet: authWallet,
             })
@@ -741,7 +964,7 @@ describe('UserUiSelfIssuedLogin', () => {
                 messageId: 'login-message-1',
             })
 
-            statusResult = connected
+            statusResult = signed
             await advanceTimersByTime(POLL_INTERVAL_MS * 5)
             await vi.waitFor(() =>
                 expect(redirectToIntendedOrDefault).toHaveBeenCalledOnce()
@@ -804,7 +1027,7 @@ describe('UserUiSelfIssuedLogin', () => {
                 )
             ).not.toBeNull()
 
-            resolveRetry(connected)
+            resolveRetry(signed)
             await vi.waitFor(() =>
                 expect(redirectToIntendedOrDefault).toHaveBeenCalledOnce()
             )
@@ -922,7 +1145,7 @@ describe('UserUiSelfIssuedLogin', () => {
                     ).toBeGreaterThan(pollsWhileHidden)
                 )
 
-                statusResult = connected
+                statusResult = signed
                 await advanceTimersByTime(POLL_INTERVAL_MS * 5)
                 await vi.waitFor(() =>
                     expect(redirectToIntendedOrDefault).toHaveBeenCalledOnce()
@@ -963,10 +1186,11 @@ describe('UserUiSelfIssuedLogin', () => {
             )
 
             el?.remove()
-            resolveStatus(connected)
+            resolveStatus(signed)
             await statusResponse
             await Promise.resolve()
 
+            expect(completeLoginRequest).not.toHaveBeenCalled()
             expect(accessTokenSet).not.toHaveBeenCalled()
             expect(shareUserSession).not.toHaveBeenCalled()
             expect(redirectToIntendedOrDefault).not.toHaveBeenCalled()

@@ -29,11 +29,15 @@ const {
     mockNetworkIdSet,
     mockNetworkIdGet,
     mockOnboardingSessionIdSet,
+    mockRequestedScopesGet,
+    mockRequestedScopesSet,
     setLocationHref,
     showToast,
     mockDetectCurrentOrigin,
 } = vi.hoisted(() => ({
     mockDetectCurrentOrigin: vi.fn(),
+    mockRequestedScopesGet: vi.fn((): string[] => []),
+    mockRequestedScopesSet: vi.fn(),
     mockCreateUserClient: vi.fn(),
     handleErrorToast: vi.fn(),
     mockRedirectToIntendedOrDefault: vi.fn(),
@@ -79,10 +83,17 @@ vi.mock('../state-manager.ts', () => ({
         expirationDate: { set: mockExpirationDateSet },
         networkId: { set: mockNetworkIdSet, get: mockNetworkIdGet },
         selfIssuedLoginSessionId: { set: mockOnboardingSessionIdSet },
+        requestedScopes: {
+            get: mockRequestedScopesGet,
+            set: mockRequestedScopesSet,
+        },
         currentOrigin: { get: vi.fn(), set: vi.fn(), clear: vi.fn() },
     },
 }))
-vi.mock('../utils.ts', () => ({ showToast }))
+vi.mock('../utils.ts', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('../utils.ts')>()),
+    showToast,
+}))
 vi.mock('@canton-network/core-wallet-ui-components', async (importOriginal) => {
     const actual =
         await importOriginal<
@@ -189,6 +200,9 @@ describe('LoginUI', () => {
         mockNetworkIdGet.mockReset()
         mockNetworkIdGet.mockReturnValue('net-1')
         mockOnboardingSessionIdSet.mockReset()
+        mockRequestedScopesGet.mockReset()
+        mockRequestedScopesGet.mockReturnValue([])
+        mockRequestedScopesSet.mockReset()
         setLocationHref.mockReset()
         mockDetectCurrentOrigin.mockReset()
         mockDetectCurrentOrigin.mockResolvedValue(window.origin)
@@ -344,7 +358,61 @@ describe('LoginUI', () => {
         expect(getLoginForm(dappEl)?.origin).toBe('https://dapp.example')
     })
 
-    it('passes no scopes when the URL has no scopes query', async () => {
+    it('stores the scopes of a connect request for its origin', async () => {
+        const originalUrl = window.location.href
+        window.history.replaceState(null, '', '?scopes=ledger%3Aread')
+        mockDetectCurrentOrigin.mockResolvedValue('https://dapp.example')
+        try {
+            const scopedEl = await fixture<LoginUI>(componentFixture)
+            await settleAuth(scopedEl, 'show-page')
+            await waitUntil(() => scopedEl.networks.length === 1)
+
+            expect(mockRequestedScopesSet).toHaveBeenCalledWith(
+                ['ledger:read'],
+                'https://dapp.example'
+            )
+            expect(mockRequestedScopesGet).not.toHaveBeenCalledWith(
+                'https://dapp.example'
+            )
+        } finally {
+            window.history.replaceState(null, '', originalUrl)
+        }
+    })
+
+    it('stores no scopes for a connect request with an empty scopes param', async () => {
+        const originalUrl = window.location.href
+        window.history.replaceState(null, '', '?scopes=')
+        mockRequestedScopesGet.mockReturnValue(['ledger:read'])
+        try {
+            const scopedEl = await fixture<LoginUI>(componentFixture)
+            await settleAuth(scopedEl, 'show-page')
+            await waitUntil(() => scopedEl.networks.length === 1)
+
+            expect(mockRequestedScopesSet).toHaveBeenCalledWith(
+                [],
+                window.origin
+            )
+            expect(getLoginForm(scopedEl)?.scopes).toEqual([])
+        } finally {
+            window.history.replaceState(null, '', originalUrl)
+        }
+    })
+
+    it('uses the stored scopes when the URL is not a connect request', async () => {
+        mockDetectCurrentOrigin.mockResolvedValue('https://dapp.example')
+        mockRequestedScopesGet.mockReturnValue(['ledger:read'])
+        const redirectedEl = await fixture<LoginUI>(componentFixture)
+        await settleAuth(redirectedEl, 'show-page')
+        await waitUntil(() => redirectedEl.networks.length === 1)
+
+        expect(mockRequestedScopesGet).toHaveBeenCalledWith(
+            'https://dapp.example'
+        )
+        expect(mockRequestedScopesSet).not.toHaveBeenCalled()
+        expect(getLoginForm(redirectedEl)?.scopes).toEqual(['ledger:read'])
+    })
+
+    it('passes no scopes when the URL has no scopes query and none are stored', async () => {
         await waitUntil(() => el.networks.length === 1)
 
         expect(getLoginForm(el)?.scopes).toEqual([])
@@ -370,7 +438,8 @@ describe('LoginUI', () => {
         expect(mockExpirationDateSet).toHaveBeenCalled()
         expect(mockAddUserSession).toHaveBeenCalledWith(
             defaultAccessToken,
-            'net-1'
+            'net-1',
+            []
         )
         expect(mockRedirectToIntendedOrDefault).toHaveBeenCalled()
     })
@@ -398,6 +467,7 @@ describe('LoginUI', () => {
                 username: 'alice',
                 networkId: 'self-issued-network',
                 origin: window.location.origin,
+                scopes: [],
             },
         })
         expect(mockOnboardingSessionIdSet).toHaveBeenCalledWith(
@@ -444,10 +514,10 @@ describe('LoginUI', () => {
             '',
             '?scopes=ledger%3Aread&scopes=l%3Apkg%3A%23pkg-one'
         )
-        mockSelfSignedLogin(
-            makeAccessToken({ scope: 'ledger:read l:pkg:#pkg-one' }),
-            'supported'
-        )
+        const accessToken = makeAccessToken({
+            scope: 'ledger:read l:pkg:#pkg-one',
+        })
+        mockSelfSignedLogin(accessToken, 'supported')
         try {
             const scopedEl = await fixture<LoginUI>(componentFixture)
             await settleAuth(scopedEl, 'show-page')
@@ -478,6 +548,11 @@ describe('LoginUI', () => {
                         scopes: ['ledger:read', 'l:pkg:#pkg-one'],
                     },
                 })
+            )
+            expect(mockAddUserSession).toHaveBeenCalledWith(
+                accessToken,
+                'net-1',
+                ['ledger:read', 'l:pkg:#pkg-one']
             )
         } finally {
             window.history.replaceState(null, '', originalUrl)
@@ -525,7 +600,8 @@ describe('LoginUI', () => {
             )
             expect(mockAddUserSession).toHaveBeenCalledWith(
                 accessToken,
-                'net-1'
+                'net-1',
+                ['ledger:read']
             )
         })
     })
@@ -552,7 +628,8 @@ describe('LoginUI', () => {
             )
             expect(mockAddUserSession).toHaveBeenCalledWith(
                 accessToken,
-                'net-1'
+                'net-1',
+                ['ledger:read']
             )
         })
     })
@@ -588,6 +665,47 @@ describe('LoginUI', () => {
         await waitUntil(() => getScopeReview(loginEl))
         expect(getScopeReview(loginEl)!.requestedScopes).toEqual([])
         expect(mockAddUserSession).not.toHaveBeenCalled()
+    })
+
+    it('starts a self-issued login session with the scopes from the URL query', async () => {
+        const originalUrl = window.location.href
+        window.history.replaceState(
+            null,
+            '',
+            '?scopes=ledger%3Aread&scopes=l%3Apkg%3A%23pkg-one'
+        )
+        try {
+            const scopedEl = await fixture<LoginUI>(componentFixture)
+            await settleAuth(scopedEl, 'show-page')
+            await waitUntil(() => scopedEl.networks.length === 1)
+
+            dispatchConnect(
+                scopedEl,
+                makePublicNetwork({
+                    id: 'self-issued-network',
+                    authMethod: 'self_issued',
+                }),
+                selfSignedIdp,
+                undefined,
+                undefined,
+                'alice'
+            )
+
+            await waitUntil(() => setLocationHref.mock.calls.length > 0)
+            expect(mockRequest).toHaveBeenCalledWith({
+                method: 'startSelfIssuedLoginSession',
+                params: {
+                    username: 'alice',
+                    networkId: 'self-issued-network',
+                    origin: window.location.origin,
+                    scopes: ['ledger:read', 'l:pkg:#pkg-one'],
+                },
+            })
+            const redirectUrl = new URL(setLocationHref.mock.calls[0]![0])
+            expect(redirectUrl.pathname).toBe('/self-issued-login/')
+        } finally {
+            window.history.replaceState(null, '', originalUrl)
+        }
     })
 
     it('shows loading state while connecting', async () => {
@@ -746,5 +864,29 @@ describe('LoginUI', () => {
             'net-oauth'
         )
         expect(mockRedirectToIntendedOrDefault).not.toHaveBeenCalled()
+    })
+
+    it('refuses the oauth authorization_code flow when scopes are requested', async () => {
+        const originalUrl = window.location.href
+        window.history.replaceState(null, '', '?scopes=ledger%3Aread')
+        stubOAuthConfigFetch()
+        try {
+            const scopedEl = await fixture<LoginUI>(componentFixture)
+            await settleAuth(scopedEl, 'show-page')
+            await waitUntil(() => scopedEl.networks.length === 1)
+
+            dispatchConnect(scopedEl, oauthNetwork, oauthIdp, 'oauth-client-id')
+
+            await waitUntil(() => getLoginForm(scopedEl)?.message)
+            expect(getLoginForm(scopedEl)?.message).toBe(
+                "This network can't limit the dApp's access to the requested permissions. Choose another network."
+            )
+            expect(getLoginForm(scopedEl)?.messageType).toBe('error')
+            expect(scopedEl.connecting).toBe(false)
+            expect(vi.mocked(fetch)).not.toHaveBeenCalled()
+            expect(setLocationHref).not.toHaveBeenCalled()
+        } finally {
+            window.history.replaceState(null, '', originalUrl)
+        }
     })
 })

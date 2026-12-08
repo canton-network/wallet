@@ -98,11 +98,15 @@ export const dappController = ({
         return session
     }
 
+    // The scopes param is present even when no scopes were requested (as an empty value),
+    // so the login page can tell a connect request from other visits.
     function loginUrl(scopes: string[] = []): string {
         const query = new URLSearchParams(
-            scopes.map((scope) => ['scopes', scope])
-        ).toString()
-        return `${userUrl}/login/${query ? `?${query}` : ''}`
+            scopes.length > 0
+                ? scopes.map((scope) => ['scopes', scope])
+                : [['scopes', '']]
+        )
+        return `${userUrl}/login/?${query}`
     }
 
     return buildController({

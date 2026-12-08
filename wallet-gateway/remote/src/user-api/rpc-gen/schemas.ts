@@ -700,11 +700,18 @@ export const paramSchemas: Record<string, z.ZodType> = {
                 type: 'string',
                 description: 'Origin starting the onboarding flow.',
             },
+            scopes: {
+                title: 'scopes',
+                type: 'array',
+                description:
+                    'Ledger api token scopes. They will be added to network.auth.scope of the self-issued token.',
+                items: { title: 'scope', type: 'string' },
+            },
         },
         required: ['username', 'networkId', 'origin'],
     }),
-    getSelfIssuedLoginMode: z.fromJSONSchema({
-        title: 'GetSelfIssuedLoginModeParams',
+    getSelfIssuedLoginState: z.fromJSONSchema({
+        title: 'GetSelfIssuedLoginStateParams',
         type: 'object',
         additionalProperties: { type: 'null' },
         properties: {
@@ -807,6 +814,27 @@ export const paramSchemas: Record<string, z.ZodType> = {
     }),
     getSignSelfIssuedAccessTokenStatus: z.fromJSONSchema({
         title: 'GetSignSelfIssuedAccessTokenStatusParams',
+        type: 'object',
+        additionalProperties: { type: 'null' },
+        properties: {
+            sessionId: {
+                title: 'sessionId',
+                type: 'string',
+                description:
+                    'Self issued login session id returned by startSelfIssuedLoginSession.',
+            },
+            messageId: {
+                title: 'MessageId',
+                type: 'string',
+                format: 'uuid',
+                description:
+                    'The internal identifier of the pending message-signing request.',
+            },
+        },
+        required: ['sessionId', 'messageId'],
+    }),
+    completeSelfIssuedLogin: z.fromJSONSchema({
+        title: 'CompleteSelfIssuedLoginParams',
         type: 'object',
         additionalProperties: { type: 'null' },
         properties: {
@@ -1027,6 +1055,13 @@ export const paramSchemas: Record<string, z.ZodType> = {
                 type: 'string',
                 minLength: 1,
                 description: 'Network Id',
+            },
+            scopes: {
+                title: 'scopes',
+                type: 'array',
+                description:
+                    'Ledger api token scopes the dApp requested for the session. Absent when the dApp requested none.',
+                items: { title: 'scope', type: 'string' },
             },
         },
         required: ['networkId', 'origin'],

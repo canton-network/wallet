@@ -352,6 +352,15 @@
                                 "title": "origin",
                                 "type": "string",
                                 "description": "Origin starting the onboarding flow."
+                            },
+                            "scopes": {
+                                "title": "scopes",
+                                "type": "array",
+                                "description": "Ledger api token scopes. They will be added to network.auth.scope of the self-issued token.",
+                                "items": {
+                                    "title": "scope",
+                                    "type": "string"
+                                }
                             }
                         },
                         "required": ["username", "networkId", "origin"]
@@ -377,13 +386,13 @@
             "description": "Creates a tokenless session used during self-issued token creation process."
         },
         {
-            "name": "getSelfIssuedLoginMode",
+            "name": "getSelfIssuedLoginState",
             "params": [
                 {
                     "name": "params",
                     "required": true,
                     "schema": {
-                        "title": "GetSelfIssuedLoginModeParams",
+                        "title": "GetSelfIssuedLoginStateParams",
                         "type": "object",
                         "additionalProperties": false,
                         "properties": {
@@ -400,7 +409,7 @@
             "result": {
                 "name": "result",
                 "schema": {
-                    "title": "GetSelfIssuedLoginModeResult",
+                    "title": "GetSelfIssuedLoginStateResult",
                     "type": "object",
                     "additionalProperties": false,
                     "properties": {
@@ -413,12 +422,20 @@
                         "wallet": {
                             "$ref": "#/components/schemas/Wallet",
                             "description": "Allocated wallet for the primary party. Present when mode is select and the party was synced."
+                        },
+                        "scopes": {
+                            "title": "scopes",
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            },
+                            "description": "Ledger api token scopes the dApp requested for the session. Absent when the dApp requested none."
                         }
                     },
                     "required": ["mode"]
                 }
             },
-            "description": "Returns the ledger-user and wallet state needed to select the self-issued login path."
+            "description": "Returns the ledger-user and wallet state needed to select the self-issued login path, and the scopes requested for the session."
         },
         {
             "name": "listSelfIssuedSigningProviderKeys",
@@ -588,7 +605,7 @@
                     "$ref": "#/components/schemas/SignSelfIssuedAccessTokenResult"
                 }
             },
-            "description": "Generates self issued access token and submits it to the wallet's signing provider for signing. If the provider signs it right away, configures the wallet as the authentication party and upgrades the self-issued login session with the token. Otherwise, returns the messageId to pass to getSignSelfIssuedAccessTokenStatus for polling signature status."
+            "description": "Generates self issued access token and submits it to the wallet's signing provider for signing. If the provider signs it right away, configures the wallet as the authentication party and returns the token. The session gets the token only when completeSelfIssuedLogin is called. Otherwise, returns the messageId to pass to getSignSelfIssuedAccessTokenStatus for polling signature status."
         },
         {
             "name": "getSignSelfIssuedAccessTokenStatus",
@@ -621,7 +638,40 @@
                     "$ref": "#/components/schemas/SignSelfIssuedAccessTokenResult"
                 }
             },
-            "description": "Polls the signing provider for the self-issued access token returned as awaiting-signature by signSelfIssuedAccessToken. Once it is signed, configures the wallet as the authentication party and upgrades the self-issued login session with the token."
+            "description": "Polls the signing provider for the self-issued access token returned as awaiting-signature by signSelfIssuedAccessToken. Once it is signed, configures the wallet as the authentication party and returns the token. The session gets the token only when completeSelfIssuedLogin is called."
+        },
+        {
+            "name": "completeSelfIssuedLogin",
+            "params": [
+                {
+                    "name": "params",
+                    "required": true,
+                    "schema": {
+                        "title": "CompleteSelfIssuedLoginParams",
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                            "sessionId": {
+                                "title": "sessionId",
+                                "type": "string",
+                                "description": "Self issued login session id returned by startSelfIssuedLoginSession."
+                            },
+                            "messageId": {
+                                "$ref": "#/components/schemas/MessageId"
+                            }
+                        },
+                        "required": ["sessionId", "messageId"]
+                    }
+                }
+            ],
+            "result": {
+                "name": "result",
+                "schema": {
+                    "title": "CompleteSelfIssuedLoginResult",
+                    "$ref": "#/components/schemas/CompleteSelfIssuedLoginResult"
+                }
+            },
+            "description": "Adds the access token returned as signed by signSelfIssuedAccessToken or getSignSelfIssuedAccessTokenStatus to the self-issued login session, unless it expired. Other sessions for this user and origin are removed."
         },
         {
             "name": "removeSelfIssuedLoginSession",
@@ -1236,6 +1286,15 @@
                                 "type": "string",
                                 "minLength": 1,
                                 "description": "Network Id"
+                            },
+                            "scopes": {
+                                "title": "scopes",
+                                "type": "array",
+                                "description": "Ledger api token scopes the dApp requested for the session. Absent when the dApp requested none.",
+                                "items": {
+                                    "title": "scope",
+                                    "type": "string"
+                                }
                             }
                         },
                         "required": ["networkId", "origin"]
@@ -1811,14 +1870,17 @@
                 "title": "SignSelfIssuedAccessTokenResult",
                 "oneOf": [
                     {
-                        "title": "SignSelfIssuedAccessTokenConnected",
+                        "title": "SignSelfIssuedAccessTokenSigned",
                         "type": "object",
                         "additionalProperties": false,
                         "properties": {
                             "status": {
-                                "title": "signSelfIssuedAccessTokenStatusConnected",
+                                "title": "signSelfIssuedAccessTokenStatusSigned",
                                 "type": "string",
-                                "const": "connected"
+                                "const": "signed"
+                            },
+                            "messageId": {
+                                "$ref": "#/components/schemas/MessageId"
                             },
                             "wallet": {
                                 "description": "Wallet configured as the user's authentication party.",
@@ -1827,19 +1889,14 @@
                             "accessToken": {
                                 "title": "accessToken",
                                 "type": "string",
-                                "description": "Self-issued access token added to the session."
-                            },
-                            "sessionId": {
-                                "title": "sessionId",
-                                "type": "string",
-                                "description": "Session id required by the remaining self-issued onboarding methods."
+                                "description": "Signed self-issued access token, not added to the session yet."
                             }
                         },
                         "required": [
                             "status",
+                            "messageId",
                             "wallet",
-                            "accessToken",
-                            "sessionId"
+                            "accessToken"
                         ]
                     },
                     {
@@ -1875,6 +1932,64 @@
                                 "title": "failureReason",
                                 "type": "string",
                                 "description": "Why the signing provider did not sign the access token."
+                            }
+                        },
+                        "required": ["status", "messageId", "failureReason"]
+                    }
+                ]
+            },
+            "CompleteSelfIssuedLoginResult": {
+                "title": "CompleteSelfIssuedLoginResult",
+                "oneOf": [
+                    {
+                        "title": "CompleteSelfIssuedLoginConnected",
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                            "status": {
+                                "title": "completeSelfIssuedLoginStatusConnected",
+                                "type": "string",
+                                "const": "connected"
+                            },
+                            "wallet": {
+                                "description": "Wallet configured as the user's authentication party.",
+                                "$ref": "#/components/schemas/Wallet"
+                            },
+                            "accessToken": {
+                                "title": "accessToken",
+                                "type": "string",
+                                "description": "Self-issued access token added to the session."
+                            },
+                            "sessionId": {
+                                "title": "sessionId",
+                                "type": "string",
+                                "description": "Session id required by the remaining self-issued onboarding methods."
+                            }
+                        },
+                        "required": [
+                            "status",
+                            "wallet",
+                            "accessToken",
+                            "sessionId"
+                        ]
+                    },
+                    {
+                        "title": "CompleteSelfIssuedLoginFailed",
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                            "status": {
+                                "title": "completeSelfIssuedLoginStatusFailed",
+                                "type": "string",
+                                "const": "failed"
+                            },
+                            "messageId": {
+                                "$ref": "#/components/schemas/MessageId"
+                            },
+                            "failureReason": {
+                                "title": "failureReason",
+                                "type": "string",
+                                "description": "Why the access token could not be added to the session."
                             }
                         },
                         "required": ["status", "messageId", "failureReason"]
@@ -2439,6 +2554,15 @@
                                 "CanReadAsAnyParty",
                                 "CanExecuteAsAnyParty"
                             ]
+                        }
+                    },
+                    "scopes": {
+                        "title": "scopes",
+                        "type": "array",
+                        "description": "Ledger api token scopes the dApp requested for the session. Absent when the dApp requested none.",
+                        "items": {
+                            "title": "scope",
+                            "type": "string"
                         }
                     }
                 },

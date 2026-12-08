@@ -29,6 +29,7 @@ import { redirectToIntendedOrDefault, shareUserSession } from '../index.ts'
 import { detectCurrentOrigin } from '../listeners.ts'
 import { setLocationHref } from '../navigation.ts'
 import { createUserClient } from '../rpc-client.ts'
+import { pendingScopeReview, type PendingScopeReview } from '../scope-review.ts'
 import { stateManager } from '../state-manager.ts'
 import { showToast } from '../utils.ts'
 
@@ -60,9 +61,16 @@ export class UserUiSelfIssuedLogin extends BaseElement {
     @state() private accessor publicKeysLoading = false
     @state() private accessor signingProviders: SigningProviders = []
     @state() private accessor signingProvidersLoading = false
+    // Signed access token waiting for the user to approve the scopes it gives the dApp
+    @state() private accessor pendingReview:
+        | (PendingScopeReview & { messageId: string })
+        | undefined
+    @state() private accessor reviewBusy = false
 
     private origin: string | undefined
     private sessionId: string | undefined
+    // Scopes the dApp requested for this login
+    private requestedScopes: string[] = []
     // wallet selected for creating self issued token
     private loginWallet: Wallet | undefined
     private pollTimer: ReturnType<typeof setTimeout> | null = null
@@ -119,10 +127,11 @@ export class UserUiSelfIssuedLogin extends BaseElement {
         try {
             const client = await createUserClient()
             const state = await client.request({
-                method: 'getSelfIssuedLoginMode',
+                method: 'getSelfIssuedLoginState',
                 params: { sessionId: this.sessionId },
             })
             this.loginMode = state.mode
+            this.requestedScopes = state.scopes ?? []
             if (state.mode === 'select' && state.wallet) {
                 this.authWallets = [state.wallet]
             }
@@ -199,14 +208,20 @@ export class UserUiSelfIssuedLogin extends BaseElement {
             this.loginFailure = undefined
         }
         switch (result.status) {
-            case 'connected':
+            case 'signed':
                 this.loggingIn = true
                 this.setAccessTokenMessageId(undefined)
                 try {
-                    await this.completeLogin(
-                        result.accessToken,
-                        result.sessionId
-                    )
+                    const review = await this.scopeReview(result.accessToken)
+                    if (review) {
+                        this.pendingReview = {
+                            ...review,
+                            messageId: result.messageId,
+                        }
+                        this.loggingIn = false
+                        return
+                    }
+                    await this.connectSignedAccessToken(result.messageId)
                 } catch (error) {
                     this.loggingIn = false
                     throw error
@@ -380,6 +395,76 @@ export class UserUiSelfIssuedLogin extends BaseElement {
         stateManager.selfIssuedLoginSessionId.clear(currentOrigin)
         shareUserSession(accessToken, sessionId, currentOrigin)
         await redirectToIntendedOrDefault()
+    }
+
+    private async scopeReview(
+        accessToken: string
+    ): Promise<PendingScopeReview | undefined> {
+        const networkId = this.origin && stateManager.networkId.get(this.origin)
+        if (!networkId) {
+            throw new Error('missing networkId in state manager')
+        }
+        const client = await createUserClient(accessToken)
+        const { networks } = await client.request({ method: 'listNetworks' })
+        return pendingScopeReview({
+            accessToken,
+            networkId,
+            requested: this.requestedScopes,
+            networkScope: networks.find(({ id }) => id === networkId)?.scope,
+        })
+    }
+
+    private async connectSignedAccessToken(messageId: string): Promise<void> {
+        if (!this.sessionId) {
+            return
+        }
+        const client = await createUserClient()
+        const result = await client.request({
+            method: 'completeSelfIssuedLogin',
+            params: { sessionId: this.sessionId, messageId },
+        })
+        if (result.status === 'failed') {
+            this.pendingReview = undefined
+            this.loggingIn = false
+            this.loginFailure = result.failureReason
+            return
+        }
+        await this.completeLogin(result.accessToken, result.sessionId)
+    }
+
+    private async approveReview(): Promise<void> {
+        const review = this.pendingReview
+        if (!review) return
+        this.reviewBusy = true
+        try {
+            await this.connectSignedAccessToken(review.messageId)
+        } catch (error) {
+            this.pendingReview = undefined
+            handleErrorToast(error)
+        } finally {
+            this.reviewBusy = false
+        }
+    }
+
+    private async denyReview(): Promise<void> {
+        if (!this.pendingReview) return
+        this.reviewBusy = true
+        try {
+            if (this.sessionId) {
+                const client = await createUserClient()
+                await client.request({
+                    method: 'removeSelfIssuedLoginSession',
+                    params: { sessionId: this.sessionId },
+                })
+            }
+        } catch (error) {
+            // The user logs in again with a new login session either way
+            console.debug('Failed to remove self-issued login session: ', error)
+        }
+        if (this.origin) {
+            stateManager.selfIssuedLoginSessionId.clear(this.origin)
+        }
+        setLocationHref(toRelHref(LOGIN_PAGE_REDIRECT))
     }
 
     private async createWallet(event: WalletCreateEvent): Promise<void> {
@@ -632,6 +717,21 @@ export class UserUiSelfIssuedLogin extends BaseElement {
     }
 
     protected render() {
+        if (this.pendingReview) {
+            const { requested, granted, networkScopes, scopesSupport } =
+                this.pendingReview
+            return html`<wg-scope-review
+                .origin=${this.origin ?? ''}
+                .requestedScopes=${requested}
+                .grantedScopes=${granted}
+                .networkScopes=${networkScopes ?? []}
+                .scopesSupport=${scopesSupport}
+                .busy=${this.reviewBusy}
+                @scope-review-approve=${this.approveReview}
+                @scope-review-deny=${this.denyReview}
+            ></wg-scope-review>`
+        }
+
         const selectingExistingParty = this.loginMode === 'select'
 
         return html`

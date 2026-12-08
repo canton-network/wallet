@@ -80,6 +80,7 @@ const signMessageServiceMocks = vi.hoisted(() => ({
 const selfIssuedAuthServiceMocks = vi.hoisted(() => ({
     signAccessToken: vi.fn(),
     getAccessTokenSignatureStatus: vi.fn(),
+    verifySignedAccessToken: vi.fn(),
     connectWithSignedAccessToken: vi.fn(),
     listSigningProviderKeys: vi.fn(),
 }))
@@ -359,6 +360,12 @@ describe('userController', () => {
         vi.mocked(SignMessageService).mockClear()
         selfIssuedAuthServiceMocks.signAccessToken.mockReset()
         selfIssuedAuthServiceMocks.getAccessTokenSignatureStatus.mockReset()
+        selfIssuedAuthServiceMocks.verifySignedAccessToken.mockReset()
+        selfIssuedAuthServiceMocks.verifySignedAccessToken.mockResolvedValue({
+            status: 'verified',
+            wallet: primaryWallet,
+            accessToken: session.accessToken,
+        })
         selfIssuedAuthServiceMocks.connectWithSignedAccessToken.mockReset()
         selfIssuedAuthServiceMocks.connectWithSignedAccessToken.mockResolvedValue(
             {
@@ -417,6 +424,71 @@ describe('userController', () => {
                     .withAuthContext({ userId: 'alice', accessToken: '' })
                     .getCurrentNetwork()
             ).rejects.toThrow('No session found')
+            await expect(
+                store.getSelfIssuedLoginSession(sessionId)
+            ).resolves.not.toHaveProperty('scopes')
+        })
+
+        it('stores the requested scopes on the login session', async () => {
+            const selfIssuedNetwork = {
+                ...storeNetwork,
+                id: 'self-issued-network',
+                auth: { method: 'self_issued' },
+            } as unknown as StoreNetwork
+            const store = new StoreInternal(
+                { idps: [idp], networks: [selfIssuedNetwork] },
+                getLogger('mock')
+            )
+
+            const { sessionId } = await createController(
+                store,
+                notificationService,
+                logger,
+                undefined
+            ).startSelfIssuedLoginSession({
+                username: 'alice',
+                networkId: selfIssuedNetwork.id,
+                origin: 'https://example.com',
+                scopes: ['ledger:read', 'users:self'],
+            })
+
+            await expect(
+                store.getSelfIssuedLoginSession(sessionId)
+            ).resolves.toEqual(
+                expect.objectContaining({
+                    id: sessionId,
+                    userId: 'alice',
+                    scopes: ['ledger:read', 'users:self'],
+                })
+            )
+        })
+
+        it('rejects a requested scope containing whitespace', async () => {
+            const selfIssuedNetwork = {
+                ...storeNetwork,
+                id: 'self-issued-network',
+                auth: { method: 'self_issued' },
+            } as unknown as StoreNetwork
+            const store = new StoreInternal(
+                { idps: [idp], networks: [selfIssuedNetwork] },
+                getLogger('mock')
+            )
+
+            await expect(
+                createController(
+                    store,
+                    notificationService,
+                    logger,
+                    undefined
+                ).startSelfIssuedLoginSession({
+                    username: 'alice',
+                    networkId: selfIssuedNetwork.id,
+                    origin: 'https://example.com',
+                    scopes: ['ledger:read daml_admin'],
+                })
+            ).rejects.toThrow(
+                'Scope "ledger:read daml_admin" must not contain whitespace'
+            )
         })
 
         it('refuses a session when the ledger user exists but cannot use self-issued auth', async () => {
@@ -565,7 +637,7 @@ describe('userController', () => {
             ).not.toHaveBeenCalled()
         })
 
-        it('completes the login when the token is signed immediately', async () => {
+        it('returns the verified token without completing the login when it is signed immediately', async () => {
             const store = await createStore(logger, selfIssuedLoginAuth, {
                 selfIssuedLogin: true,
             })
@@ -573,8 +645,6 @@ describe('userController', () => {
                 messageId: 'login-message',
                 status: 'signed',
             })
-            // The auth service would store this signed-in session, but it's mocked.
-            await store.setSession({ ...session, id: 'connected-session' })
 
             const result = await createController(
                 store,
@@ -590,13 +660,16 @@ describe('userController', () => {
                 selfIssuedAuthServiceMocks.signAccessToken
             ).toHaveBeenCalledWith(primaryWallet.partyId)
             expect(
-                selfIssuedAuthServiceMocks.connectWithSignedAccessToken
+                selfIssuedAuthServiceMocks.verifySignedAccessToken
             ).toHaveBeenCalledWith('login-message')
+            expect(
+                selfIssuedAuthServiceMocks.connectWithSignedAccessToken
+            ).not.toHaveBeenCalled()
             expect(result).toEqual({
-                status: 'connected',
+                status: 'signed',
+                messageId: 'login-message',
                 wallet: primaryWallet,
                 accessToken: session.accessToken,
-                sessionId: session.id,
             })
         })
 
@@ -624,7 +697,7 @@ describe('userController', () => {
                 messageId: 'login-message',
             })
             expect(
-                selfIssuedAuthServiceMocks.connectWithSignedAccessToken
+                selfIssuedAuthServiceMocks.verifySignedAccessToken
             ).not.toHaveBeenCalled()
         })
 
@@ -654,7 +727,7 @@ describe('userController', () => {
                 failureReason: 'Signing provider returned status: rejected',
             })
             expect(
-                selfIssuedAuthServiceMocks.connectWithSignedAccessToken
+                selfIssuedAuthServiceMocks.verifySignedAccessToken
             ).not.toHaveBeenCalled()
         })
     })
@@ -679,15 +752,13 @@ describe('userController', () => {
             ).not.toHaveBeenCalled()
         })
 
-        it('completes the login once the token is signed', async () => {
+        it('returns the verified token without completing the login once it is signed', async () => {
             const store = await createStore(logger, selfIssuedLoginAuth, {
                 selfIssuedLogin: true,
             })
             selfIssuedAuthServiceMocks.getAccessTokenSignatureStatus.mockResolvedValue(
                 { messageId: 'login-message', status: 'signed' }
             )
-            // The auth service would store this signed-in session, but it's mocked.
-            await store.setSession({ ...session, id: 'connected-session' })
 
             const result = await createController(
                 store,
@@ -703,13 +774,16 @@ describe('userController', () => {
                 selfIssuedAuthServiceMocks.getAccessTokenSignatureStatus
             ).toHaveBeenCalledWith('login-message')
             expect(
-                selfIssuedAuthServiceMocks.connectWithSignedAccessToken
+                selfIssuedAuthServiceMocks.verifySignedAccessToken
             ).toHaveBeenCalledWith('login-message')
+            expect(
+                selfIssuedAuthServiceMocks.connectWithSignedAccessToken
+            ).not.toHaveBeenCalled()
             expect(result).toEqual({
-                status: 'connected',
+                status: 'signed',
+                messageId: 'login-message',
                 wallet: primaryWallet,
                 accessToken: session.accessToken,
-                sessionId: session.id,
             })
         })
 
@@ -736,7 +810,7 @@ describe('userController', () => {
                 messageId: 'login-message',
             })
             expect(
-                selfIssuedAuthServiceMocks.connectWithSignedAccessToken
+                selfIssuedAuthServiceMocks.verifySignedAccessToken
             ).not.toHaveBeenCalled()
         })
 
@@ -768,7 +842,7 @@ describe('userController', () => {
                 failureReason: 'Signing provider returned status: rejected',
             })
             expect(
-                selfIssuedAuthServiceMocks.connectWithSignedAccessToken
+                selfIssuedAuthServiceMocks.verifySignedAccessToken
             ).not.toHaveBeenCalled()
         })
 
@@ -779,7 +853,7 @@ describe('userController', () => {
             selfIssuedAuthServiceMocks.getAccessTokenSignatureStatus.mockResolvedValue(
                 { messageId: 'login-message', status: 'signed' }
             )
-            selfIssuedAuthServiceMocks.connectWithSignedAccessToken.mockResolvedValue(
+            selfIssuedAuthServiceMocks.verifySignedAccessToken.mockResolvedValue(
                 {
                     status: 'failed',
                     failureReason: SELF_ISSUED_LOGIN_EXPIRED,
@@ -803,14 +877,14 @@ describe('userController', () => {
             })
         })
 
-        it('throws when completing the login fails for a retryable reason', async () => {
+        it('throws when verifying the token fails for a retryable reason', async () => {
             const store = await createStore(logger, selfIssuedLoginAuth, {
                 selfIssuedLogin: true,
             })
             selfIssuedAuthServiceMocks.getAccessTokenSignatureStatus.mockResolvedValue(
                 { messageId: 'login-message', status: 'signed' }
             )
-            selfIssuedAuthServiceMocks.connectWithSignedAccessToken.mockRejectedValue(
+            selfIssuedAuthServiceMocks.verifySignedAccessToken.mockRejectedValue(
                 new TypeError('fetch failed')
             )
 
@@ -825,6 +899,98 @@ describe('userController', () => {
                     messageId: 'login-message',
                 })
             ).rejects.toThrow('fetch failed')
+        })
+    })
+
+    describe('completeSelfIssuedLogin', () => {
+        it('throws without a self-issued login session', async () => {
+            const store = await createStore(logger, auth)
+
+            await expect(
+                createController(
+                    store,
+                    notificationService,
+                    logger,
+                    auth
+                ).completeSelfIssuedLogin({
+                    sessionId: session.id,
+                    messageId: 'login-message',
+                })
+            ).rejects.toThrow('No self-issued login session found')
+            expect(
+                selfIssuedAuthServiceMocks.connectWithSignedAccessToken
+            ).not.toHaveBeenCalled()
+        })
+
+        it('adds the signed token to the session and emits connected', async () => {
+            const store = await createStore(logger, selfIssuedLoginAuth, {
+                selfIssuedLogin: true,
+            })
+            // The auth service would store this signed-in session, but it's mocked.
+            await store.setSession({ ...session, id: 'connected-session' })
+            const emitSpy = vi.spyOn(
+                notificationService.getNotifier(session.id),
+                'emit'
+            )
+
+            const result = await createController(
+                store,
+                notificationService,
+                logger,
+                selfIssuedLoginAuth
+            ).completeSelfIssuedLogin({
+                sessionId: session.id,
+                messageId: 'login-message',
+            })
+
+            expect(
+                selfIssuedAuthServiceMocks.connectWithSignedAccessToken
+            ).toHaveBeenCalledWith('login-message')
+            expect(result).toEqual({
+                status: 'connected',
+                wallet: primaryWallet,
+                accessToken: session.accessToken,
+                sessionId: session.id,
+            })
+            expect(emitSpy).toHaveBeenCalledWith(
+                'connected',
+                expect.objectContaining({
+                    session: {
+                        accessToken: session.accessToken,
+                        userId: selfIssuedLoginAuth.userId,
+                    },
+                })
+            )
+        })
+
+        it('returns failed without emitting when the token can no longer be used', async () => {
+            const store = await createStore(logger, selfIssuedLoginAuth, {
+                selfIssuedLogin: true,
+            })
+            selfIssuedAuthServiceMocks.connectWithSignedAccessToken.mockResolvedValue(
+                { status: 'failed', failureReason: SELF_ISSUED_LOGIN_EXPIRED }
+            )
+            const emitSpy = vi.spyOn(
+                notificationService.getNotifier(session.id),
+                'emit'
+            )
+
+            const result = await createController(
+                store,
+                notificationService,
+                logger,
+                selfIssuedLoginAuth
+            ).completeSelfIssuedLogin({
+                sessionId: session.id,
+                messageId: 'login-message',
+            })
+
+            expect(result).toEqual({
+                status: 'failed',
+                messageId: 'login-message',
+                failureReason: SELF_ISSUED_LOGIN_EXPIRED,
+            })
+            expect(emitSpy).not.toHaveBeenCalled()
         })
     })
 
@@ -2162,6 +2328,30 @@ describe('userController', () => {
                 'serviceAccountAuth'
             )
             expect(mockNetworkStatus).toHaveBeenCalled()
+            expect(result.sessions[0]).not.toHaveProperty('scopes')
+        })
+
+        it('lists the scopes requested for the current session', async () => {
+            const store = await createStore(logger, auth, {
+                withSession: false,
+            })
+            await store.setSession({
+                ...session,
+                scopes: ['ledger:read', 'users:self'],
+            })
+            const controller = createController(
+                store,
+                notificationService,
+                logger,
+                auth
+            )
+
+            const result = await controller.listSessions()
+
+            expect(result.sessions[0]?.scopes).toEqual([
+                'ledger:read',
+                'users:self',
+            ])
         })
 
         it('includes adminAuth without secrets in listSessions for the admin user', async () => {
@@ -2287,6 +2477,53 @@ describe('userController', () => {
             ).resolves.toMatchObject({
                 network: 'network1',
             })
+        })
+
+        it('addSession records the requested scopes with the session', async () => {
+            const authWithValidClaims = createAuthWithAddSessionClaims()
+            const store = await createStore(logger, authWithValidClaims, {
+                withWallet: false,
+            })
+            const controller = createController(
+                store,
+                notificationService,
+                logger,
+                authWithValidClaims
+            )
+
+            const result = await controller.addSession({
+                origin: 'dapp-1',
+                networkId: 'network1',
+                scopes: ['ledger:read', 'users:self'],
+            })
+
+            expect(result.scopes).toEqual(['ledger:read', 'users:self'])
+            await expect(
+                store.getSession(authWithValidClaims.accessToken)
+            ).resolves.toMatchObject({
+                scopes: ['ledger:read', 'users:self'],
+            })
+        })
+
+        it('addSession returns no scopes when none were requested', async () => {
+            const authWithValidClaims = createAuthWithAddSessionClaims()
+            const store = await createStore(logger, authWithValidClaims, {
+                withWallet: false,
+            })
+            const controller = createController(
+                store,
+                notificationService,
+                logger,
+                authWithValidClaims
+            )
+
+            const result = await controller.addSession({
+                origin: 'dapp-1',
+                networkId: 'network1',
+                scopes: [],
+            })
+
+            expect(result).not.toHaveProperty('scopes')
         })
 
         it('addSession keeps the session when the ledger is disconnected', async () => {

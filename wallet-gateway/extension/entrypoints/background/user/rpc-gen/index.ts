@@ -13,12 +13,13 @@ import type { RemoveIdp } from './typings.ts'
 import type { ListIdps } from './typings.ts'
 import type { CreateWallet } from './typings.ts'
 import type { StartSelfIssuedLoginSession } from './typings.ts'
-import type { GetSelfIssuedLoginMode } from './typings.ts'
+import type { GetSelfIssuedLoginState } from './typings.ts'
 import type { ListSelfIssuedSigningProviderKeys } from './typings.ts'
 import type { CreateSelfIssuedWallet } from './typings.ts'
 import type { AllocateSelfIssuedWallet } from './typings.ts'
 import type { SignSelfIssuedAccessToken } from './typings.ts'
 import type { GetSignSelfIssuedAccessTokenStatus } from './typings.ts'
+import type { CompleteSelfIssuedLogin } from './typings.ts'
 import type { RemoveSelfIssuedLoginSession } from './typings.ts'
 import type { AllocatePartyForWallet } from './typings.ts'
 import type { SetPrimaryWallet } from './typings.ts'
@@ -62,12 +63,13 @@ export type Methods = {
     listIdps: ListIdps
     createWallet: CreateWallet
     startSelfIssuedLoginSession: StartSelfIssuedLoginSession
-    getSelfIssuedLoginMode: GetSelfIssuedLoginMode
+    getSelfIssuedLoginState: GetSelfIssuedLoginState
     listSelfIssuedSigningProviderKeys: ListSelfIssuedSigningProviderKeys
     createSelfIssuedWallet: CreateSelfIssuedWallet
     allocateSelfIssuedWallet: AllocateSelfIssuedWallet
     signSelfIssuedAccessToken: SignSelfIssuedAccessToken
     getSignSelfIssuedAccessTokenStatus: GetSignSelfIssuedAccessTokenStatus
+    completeSelfIssuedLogin: CompleteSelfIssuedLogin
     removeSelfIssuedLoginSession: RemoveSelfIssuedLoginSession
     allocatePartyForWallet: AllocatePartyForWallet
     setPrimaryWallet: SetPrimaryWallet
@@ -113,7 +115,7 @@ function buildController(methods: Methods) {
         listIdps: methods.listIdps,
         createWallet: methods.createWallet,
         startSelfIssuedLoginSession: methods.startSelfIssuedLoginSession,
-        getSelfIssuedLoginMode: methods.getSelfIssuedLoginMode,
+        getSelfIssuedLoginState: methods.getSelfIssuedLoginState,
         listSelfIssuedSigningProviderKeys:
             methods.listSelfIssuedSigningProviderKeys,
         createSelfIssuedWallet: methods.createSelfIssuedWallet,
@@ -121,6 +123,7 @@ function buildController(methods: Methods) {
         signSelfIssuedAccessToken: methods.signSelfIssuedAccessToken,
         getSignSelfIssuedAccessTokenStatus:
             methods.getSignSelfIssuedAccessTokenStatus,
+        completeSelfIssuedLogin: methods.completeSelfIssuedLogin,
         removeSelfIssuedLoginSession: methods.removeSelfIssuedLoginSession,
         allocatePartyForWallet: methods.allocatePartyForWallet,
         setPrimaryWallet: methods.setPrimaryWallet,

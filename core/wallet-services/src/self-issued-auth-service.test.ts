@@ -5,6 +5,7 @@ import type { LedgerClient } from '@canton-network/core-ledger-client'
 import { SigningProvider } from '@canton-network/core-signing-lib'
 import type {
     MessageRaw,
+    Session,
     Store,
     Wallet,
 } from '@canton-network/core-wallet-store'
@@ -15,31 +16,16 @@ import { decodeBase64, encodeBase64 } from './__tests__/test-utils.ts'
 import {
     SELF_ISSUED_LOGIN_EXPIRED,
     SELF_ISSUED_LOGIN_UNAVAILABLE,
-    SELF_ISSUED_TOKEN_REJECTED,
     SelfIssuedAuthService,
     type SelfIssuedWalletAllocationService,
     type SelfIssuedWalletSyncService,
 } from './self-issued-auth-service.ts'
 import type { SignMessageService } from './sign-message-service.ts'
 
-const { probeGet, syncRights, syncAuthParty } = vi.hoisted(() => ({
-    probeGet: vi.fn(),
+const { syncRights, syncAuthParty } = vi.hoisted(() => ({
     syncRights: vi.fn().mockResolvedValue([]),
     syncAuthParty: vi.fn(),
 }))
-
-vi.mock('@canton-network/core-ledger-client', async (importOriginal) => {
-    const actual =
-        await importOriginal<
-            typeof import('@canton-network/core-ledger-client')
-        >()
-    return {
-        ...actual,
-        LedgerClient: class {
-            get = probeGet
-        },
-    }
-})
 
 const publicKey = encodeBase64(new Uint8Array(32).fill(1))
 const signature = encodeBase64('sig-bytes')
@@ -78,6 +64,14 @@ const network = {
     },
 }
 
+const loginSession = (scopes?: string[]): Session => ({
+    id: 'onboarding-session',
+    origin: 'https://app.example',
+    network: 'network-1',
+    userId: 'alice',
+    ...(scopes && { scopes }),
+})
+
 describe('SelfIssuedAuthService', () => {
     const logger = {
         info: vi.fn(),
@@ -94,6 +88,7 @@ describe('SelfIssuedAuthService', () => {
             | 'setMessageRaw'
             | 'getMessageRaw'
             | 'setMessageRawStatus'
+            | 'getSelfIssuedLoginSession'
         >
     >
     let signMessageService: Mocked<
@@ -118,7 +113,6 @@ describe('SelfIssuedAuthService', () => {
             }),
             refreshMessage: vi.fn(),
         }
-        probeGet.mockResolvedValue({ userId: 'alice' })
         syncRights.mockReset()
         syncRights.mockResolvedValue([])
         syncAuthParty.mockReset()
@@ -141,6 +135,9 @@ describe('SelfIssuedAuthService', () => {
             setMessageRaw: vi.fn().mockResolvedValue(undefined),
             getMessageRaw: vi.fn(),
             setMessageRawStatus: vi.fn().mockResolvedValue(undefined),
+            getSelfIssuedLoginSession: vi
+                .fn()
+                .mockResolvedValue(loginSession()),
         }
         walletAllocator = {
             createWallet: vi.fn(),
@@ -190,7 +187,7 @@ describe('SelfIssuedAuthService', () => {
         ...overrides,
     })
 
-    describe('getLoginMode', () => {
+    describe('getLoginState', () => {
         it('returns create mode and does not discover a wallet when there is no ledger user', async () => {
             ledgerClient.get.mockRejectedValue({
                 code: 'USER_NOT_FOUND',
@@ -198,7 +195,7 @@ describe('SelfIssuedAuthService', () => {
                 errorCategory: 11,
             })
 
-            await expect(createService().getLoginMode()).resolves.toEqual({
+            await expect(createService().getLoginState()).resolves.toEqual({
                 mode: 'create',
             })
             expect(syncAuthParty).not.toHaveBeenCalled()
@@ -224,7 +221,7 @@ describe('SelfIssuedAuthService', () => {
             async (_, user) => {
                 ledgerClient.get.mockResolvedValue({ user })
 
-                await expect(createService().getLoginMode()).rejects.toThrow(
+                await expect(createService().getLoginState()).rejects.toThrow(
                     SELF_ISSUED_LOGIN_UNAVAILABLE
                 )
                 expect(syncAuthParty).not.toHaveBeenCalled()
@@ -245,11 +242,38 @@ describe('SelfIssuedAuthService', () => {
             })
             syncAuthParty.mockResolvedValue(authWallet)
 
-            await expect(createService().getLoginMode()).resolves.toEqual({
+            await expect(createService().getLoginState()).resolves.toEqual({
                 mode: 'select',
                 wallet: authWallet,
             })
             expect(syncAuthParty).toHaveBeenCalledWith(authWallet.partyId)
+        })
+
+        it('returns the scopes requested for the login session', async () => {
+            store.getSelfIssuedLoginSession.mockResolvedValue(
+                loginSession(['ledger:read'])
+            )
+            ledgerClient.get.mockRejectedValue({
+                code: 'USER_NOT_FOUND',
+                cause: 'getting user failed for unknown user "alice"',
+                errorCategory: 11,
+            })
+
+            await expect(createService().getLoginState()).resolves.toEqual({
+                mode: 'create',
+                scopes: ['ledger:read'],
+            })
+            expect(store.getSelfIssuedLoginSession).toHaveBeenCalledWith(
+                'onboarding-session'
+            )
+        })
+
+        it('throws when the login session is missing', async () => {
+            store.getSelfIssuedLoginSession.mockResolvedValue(undefined)
+
+            await expect(createService().getLoginState()).rejects.toThrow(
+                'Self-issued login session onboarding-session not found'
+            )
         })
 
         it.each([
@@ -278,7 +302,7 @@ describe('SelfIssuedAuthService', () => {
                 })
                 syncAuthParty.mockResolvedValue(wallet)
 
-                await expect(createService().getLoginMode()).resolves.toEqual({
+                await expect(createService().getLoginState()).resolves.toEqual({
                     mode: 'select',
                 })
             }
@@ -292,7 +316,7 @@ describe('SelfIssuedAuthService', () => {
             }
             ledgerClient.get.mockRejectedValue(permissionDenied)
 
-            await expect(createService().getLoginMode()).rejects.toEqual(
+            await expect(createService().getLoginState()).rejects.toEqual(
                 permissionDenied
             )
             expect(syncAuthParty).not.toHaveBeenCalled()
@@ -585,6 +609,45 @@ describe('SelfIssuedAuthService', () => {
             })
             expect(ledgerClient.patch).not.toHaveBeenCalled()
             expect(store.upgradeSelfIssuedLoginSession).not.toHaveBeenCalled()
+        })
+
+        it('adds the scopes of the login session to the network scope', async () => {
+            store.getWallet.mockResolvedValue(
+                createWallet({ status: 'allocated' })
+            )
+            store.getSelfIssuedLoginSession.mockResolvedValue(
+                loginSession(['ledger:read', 'daml_ledger_api'])
+            )
+
+            await createService().signAccessToken('alice::ns')
+
+            expect(store.getSelfIssuedLoginSession).toHaveBeenCalledWith(
+                'onboarding-session'
+            )
+            const payload = JSON.parse(
+                new TextDecoder().decode(
+                    decodeBase64(
+                        savedTokenMessage().message.split('.')[1],
+                        'base64url'
+                    )
+                )
+            )
+            expect(payload.scope).toBe('daml_ledger_api ledger:read')
+        })
+
+        it('rejects a login session that no longer exists', async () => {
+            store.getWallet.mockResolvedValue(
+                createWallet({ status: 'allocated' })
+            )
+            store.getSelfIssuedLoginSession.mockResolvedValue(undefined)
+
+            await expect(
+                createService().signAccessToken('alice::ns')
+            ).rejects.toThrow(
+                'Self-issued login session onboarding-session not found'
+            )
+            expect(store.setMessageRaw).not.toHaveBeenCalled()
+            expect(signMessageService.sign).not.toHaveBeenCalled()
         })
 
         it('returns awaiting-signature while the provider awaits approval', async () => {
@@ -888,7 +951,6 @@ describe('SelfIssuedAuthService', () => {
                 isAuthParty: true,
             })
             expect(syncRights).toHaveBeenCalledOnce()
-            expect(probeGet).toHaveBeenCalledWith('/v2/authenticated-user')
             expect(store.upgradeSelfIssuedLoginSession).toHaveBeenCalledWith(
                 'onboarding-session',
                 accessToken,
@@ -936,6 +998,34 @@ describe('SelfIssuedAuthService', () => {
             expect(store.upgradeSelfIssuedLoginSession).toHaveBeenCalledOnce()
         })
 
+        it('leaves the login session tokenless when only verifying the token', async () => {
+            const authPartyWallet = createWallet({
+                status: 'allocated',
+                isAuthParty: true,
+            })
+            ledgerClient.get.mockResolvedValue({
+                user: {
+                    id: 'alice',
+                    primaryParty: authPartyWallet.partyId,
+                    primaryPartyAuthentication: true,
+                },
+            })
+            store.getMessageRaw.mockResolvedValue(
+                selfIssuedTokenMessage({ status: 'signed', signature })
+            )
+            store.getWallet.mockResolvedValue(authPartyWallet)
+
+            const result =
+                await createService().verifySignedAccessToken('login-message')
+
+            expect(result).toEqual({
+                status: 'verified',
+                wallet: authPartyWallet,
+                accessToken,
+            })
+            expect(store.upgradeSelfIssuedLoginSession).not.toHaveBeenCalled()
+        })
+
         it('rejects login when the ledger user exists without self-issued authentication', async () => {
             ledgerClient.get.mockResolvedValue({ user: { id: 'alice' } })
             store.getMessageRaw.mockResolvedValue(
@@ -952,7 +1042,6 @@ describe('SelfIssuedAuthService', () => {
             expect(ledgerClient.waitForParty).not.toHaveBeenCalled()
             expect(ledgerClient.patch).not.toHaveBeenCalled()
             expect(store.updateWallet).not.toHaveBeenCalled()
-            expect(probeGet).not.toHaveBeenCalled()
             expect(store.upgradeSelfIssuedLoginSession).not.toHaveBeenCalled()
         })
 
@@ -977,7 +1066,6 @@ describe('SelfIssuedAuthService', () => {
             expect(ledgerClient.patch).not.toHaveBeenCalled()
             expect(store.updateWallet).not.toHaveBeenCalled()
             expect(syncRights).not.toHaveBeenCalled()
-            expect(probeGet).not.toHaveBeenCalled()
             expect(store.upgradeSelfIssuedLoginSession).not.toHaveBeenCalled()
         })
 
@@ -997,7 +1085,6 @@ describe('SelfIssuedAuthService', () => {
             ).rejects.toThrow('USER_ALREADY_EXISTS')
             expect(store.updateWallet).not.toHaveBeenCalled()
             expect(syncRights).not.toHaveBeenCalled()
-            expect(probeGet).not.toHaveBeenCalled()
             expect(store.upgradeSelfIssuedLoginSession).not.toHaveBeenCalled()
         })
 
@@ -1057,71 +1144,7 @@ describe('SelfIssuedAuthService', () => {
                 { failureReason: SELF_ISSUED_LOGIN_EXPIRED, signature: null }
             )
             expect(ledgerClient.patch).not.toHaveBeenCalled()
-            expect(probeGet).not.toHaveBeenCalled()
             expect(store.upgradeSelfIssuedLoginSession).not.toHaveBeenCalled()
-        })
-
-        describe('when the participant probe fails', () => {
-            beforeEach(() => {
-                store.getMessageRaw.mockResolvedValue(
-                    selfIssuedTokenMessage({ status: 'signed', signature })
-                )
-                store.getWallet
-                    .mockResolvedValueOnce(
-                        createWallet({ status: 'allocated' })
-                    )
-                    .mockResolvedValueOnce(
-                        createWallet({ status: 'allocated', isAuthParty: true })
-                    )
-            })
-
-            it('fails the login when the participant rejects the token', async () => {
-                probeGet.mockRejectedValue({ code: 'UNAUTHENTICATED' })
-
-                await expect(
-                    createService().connectWithSignedAccessToken(
-                        'login-message'
-                    )
-                ).resolves.toEqual({
-                    status: 'failed',
-                    failureReason: SELF_ISSUED_TOKEN_REJECTED,
-                })
-                expect(store.setMessageRawStatus).toHaveBeenCalledWith(
-                    'login-message',
-                    'failed',
-                    {
-                        failureReason: SELF_ISSUED_TOKEN_REJECTED,
-                        signature: null,
-                    }
-                )
-                expect(
-                    store.upgradeSelfIssuedLoginSession
-                ).not.toHaveBeenCalled()
-            })
-
-            it('fails the login when the participant cannot be reached', async () => {
-                probeGet.mockRejectedValue(new TypeError('fetch failed'))
-
-                await expect(
-                    createService().connectWithSignedAccessToken(
-                        'login-message'
-                    )
-                ).resolves.toEqual({
-                    status: 'failed',
-                    failureReason: SELF_ISSUED_TOKEN_REJECTED,
-                })
-                expect(store.setMessageRawStatus).toHaveBeenCalledWith(
-                    'login-message',
-                    'failed',
-                    {
-                        failureReason: SELF_ISSUED_TOKEN_REJECTED,
-                        signature: null,
-                    }
-                )
-                expect(
-                    store.upgradeSelfIssuedLoginSession
-                ).not.toHaveBeenCalled()
-            })
         })
     })
 })

@@ -88,6 +88,26 @@ describe('stateManager', async () => {
         expect(stateManager.intendedPage.get(origin)).toBeUndefined()
     })
 
+    it('stores requestedScopes and keeps them when clearing auth state', async () => {
+        stateManager.requestedScopes.set(['ledger:read', 'users:self'], origin)
+
+        await stateManager.clearAuthState(origin)
+
+        expect(new StateManager().requestedScopes.get(origin)).toEqual([
+            'ledger:read',
+            'users:self',
+        ])
+        localStorage.removeItem(
+            `com.splice.wallet.v1.${origin}.requestedScopes`
+        )
+    })
+
+    it('returns no requestedScopes when none were stored', () => {
+        expect(
+            new StateManager().requestedScopes.get('http://other.example')
+        ).toEqual([])
+    })
+
     it('removes legacy gateway keys but keeps foreign keys on construction', () => {
         localStorage.setItem('com.splice.wallet.accessToken', 'legacy')
         localStorage.setItem(`com.splice.wallet.v1.${origin}.networkId`, 'n')

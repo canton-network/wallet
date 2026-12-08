@@ -143,7 +143,7 @@ export interface Network {
 export type NetworkName = string
 /**
  *
- * Ledger api token scopes. They will be added to network.auth.scope.
+ * Ledger api token scopes the dApp requested for the session. Absent when the dApp requested none.
  *
  */
 export type Scopes = Scope[]
@@ -429,12 +429,12 @@ export interface Key {
  *
  */
 export type Keys = Key[]
-export type SignSelfIssuedAccessTokenStatusConnected = 'connected'
-export interface SignSelfIssuedAccessTokenConnected {
-    status: SignSelfIssuedAccessTokenStatusConnected
+export type SignSelfIssuedAccessTokenStatusSigned = 'signed'
+export interface SignSelfIssuedAccessTokenSigned {
+    status: SignSelfIssuedAccessTokenStatusSigned
+    messageId: MessageId
     wallet: Wallet
     accessToken: AccessToken
-    sessionId: SessionId
 }
 export type SignSelfIssuedAccessTokenStatusAwaitingSignature =
     'awaiting-signature'
@@ -451,6 +451,19 @@ export type SignSelfIssuedAccessTokenStatusFailed = 'failed'
 export type FailureReason = string
 export interface SignSelfIssuedAccessTokenFailed {
     status: SignSelfIssuedAccessTokenStatusFailed
+    messageId: MessageId
+    failureReason: FailureReason
+}
+export type CompleteSelfIssuedLoginStatusConnected = 'connected'
+export interface CompleteSelfIssuedLoginConnected {
+    status: CompleteSelfIssuedLoginStatusConnected
+    wallet: Wallet
+    accessToken: AccessToken
+    sessionId: SessionId
+}
+export type CompleteSelfIssuedLoginStatusFailed = 'failed'
+export interface CompleteSelfIssuedLoginFailed {
+    status: CompleteSelfIssuedLoginStatusFailed
     messageId: MessageId
     failureReason: FailureReason
 }
@@ -583,6 +596,7 @@ export interface Session {
     status: Status
     reason?: Reason
     rights: UserRights
+    scopes?: Scopes
 }
 export type Sessions = Session[]
 /**
@@ -762,8 +776,9 @@ export interface StartSelfIssuedLoginSessionParams {
     username: Username
     networkId: NetworkId
     origin: Origin
+    scopes?: Scopes
 }
-export interface GetSelfIssuedLoginModeParams {
+export interface GetSelfIssuedLoginStateParams {
     sessionId: SessionId
 }
 export interface ListSelfIssuedSigningProviderKeysParams {
@@ -785,6 +800,10 @@ export interface SignSelfIssuedAccessTokenParams {
     partyId: PartyId
 }
 export interface GetSignSelfIssuedAccessTokenStatusParams {
+    sessionId: SessionId
+    messageId: MessageId
+}
+export interface CompleteSelfIssuedLoginParams {
     sessionId: SessionId
     messageId: MessageId
 }
@@ -827,6 +846,7 @@ export interface ExecuteParams {
 export interface AddSessionParams {
     origin: Origin
     networkId: NetworkId
+    scopes?: Scopes
 }
 export interface GetLedgerScopesSupportParams {
     networkId: NetworkId
@@ -882,9 +902,10 @@ export interface CreateWalletResult {
 export interface StartSelfIssuedLoginSessionResult {
     sessionId: SessionId
 }
-export interface GetSelfIssuedLoginModeResult {
+export interface GetSelfIssuedLoginStateResult {
     mode: SelfIssuedLoginMode
     wallet?: Wallet
+    scopes?: Scopes
 }
 export interface ListSigningProviderKeysResult {
     keys: Keys
@@ -896,9 +917,12 @@ export interface AllocateSelfIssuedWalletResult {
     wallet: Wallet
 }
 export type SignSelfIssuedAccessTokenResult =
-    | SignSelfIssuedAccessTokenConnected
+    | SignSelfIssuedAccessTokenSigned
     | SignSelfIssuedAccessTokenAwaitingSignature
     | SignSelfIssuedAccessTokenFailed
+export type CompleteSelfIssuedLoginResult =
+    | CompleteSelfIssuedLoginConnected
+    | CompleteSelfIssuedLoginFailed
 export interface AllocatePartyForWalletResult {
     wallet: Wallet
 }
@@ -965,6 +989,7 @@ export interface AddSessionResult {
     status: Status
     reason?: Reason
     rights: UserRights
+    scopes?: Scopes
 }
 export interface GetLedgerScopesSupportResult {
     scopesSupport: ScopesSupport
@@ -1038,9 +1063,9 @@ export type CreateWallet = (
 export type StartSelfIssuedLoginSession = (
     params: StartSelfIssuedLoginSessionParams
 ) => Promise<StartSelfIssuedLoginSessionResult>
-export type GetSelfIssuedLoginMode = (
-    params: GetSelfIssuedLoginModeParams
-) => Promise<GetSelfIssuedLoginModeResult>
+export type GetSelfIssuedLoginState = (
+    params: GetSelfIssuedLoginStateParams
+) => Promise<GetSelfIssuedLoginStateResult>
 export type ListSelfIssuedSigningProviderKeys = (
     params: ListSelfIssuedSigningProviderKeysParams
 ) => Promise<ListSigningProviderKeysResult>
@@ -1056,6 +1081,9 @@ export type SignSelfIssuedAccessToken = (
 export type GetSignSelfIssuedAccessTokenStatus = (
     params: GetSignSelfIssuedAccessTokenStatusParams
 ) => Promise<SignSelfIssuedAccessTokenResult>
+export type CompleteSelfIssuedLogin = (
+    params: CompleteSelfIssuedLoginParams
+) => Promise<CompleteSelfIssuedLoginResult>
 export type RemoveSelfIssuedLoginSession = (
     params: RemoveSelfIssuedLoginSessionParams
 ) => Promise<Null>

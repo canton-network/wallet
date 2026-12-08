@@ -12,11 +12,12 @@ import type { Methods } from './rpc-gen/index.ts'
 export const unsupported = (): Pick<
     Methods,
     | 'startSelfIssuedLoginSession'
-    | 'getSelfIssuedLoginMode'
+    | 'getSelfIssuedLoginState'
     | 'createSelfIssuedWallet'
     | 'allocateSelfIssuedWallet'
     | 'signSelfIssuedAccessToken'
     | 'getSignSelfIssuedAccessTokenStatus'
+    | 'completeSelfIssuedLogin'
     | 'listSelfIssuedSigningProviderKeys'
     | 'removeSelfIssuedLoginSession'
     | 'generateApiKey'
@@ -29,8 +30,8 @@ export const unsupported = (): Pick<
     startSelfIssuedLoginSession: async () => {
         throw new Error('Function startSelfIssuedLoginSession not implemented.')
     },
-    getSelfIssuedLoginMode: async () => {
-        throw new Error('Function getSelfIssuedLoginMode not implemented.')
+    getSelfIssuedLoginState: async () => {
+        throw new Error('Function getSelfIssuedLoginState not implemented.')
     },
     createSelfIssuedWallet: async () => {
         throw new Error('Function createSelfIssuedWallet not implemented.')
@@ -45,6 +46,9 @@ export const unsupported = (): Pick<
         throw new Error(
             'Function getSignSelfIssuedAccessTokenStatus not implemented.'
         )
+    },
+    completeSelfIssuedLogin: async () => {
+        throw new Error('Function completeSelfIssuedLogin not implemented.')
     },
     listSelfIssuedSigningProviderKeys: async () => {
         throw new Error(

@@ -16,6 +16,7 @@ import {
     type AuthContext,
     AuthTokenProvider,
     SelfIssuedTokenService,
+    mergeScopes,
     resolveAuthIdentityProviderId,
 } from '@canton-network/core-wallet-auth'
 import type {
@@ -25,7 +26,7 @@ import type {
     Store,
     Wallet,
 } from '@canton-network/core-wallet-store'
-import type { GetSelfIssuedLoginModeResult } from '@canton-network/core-wallet-user-rpc-client'
+import type { GetSelfIssuedLoginStateResult } from '@canton-network/core-wallet-user-rpc-client'
 import type { Logger } from 'pino'
 
 import type { SignMessageService } from './sign-message-service.ts'
@@ -44,6 +45,10 @@ export type CreatePartyParams = {
 export type AccessTokenSignature =
     | { messageId: string; status: 'signed' | 'awaiting-signature' }
     | { messageId: string; status: 'failed'; failureReason: string }
+
+export type SignedAccessTokenVerification =
+    | { status: 'verified'; wallet: Wallet; accessToken: string }
+    | { status: 'failed'; failureReason: string }
 
 export type SignedAccessTokenConnection =
     | {
@@ -101,9 +106,6 @@ export const SELF_ISSUED_LOGIN_UNAVAILABLE =
 
 export const SELF_ISSUED_LOGIN_EXPIRED =
     'Self-issued access token expired before login could be completed.'
-
-export const SELF_ISSUED_TOKEN_REJECTED =
-    'Self-issued access token was rejected by the participant'
 
 async function fetchLedgerUser(
     ledgerClient: LedgerClient,
@@ -163,10 +165,12 @@ export class SelfIssuedAuthService {
         private readonly signMessageService: SignMessageService
     ) {}
 
-    async getLoginMode(): Promise<GetSelfIssuedLoginModeResult> {
+    async getLoginState(): Promise<GetSelfIssuedLoginStateResult> {
+        const { scopes } = await this.getLoginSession()
+        const withScopes = scopes ? { scopes } : {}
         const user = await this.getExistingUser()
         if (!user) {
-            return { mode: 'create' }
+            return { mode: 'create', ...withScopes }
         }
         if (!canUserUseSelfIssuedAuth(user)) {
             throw new Error(SELF_ISSUED_LOGIN_UNAVAILABLE)
@@ -179,13 +183,25 @@ export class SelfIssuedAuthService {
             wallet.status === 'allocated' &&
             !wallet.disabled
         ) {
-            return { mode: 'select', wallet }
+            return { mode: 'select', wallet, ...withScopes }
         }
-        return { mode: 'select' }
+        return { mode: 'select', ...withScopes }
     }
 
     private async getExistingUser() {
         return fetchLedgerUser(this.ledgerClient, this.session.userId)
+    }
+
+    private async getLoginSession(): Promise<Session> {
+        const loginSession = await this.store.getSelfIssuedLoginSession(
+            this.session.sessionId
+        )
+        if (!loginSession) {
+            throw new Error(
+                `Self-issued login session ${this.session.sessionId} not found`
+            )
+        }
+        return loginSession
     }
 
     async listSigningProviderKeys(signingProviderId: SigningProvider) {
@@ -310,9 +326,13 @@ export class SelfIssuedAuthService {
         return this.toAccessTokenSignResult(messageId, result)
     }
 
-    async connectWithSignedAccessToken(
+    /**
+     * Configures the ledger user for the signed token and returns it.
+     * The login session is left tokenless, see `connectWithSignedAccessToken`.
+     */
+    async verifySignedAccessToken(
         messageId: string
-    ): Promise<SignedAccessTokenConnection> {
+    ): Promise<SignedAccessTokenVerification> {
         const { message, wallet } = await this.requireTokenMessage(messageId)
         if (message.status !== 'signed' || !message.signature) {
             throw new Error(
@@ -344,15 +364,21 @@ export class SelfIssuedAuthService {
             message.message,
             message.signature
         )
-        try {
-            await this.probeLedger(accessToken)
-        } catch (error) {
-            this.logger.warn(
-                { error },
-                'Ledger API rejected the self-issued token'
-            )
-            return this.failLogin(messageId, SELF_ISSUED_TOKEN_REJECTED)
+        return { status: 'verified', wallet: authPartyWallet, accessToken }
+    }
+
+    /**
+     * Adds the signed token to the login session. The token is verified again,
+     * so a session never gets a token that skipped `verifySignedAccessToken`.
+     */
+    async connectWithSignedAccessToken(
+        messageId: string
+    ): Promise<SignedAccessTokenConnection> {
+        const verification = await this.verifySignedAccessToken(messageId)
+        if (verification.status === 'failed') {
+            return verification
         }
+        const { wallet, accessToken } = verification
         const session = await this.store.upgradeSelfIssuedLoginSession(
             this.session.sessionId,
             accessToken,
@@ -361,21 +387,16 @@ export class SelfIssuedAuthService {
 
         this.logger.info(
             {
-                username,
-                partyId: authPartyWallet.partyId,
-                status: authPartyWallet.status,
-                signingProviderId: authPartyWallet.signingProviderId,
-                isAuthParty: authPartyWallet.isAuthParty,
+                username: this.session.userId,
+                partyId: wallet.partyId,
+                status: wallet.status,
+                signingProviderId: wallet.signingProviderId,
+                isAuthParty: wallet.isAuthParty,
             },
             'Established self-issued session'
         )
 
-        return {
-            status: 'connected',
-            wallet: authPartyWallet,
-            accessToken,
-            session,
-        }
+        return { status: 'connected', wallet, accessToken, session }
     }
 
     private toAccessTokenSignResult(
@@ -493,23 +514,16 @@ export class SelfIssuedAuthService {
             throw new Error('Current network has no synchronizerId')
         }
 
+        const loginSession = await this.getLoginSession()
+
         return SelfIssuedTokenService.prepareForSigning(wallet.publicKey, {
             audience: network.auth.audience,
-            scope: network.auth.scope,
+            scope: mergeScopes(network.auth.scope, loginSession.scopes),
             partyId: wallet.partyId,
             username: this.session.userId,
             synchronizerId: network.synchronizerId,
             ttlSeconds: ACCESS_TOKEN_TTL_SECONDS,
         })
-    }
-
-    private async probeLedger(accessToken: string): Promise<void> {
-        const network = await this.store.getCurrentNetwork()
-        const probe = new LedgerClient({
-            baseUrl: new URL(network.ledgerApi.baseUrl),
-            accessTokenProvider: AuthTokenProvider.fromToken(accessToken),
-        })
-        await probe.get('/v2/authenticated-user')
     }
 
     private async failTokenMessage(
@@ -526,7 +540,7 @@ export class SelfIssuedAuthService {
     private async failLogin(
         messageId: string,
         failureReason: string
-    ): Promise<SignedAccessTokenConnection> {
+    ): Promise<{ status: 'failed'; failureReason: string }> {
         await this.failTokenMessage(messageId, failureReason)
         return { status: 'failed', failureReason }
     }
