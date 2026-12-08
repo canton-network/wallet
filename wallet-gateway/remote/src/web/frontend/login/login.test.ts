@@ -3,6 +3,7 @@
 
 import {
     LoginConnectEvent,
+    type WgInfoTip,
     type WgLoginForm,
 } from '@canton-network/core-wallet-ui-components'
 import { fixture, waitUntil } from '@open-wc/testing-helpers'
@@ -83,6 +84,7 @@ vi.mock('@canton-network/core-wallet-ui-components', async (importOriginal) => {
 import { SESSION_EXPIRED_TOAST } from '../constants.ts'
 import './login.ts'
 import type { AuthVerdict } from '../index.ts'
+import { PAGE_HELP } from '../page-help.ts'
 import type { LoginUI } from './login.ts'
 
 const selfSignedNetwork = makePublicNetwork({
@@ -259,6 +261,18 @@ describe('LoginUI', () => {
 
         expect(el.shadowRoot?.querySelector('wg-login-form')).not.toBeNull()
         expect(el.idps).toHaveLength(1)
+    })
+
+    it('explains the page in an info icon linking to the login docs', async () => {
+        const getInfoTip = () =>
+            getLoginForm(el)?.shadowRoot?.querySelector<WgInfoTip>(
+                'h3 wg-info-tip'
+            )
+        await waitUntil(getInfoTip, 'info icon rendered')
+        const infoTip = getInfoTip()
+
+        expect(infoTip?.text).toBe(PAGE_HELP.login.info)
+        expect(infoTip?.docsUrl).toBe(PAGE_HELP.login.docsUrl)
     })
 
     it('redirects after self-signed connect succeeds', async () => {

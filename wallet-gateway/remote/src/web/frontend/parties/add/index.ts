@@ -17,6 +17,7 @@ import { customElement } from 'lit/decorators.js'
 
 import { detectCurrentOrigin } from '../../listeners.ts'
 import { setLocationHref } from '../../navigation.ts'
+import { PAGE_HELP } from '../../page-help.ts'
 import '../../index.ts'
 import { createUserClient } from '../../rpc-client.ts'
 import { stateManager } from '../../state-manager.ts'
@@ -25,6 +26,7 @@ import { UserUiAddOrEditParty } from '../common.ts'
 @customElement('user-ui-add-party')
 export class UserUiAddParty extends UserUiAddOrEditParty {
     protected pageTitle = 'Create a new party'
+    protected readonly help = PAGE_HELP.createParty
     protected get showToast() {
         return this.selectedSigningProvider === SigningProvider.FIREBLOCKS
     }

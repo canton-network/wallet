@@ -64,7 +64,6 @@ export function PartiesPage({ createPartyStatus }: PartiesPageProps) {
         <>
             <PageHeader heading="Parties">
                 <WalletsSync
-                    slot="title-suffix"
                     syncNeeded={syncNeeded.data === true}
                     syncing={sync.isPending}
                     onWalletsSync={() => sync.mutate()}

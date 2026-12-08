@@ -3,6 +3,9 @@
 
 import { WalletType } from '@canton-network/core-types'
 
+import { DOCS_PAGES } from './docs-pages.ts'
+import { type DocsAnchor, docsUrl } from './docs.ts'
+
 /**
  * Names and explanations of signing providers for people. The ids stay what
  * the configuration and the API use: only what the UI shows changes.
@@ -82,3 +85,24 @@ export const signingProviderHint = (
     !providerId
         ? NO_SELECTION_HINT
         : (providerText(providerId, walletType)?.hint ?? EXTERNAL_HINT)
+
+const DOCS = 'docs/wallet-gateway/operate/signing-providers.mdx'
+
+type DocsSection = DocsAnchor<typeof DOCS>
+
+const isDocsSection = (id: string): id is DocsSection =>
+    (DOCS_PAGES[DOCS] as ReadonlyArray<string>).includes(id)
+
+/**
+ * The docs of a signing provider: its section, where the id names one, else
+ * the page about all of them. The Wallet Gateway docs don't describe the
+ * extension, so there are none for it.
+ */
+export const signingProviderDocsUrl = (
+    providerId: string,
+    walletType: WalletType
+): string | undefined => {
+    if (walletType === WalletType.Extension) return undefined
+    if (providerId === 'wallet-kernel') return docsUrl(DOCS, 'internal')
+    return docsUrl(DOCS, isDocsSection(providerId) ? providerId : undefined)
+}

@@ -346,17 +346,22 @@ const SUBSTITUTABLE_CSS = cssToString([
             border-radius: 999px;
         }
 
+        /*
+         * Looks and times like wg-tooltip, which the popup can't load because
+         * it only gets this class's source. It fades and grows in after a
+         * short hover, like MUI's tooltip, and hides at once.
+         */
         .info-tooltip {
+            --ease: cubic-bezier(0.4, 0, 0.2, 1);
             position: absolute;
             z-index: 20;
             width: max-content;
-            max-width: min(320px, 90vw);
-            padding: 8px 10px;
+            max-width: min(300px, 90vw);
+            padding: 4px 8px;
             border: none;
-            border-radius: 10px;
-            background: var(--wg-primary);
-            color: var(--wg-primary-text);
-            box-shadow: 0 10px 24px rgba(var(--wg-shade-rgb), 0.22);
+            border-radius: var(--wg-radius-sm);
+            background: rgba(66, 66, 66, 0.92);
+            color: #fff;
             font-size: 12px;
             font-weight: 500;
             line-height: 1.4;
@@ -364,20 +369,37 @@ const SUBSTITUTABLE_CSS = cssToString([
             letter-spacing: normal;
             white-space: normal;
             opacity: 0;
+            scale: 0.75 0.5625;
             visibility: hidden;
             pointer-events: none;
-            transition: opacity 0.12s ease;
+            transition:
+                opacity 200ms var(--ease),
+                scale 133ms var(--ease),
+                visibility 0s 200ms;
         }
 
+        /* Above the label, from its start: centred on the icon, it wouldn't fit */
         .custom-url-label .info-tooltip {
             bottom: calc(100% + 8px);
-            left: 50%;
-            transform: translateX(-50%);
+            left: 0;
+            transform-origin: bottom left;
         }
 
-        .info-wrap:hover .info-tooltip {
+        .info-wrap:hover .info-tooltip,
+        .info-wrap:has(:focus-visible) .info-tooltip {
             opacity: 1;
+            scale: 1;
             visibility: visible;
+            transition:
+                opacity 200ms var(--ease) 250ms,
+                scale 133ms var(--ease) 250ms,
+                visibility 0s 250ms;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .info-tooltip {
+                scale: 1;
+            }
         }
 
         .wallet-actions {
@@ -396,6 +418,7 @@ const SUBSTITUTABLE_CSS = cssToString([
             top: 50%;
             right: calc(100% + 8px);
             transform: translateY(-50%);
+            transform-origin: center right;
         }
 
         .custom-url-row {
@@ -1186,7 +1209,7 @@ export class WalletPicker extends HTMLElement {
 
         const infoTooltip = this.el(
             'div',
-            'Wallet not listed above? Enter its Wallet API. The wallet must support CIP-103.',
+            'Using a remote wallet? Enter its Wallet API URL. The wallet must support CIP-103. If it\'s a Wallet Gateway, you can copy the URL from its menu ("dApp API URL").',
             {
                 class: 'info-tooltip',
                 role: 'tooltip',

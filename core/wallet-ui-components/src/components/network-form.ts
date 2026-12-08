@@ -12,6 +12,14 @@ import { customElement, property, state } from 'lit/decorators.js'
 import { BaseElement } from '../internal/base-element.ts'
 import { AuthEditor, type AuthEditorChangeEvent } from './auth-editor.ts'
 import './auth-editor.ts'
+import './info-tip.ts'
+
+/** Docs pages that the info icons of the auth sections link to */
+export interface NetworkFormDocsUrls {
+    auth: string
+    adminAuth: string
+    serviceAccountAuth: string
+}
 
 /**
  * Emitted when the user clicks the Cancel button on the form
@@ -66,6 +74,9 @@ class NetworkForm extends BaseElement {
             clientId: '',
         },
     }
+
+    @property({ attribute: false })
+    accessor docsUrls!: NetworkFormDocsUrls
 
     @state() private accessor _error = ''
 
@@ -140,6 +151,9 @@ class NetworkForm extends BaseElement {
             }
 
             .section-title {
+                display: flex;
+                align-items: center;
+                gap: 0.15rem;
                 margin: var(--wg-space-4) 0 var(--wg-space-2);
                 font-size: var(--wg-font-size-base);
                 font-weight: var(--wg-font-weight-bold);
@@ -375,7 +389,13 @@ class NetworkForm extends BaseElement {
                         />
                     </div>
 
-                    <h3 class="section-title">Configure user auth</h3>
+                    <h3 class="section-title">
+                        Configure user auth
+                        <wg-info-tip
+                            text="How users log in to this network."
+                            docsUrl=${this.docsUrls.auth}
+                        ></wg-info-tip>
+                    </h3>
                     <auth-editor
                         .auth=${this.network.auth}
                         @auth-change=${(e: AuthEditorChangeEvent) => {
@@ -388,7 +408,13 @@ class NetworkForm extends BaseElement {
                         }}
                     ></auth-editor>
 
-                    <h3 class="section-title">Configure admin auth</h3>
+                    <h3 class="section-title">
+                        Configure admin auth
+                        <wg-info-tip
+                            text="How the Wallet Gateway gets a token for its own tasks, such as syncing parties when a user logs in."
+                            docsUrl=${this.docsUrls.adminAuth}
+                        ></wg-info-tip>
+                    </h3>
                     <auth-editor
                         .auth=${this.network.adminAuth}
                         .optional=${true}
@@ -406,6 +432,10 @@ class NetworkForm extends BaseElement {
 
                     <h3 class="section-title">
                         Configure service account auth
+                        <wg-info-tip
+                            text="The credentials that API keys use to submit transactions. Without them, API keys don't work on this network."
+                            docsUrl=${this.docsUrls.serviceAccountAuth}
+                        ></wg-info-tip>
                     </h3>
                     <auth-editor
                         .auth=${this.network.serviceAccountAuth}
