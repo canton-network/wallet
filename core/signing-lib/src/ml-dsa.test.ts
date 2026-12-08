@@ -16,7 +16,7 @@ import {
 
 const TX_HASH = 'iL6weD45T2EoaZutQpBjdKtkGX0mDbBbsM/utRi6OsI='
 
-describe('createMlDsa56KeyPair', () => {
+describe('createMlDsa65KeyPair', () => {
     it('returns a DER SPKI public key and 4032-byte secret key', () => {
         const { publicKey, privateKey } = createMlDsa65KeyPair()
         expect(naclUtil.decodeBase64(publicKey)).toHaveLength(1974)
