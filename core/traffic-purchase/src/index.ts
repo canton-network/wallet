@@ -54,4 +54,4 @@ export { packageId } from '@daml.js/traffic-purchase-models-1.0.0'
 export * from './traffic-purchase-client.ts'
 
 /** The generated OpenAPI types, by spec version. */
-export * as OffLedger from './generated-clients/index.ts'
+export type * as OffLedger from './generated-clients/index.ts'
