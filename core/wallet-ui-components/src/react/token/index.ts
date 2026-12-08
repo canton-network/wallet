@@ -12,6 +12,50 @@ export type {
     WithdrawAllocationParams,
 } from './client.ts'
 export { TokenProvider, type TokenProviderProps } from './TokenProvider.tsx'
+export type {
+    AmuletClient,
+    PreapprovalKind,
+    PreapprovalParams,
+    PreapprovalStatus,
+    TapParams,
+} from './amulet-client.ts'
+export { AmuletProvider, type AmuletProviderProps } from './AmuletProvider.tsx'
+export {
+    createPreapprovalPending,
+    inMemoryPendingToggleStore,
+    type PendingToggles,
+    type PendingToggleStore,
+    type PreapprovalPending,
+} from './preapproval-pending.ts'
+export {
+    findRowInstrument,
+    preapprovalCommand,
+    hasAmuletPreapproval,
+    readPreapprovalStatuses,
+    type AmuletPreapprovalSdk,
+    type UtilityPreapprovalReads,
+} from './preapproval-adapter.ts'
+export {
+    formatInstrumentName,
+    isAmuletId,
+    preapprovalKey,
+    preapprovalKind,
+    preapprovalRows,
+    type PreapprovalRow,
+} from './preapproval-rows.ts'
+export {
+    PREAPPROVAL_STATUS_LABEL,
+    preapprovalSwitchOn,
+    usePreapprovalRows,
+    usePreapprovalStatuses,
+    useTogglePreapproval,
+    type PreapprovalRowState,
+    type PreapprovalRowsResult,
+    type PreapprovalStatusesResult,
+    type TogglePreapprovalArgs,
+} from './usePreapprovals.ts'
+export { useIsDevNet } from './useIsDevNet.ts'
+export { useTap } from './useTap.ts'
 export type { TokenContextValue } from './TokenContext.ts'
 export { useTokenContext } from './useTokenContext.ts'
 export { tokenQueryKeys } from './query-keys.ts'
@@ -57,7 +101,7 @@ export {
     resolveTransferVersion,
     type TransferVersionResult,
 } from './transfer-version.ts'
-export { transferAmountError } from './transfer-amount.ts'
+export { tapAmountError, transferAmountError } from './transfer-amount.ts'
 export {
     FILTER_LABEL_BY_FILTER,
     createTransactionHistoryEntries,

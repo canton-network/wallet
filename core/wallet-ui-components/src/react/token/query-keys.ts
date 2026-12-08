@@ -37,4 +37,20 @@ export const tokenQueryKeys = {
         forParty: (partyId: string | undefined) =>
             [...token, 'history', partyId] as const,
     },
+
+    amulet: {
+        all: [...token, 'amulet'] as const,
+        registryUrl: () => [...token, 'amulet', 'registryUrl'] as const,
+        isDevNet: () => [...token, 'amulet', 'isDevNet'] as const,
+        // The rows in the key, so that a changed inventory reads again.
+        preapprovals: {
+            forParty: (partyId: string | undefined) =>
+                [...token, 'amulet', 'preapprovals', partyId] as const,
+            forRows: (partyId: string | undefined, rowKeys: string) =>
+                [...token, 'amulet', 'preapprovals', partyId, rowKeys] as const,
+        },
+        /** The mutation key of a party's preapproval toggles. */
+        toggle: (partyId: string | undefined) =>
+            [...token, 'amulet', 'toggle', partyId] as const,
+    },
 }

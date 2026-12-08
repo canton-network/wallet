@@ -5,7 +5,6 @@ import * as dappSdk from '@canton-network/dapp-sdk'
 import * as walletSdk from '@canton-network/wallet-sdk'
 import { usePortfolioConfig } from '@contexts/PortfolioConfigContext'
 import { globalSynchronizer } from '@lib/synchronizer'
-import { WalletSDKUtilitiesPlugin } from '@lib/utilities-wallet-sdk-plugin'
 import { useQuery } from '@tanstack/react-query'
 import { useMemo } from 'react'
 
@@ -21,8 +20,7 @@ const deriveScanApiUrl = (registryUrl: string): URL => {
     return url
 }
 
-export type ReadyWalletSdk = walletSdk.SDKInterface<'amulet' | 'token'> &
-    walletSdk.RegisteredPlugins<[typeof WalletSDKUtilitiesPlugin]>
+export type ReadyWalletSdk = walletSdk.SDKInterface<'amulet' | 'token'>
 export type WalletSdk = ReadyWalletSdk | undefined
 
 export const useWalletSdk = (): {
@@ -63,7 +61,7 @@ export const useWalletSdk = (): {
             }
 
             const auth = { method: 'static' as const, token: sessionToken }
-            const sdk = await walletSdk.SDK.create({
+            return walletSdk.SDK.create({
                 ledgerProvider: provider,
                 synchronizerId: globalSynchronizer,
                 amulet: {
@@ -80,8 +78,6 @@ export const useWalletSdk = (): {
                     registryAuth: 'none',
                 },
             })
-
-            return sdk.registerPlugins([WalletSDKUtilitiesPlugin])
         },
     })
 

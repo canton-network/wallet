@@ -15,11 +15,13 @@ import { isNotSubmitted, NOT_SUBMITTED } from '@/shared/transfer-errors.ts'
 
 import type { AuthContextStore, SignedInContext } from '../auth-context.ts'
 import type { TransactionSubmitter } from '../controllers/user/transactions.ts'
+import type { AmuletStore } from '../store/amulet.ts'
 import type { RegistryStore } from '../store/registries.ts'
 import { createTestWalletStore } from '../store/test-store.ts'
 import type { HistoryPageRequest } from './history.ts'
-import type { TokenSdk, TokenSdkConfig } from './sdk.ts'
+import type { AmuletSdk, TokenSdk, TokenSdkConfig } from './sdk.ts'
 import { createTokenService, type TokenService } from './service.ts'
+import type { UtilityPreapprovals } from './utility-preapprovals.ts'
 
 const networkId = 'canton:localnet'
 const context: SignedInContext = {
@@ -82,6 +84,33 @@ function fakeSdk(transferVersions = ['v1', 'v2']) {
     }
 }
 
+function fakeAmuletSdk({ isDevNet = true } = {}) {
+    return {
+        amulet: {
+            isDevNet: vi.fn(async () => isDevNet),
+            tap: vi.fn(async () => command()),
+            preapproval: {
+                fetchQuick: vi.fn(async (): Promise<unknown> => null),
+                command: {
+                    create: vi.fn(async () => ({ CreateCommand: {} })),
+                    cancel: vi.fn(async () => command()),
+                },
+            },
+        },
+    }
+}
+
+const amuletSettingsStore: AmuletStore = {
+    forNetwork: async (id) =>
+        id === networkId
+            ? {
+                  validatorUrl: 'http://localhost:2000/api/validator',
+                  scanUrl: 'http://scan.localhost:4000/api/scan',
+                  registryUrl: 'http://scan.localhost:4000',
+              }
+            : undefined,
+}
+
 const allocationSpecification = (sender: string) => ({
     settlement: {
         executor: 'venue::1220',
@@ -132,6 +161,12 @@ describe('createTokenService', () => {
     let fetchHistoryPage: Mock<
         (request: HistoryPageRequest) => Promise<TransactionHistoryPage>
     >
+    let amuletSdk: ReturnType<typeof fakeAmuletSdk>
+    let createAmuletSdk: Mock<() => Promise<AmuletSdk>>
+    let utility: {
+        operator: Mock<UtilityPreapprovals['operator']>
+        list: Mock<UtilityPreapprovals['list']>
+    }
 
     function service() {
         store = createTestWalletStore(context)
@@ -142,6 +177,9 @@ describe('createTokenService', () => {
             createSdk,
             submitter: { sign, execute },
             fetchHistoryPage,
+            amuletSettings: amuletSettingsStore,
+            createAmuletSdk,
+            utilityPreapprovals: utility,
         })
     }
 
@@ -190,6 +228,12 @@ describe('createTokenService', () => {
         })
         authContext = { load: async () => context }
         fetchHistoryPage = vi.fn(async () => historyPage)
+        amuletSdk = fakeAmuletSdk()
+        createAmuletSdk = vi.fn(async () => amuletSdk as unknown as AmuletSdk)
+        utility = {
+            operator: vi.fn(async () => 'operator::1220'),
+            list: vi.fn(async () => []),
+        }
         vi.spyOn(LedgerClient.prototype, 'getSynchronizerId').mockResolvedValue(
             'global::1220'
         )
@@ -1190,6 +1234,130 @@ describe('createTokenService', () => {
                 sdk.token.v1.allocation.instruction.create
             ).toHaveBeenCalledTimes(1)
             expect(execute).toHaveBeenCalledTimes(2)
+        })
+    })
+
+    describe('amulet', () => {
+        const gold = {
+            admin: 'gold::1220',
+            id: 'GLD',
+            displayName: 'Gold',
+            symbol: 'GLD',
+            registryUrl: new URL('https://gold.example'),
+            capabilities: { transferInstruction: ['v1'] },
+        }
+
+        it('refuses a party that isn’t the user’s', async () => {
+            const tokenService = await signedIn()
+            const partyId = 'mallory::1220'
+
+            await expect(
+                tokenService.amulet.tap({ partyId, amount: '100' })
+            ).rejects.toThrow('does not belong to user')
+            await expect(
+                tokenService.amulet.preapproval.status(partyId)
+            ).rejects.toThrow('does not belong to user')
+            await expect(
+                tokenService.amulet.preapproval.enable({
+                    partyId,
+                    kind: 'amulet',
+                    registryPartyId: amulet.admin,
+                    instrumentId: amulet.id,
+                    registryUrl: registryUrl.href,
+                })
+            ).rejects.toThrow('does not belong to user')
+            expect(createAmuletSdk).not.toHaveBeenCalled()
+            expect(prepare).not.toHaveBeenCalled()
+        })
+
+        it('refuses a tap when the network isn’t a DevNet', async () => {
+            amuletSdk = fakeAmuletSdk({ isDevNet: false })
+            const tokenService = await signedIn()
+
+            const error = await tokenService.amulet
+                .tap({ partyId: wallet.partyId, amount: '100' })
+                .catch((cause: unknown) => cause)
+
+            expect(error).toHaveProperty(
+                'message',
+                expect.stringContaining("isn't a DevNet")
+            )
+            expect(isNotSubmitted(error)).toBe(true)
+            expect(amuletSdk.amulet.tap).not.toHaveBeenCalled()
+            expect(prepare).not.toHaveBeenCalled()
+        })
+
+        it('refuses an instrument outside the network’s registries, and Amulet from another registry', async () => {
+            const tokenService = await signedIn()
+            sdk.token.assets.mockResolvedValue([
+                { ...gold, id: 'Amulet', displayName: 'Amulet' },
+            ])
+            const enable = (
+                instrument: { admin: string; id: string },
+                url: URL
+            ) =>
+                tokenService.amulet.preapproval.enable({
+                    partyId: wallet.partyId,
+                    kind: 'amulet',
+                    registryPartyId: instrument.admin,
+                    instrumentId: instrument.id,
+                    registryUrl: url.href,
+                })
+
+            await expect(enable(amulet, registryUrl)).rejects.toThrow(
+                "is not in the network's registries"
+            )
+            await expect(
+                enable({ admin: gold.admin, id: 'Amulet' }, registryUrl)
+            ).rejects.toThrow("is not in the network's registries")
+            await expect(
+                enable({ admin: gold.admin, id: 'Amulet' }, gold.registryUrl)
+            ).rejects.toThrow("isn't Amulet from the network's Amulet registry")
+            expect(
+                amuletSdk.amulet.preapproval.command.create
+            ).not.toHaveBeenCalled()
+            expect(prepare).not.toHaveBeenCalled()
+        })
+
+        it('reports a failed read on its row and reads the other rows', async () => {
+            const tokenService = await signedIn()
+            sdk.token.assets.mockResolvedValue([
+                ...(await sdk.token.assets()),
+                gold,
+            ])
+            // The SDK swallows a scan error as `undefined`.
+            amuletSdk.amulet.preapproval.fetchQuick.mockResolvedValue(undefined)
+            utility.list.mockResolvedValue([
+                {
+                    contractId: 'preapproval-1',
+                    templateId: 'template',
+                    synchronizerId: 'global::1220',
+                    payload: {
+                        operator: 'operator::1220',
+                        receiver: wallet.partyId,
+                        instrumentAdmin: gold.admin,
+                        instrumentAllowances: [],
+                    },
+                },
+            ])
+
+            const rows = await tokenService.amulet.preapproval.status(
+                wallet.partyId
+            )
+
+            expect(rows).toEqual([
+                expect.objectContaining({
+                    key: 'http://scan.localhost:4000#dso::1220:Amulet',
+                    kind: 'amulet',
+                    error: expect.stringContaining('scan'),
+                }),
+                expect.objectContaining({
+                    key: 'https://gold.example#gold::1220:GLD',
+                    kind: 'utility',
+                    enabled: true,
+                    coversOtherInstruments: true,
+                }),
+            ])
         })
     })
 
