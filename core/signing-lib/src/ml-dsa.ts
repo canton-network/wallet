@@ -1,16 +1,13 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-// import naclUtil from 'tweetnacl-util'
-
 import { base64ToBytes, bytesToBase64 } from '@canton-network/core-types'
 
 import type { KeyPair } from './index.ts'
 
 /**
- * Use the `@noble/post-quantum` when the
- * platform's WebCrypto API does not support ML-DSA-65. Defaults to true; set to
- * false to throw instead.
+ * @param fallback Defaults to true; set to false to throw instead.
+ * If the platform does not support WebCrypto API ML_DSA-65, this will fallbackt o use @noble/post-quantum library
  */
 export type MlDsaOptions = {
     fallback?: boolean
