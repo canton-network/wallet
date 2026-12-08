@@ -34,7 +34,7 @@ export {
 } from './aggregate-holdings.ts'
 export type {
     RegistryInstrument,
-    TokenInstruments,
+    RegistryInstrumentsByAdmin,
 } from './registry-instrument.ts'
 export {
     useWalletHoldings,
@@ -55,10 +55,13 @@ export {
 } from './transfer-version.ts'
 export { transferAmountError } from './transfer-amount.ts'
 export {
-    canWithdraw,
+    canAct,
+    incomingTransfers,
     outgoingTransfers,
+    type IncomingTransfer,
     type OutgoingTransfer,
-} from './outgoing-transfers.ts'
+    type PendingTransfer,
+} from './pending-transfers.ts'
 export {
     getTransferActions,
     type TransferAction,
@@ -66,9 +69,12 @@ export {
     type TransferActionItem,
 } from './transfer-actions.ts'
 export {
+    useIncomingTransfers,
     useOutgoingTransfers,
+    type IncomingTransfersResult,
     type OutgoingTransfersResult,
-} from './useOutgoingTransfers.ts'
+    type PendingTransfersResult,
+} from './usePendingTransfers.ts'
 export {
     useCreateTransfer,
     type CreateTransferArgs,
