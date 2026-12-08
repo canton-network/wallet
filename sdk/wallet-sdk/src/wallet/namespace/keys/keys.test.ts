@@ -12,14 +12,14 @@ import { describe, it, expect } from 'vitest'
 
 import { KeysNamespace } from './index.ts'
 
+const messageToSign = 'EiAbC9+Qc4sRfwZLpRB7+ZtCgLHYiIhiENMoM6DsFhcFHQ=='
+
 describe('Keys namespace', () => {
     it('should generate a valid keypair to sign transactions with', () => {
         const keys = new KeysNamespace()
         // disable for testing backwards compatibility
         // oxlint-disable-next-line typescript/no-deprecated
         const keyPair = keys.generate()
-
-        const messageToSign = 'EiAbC9+Qc4sRfwZLpRB7+ZtCgLHYiIhiENMoM6DsFhcFHQ=='
 
         const signature = signTransactionHash(messageToSign, keyPair.privateKey)
         const verify = verifySignedTxHash(
@@ -45,23 +45,35 @@ describe('Keys namespace', () => {
         )
     })
 
-    it('should generate an ML_DSA-65 keypair to sign transactions with', async () => {
+    it('should generate an ML-DSA-65 keypair to sign transactions with', async () => {
         const keys = new KeysNamespace()
         const keyPair = await keys.generate({ algorithm: 'ml-dsa-65' })
-
-        const messageToSign = 'EiAbC9+Qc4sRfwZLpRB7+ZtCgLHYiIhiENMoM6DsFhcFHQ=='
 
         const signature = await signTransactionHashMlDsa65(
             messageToSign,
             keyPair.privateKey
         )
-        const verify = verifySignedTxHashMlDsa65(
+        const verify = await verifySignedTxHashMlDsa65(
             messageToSign,
             keyPair.publicKey,
             signature
         )
 
         expect(verify).toBe(true)
+    })
+
+    it('should pass the fallback option through for ML-DSA-65 keypair', async () => {
+        const keys = new KeysNamespace()
+        const generated = keys.generate({
+            algorithm: 'ml-dsa-65',
+            fallback: false,
+        })
+
+        await generated.then(
+            (keyPair) =>
+                expect(base64ToBytes(keyPair.publicKey)).toHaveLength(1974),
+            (error: Error) => expect(error.message).toMatch(/fallback/)
+        )
     })
 
     it('should generate ed25519 keys by default', async () => {
