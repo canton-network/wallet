@@ -3,7 +3,9 @@
 
 import {
     fetchOidcDiscovery,
+    findInvalidScope,
     jwtExpiresAt,
+    mergeScopes,
 } from '@canton-network/core-wallet-auth'
 import {
     BaseElement,
@@ -29,6 +31,7 @@ import {
 import { detectCurrentOrigin } from '../listeners.ts'
 import '../index.ts'
 import { setLocationHref } from '../navigation.ts'
+import { saveOAuthRequestedScopes } from '../oauth-scopes.ts'
 import { createUserClient } from '../rpc-client.ts'
 import { pendingScopeReview, type PendingScopeReview } from '../scope-review.ts'
 import { stateManager } from '../state-manager.ts'
@@ -243,10 +246,11 @@ export class LoginUI extends BaseElement {
 
             if (selectedIdp.type === 'oauth') {
                 if (selectedNetwork.authMethod === 'authorization_code') {
-                    // The IdP issues the token, so it can't be restricted to the requested scopes
-                    if (this.scopes.length > 0) {
+                    // TODO probably I should check it only once at dapp-api level
+                    const invalidScope = findInvalidScope(this.scopes)
+                    if (invalidScope !== undefined) {
                         await this.showLoginError(
-                            "This network can't limit the dApp's access to the requested permissions. Choose another network."
+                            `Scope "${invalidScope}" must not contain whitespace`
                         )
                         return
                     }
@@ -283,13 +287,21 @@ export class LoginUI extends BaseElement {
                         `oauth-network-${statePayload.stateId}`,
                         selectedNetwork.id
                     )
+                    // The callback compares them with the scopes of the issued token
+                    saveOAuthRequestedScopes(statePayload.stateId, {
+                        requested: this.scopes,
+                        networkScope: selectedNetwork.scope,
+                    })
 
                     const params = new URLSearchParams({
                         response_type: 'code',
                         client_id: selectedNetwork.clientId || '',
                         redirect_uri: redirectUri,
                         nonce: crypto.randomUUID(),
-                        scope: selectedNetwork.scope || '',
+                        scope: mergeScopes(
+                            selectedNetwork.scope || '',
+                            this.scopes
+                        ),
                         audience: selectedNetwork.audience || '',
                         state: btoa(JSON.stringify(statePayload)),
                         code_challenge: challenge,
