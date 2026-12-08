@@ -95,6 +95,7 @@ export function LedgerApi(props: {
 
         setResult({ status: 'loading' })
         try {
+            // oxlint-disable-next-line typescript/no-deprecated -- the endpoint is typed in by the user
             const data = await sdk.ledgerApi(params)
             setResult({ status: 'success', data })
         } catch (error) {

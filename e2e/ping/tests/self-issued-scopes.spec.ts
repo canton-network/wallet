@@ -4,9 +4,10 @@
 import {
     test,
     expect,
+    type ScopeReviewCheck,
     type WalletGateway,
 } from '@canton-network/core-wallet-test-utils'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 
 import {
     connectSelfIssuedWithScopes,
@@ -71,6 +72,51 @@ async function openPingDapp(dappPage: Page): Promise<void> {
     })
 }
 
+// Opens the gateway's login form with the given scopes requested by the dApp
+async function openLoginFormWithScopes(
+    wg: WalletGateway,
+    dappPage: Page,
+    scopes: string[]
+): Promise<Page> {
+    await openPingDapp(dappPage)
+    await fillDappScopes(dappPage, scopes)
+    return test.step('open the login form', async () => wg.openLoginForm())
+}
+
+async function expectReviewedScope(
+    review: Locator,
+    scope: string,
+    status: 'Granted' | 'Added' | 'Missing' | 'Not enforced'
+): Promise<void> {
+    await expect(
+        review
+            .locator('wg-scope-list li')
+            .filter({ has: review.page().getByText(scope, { exact: true }) }),
+        `the review should list ${scope} as ${status}`
+    ).toContainText(status)
+}
+
+// The token got exactly the requested scopes
+const expectReviewAsRequested =
+    (scopes: string[]): ScopeReviewCheck =>
+    async (review) => {
+        await expect(review).toContainText(
+            `${DAPP_ORIGIN} will get the access scopes it requested`
+        )
+        for (const scope of scopes) {
+            await expectReviewedScope(review, scope, 'Granted')
+        }
+    }
+
+const expectReviewUnrestricted: ScopeReviewCheck = async (review) => {
+    await expect(review).toContainText(
+        `${DAPP_ORIGIN} will get full ledger access`
+    )
+    await expect(review).toContainText(
+        "It didn't request any ledger access scopes."
+    )
+}
+
 // Onboards a new self-issued user with a wallet-kernel authentication party, connecting with the given scopes
 async function onboardWithScopes(
     wg: WalletGateway,
@@ -84,42 +130,28 @@ async function onboardWithScopes(
         expectedNetwork: SELF_ISSUED_NETWORK,
         partyHint: `auth-scopes-${Date.now()}`,
         signingProvider: 'wallet-kernel',
+        checkScopeReview:
+            scopes.length > 0
+                ? expectReviewAsRequested(scopes)
+                : expectReviewUnrestricted,
     })
     await expectDappConnected(dappPage, GATEWAY_NAME)
     return { username, partyId }
 }
 
-// Fills the open login form for the self-issued network and checks that it only submits once the consent is ticked
-async function submitLoginFormWithConsent(
-    popup: Page,
-    consentLabel: string
-): Promise<void> {
-    await popup
-        .getByLabel('Select a network')
-        .selectOption({ label: SELF_ISSUED_NETWORK })
-    await popup.getByLabel('Username').fill(`self-issued-scopes-${Date.now()}`)
-    const consentCheckbox = popup.getByRole('checkbox', { name: consentLabel })
-    const connectButton = popup.getByRole('button', { name: 'Connect' })
-
-    await test.step('connecting without consent is blocked', async () => {
-        await expect(consentCheckbox).not.toBeChecked()
-        await connectButton.click()
-        expect(
-            await consentCheckbox.evaluate(
-                (el) => (el as HTMLInputElement).validity.valueMissing
-            ),
-            'the unticked consent should keep the form from submitting'
-        ).toBe(true)
-        await expect(
-            popup,
-            'the login form should stay open without consent'
-        ).toHaveURL(/\/login\//)
-        await expect(connectButton).toBeVisible()
-    })
-
-    await test.step('connecting with consent opens the self-issued login', async () => {
-        await consentCheckbox.check()
-        await connectButton.click()
+// Submits the open login form for the self-issued network
+async function submitSelfIssuedLoginForm(popup: Page): Promise<void> {
+    await test.step('submit the login form', async () => {
+        await popup
+            .getByLabel('Select a network')
+            .selectOption({ label: SELF_ISSUED_NETWORK })
+        await popup
+            .getByLabel('Username')
+            .fill(`self-issued-scopes-${Date.now()}`)
+        await popup
+            .locator('wg-login-form')
+            .getByRole('button', { name: 'Connect' })
+            .click()
         await expect(popup).toHaveURL(/\/self-issued-login\/?/)
     })
 }
@@ -137,24 +169,7 @@ test.describe('self-issued login with scoped access token', () => {
         page: Page
     }) => {
         const wg = createPingDappWalletGateway(dappPage)
-
-        await openPingDapp(dappPage)
-        await fillDappScopes(dappPage, [])
-        const popup = await test.step('open the login form', async () =>
-            wg.openLoginForm())
-        await expect(
-            popup.locator('wg-scope-consent'),
-            'the consent should warn that the dApp gets full access'
-        ).toContainText(
-            `${DAPP_ORIGIN} requested no specific permissions and will have full ledger access`
-        )
-        await submitLoginFormWithConsent(popup, 'I allow this dApp full access')
-        const partyId = await wg.submitSelfIssuedOnboarding({
-            expectedNetwork: SELF_ISSUED_NETWORK,
-            partyHint: `auth-scopes-${Date.now()}`,
-            signingProvider: 'wallet-kernel',
-        })
-        await expectDappConnected(dappPage, GATEWAY_NAME)
+        const { partyId } = await onboardWithScopes(wg, dappPage, [])
 
         await expectLedgerApi(dappPage, ledgerEnd, 'success')
         await expectLedgerApi(dappPage, packages, 'success')
@@ -222,6 +237,7 @@ test.describe('self-issued login with scoped access token', () => {
             await wg.selectSelfIssuedAuthenticationParty({
                 expectedNetwork: SELF_ISSUED_NETWORK,
                 partyId: authPartyId,
+                checkScopeReview: expectReviewAsRequested(scopes),
             })
             await expectDappConnected(dappPage, GATEWAY_NAME)
         }
@@ -241,77 +257,88 @@ test.describe('self-issued login with scoped access token', () => {
         )
     })
 
-    test('the login form lists unrecognized scopes and needs consent to connect', async ({
+    test('the login form and the review list unrecognized scopes apart, and cancelling the review leaves the dApp disconnected', async ({
         page: dappPage,
     }: {
         page: Page
     }) => {
         const wg = createPingDappWalletGateway(dappPage)
+        const popup = await openLoginFormWithScopes(wg, dappPage, [
+            'ledger:read',
+            'made:up',
+        ])
 
-        await openPingDapp(dappPage)
-        await fillDappScopes(dappPage, ['ledger:read', 'made:up'])
-        const popup = await test.step('open the login form', async () =>
-            wg.openLoginForm())
-
-        await test.step('the consent separates recognized and unrecognized scopes apart', async () => {
-            const consent = popup.locator('wg-scope-consent')
+        await test.step('the login form lists recognized and unrecognized scopes apart', async () => {
+            const requested = popup.locator('wg-requested-scopes')
             await expect(
-                consent,
-                'the consent should warn about unrecognized scopes'
-            ).toContainText(
-                `${DAPP_ORIGIN} requests limited access, but Wallet Gateway doesn't recognize some of the permissions`
-            )
-            await expect(
-                consent.locator('.alert-success .scope'),
+                requested.locator('.alert-info .scope'),
                 'ledger:read should be listed as recognized'
             ).toHaveText(['ledger:read'])
             await expect(
-                consent.locator('.alert-warning .scope'),
+                requested.locator('.alert-warning'),
+                'the login form should warn about unrecognized scopes'
+            ).toContainText("Wallet Gateway doesn't recognize these scopes.")
+            await expect(
+                requested.locator('.alert-warning .scope'),
                 'made:up should be listed as not recognized'
             ).toHaveText(['made:up'])
         })
 
-        await submitLoginFormWithConsent(
-            popup,
-            'I allow this dApp to use these permissions'
-        )
+        await submitSelfIssuedLoginForm(popup)
+        await wg.startSelfIssuedOnboarding({
+            partyHint: `auth-scopes-${Date.now()}`,
+            signingProvider: 'wallet-kernel',
+        })
+
+        const review = await wg.scopeReview()
+        await test.step('the review lists the unrecognized scope apart', async () => {
+            await expectReviewAsRequested(['ledger:read'])(review)
+            await expect(
+                review.getByRole('heading', { name: 'Unrecognized scopes' }),
+                'the review should list unrecognized scopes under their own heading'
+            ).toBeVisible()
+            await expectReviewedScope(review, 'made:up', 'Granted')
+        })
+
+        await test.step('cancelling the review returns to the login form', async () => {
+            await review.getByRole('button', { name: 'Cancel' }).click()
+            await expect(popup).toHaveURL(/\/login\//)
+            await expect(
+                popup.locator('wg-login-form'),
+                'the login form should be shown again'
+            ).toBeVisible()
+            await expectDappDisconnected(dappPage)
+        })
     })
 
-    test('the login form warns that only unrecognized scopes may give full access and needs consent to connect', async ({
+    test('the login form warns that only unrecognized scopes may give full access', async ({
         page: dappPage,
     }: {
         page: Page
     }) => {
         const wg = createPingDappWalletGateway(dappPage)
+        const popup = await openLoginFormWithScopes(wg, dappPage, ['made:up'])
 
-        await openPingDapp(dappPage)
-        await fillDappScopes(dappPage, ['made:up'])
-        const popup = await test.step('open the login form', async () =>
-            wg.openLoginForm())
-
-        await test.step('the consent lists the unrecognized scope and warns about full access', async () => {
-            const consent = popup.locator('wg-scope-consent')
+        await test.step('the login form lists the unrecognized scope and warns about full access', async () => {
+            const requested = popup.locator('wg-requested-scopes')
             await expect(
-                consent,
-                'the consent should say no requested scope is recognized'
+                requested.locator('.alert-danger'),
+                'the login form should say no requested scope is recognized'
             ).toContainText(
-                `${DAPP_ORIGIN} requests permissions Wallet Gateway doesn't recognize`
+                `${DAPP_ORIGIN} requests ledger access scopes Wallet Gateway doesn't recognize`
             )
             await expect(
-                consent.locator('.alert-danger .scope'),
+                requested.locator('.alert-danger .scope'),
                 'made:up should be listed as not recognized'
             ).toHaveText(['made:up'])
             await expect(
-                consent,
-                'the consent should warn that the dApp may get full access'
+                requested,
+                'the login form should warn that the dApp may get full access'
             ).toContainText(
-                "If the ledger doesn't recognize them either, the dApp gets full access."
+                "If the ledger doesn't recognize them either, the dApp gets full ledger access."
             )
         })
 
-        await submitLoginFormWithConsent(
-            popup,
-            'I understand this dApp may get full access'
-        )
+        await submitSelfIssuedLoginForm(popup)
     })
 })
