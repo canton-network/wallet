@@ -1,9 +1,13 @@
 ---
 title: "Token Namespace"
-description: "Migrate token transfers, holdings, UTXOs, and allocations from v0 to v1."
+description: "Migrate token transfers, holdings, UTXOs, and allocations from Wallet SDK v0 to v1."
 ---
 
-The token namespace provides methods to manage token operations including transfers, holdings, UTXOs, and allocations on the Canton Network. In v1, the token namespace replaces the `tokenStandard` controller from v0.
+The token namespace provides methods to manage token operations including transfers, holdings, UTXOs, and allocations on the Canton Network. In Wallet SDK v1, the token namespace replaces the `tokenStandard` controller from v0.
+
+<Note>
+This page covers migrating from **Wallet SDK v0** to **Wallet SDK v1**. The `transfer`, `utxos`, and `allocation` methods target **Canton Token Standard v1** and live under `sdk.token.v1`. The unversioned `sdk.token.transfer`, `sdk.token.utxos`, and `sdk.token.allocation` are deprecated. `holdings`, `transactionsById`, `assets`, and `find` are not tied to a token standard version and stay directly on `sdk.token`. For Canton Token Standard v2, see [Token namespace (v2)](../wallet-sdk-token-standard-v2-support/index.mdx).
+</Note>
 
 ## Availability and extensibility
 
@@ -31,7 +35,8 @@ v1 uses the `token` namespace where you:
 
 - Pass `partyId` explicitly to each operation
 - Initialize the namespace with configuration
-- Access operations through logical groupings (`transfer`, `utxos`, `allocation`)
+- Access operations through logical groupings (`transfer`, `utxos`, `allocation`), which are versioned by token standard (`sdk.token.v1.transfer`, and so on)
+- Use `holdings`, `transactionsById`, `assets`, and `find` directly on `sdk.token`
 
 <div className="before-after">
 
@@ -73,7 +78,7 @@ const transfer = await sdk.tokenStandard.createTransfer(
 ---
 
 ```typescript
-const [command, disclosedContracts] = await sdk.token.transfer.create({
+const [command, disclosedContracts] = await sdk.token.v1.transfer.create({
     sender: senderPartyId,
     recipient: recipientPartyId,
     amount: amount.toString(),
@@ -98,19 +103,19 @@ await sdk.tokenStandard.exerciseTransferInstructionChoice(transferCid, choiceTyp
 
 ```typescript
 // Accept transfer
-const [acceptCommand, disclosed1] = await sdk.token.transfer.accept({
+const [acceptCommand, disclosed1] = await sdk.token.v1.transfer.accept({
     transferInstructionCid,
     registryUrl,
 })
 
 // Reject transfer
-const [rejectCommand, disclosed2] = await sdk.token.transfer.reject({
+const [rejectCommand, disclosed2] = await sdk.token.v1.transfer.reject({
     transferInstructionCid,
     registryUrl,
 })
 
 // Withdraw transfer
-const [withdrawCommand, disclosed3] = await sdk.token.transfer.withdraw({
+const [withdrawCommand, disclosed3] = await sdk.token.v1.transfer.withdraw({
     transferInstructionCid,
     registryUrl,
 })
@@ -131,7 +136,7 @@ const pending = await sdk.tokenStandard
 ---
 
 ```typescript
-const pending = await sdk.token.transfer.pending(myPartyId)
+const pending = await sdk.token.v1.transfer.pending(myPartyId)
 ```
 
 </div>
@@ -204,12 +209,12 @@ const usableUtxos = await sdk.tokenStandard?.listHoldingUtxos(false)
 
 ```typescript
 // List only unlocked UTXOs (default)
-const usableUtxos = await sdk.token.utxos.list({
+const usableUtxos = await sdk.token.v1.utxos.list({
     partyId
 })
 
 // List all UTXOs including locked ones
-const allUtxos = await sdk.token.utxos.list({
+const allUtxos = await sdk.token.v1.utxos.list({
     partyId,
     includeLocked: true,
 })
@@ -220,7 +225,7 @@ const allUtxos = await sdk.token.utxos.list({
 You can specify additional parameters for pagination and limits:
 
 ```typescript
-const utxos = await sdk.token.utxos.list({
+const utxos = await sdk.token.v1.utxos.list({
     partyId,
     includeLocked: false,
     limit: 100,
@@ -244,7 +249,7 @@ const [commands, disclosedContracts] =
 ---
 
 ```typescript
-const [commands, disclosedContracts] = await sdk.token.utxos.merge({
+const [commands, disclosedContracts] = await sdk.token.v1.utxos.merge({
     partyId,
     nodeLimit: 200,
     memo: 'merge-utxos',
@@ -256,7 +261,7 @@ const [commands, disclosedContracts] = await sdk.token.utxos.merge({
 The merge operation groups UTXOs by instrument and creates self-transfers to consolidate them. You can optionally provide specific UTXOs to merge:
 
 ```typescript
-const [commands, disclosedContracts] = await sdk.token.utxos.merge({
+const [commands, disclosedContracts] = await sdk.token.v1.utxos.merge({
     partyId,
     inputUtxos,
     memo: 'custom merge',
@@ -289,27 +294,19 @@ const allocations = await sdk.tokenStandard
 ---
 
 ```typescript
-// All pending allocations (default)
-const allocations = await sdk.token.allocation.pending(myPartyId)
+// Allocation requests
+const requests = await sdk.token.v1.allocation.request.pending(myPartyId)
+
+// Allocation instructions
+const instructions = await sdk.token.v1.allocation.instruction.pending(myPartyId)
+
+// Allocations
+const allocations = await sdk.token.v1.allocation.pending(myPartyId)
 ```
 
 </div>
 
-The `pending` method accepts an optional interface ID to filter by allocation type:
-
-```typescript
-import {
-    ALLOCATION_REQUEST_INTERFACE_ID,
-    ALLOCATION_INSTRUCTION_INTERFACE_ID,
-    ALLOCATION_INTERFACE_ID,
-} from '@canton-network/core-token-standard'
-
-// Filter by specific type
-const requests = await sdk.token.allocation.pending(
-    myPartyId,
-    ALLOCATION_REQUEST_INTERFACE_ID
-)
-```
+Requests, instructions, and allocations each have their own `pending` method. `allocation.pending` returns allocations visible to the party (as authorizer, executor, or observer); `allocation.request.pending` and `allocation.instruction.pending` return the corresponding request and instruction contracts.
 
 **Executing, withdrawing or cancelling allocations**
 
@@ -323,19 +320,19 @@ const [command, disclosedContracts] = await sdk.tokenStandard.exerciseAllocation
 
 ```typescript
 // Execute allocation
-const [executeCommand, disclosedContracts1] = await sdk.token.allocation.execute({
+const [executeCommand, disclosedContracts1] = await sdk.token.v1.allocation.execute({
     allocationCid,
     asset
 })
 
- // Withdraw allocation
-const [withdrawCommand, disclosedContracts2] = await sdk.token.allocation.withdraw({
+// Withdraw allocation
+const [withdrawCommand, disclosedContracts2] = await sdk.token.v1.allocation.withdraw({
     allocationCid,
     asset,
 })
 
 // Cancel allocation
-const [cancelCommand, disclosedContracts3] = await sdk.token.allocation.cancel({
+const [cancelCommand, disclosedContracts3] = await sdk.token.v1.allocation.cancel({
     allocationCid,
     asset,
 })
@@ -343,23 +340,39 @@ const [cancelCommand, disclosedContracts3] = await sdk.token.allocation.cancel({
 
 </div>
 
+**Waiting for allocations to become visible**
+
+After parties create allocations, they can take a moment to become visible to the party that will settle. `scan` polls the party's visible allocations until every requested transfer leg has one, then returns them keyed by transfer leg id:
+
+```typescript
+const allocationsByLeg = await sdk.token.v1.allocation.scan({
+    partyId,
+    transferLegIds: [legIdAlice, legIdBob],
+})
+
+const aliceAllocationCid = allocationsByLeg[legIdAlice].contractId
+const bobAllocationCid = allocationsByLeg[legIdBob].contractId
+```
+
 ## Migration reference
 
-| v0 method                                                 | v1 method                                                                                 |
-|-----------------------------------------------------------|-------------------------------------------------------------------------------------------|
-| `sdk.tokenStandard.createTransfer`                        | `sdk.token.transfer.create`                                                               |
-| `sdk.tokenStandard.exerciseTransferInstructionChoice`     | `sdk.token.transfer.accept` / `sdk.token.transfer.reject` / `sdk.token.transfer.withdraw` |
-| `sdk.tokenStandard.fetchPendingTransferInstructionView`   | `sdk.token.transfer.pending`                                                              |
-| `sdk.tokenStandard.listHoldingTransactions({partyId})`    | `sdk.token.holdings({partyId})`                                                           |
-| `sdk.tokenStandard.listHoldingUtxos()`                    | `sdk.token.utxos.list({partyId})`                                                         |
-| `sdk.tokenStandard.mergeHoldingUtxos`                     | `sdk.token.utxos.merge`                                                                   |
-| `sdk.tokenStandard.fetchPendingAllocationRequestView`     | `sdk.token.allocation.pending(partyId, ALLOCATION_REQUEST_INTERFACE_ID)`                  |
-| `sdk.tokenStandard.fetchPendingAllocationInstructionView` | `sdk.token.allocation.pending(partyId, ALLOCATION_INSTRUCTION_INTERFACE_ID)`              |
-| `sdk.tokenStandard.fetchPendingAllocationView`            | `sdk.token.allocation.pending(partyId)`                                                   |
-
+| v0 method                                                 | v1 method                                                                                                     |
+|-----------------------------------------------------------|---------------------------------------------------------------------------------------------------------------|
+| `sdk.tokenStandard.createTransfer`                        | `sdk.token.v1.transfer.create`                                                                                |
+| `sdk.tokenStandard.exerciseTransferInstructionChoice`     | `sdk.token.v1.transfer.accept` / `sdk.token.v1.transfer.reject` / `sdk.token.v1.transfer.withdraw`            |
+| `sdk.tokenStandard.fetchPendingTransferInstructionView`   | `sdk.token.v1.transfer.pending`                                                                               |
+| `sdk.tokenStandard.listHoldingTransactions({partyId})`    | `sdk.token.holdings({partyId})`                                                                            |
+| `sdk.tokenStandard.getTransactionById`                    | `sdk.token.transactionsById({updateId, partyId})`                                                          |
+| `sdk.tokenStandard.listHoldingUtxos()`                    | `sdk.token.v1.utxos.list({partyId})`                                                                          |
+| `sdk.tokenStandard.mergeHoldingUtxos`                     | `sdk.token.v1.utxos.merge`                                                                                    |
+| `sdk.tokenStandard.fetchPendingAllocationRequestView`     | `sdk.token.v1.allocation.request.pending(partyId)`                                                            |
+| `sdk.tokenStandard.fetchPendingAllocationInstructionView` | `sdk.token.v1.allocation.instruction.pending(partyId)`                                                        |
+| `sdk.tokenStandard.fetchPendingAllocationView`            | `sdk.token.v1.allocation.pending(partyId)`                                                                    |
+| `sdk.tokenStandard.exerciseAllocationChoice`              | `sdk.token.v1.allocation.execute` / `sdk.token.v1.allocation.withdraw` / `sdk.token.v1.allocation.cancel`     |
 
 ## See also
 
+- [Token namespace (v2)](../wallet-sdk-token-standard-v2-support/index.mdx) — Canton Token Standard v2
 - [v0 to v1 migration overview](index.mdx)
 - [Migration cheat sheet](migration-cheat-sheet.mdx)
 - [Configuration](../wallet-sdk-configuration/index.mdx) — SDK configuration
