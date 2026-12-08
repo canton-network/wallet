@@ -1,11 +1,14 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
-import { matchesUtilityPreapproval } from './utility-preapproval.ts'
+import {
+    matchesUtilityPreapproval,
+    readUtilityPreapprovals,
+} from './utility-preapproval.ts'
 
-describe('matchesUtilityPreapproval', () => {
+describe('utility preapprovals', () => {
     const args = {
         receiver: 'alice::1220',
         operator: 'operator::1220',
@@ -30,5 +33,51 @@ describe('matchesUtilityPreapproval', () => {
                 instrumentAdmin: 'other::1220',
             })
         ).toBe(false)
+    })
+
+    it('shares reads across a registry and isolates a registry that cannot identify its operator', async () => {
+        const contract = {
+            contractId: 'approval',
+            templateId: 'template',
+            synchronizerId: 'sync::1220',
+            payload: preapproval([{ id: args.instrumentId }]),
+        }
+        const list = vi.fn().mockResolvedValue([contract])
+        const operatorError = new Error('registry unavailable')
+        const operator = vi.fn((url: string) =>
+            new URL(url).hostname === 'available.example'
+                ? Promise.resolve(args.operator)
+                : Promise.reject(operatorError)
+        )
+        const row = {
+            registryUrl: 'https://available.example/registry',
+            instrumentAdmin: args.instrumentAdmin,
+            instrumentId: args.instrumentId,
+        }
+
+        const reads = await readUtilityPreapprovals(
+            args.receiver,
+            [
+                row,
+                { ...row, registryUrl: 'https://unavailable.example' },
+                {
+                    ...row,
+                    registryUrl: 'https://available.example/other',
+                    instrumentId: 'SLV',
+                },
+            ],
+            { list, operator }
+        )
+
+        expect(reads).toEqual([
+            { status: 'fulfilled', value: contract },
+            { status: 'rejected', reason: operatorError },
+            { status: 'fulfilled', value: null },
+        ])
+        expect(list).toHaveBeenCalledTimes(1)
+        expect(operator.mock.calls).toEqual([
+            [row.registryUrl],
+            ['https://unavailable.example'],
+        ])
     })
 })
