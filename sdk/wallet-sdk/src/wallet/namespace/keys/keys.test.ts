@@ -3,8 +3,11 @@
 
 import {
     signTransactionHash,
+    signTransactionHashMlDsa65,
     verifySignedTxHash,
+    verifySignedTxHashMlDsa65,
 } from '@canton-network/core-signing-lib'
+import { base64ToBytes } from '@canton-network/core-types'
 import { describe, it, expect } from 'vitest'
 
 import { KeysNamespace } from './index.ts'
@@ -38,5 +41,33 @@ describe('Keys namespace', () => {
         expect(fingerprint).toEqual(
             '1220def9be3ebfa2ff62e63e4ce8e05551f0487371447ac19178cfdb40da37b28059'
         )
+    })
+
+    it('should generate an ML_DSA-65 keypair to sign transactions with', () => {
+        const keys = new KeysNamespace()
+        const keyPair = keys.generate({ algorithm: 'ml-dsa-65' })
+
+        const messageToSign = 'EiAbC9+Qc4sRfwZLpRB7+ZtCgLHYiIhiENMoM6DsFhcFHQ=='
+
+        const signature = signTransactionHashMlDsa65(
+            messageToSign,
+            keyPair.privateKey
+        )
+        const verify = verifySignedTxHashMlDsa65(
+            messageToSign,
+            keyPair.publicKey,
+            signature
+        )
+
+        expect(verify).toBe(true)
+    })
+
+    it('should generate ed25519 keys by default', () => {
+        const keys = new KeysNamespace()
+
+        expect(base64ToBytes(keys.generate().publicKey)).toHaveLength(32)
+        expect(
+            base64ToBytes(keys.generate({ algorithm: 'ed25519' }).publicKey)
+        ).toHaveLength(32)
     })
 })

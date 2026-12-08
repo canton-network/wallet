@@ -3,19 +3,28 @@
 
 import {
     createKeyPair,
+    createMlDsa65KeyPair,
     type KeyPair,
     type PublicKey,
+    type SigningAlgorithm,
 } from '@canton-network/core-signing-lib'
 
 import { base64ToBytes, bytesToHex } from '../utils/encoding.ts'
 
 export class KeysNamespace {
     /**
-     *
+     * @param options.algorithm `ed25519` (default) or `ml-dsa-65` (post-quantum)
+     * For `ml-dsa-65` the public key is DER x.509 SubjectPublicKeyInfo, which is the format
+     * Canton accepts for ML-DSA keys and the bytes it fingerprints
      * @returns A base64 encoded public/private key pair
      */
-    public generate(): KeyPair {
-        return createKeyPair()
+    public generate(options?: { algorithm?: SigningAlgorithm }): KeyPair {
+        switch (options?.algorithm ?? 'ed25519') {
+            case 'ed25519':
+                return createKeyPair()
+            case 'ml-dsa-65':
+                return createMlDsa65KeyPair()
+        }
     }
 
     /**
