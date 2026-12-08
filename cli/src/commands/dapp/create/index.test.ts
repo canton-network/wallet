@@ -34,7 +34,7 @@ function run(...args: string[]) {
 
 it('creates the chosen dApp template in the directory', async () => {
     const directory = join(cwd, 'app')
-    const result = await run('dapp', 'create', '--template', 'lit', directory)
+    const result = await run('dapp', 'create', '--template', 'vue', directory)
     expect(result.exitCode, result.stderr).toBe(0)
     expect(process.exitCode).toBeUndefined()
     expect(await readdir(directory)).toEqual(

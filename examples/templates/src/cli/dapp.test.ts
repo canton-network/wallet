@@ -22,7 +22,7 @@ afterEach(async () => {
     await rm(cwd, { recursive: true, force: true })
 })
 
-it.each(['lit', 'react', 'vue'])(
+it.each(['react', 'vue'])(
     'dapp-%s copies the starter into the given directory',
     async (framework) => {
         const directory = join(cwd, 'app')

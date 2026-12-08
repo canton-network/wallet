@@ -28,7 +28,6 @@ afterEach(async () => {
 })
 
 it.each([
-    ['lit', 'src/components/connected.ts'],
     ['react', 'src/App.tsx'],
     ['vue', 'src/App.vue'],
 ])(
@@ -62,7 +61,7 @@ it.each([
     }
 )
 
-it.each(['dapp-lit', 'dapp-react', 'dapp-vue'])(
+it.each(['dapp-react', 'dapp-vue'])(
     '%s creates my-canton-app when no directory is given non-interactively',
     async (command) => {
         const result = await cli.invoke({ cwd, args: [command] })
@@ -73,7 +72,7 @@ it.each(['dapp-lit', 'dapp-react', 'dapp-vue'])(
     }
 )
 
-it.each(['dapp-lit', 'dapp-react', 'dapp-vue'])(
+it.each(['dapp-react', 'dapp-vue'])(
     '%s refuses a non-empty destination without changing it',
     async (command) => {
         await writeFile(join(cwd, 'index.html'), 'existing')

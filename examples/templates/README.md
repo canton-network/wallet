@@ -15,19 +15,18 @@ vp create @canton-network:TEMPLATE --directory DIRECTORY
 pnpm create vite-plus @canton-network:TEMPLATE --directory DIRECTORY
 ```
 
-For example, to copy the Lit starter and run it:
+For example, to copy the React starter and run it:
 
 ```bash
-pnpm create @canton-network dapp-lit my-dapp
+pnpm create @canton-network dapp-react my-dapp
 cd my-dapp
 pnpm install
 pnpm dev
 ```
 
-Use `dapp-react` or `dapp-vue` instead of `dapp-lit` for the same wallet example
-in React or Vue. All three starters prompt for the directory if omitted in a terminal. In
-non-interactive use, they default to `my-canton-app`. The target directory must
-be new or empty.
+Use `dapp-vue` for the same wallet example in Vue. Both starters prompt for the
+directory if omitted in a terminal. In non-interactive use, they default to
+`my-canton-app`. The target directory must be new or empty.
 
 With npm, flags need a `--` separator: `npm create @canton-network -- --help`.
 
@@ -48,16 +47,16 @@ await createDapp(value.template, value.directory)
 
 ## Adding a template
 
-1. Add the template directory under `src/templates/`, e.g. `src/templates/dapp/lit`.
+1. Add the template directory under `src/templates/`, e.g. `src/templates/dapp/react`.
    Name the starter's `.gitignore` file `_gitignore` so npm includes it when
    publishing. The CLI restores its name when copying.
 2. Register it in `createConfig.templates` in `package.json`:
 
     ```json
     {
-        "name": "dapp-lit",
-        "description": "Lit dApp",
-        "template": "./src/templates/dapp/lit"
+        "name": "dapp-react",
+        "description": "React dApp",
+        "template": "./src/templates/dapp/react"
     }
     ```
 

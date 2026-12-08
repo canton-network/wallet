@@ -57,6 +57,14 @@
             "example-portfolio": {
                 "projects": ["examples/portfolio"],
                 "projectsRelationship": "independent"
+            },
+            "example-create": {
+                "projects": ["examples/templates"],
+                "projectsRelationship": "independent"
+            },
+            "cli": {
+                "projects": ["cli"],
+                "projectsRelationship": "independent"
             }
         }
     },
