@@ -1,8 +1,8 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import { base64ToBytes, bytesToBase64 } from '@canton-network/core-types'
 import nacl from 'tweetnacl'
-import naclUtil from 'tweetnacl-util'
 
 import { SigningProvider } from './config/schema.ts'
 import type { Methods } from './rpc-gen/index.ts'
@@ -60,9 +60,9 @@ export const verifySignedTxHash = (
     signature: string
 ): boolean => {
     return nacl.sign.detached.verify(
-        naclUtil.decodeBase64(txHash),
-        naclUtil.decodeBase64(signature),
-        naclUtil.decodeBase64(publicKey)
+        base64ToBytes(txHash),
+        base64ToBytes(signature),
+        base64ToBytes(publicKey)
     )
 }
 
@@ -70,29 +70,27 @@ export const signTransactionHash = (
     txHash: string,
     privateKey: string
 ): string => {
-    const decodedKey = naclUtil.decodeBase64(privateKey)
+    const decodedKey = base64ToBytes(privateKey)
 
-    return naclUtil.encodeBase64(
-        nacl.sign.detached(naclUtil.decodeBase64(txHash), decodedKey)
-    )
+    return bytesToBase64(nacl.sign.detached(base64ToBytes(txHash), decodedKey))
 }
 
 export const signMessage = (message: string, privateKey: string): string => {
     const msgBytes = new TextEncoder().encode(message)
-    const decodedKey = naclUtil.decodeBase64(privateKey)
-    return naclUtil.encodeBase64(nacl.sign.detached(msgBytes, decodedKey))
+    const decodedKey = base64ToBytes(privateKey)
+    return bytesToBase64(nacl.sign.detached(msgBytes, decodedKey))
 }
 
 export const getPublicKeyFromPrivate = (privateKeyBase64: string): string => {
-    const secretKey = naclUtil.decodeBase64(privateKeyBase64)
+    const secretKey = base64ToBytes(privateKeyBase64)
     const keyPair = nacl.sign.keyPair.fromSecretKey(secretKey)
-    return naclUtil.encodeBase64(keyPair.publicKey)
+    return bytesToBase64(keyPair.publicKey)
 }
 
 export const createKeyPair = (): KeyPair => {
     const key = nacl.sign.keyPair()
-    const publicKey = naclUtil.encodeBase64(key.publicKey)
-    const privateKey = naclUtil.encodeBase64(key.secretKey)
+    const publicKey = bytesToBase64(key.publicKey)
+    const privateKey = bytesToBase64(key.secretKey)
 
     return { publicKey, privateKey }
 }

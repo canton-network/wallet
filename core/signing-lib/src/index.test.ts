@@ -1,8 +1,8 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import { base64ToBytes, bytesToBase64 } from '@canton-network/core-types'
 import nacl from 'tweetnacl'
-import naclUtil from 'tweetnacl-util'
 import { describe, expect, it } from 'vitest'
 
 import {
@@ -52,8 +52,8 @@ describe('signMessage', () => {
         expect(
             nacl.sign.detached.verify(
                 new TextEncoder().encode(message),
-                naclUtil.decodeBase64(signature),
-                naclUtil.decodeBase64(publicKey)
+                base64ToBytes(signature),
+                base64ToBytes(publicKey)
             )
         ).toBe(true)
     })
@@ -62,7 +62,7 @@ describe('signMessage', () => {
 describe('verifySignedTxHash', () => {
     it('rejects an invalid signature', () => {
         const { publicKey } = createKeyPair()
-        const invalidSignature = naclUtil.encodeBase64(
+        const invalidSignature = bytesToBase64(
             Uint8Array.from({ length: nacl.sign.signatureLength }, () => 0)
         )
 

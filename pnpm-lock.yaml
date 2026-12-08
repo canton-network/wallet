@@ -1373,9 +1373,6 @@ importers:
       tweetnacl:
         specifier: 'catalog:'
         version: 1.0.3
-      tweetnacl-util:
-        specifier: 'catalog:'
-        version: 0.15.1
       zod:
         specifier: 'catalog:'
         version: 4.6.7
