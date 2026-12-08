@@ -83,7 +83,7 @@ export const AsRequested: Story = {
         await expect(
             await findByShadowText(
                 canvasElement,
-                /will get the access it requested/
+                /will get the access scopes it requested/
             )
         ).toBeInTheDocument()
         await expect(
@@ -107,6 +107,42 @@ export const AsRequested: Story = {
     },
 }
 
+export const AsRequestedUnrecognized: Story = {
+    args: {
+        requestedScopes: ['ledger:read', 'users:self', 'made:up'],
+        grantedScopes: [
+            'openid',
+            'daml_ledger_api',
+            'ledger:read',
+            'users:self',
+            'offline_access',
+        ],
+    },
+    play: async ({ canvasElement }) => {
+        // Unrecognized scopes don't change the outcome, as their effect is unknown
+        await expect(
+            await findByShadowText(
+                canvasElement,
+                /will get the access scopes it requested/
+            )
+        ).toBeInTheDocument()
+        await expect(
+            await findByShadowRole(canvasElement, 'heading', {
+                name: 'Unrecognized scopes',
+            })
+        ).toBeInTheDocument()
+        await expect(
+            await findByShadowText(canvasElement, 'Added')
+        ).toBeInTheDocument()
+        await expect(
+            await findByShadowText(canvasElement, 'Missing')
+        ).toBeInTheDocument()
+        await expect(
+            await findByShadowText(canvasElement, 'made:up')
+        ).toBeInTheDocument()
+    },
+}
+
 export const FullAccess: Story = {
     args: {
         grantedScopes: ['openid', 'daml_ledger_api', 'offline_access'],
@@ -125,6 +161,9 @@ export const FullAccess: Story = {
         ).toBeInTheDocument()
         await expect(
             await findByShadowText(canvasElement, 'offline_access')
+        ).toBeInTheDocument()
+        await expect(
+            await findByShadowText(canvasElement, 'Added')
         ).toBeInTheDocument()
     },
 }
@@ -204,7 +243,7 @@ export const Unrestricted: Story = {
         await expect(
             await findByShadowText(
                 canvasElement,
-                "It didn't request any scopes."
+                "It didn't request any ledger access scopes."
             )
         ).toBeInTheDocument()
     },
@@ -247,7 +286,10 @@ export const UnsupportedUnrecognized: Story = {
         await expect(
             await findByShadowText(canvasElement, 'made:up')
         ).toBeInTheDocument()
-        // Nothing is known about unrecognized scopes, so they get no status or description
+        // Nothing is known about what unrecognized scopes do, so they're only compared with the token
+        await expect(
+            await findByShadowText(canvasElement, 'Granted')
+        ).toBeInTheDocument()
         await expect(
             queryByShadowText(canvasElement, 'Not enforced')
         ).not.toBeInTheDocument()
@@ -268,10 +310,7 @@ export const Unconfirmed: Story = {
     args: { scopesSupport: 'unknown' },
     play: async ({ canvasElement }) => {
         await expect(
-            await findByShadowText(
-                canvasElement,
-                /can't confirm the validator enforces these scopes/
-            )
+            await findByShadowText(canvasElement, /may get full ledger access/)
         ).toBeInTheDocument()
         // The comparison still shows what the token gives if the validator enforces it
         await expect(

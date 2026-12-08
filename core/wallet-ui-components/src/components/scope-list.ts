@@ -42,6 +42,8 @@ class WgScopeList extends BaseElement {
     @property({ attribute: false }) accessor statuses: Partial<
         Record<string, ScopeStatus>
     > = {}
+    /** Shows the statuses without colors, for scopes whose effect is unknown */
+    @property({ type: Boolean }) accessor neutral = false
 
     static styles = [
         BaseElement.styles,
@@ -139,7 +141,8 @@ class WgScopeList extends BaseElement {
             return nothing
         }
         const { icon, label, color } = STATUSES[status]
-        return html`<span class="status ${color}"
+        return html`<span
+            class="status ${this.neutral ? 'text-body-secondary' : color}"
             ><span aria-hidden="true">${icon}</span
             ><span class="status-label">${label}</span></span
         > `

@@ -65,6 +65,20 @@ describe('wg-scope-list', () => {
         )
     })
 
+    it('shows neutral statuses without their colors', async () => {
+        const el = await fixture<WgScopeList>(
+            html`<wg-scope-list
+                .scopes=${['made:up']}
+                .statuses=${{ 'made:up': 'added' }}
+                neutral
+            ></wg-scope-list>`
+        )
+
+        const status = el.shadowRoot!.querySelector('.status')!
+        expect(status.classList).toContain('text-body-secondary')
+        expect(status.classList).not.toContain('text-danger')
+    })
+
     it('renders nothing when there are no scopes', async () => {
         const el = await fixture<WgScopeList>(
             html`<wg-scope-list .scopes=${[]}></wg-scope-list>`

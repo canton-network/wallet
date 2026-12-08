@@ -206,34 +206,60 @@ export type ScopeStatus =
     // Requested, but the ledger doesn't enforce scopes
     | 'not-enforced'
 
-/** The token's scopes as the user reviews them */
+export interface ReviewedScope<Scope extends string = string> {
+    scope: Scope
+    status: ScopeStatus
+}
+
+/** The token's scopes as the user reviews them, the added ones first, then the missing and the granted ones */
 export interface ReviewedScopes {
-    /** Recognized scopes, the added ones first, then the missing and the granted ones */
-    scopes: { scope: CantonScope; status: ScopeStatus }[]
-    /** Unrecognized scopes, left out of {@link scopes}: the requested ones when the ledger doesn't enforce scopes, otherwise the token's */
-    unrecognized: string[]
+    scopes: ReviewedScope<CantonScope>[]
+    /** Unrecognized scopes, left out of {@link scopes}. Their status only says whether they're in the token, as their effect is unknown */
+    unrecognized: ReviewedScope[]
+}
+
+const STATUS_ORDER: ScopeStatus[] = ['added', 'missing', 'granted']
+
+/** Compares the scopes in the token with the requested ones */
+function compareScopes<Scope extends string>(
+    requested: Scope[],
+    granted: Scope[]
+): ReviewedScope<Scope>[] {
+    const status = (scope: Scope): ScopeStatus =>
+        !requested.includes(scope)
+            ? 'added'
+            : granted.includes(scope)
+              ? 'granted'
+              : 'missing'
+    return [...new Set([...granted, ...requested])]
+        .map((scope) => ({ scope, status: status(scope) }))
+        .sort(
+            (a, b) =>
+                STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status)
+        )
 }
 
 export function reviewedScopes(context: ScopeReviewContext): ReviewedScopes {
     const requestedScopes = normalizeScopes(context.requested)
     const requested = requestedScopes.filter(isCantonScope)
+    const granted = grantedDappScopes(context)
+    const grantedRecognized = granted.filter(isCantonScope)
+    const isUnrecognized = (scope: string) => !isCantonScope(scope)
+    const unrecognized = compareScopes(
+        requestedScopes.filter(isUnrecognized),
+        granted.filter(isUnrecognized)
+    )
 
-    // Which scopes the token has doesn't matter when the ledger ignores them
+    // Which recognized scopes the token has doesn't matter when the ledger ignores them
     if (context.scopesSupport === 'unsupported') {
         return {
             scopes: requested.map((scope) => ({
                 scope,
                 status: 'not-enforced',
             })),
-            unrecognized: requestedScopes.filter(
-                (scope) => !isCantonScope(scope)
-            ),
+            unrecognized,
         }
     }
-
-    const granted = grantedDappScopes(context)
-    const grantedRecognized = granted.filter(isCantonScope)
-    const unrecognized = granted.filter((scope) => !isCantonScope(scope))
 
     // Without limited access requested, every scope in the token is within what the dApp requested
     if (!hasLimitedAccess(context.requested)) {
@@ -246,15 +272,5 @@ export function reviewedScopes(context: ScopeReviewContext): ReviewedScopes {
         }
     }
 
-    const status = (scope: CantonScope): ScopeStatus =>
-        !requested.includes(scope)
-            ? 'added'
-            : grantedRecognized.includes(scope)
-              ? 'granted'
-              : 'missing'
-    const order: ScopeStatus[] = ['added', 'missing', 'granted']
-    const scopes = [...new Set([...grantedRecognized, ...requested])]
-        .map((scope) => ({ scope, status: status(scope) }))
-        .sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status))
-    return { scopes, unrecognized }
+    return { scopes: compareScopes(requested, grantedRecognized), unrecognized }
 }

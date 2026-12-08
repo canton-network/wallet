@@ -364,7 +364,10 @@ describe('reviewedScopes', () => {
                 { scope: 'ledger:read', status: 'not-enforced' },
                 { scope: 'users:self', status: 'not-enforced' },
             ],
-            unrecognized: ['made:up'],
+            unrecognized: [
+                { scope: 'offline_access', status: 'added' },
+                { scope: 'made:up', status: 'missing' },
+            ],
         })
     })
 
@@ -389,7 +392,35 @@ describe('reviewedScopes', () => {
             })
         ).toEqual({
             scopes: [{ scope: 'ledger:read', status: 'granted' }],
-            unrecognized: ['offline_access', 'made:up'],
+            unrecognized: [
+                { scope: 'offline_access', status: 'added' },
+                { scope: 'made:up', status: 'granted' },
+            ],
         })
+    })
+
+    it('lists the requested unrecognized scopes missing from the token', () => {
+        expect(
+            reviewedScopes({
+                scopesSupport: 'supported',
+                requested: ['ledger:read', 'made:up'],
+                granted: ['daml_ledger_api', 'ledger:read'],
+                networkScopes,
+            }).unrecognized
+        ).toEqual([{ scope: 'made:up', status: 'missing' }])
+    })
+
+    it('compares the unrecognized scopes without limited access requested', () => {
+        expect(
+            reviewedScopes({
+                scopesSupport: 'supported',
+                requested: ['made:up'],
+                granted: ['daml_ledger_api', 'made:up', 'offline_access'],
+                networkScopes,
+            }).unrecognized
+        ).toEqual([
+            { scope: 'offline_access', status: 'added' },
+            { scope: 'made:up', status: 'granted' },
+        ])
     })
 })

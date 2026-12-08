@@ -8,6 +8,7 @@ import { BaseElement } from '../internal/base-element.ts'
 import {
     reviewedScopes,
     scopeReviewState,
+    type ReviewedScope,
     type ScopeReviewContext,
     type ScopeReviewState,
     type ScopesSupport,
@@ -35,7 +36,7 @@ const STATES: Record<
     {
         variant: 'danger' | 'warning' | 'info'
         headline: OriginTemplate
-        why: OriginTemplate
+        why?: OriginTemplate
         hint?: string
     }
 > = {
@@ -43,27 +44,25 @@ const STATES: Record<
         variant: 'info',
         headline: (origin) =>
             html`${origin} will get the access scopes it requested`,
-        why: () => html`Only the scopes below.`,
+        why: () => html`Connect only if you expect it to need this access.`,
     },
     'full-access': {
         variant: 'danger',
         headline: (origin) => html`${origin} will get full ledger access`,
-        why: () =>
-            html`None of the requested scopes are in the access token, so its
-            access isn't limited.`,
+        why: () => html`The access token has none of the requested scopes.`,
     },
     'more-access': {
         variant: 'danger',
         headline: (origin) =>
             html`${origin} will get more access than it requested`,
-        why: (origin) =>
-            html`The access token has scopes ${origin} didn't request.`,
     },
     'different-access': {
         variant: 'danger',
         headline: (origin) =>
             html`${origin} will get different access than it requested`,
-        why: () => html`Some scopes are added and some are missing.`,
+        why: () =>
+            html`It may be able to do things it didn't ask for, and may not work
+            as expected.`,
     },
     'less-access': {
         variant: 'warning',
@@ -75,30 +74,26 @@ const STATES: Record<
     'limited-access': {
         variant: 'warning',
         headline: (origin) => html`${origin}'s access will be limited`,
-        why: () =>
-            html`It requested full ledger access, but only got the scopes below.`,
+        why: () => html`It requested full ledger access.`,
     },
     unrestricted: {
         variant: 'warning',
         headline: (origin) => html`${origin} will get full ledger access`,
-        why: () => html`It didn't request any scopes.`,
+        why: () => html`It didn't request any ledger access scopes.`,
     },
     unsupported: {
         variant: 'danger',
         headline: (origin) => html`${origin} will get full ledger access`,
         why: () =>
-            html`The validator doesn't support access scopes yet, so the
-            requested scopes aren't enforced.`,
-        hint: 'Access scopes need Canton 3.8 or later on the validator.',
+            html`The validator's Canton version doesn't enforce access scopes.`,
+        hint: 'Access scopes need Canton 3.8 or later on the validator. Ask your network operator.',
     },
     unconfirmed: {
         variant: 'warning',
-        headline: () =>
-            html`Wallet Gateway can't confirm the validator enforces these
-            scopes`,
-        why: (origin) =>
-            html`It couldn't check the validator's Ledger API version. If the
-            validator doesn't support scopes, ${origin} gets full ledger access.`,
+        headline: (origin) => html`${origin} may get full ledger access`,
+        why: () =>
+            html`Wallet Gateway couldn't check whether the validator enforces
+            access scopes.`,
     },
 }
 
@@ -164,9 +159,21 @@ class WgScopeReview extends BaseElement {
         }
         const { variant, headline, why } = STATES[state]
         return html`<div class="alert alert-${variant} mb-3">
-            <h1 class="h5 fw-bold mb-1">${headline(origin)}</h1>
-            <p class="mb-0">${why(origin)}</p>
+            <h1 class="h5 fw-bold ${why ? 'mb-1' : 'mb-0'}">
+                ${headline(origin)}
+            </h1>
+            ${why ? html`<p class="mb-0">${why(origin)}</p>` : nothing}
         </div>`
+    }
+
+    private renderScopes(scopes: ReviewedScope[], neutral = false) {
+        return html`<wg-scope-list
+            .scopes=${scopes.map(({ scope }) => scope)}
+            .statuses=${Object.fromEntries(
+                scopes.map(({ scope, status }) => [scope, status])
+            )}
+            ?neutral=${neutral}
+        ></wg-scope-list>`
     }
 
     protected render() {
@@ -182,15 +189,7 @@ class WgScopeReview extends BaseElement {
             ${
                 scopes.length
                     ? html`<h2 class="h6 fw-bold mb-2">Ledger access scopes</h2>
-                          <wg-scope-list
-                              .scopes=${scopes.map(({ scope }) => scope)}
-                              .statuses=${Object.fromEntries(
-                                  scopes.map(({ scope, status }) => [
-                                      scope,
-                                      status,
-                                  ])
-                              )}
-                          ></wg-scope-list>`
+                          ${this.renderScopes(scopes)}`
                     : nothing
             }
             ${
@@ -198,9 +197,7 @@ class WgScopeReview extends BaseElement {
                     ? html`<h2 class="h6 fw-bold mt-3 mb-2">
                               Unrecognized scopes
                           </h2>
-                          <wg-scope-list
-                              .scopes=${unrecognized}
-                          ></wg-scope-list>
+                          ${this.renderScopes(unrecognized, true)}
                           <p class="small text-body-secondary mt-2 mb-0">
                               They may have no effect, or an effect Wallet
                               Gateway can't describe.
@@ -227,10 +224,6 @@ class WgScopeReview extends BaseElement {
                     Connect
                 </button>
             </div>
-            <p class="small text-body-secondary mt-2 mb-0">
-                If you cancel, ${origin} won't be connected. You can log in
-                again.
-            </p>
         </section>`
     }
 }
