@@ -3,10 +3,10 @@
 
 import { generateKeyPairSync } from 'crypto'
 
+import { base64ToBytes, bytesToBase64 } from '@canton-network/core-types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import * as mlDsa from './ml-dsa.ts'
-import { base64ToBytes, bytesToBase64 } from './utils.ts'
 
 const TX_HASH = 'iL6weD45T2EoaZutQpBjdKtkGX0mDbBbsM/utRi6OsI='
 

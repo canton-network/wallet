@@ -3,8 +3,9 @@
 
 // import naclUtil from 'tweetnacl-util'
 
+import { base64ToBytes, bytesToBase64 } from '@canton-network/core-types'
+
 import type { KeyPair } from './index.ts'
-import { base64ToBytes, bytesToBase64, base64UrlToBytes } from './utils.ts'
 
 /**
  * Use the `@noble/post-quantum` when the
@@ -58,6 +59,9 @@ export const mlDsa65PublicKeyFromDer = (
     }
     return derPublicKey.slice(ML_DSA_65_SPKI_PREFIX.length)
 }
+
+const base64UrlToBytes = (value: string): Uint8Array =>
+    base64ToBytes(value.replace(/-/g, '+').replace(/_/g, '/'))
 
 interface MlDsa65Implementation {
     publicKeyFromSeed(seed: Uint8Array): Promise<Uint8Array>
