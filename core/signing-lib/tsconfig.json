@@ -4,5 +4,9 @@
         "types": ["node"]
     },
     "include": ["src"],
-    "references": []
+    "references": [
+        {
+            "path": "../types"
+        }
+    ]
 }
