@@ -1,7 +1,10 @@
 // Copyright (c) 2025 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { tokenQueryKeys } from '@canton-network/core-wallet-ui-components/react/token'
+import {
+    refreshTransactionHistory,
+    tokenQueryKeys,
+} from '@canton-network/core-wallet-ui-components/react/token'
 import * as sdk from '@canton-network/dapp-sdk'
 import { WalletConnectAdapter } from '@canton-network/dapp-sdk'
 import { type QueryClient, useQueryClient } from '@tanstack/react-query'
@@ -130,9 +133,7 @@ const useConnectedProviderSubscriptions = ({
                 await queryClient.invalidateQueries({
                     queryKey: tokenQueryKeys.holdings.all,
                 })
-                await queryClient.invalidateQueries({
-                    queryKey: queryKeys.walletConnection.transactionHistory.all,
-                })
+                await refreshTransactionHistory(queryClient)
             }
         }
         const onAccountsChanged = (wallets: sdk.dappAPI.AccountsChangedEvent) =>

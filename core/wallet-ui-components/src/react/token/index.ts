@@ -7,6 +7,7 @@ export type {
     ListHoldingsParams,
     TokenClient,
     TokenStandardVersion,
+    TransactionHistoryPageParams,
     TransferChoiceParams,
     WithdrawAllocationParams,
 } from './client.ts'
@@ -57,6 +58,24 @@ export {
     type TransferVersionResult,
 } from './transfer-version.ts'
 export { transferAmountError } from './transfer-amount.ts'
+export {
+    FILTER_LABEL_BY_FILTER,
+    createTransactionHistoryEntries,
+    filterTransactionHistoryEntries,
+    formatDisplayAmount,
+    getEmptyMessage,
+    getTransactionDisplay,
+    type BalanceEffect,
+    type TransactionDirection,
+    type TransactionDisplay,
+    type TransactionFilter,
+    type TransactionHistoryEntry,
+} from './transaction-history.ts'
+export {
+    joinHistoryPages,
+    refreshTransactionHistory,
+    useTransactionHistory,
+} from './useTransactionHistory.ts'
 export {
     canAct,
     incomingTransfers,

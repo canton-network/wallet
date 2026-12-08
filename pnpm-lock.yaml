@@ -2517,9 +2517,6 @@ importers:
 
   examples/portfolio:
     dependencies:
-      '@canton-network/core-ledger-client-types':
-        specifier: 'workspace:'
-        version: link:../../core/ledger-client-types
       '@canton-network/core-provider-ledger':
         specifier: 'workspace:'
         version: link:../../core/provider-ledger

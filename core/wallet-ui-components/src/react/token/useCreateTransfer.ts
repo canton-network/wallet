@@ -7,6 +7,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import type { TokenStandardVersion } from './client.ts'
 import { tokenQueryKeys } from './query-keys.ts'
 import { useTokenContext } from './useTokenContext.ts'
+import { refreshTransactionHistory } from './useTransactionHistory.ts'
 
 export interface CreateTransferArgs {
     sender: string
@@ -44,6 +45,7 @@ export const useCreateTransfer = () => {
             void queryClient.invalidateQueries({
                 queryKey: tokenQueryKeys.holdings.all,
             })
+            void refreshTransactionHistory(queryClient)
         },
     })
 }

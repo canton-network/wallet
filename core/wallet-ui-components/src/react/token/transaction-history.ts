@@ -5,7 +5,9 @@ import type {
     TokenStandardEvent,
     Transaction,
 } from '@canton-network/core-tx-parser'
-import { formatAmount, toDecimalOrNull } from '@utils/decimal'
+
+import { formatAmount, toDecimalOrNull } from './decimal.ts'
+
 export type TransactionFilter = 'all' | 'received' | 'sent'
 export type TransactionDirection = 'received' | 'sent' | 'unknown'
 
@@ -30,6 +32,7 @@ export type TransactionDisplay = {
     type: string
     date: string
     asset: string
+    instrumentId: { admin: string; id: string } | null
     amount: string | null
     balanceEffect: BalanceEffect
     direction: TransactionDirection
@@ -61,13 +64,13 @@ export function createTransactionHistoryEntries(
 
 export function filterTransactionHistoryEntries(
     entries: TransactionHistoryEntry[],
-    walletId: string,
+    partyId: string,
     filter: TransactionFilter
 ) {
     if (filter === 'all') return entries
 
     return entries.filter(
-        ({ event }) => getTransactionDirection(event, walletId) === filter
+        ({ event }) => getTransactionDirection(event, partyId) === filter
     )
 }
 
@@ -91,19 +94,20 @@ export function formatDisplayAmount(
 
 export function getTransactionDisplay(
     entry: TransactionHistoryEntry,
-    walletId: string
+    partyId: string
 ): TransactionDisplay {
     const { transaction, event } = entry
-    const direction = getTransactionDirection(event, walletId)
+    const direction = getTransactionDirection(event, partyId)
 
     return {
         type: getTransactionType(event, direction),
         date: transaction.recordTime,
         asset: getTransactionAsset(event),
+        instrumentId: getInstrumentId(event),
         amount: getTransactionAmount(event),
         direction,
         balanceEffect: getBalanceEffect(event, direction),
-        counterparty: getCounterparty(event, walletId),
+        counterparty: getCounterparty(event, partyId),
         updateId: transaction.updateId,
     }
 }
@@ -201,23 +205,19 @@ function getTransactionType(
 }
 
 function getTransactionAsset(event: TransactionEvent): string {
-    const allocationLeg = getAllocationTransferLeg(event)
-    if (allocationLeg?.instrumentId) {
-        return allocationLeg.instrumentId.id || allocationLeg.instrumentId.admin
-    }
+    const instrumentId = getInstrumentId(event)
+    return instrumentId ? instrumentId.id || instrumentId.admin : '—'
+}
 
-    const transfer = event.transferInstruction?.transfer
-    if (transfer?.instrumentId) {
-        const { admin, id } = transfer.instrumentId
-        return id || admin
-    }
-
-    const summary = getHoldingSummary(event)
-    if (summary?.instrumentId) {
-        return summary.instrumentId.id || summary.instrumentId.admin
-    }
-
-    return '—'
+function getInstrumentId(
+    event: TransactionEvent
+): { admin: string; id: string } | null {
+    return (
+        getAllocationTransferLeg(event)?.instrumentId ??
+        event.transferInstruction?.transfer?.instrumentId ??
+        getHoldingSummary(event)?.instrumentId ??
+        null
+    )
 }
 
 function getTransactionAmount(event: TransactionEvent): string | null {
@@ -257,15 +257,15 @@ function getTransactionAmount(event: TransactionEvent): string | null {
 
 function getTransactionDirection(
     event: TransactionEvent,
-    walletId: string
+    partyId: string
 ): TransactionDirection {
     if (getAllocationLifecycle(event)) return 'unknown'
 
     const transfer = event.transferInstruction?.transfer
     if (transfer) {
-        if (extractSenderFromTransferInstruction(event) === walletId)
+        if (extractSenderFromTransferInstruction(event) === partyId)
             return 'sent'
-        if (extractReceiverFromTransferInstruction(event) === walletId)
+        if (extractReceiverFromTransferInstruction(event) === partyId)
             return 'received'
         return 'unknown'
     }
@@ -292,14 +292,14 @@ function getTransactionDirection(
 
 function getCounterparty(
     event: TransactionEvent,
-    walletId: string
+    partyId: string
 ): string | null {
     const allocationLifecycle = getAllocationLifecycle(event)
     const allocationLeg = getAllocationTransferLeg(event)
     if (allocationLifecycle === 'reserved') {
         if (allocationLeg) {
-            if (allocationLeg.sender === walletId) return allocationLeg.receiver
-            if (allocationLeg.receiver === walletId) return allocationLeg.sender
+            if (allocationLeg.sender === partyId) return allocationLeg.receiver
+            if (allocationLeg.receiver === partyId) return allocationLeg.sender
         }
         return getAllocationCounterParty(event) ?? 'Self'
     }
@@ -315,8 +315,8 @@ function getCounterparty(
         const sender = extractSenderFromTransferInstruction(event)
         const receiver = extractReceiverFromTransferInstruction(event)
 
-        if (sender === walletId) return receiver || null
-        if (receiver === walletId) return sender || null
+        if (sender === partyId) return receiver || null
+        if (receiver === partyId) return sender || null
         return null
     }
 
@@ -326,7 +326,7 @@ function getCounterparty(
     if (event.label.type === 'TransferOut') {
         const receiver = event.label.receiverAmounts
             .map(({ receiver }) => receiver)
-            .find((receiver) => receiver !== walletId)
+            .find((receiver) => receiver !== partyId)
         return receiver ?? null
     }
     if (event.label.type === 'MergeSplit') return 'Self'
@@ -457,10 +457,7 @@ function isIntermediateUnlock(
 }
 
 function getSettlementChange(event: TransactionEvent) {
-    const instrument =
-        getAllocationTransferLeg(event)?.instrumentId ??
-        event.transferInstruction?.transfer?.instrumentId ??
-        getHoldingSummary(event)?.instrumentId
+    const instrument = getInstrumentId(event)
     if (!instrument) return null
     return sumAmounts(
         [
@@ -497,7 +494,7 @@ function getBalanceEffect(
 }
 
 /**
- * v2 settlement choiecs. v1's Allocation_ExecuteTransfer is deliberately left out.
+ * v2 settlement choices. v1's Allocation_ExecuteTransfer is deliberately left out.
  */
 const SETTLEMENT_CHOICES = new Set([
     'SettlementFactory_SettleBatch',

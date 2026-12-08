@@ -3,6 +3,7 @@
 
 import { LedgerClient } from '@canton-network/core-ledger-client'
 import { errorCodes } from '@canton-network/core-rpc-errors'
+import type { TransactionHistoryPage } from '@canton-network/core-token-standard-service'
 import type { AuthContext } from '@canton-network/core-wallet-auth'
 import type { Wallet } from '@canton-network/core-wallet-store'
 import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest'
@@ -16,6 +17,7 @@ import type { AuthContextStore, SignedInContext } from '../auth-context.ts'
 import type { TransactionSubmitter } from '../controllers/user/transactions.ts'
 import type { RegistryStore } from '../store/registries.ts'
 import { createTestWalletStore } from '../store/test-store.ts'
+import type { HistoryPageRequest } from './history.ts'
 import type { TokenSdk, TokenSdkConfig } from './sdk.ts'
 import { createTokenService, type TokenService } from './service.ts'
 
@@ -108,6 +110,13 @@ const transferParams = {
     tokenStandardVersion: 'v2' as const,
 }
 
+const historyPage: TransactionHistoryPage = {
+    transactions: [],
+    beginExclusive: 44,
+    endInclusive: 300,
+    beginIsLedgerStart: false,
+}
+
 describe('createTokenService', () => {
     let sdk: ReturnType<typeof fakeSdk>
     let createSdk: ReturnType<
@@ -120,6 +129,9 @@ describe('createTokenService', () => {
     let execute: Mock<TransactionSubmitter['execute']>
     let prepare: Mock<LedgerClient['postWithRetry']>
     let store: ReturnType<typeof createTestWalletStore>
+    let fetchHistoryPage: Mock<
+        (request: HistoryPageRequest) => Promise<TransactionHistoryPage>
+    >
 
     function service() {
         store = createTestWalletStore(context)
@@ -129,6 +141,7 @@ describe('createTokenService', () => {
             registries,
             createSdk,
             submitter: { sign, execute },
+            fetchHistoryPage,
         })
     }
 
@@ -176,6 +189,7 @@ describe('createTokenService', () => {
             return Response.json(registryInfo[base])
         })
         authContext = { load: async () => context }
+        fetchHistoryPage = vi.fn(async () => historyPage)
         vi.spyOn(LedgerClient.prototype, 'getSynchronizerId').mockResolvedValue(
             'global::1220'
         )
@@ -1176,6 +1190,79 @@ describe('createTokenService', () => {
                 sdk.token.v1.allocation.instruction.create
             ).toHaveBeenCalledTimes(1)
             expect(execute).toHaveBeenCalledTimes(2)
+        })
+    })
+
+    describe('history.page', () => {
+        it('refuses a party that isn’t the user’s', async () => {
+            const tokenService = await signedIn()
+
+            await expect(
+                tokenService.token.history.page({ partyId: 'mallory::1220' })
+            ).rejects.toThrow('Party mallory::1220 does not belong to user')
+            expect(fetchHistoryPage).not.toHaveBeenCalled()
+        })
+
+        it.each([
+            ['negative', -1],
+            ['fractional', 1.5],
+            ['a string', '300'],
+        ])('refuses an endInclusive that is %s', async (_, endInclusive) => {
+            const tokenService = await signedIn()
+
+            await expect(
+                tokenService.token.history.page({
+                    partyId: wallet.partyId,
+                    endInclusive: endInclusive as number,
+                })
+            ).rejects.toThrow('endInclusive must be a non-negative integer')
+            expect(fetchHistoryPage).not.toHaveBeenCalled()
+        })
+
+        it('refuses when the extension’s session is on another network than the wallet’s', async () => {
+            const tokenService = service()
+            // The store takes the network from the first session with the
+            // token: the dApp's.
+            await store.setSession({
+                id: 'dapp-session',
+                origin: 'https://dapp.example',
+                network: 'canton:local-oauth',
+                accessToken: context.accessToken,
+            })
+            await store.setSession({
+                id: 'session-1',
+                origin: EXTENSION_ORIGIN,
+                network: networkId,
+                accessToken: context.accessToken,
+            })
+            await store.addWallet({ ...wallet })
+            await store.addWallet({
+                ...wallet,
+                networkId: 'canton:local-oauth',
+            })
+
+            await expect(
+                tokenService.token.history.page({ partyId: wallet.partyId })
+            ).rejects.toThrow('The extension is connected to canton:localnet')
+            expect(fetchHistoryPage).not.toHaveBeenCalled()
+        })
+
+        it('turns the ledger’s JSON rejection into an Error', async () => {
+            const tokenService = await signedIn()
+            fetchHistoryPage.mockRejectedValueOnce({
+                code: 'PARTY_NOT_KNOWN',
+                cause: 'unknown party',
+            })
+
+            const error = await tokenService.token.history
+                .page({ partyId: wallet.partyId })
+                .catch((cause: unknown) => cause)
+
+            expect(error).toBeInstanceOf(Error)
+            expect(error).toHaveProperty(
+                'message',
+                'PARTY_NOT_KNOWN: unknown party'
+            )
         })
     })
 })
