@@ -31,6 +31,14 @@ export function base64ToBytes(value: string): Uint8Array {
     }
 }
 
+export const bytesToBase64 = (bytes: Uint8Array): string => {
+    let binary = ''
+    for (let i = 0; i < bytes.length; i += 0x8000) {
+        binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+    }
+    return btoa(binary)
+}
+
 /**
  * Creates a hex-encoded Canton namespace fingerprint from a Base64 public key.
  * Canton defines hash purpose `12` for public-key fingerprints:
