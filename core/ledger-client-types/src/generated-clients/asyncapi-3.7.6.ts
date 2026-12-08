@@ -270,15 +270,6 @@ Optional **/
 }
 
 export interface GetActiveContractsRequest {
- /** Deprecated: disabled unless `canton.participants.<participant>.features.deprecated.enable-deprecated-parameters-34 = true`; it will be removed in the Canton version 3.7.0.
-Templates to include in the served snapshot, per party.
-Optional, if specified event_format must be unset, if not specified event_format must be set. **/
- filter?: TransactionFilter
- /** Deprecated: disabled unless `canton.participants.<participant>.features.deprecated.enable-deprecated-parameters-34 = true`; it will be removed in the Canton version 3.7.0.
-If enabled, values served over the API will contain more information than strictly necessary to interpret the data.
-In particular, setting the verbose flag to true triggers the ledger to include labels for record fields.
-Optional, if specified event_format must be unset. **/
- verbose?: boolean
  /** The offset at which the snapshot of the active contracts will be computed.
 Must be no greater than the current ledger end offset.
 Must be greater than or equal to the last pruning offset.
@@ -289,12 +280,9 @@ Required **/
  activeAtOffset: number
  /** Format of the contract_entries in the result. In case of CreatedEvent the presentation will be of
 TRANSACTION_SHAPE_ACS_DELTA.
-Optional for backwards compatibility, defaults to an EventFormat where:
 
-- filters_by_party is the filter.filters_by_party from this request
-- filters_for_any_party is the filter.filters_for_any_party from this request
-- verbose is the verbose field from this request **/
- eventFormat?: EventFormat
+Required **/
+ eventFormat: EventFormat
  /** Opaque representation of a continuation token defining a position in the active contracts snapshot.
 The prefix of the active contracts snapshot will be omitted up to and including the element from which
 the continuation token was read.
@@ -302,31 +290,43 @@ To reuse the continuation token from a `GetActiveContractsPageResponse`:
 
 - subsequent request must be executed on the same participant with the same version of canton,
 - subsequent request must have the same active_at_offset,
-- subsequent request must have the same event_format
+- subsequent request must have the same event_format,
+- subsequent request must have the same include_incomplete_reassignments
 - and the participant must not have been pruned after the active_at_offset.
 
 If not specified, the whole active contracts snapshot will be returned.
 
 Optional: can be empty **/
  streamContinuationToken?: string
+ /** If this flag is true, the IncompleteAssigned and IncompleteUnassigned events will be included in the stream
+based on the specified event_format.
+If this flag is set to false, Incomplete Reassignments will be omitted.
+
+Optional **/
+ includeIncompleteReassignments?: boolean
 }
 
-export interface TransactionFilter {
+export interface EventFormat {
  /** Each key must be a valid PartyIdString (as described in ``value.proto``).
 The interpretation of the filter depends on the transaction-shape being filtered:
 
-1. For **transaction trees** (used in GetUpdateTreesResponse for backwards compatibility) all party keys used as
-   wildcard filters, and all subtrees whose root has one of the listed parties as an informee are returned.
-   If there are ``CumulativeFilter``s, those will control returned ``CreatedEvent`` fields where applicable, but will
-   not be used for template/interface filtering.
-2. For **ledger-effects** create and exercise events are returned, for which the witnesses include at least one of
+1. For **ledger-effects** create and exercise events are returned, for which the witnesses include at least one of
    the listed parties and match the per-party filter.
-3. For **transaction and active-contract-set streams** create and archive events are returned for all contracts whose
-   stakeholders include at least one of the listed parties and match the per-party filter. **/
+2. For **transaction and active-contract-set streams** create and archive events are returned for all contracts whose
+   stakeholders include at least one of the listed parties and match the per-party filter.
+
+Optional: can be empty **/
  filtersByParty?: Map_Filters
  /** Wildcard filters that apply to all the parties existing on the participant. The interpretation of the filters is the same
-with the per-party filter as described above. **/
+with the per-party filter as described above.
+
+Optional **/
  filtersForAnyParty?: Filters
+ /** If enabled, values served over the API will contain more information than strictly necessary to interpret the data.
+In particular, setting the verbose flag to true triggers the ledger to include labels for record fields.
+
+Optional **/
+ verbose?: boolean
 }
 
 export type Map_Filters = Record<string, Filters>
@@ -365,8 +365,8 @@ export interface InterfaceFilter1 {
  /** The interface that a matching contract must implement.
 The ``interface_id`` needs to be valid: corresponding interface should be defined in
 one of the available packages at the time of the query.
-Both package-name and package-id reference formats for the identifier are supported.
-Note: The package-id reference identifier format is deprecated. We plan to end support for this format in version 3.4.
+Only package-name reference format for the identifier is supported.
+Note: The package-id reference identifier format was removed in version 3.5.
 
 Required **/
  interfaceId: string
@@ -391,8 +391,8 @@ export interface TemplateFilter1 {
  /** A template for which the payload should be included in the response.
 The ``template_id`` needs to be valid: corresponding template should be defined in
 one of the available packages at the time of the query.
-Both package-name and package-id reference formats for the identifier are supported.
-Note: The package-id reference identifier format is deprecated. We plan to end support for this format in version 3.4.
+Only package-name reference format for the identifier is supported.
+Note: The package-id reference identifier format was removed in version 3.5.
 
 Required **/
  templateId: string
@@ -415,29 +415,6 @@ for submitting it as a disclosed contract with future commands.
 
 Optional **/
  includeCreatedEventBlob?: boolean
-}
-
-export interface EventFormat {
- /** Each key must be a valid PartyIdString (as described in ``value.proto``).
-The interpretation of the filter depends on the transaction-shape being filtered:
-
-1. For **ledger-effects** create and exercise events are returned, for which the witnesses include at least one of
-   the listed parties and match the per-party filter.
-2. For **transaction and active-contract-set streams** create and archive events are returned for all contracts whose
-   stakeholders include at least one of the listed parties and match the per-party filter.
-
-Optional: can be empty **/
- filtersByParty?: Map_Filters
- /** Wildcard filters that apply to all the parties existing on the participant. The interpretation of the filters is the same
-with the per-party filter as described above.
-
-Optional **/
- filtersForAnyParty?: Filters
- /** If enabled, values served over the API will contain more information than strictly necessary to interpret the data.
-In particular, setting the verbose flag to true triggers the ledger to include labels for record fields.
-
-Optional **/
- verbose?: boolean
 }
 
 export type Either_JsCantonError_JsGetActiveContractsResponse = 
@@ -733,7 +710,8 @@ Required **/
  reassignmentCounter: number
  /** Assignment exclusivity
 Before this time (measured on the target synchronizer), only the submitter of the unassignment can initiate the assignment
-Defined for reassigning participants.
+Defined for reassigning participants, up to protocol version 36.
+Starting with protocol version 37, it is not set: any stakeholder can submit the assignment as soon as the unassignment is completed.
 
 Optional **/
  assignmentExclusivity?: string
@@ -777,28 +755,10 @@ If not specified,
 
 Optional **/
  endInclusive?: number
- /** Deprecated: disabled unless `canton.participants.<participant>.features.deprecated.enable-deprecated-parameters-34 = true`; it will be removed in the Canton version 3.7.0.
-Requesting parties with template filters.
-Template filters must be empty for GetUpdateTrees requests.
-Optional for backwards compatibility, if defined update_format must be unset **/
- filter?: TransactionFilter
- /** Deprecated: disabled unless `canton.participants.<participant>.features.deprecated.enable-deprecated-parameters-34 = true`; it will be removed in the Canton version 3.7.0.
-If enabled, values served over the API will contain more information than strictly necessary to interpret the data.
-In particular, setting the verbose flag to true triggers the ledger to include labels, record and variant type ids
-for record fields.
-Optional for backwards compatibility, if defined update_format must be unset **/
- verbose?: boolean
- /** Must be unset for GetUpdateTrees request.
-Optional for backwards compatibility for GetUpdates request: defaults to an UpdateFormat where:
+ /** The update format for this request
 
-- include_transactions.event_format.filters_by_party = the filter.filters_by_party on this request
-- include_transactions.event_format.filters_for_any_party = the filter.filters_for_any_party on this request
-- include_transactions.event_format.verbose = the same flag specified on this request
-- include_transactions.transaction_shape = TRANSACTION_SHAPE_ACS_DELTA
-- include_reassignments.filter = the same filter specified on this request
-- include_reassignments.verbose = the same flag specified on this request
-- include_topology_events.include_participant_authorization_events.parties = all the parties specified in filter **/
- updateFormat?: UpdateFormat
+Required **/
+ updateFormat: UpdateFormat
  /** If set, the stream will populate the elements in descending order.
 
 Optional **/
@@ -1303,88 +1263,6 @@ Required **/
  acsDelta: boolean
 }
 
-export type Either_JsCantonError_JsGetUpdateTreesResponse = 
- | JsCantonError
- | JsGetUpdateTreesResponse;
-
-export interface JsGetUpdateTreesResponse {
- update?: Update1
-}
-
-export type Update1 = 
- | OffsetCheckpoint3
- | Reassignment1
- | TransactionTree;
-
-export interface OffsetCheckpoint3 {
- value: OffsetCheckpoint1
-}
-
-export interface Reassignment1 {
- value: JsReassignment
-}
-
-export interface TransactionTree {
- value: JsTransactionTree
-}
-
-export interface JsTransactionTree {
- /** Assigned by the server. Useful for correlating logs.
-Must be a valid LedgerString (as described in ``value.proto``).
-Required **/
- updateId: string
- /** The ID of the command which resulted in this transaction. Missing for everyone except the submitting party.
-Must be a valid LedgerString (as described in ``value.proto``).
-Optional **/
- commandId?: string
- /** The workflow ID used in command submission. Only set if the ``workflow_id`` for the command was set.
-Must be a valid LedgerString (as described in ``value.proto``).
-Optional **/
- workflowId?: string
- /** Ledger effective time.
-Required **/
- effectiveAt: string
- /** The absolute offset. The details of this field are described in ``community/ledger-api/README.md``.
-Required, it is a valid absolute offset (positive integer). **/
- offset: number
- /** Changes to the ledger that were caused by this transaction. Nodes of the transaction tree.
-Each key must be a valid node ID (non-negative integer).
-Required **/
- eventsById: Map_Int_TreeEvent
- /** A valid synchronizer id.
-Identifies the synchronizer that synchronized the transaction.
-Required **/
- synchronizerId: string
- /** Optional; ledger API trace context
-
-The trace context transported in this message corresponds to the trace context supplied
-by the client application in a HTTP2 header of the original command submission.
-We typically use a header to transfer this type of information. Here we use message
-body, because it is used in gRPC streams which do not support per message headers.
-This field will be populated with the trace context contained in the original submission.
-If that was not provided, a unique ledger-api-server generated trace context will be used
-instead. **/
- traceContext?: TraceContext
- /** The time at which the transaction was recorded. The record time refers to the synchronizer
-which synchronized the transaction.
-Required **/
- recordTime: string
-}
-
-export type Map_Int_TreeEvent = Record<string, TreeEvent>
-
-export type TreeEvent = 
- | CreatedTreeEvent
- | ExercisedTreeEvent;
-
-export interface CreatedTreeEvent {
- value: CreatedEvent
-}
-
-export interface ExercisedTreeEvent {
- value: ExercisedEvent
-}
-
 // WebSocket Channel Definitions
 export interface WebSocketChannels{
    '/v2/commands/completions': {
@@ -1406,16 +1284,6 @@ export interface WebSocketChannels{
                         subscribe: Either_JsCantonError_JsGetUpdatesResponse;
                         publish: GetUpdatesRequest;
 
-                    };
-   '/v2/updates/flats': {
-                        subscribe: Either_JsCantonError_JsGetUpdatesResponse;
-                        publish: GetUpdatesRequest;
-
-                    };
-   '/v2/updates/trees': {
-                        subscribe: Either_JsCantonError_JsGetUpdateTreesResponse;
-                        publish: GetUpdatesRequest;
-
                     }
 }
 
@@ -1428,17 +1296,9 @@ export const CHANNELS = {
 
   v2_updates: '/v2/updates' as const,
 
-  v2_updates_flats: '/v2/updates/flats' as const,
-
-  v2_updates_trees: '/v2/updates/trees' as const,
-
 }
 // API Info
  export const API_INFO = {
   title: 'JSON Ledger API WebSocket endpoints',
-  version: '3.6.4',
-  description: `This specification version fixes the API inconsistencies where certain fields marked as required in the spec are in fact optional.
-If you use code generation tool based on this file, you might need to adjust the existing application code to handle those fields as optional.
-If you do not want to change your client code, continue using the OpenAPI specification for the latest Canton 3.4 patch release.
-MINIMUM_CANTON_VERSION=3.6.4`,
+  version: '3.7.6',
 } as const;
