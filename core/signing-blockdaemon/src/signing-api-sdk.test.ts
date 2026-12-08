@@ -76,6 +76,7 @@ describe('SigningAPIClient', () => {
         const result = await client.signTransaction({
             tx: 'bytes',
             txHash: 'hash',
+            userIdentifier: 'user-1',
             keyIdentifier: { publicKey: 'pk' },
         })
 
@@ -110,6 +111,7 @@ describe('SigningAPIClient', () => {
 
         const result = await client.getTransactions({
             txIds: ['tx-1'],
+            userIdentifier: 'user-1',
             publicKeys: ['pk-1'],
         })
 
@@ -127,7 +129,10 @@ describe('SigningAPIClient', () => {
             })
         )
 
-        const result = await client.createKey({ name: 'key' })
+        const result = await client.createKey({
+            name: 'key',
+            userIdentifier: 'user-1',
+        })
 
         expect(result).toEqual(key)
         assertRequestAndGetInit('/createKey')

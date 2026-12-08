@@ -160,8 +160,14 @@ export async function setupMultiSyncTrade(
     await Promise.all(
         [aliceSdk, bobSdk].flatMap((sdk) =>
             [globalSynchronizerId, appSynchronizerId].map(async (sid) => {
-                await TestToken.utils.vetDar(sdk, sid)
-                await OTCTrade.utils.vetDar(sdk, sid)
+                for (const { utils, DAR } of [TestToken, OTCTrade]) {
+                    await sdk.ledger.dar.upload(
+                        utils.readDar(),
+                        DAR.packageId,
+                        sid,
+                        true
+                    )
+                }
             })
         )
     )

@@ -9,9 +9,6 @@
             "path": "../../core/rpc-transport"
         },
         {
-            "path": "../../core/wallet-test-utils"
-        },
-        {
             "path": "../../core/types"
         },
         {

@@ -25,7 +25,7 @@ const mocks = vi.hoisted(() => {
         listen,
     }))
 
-    const vetDar = vi.fn()
+    const upload = vi.fn()
 
     return {
         use,
@@ -34,7 +34,7 @@ const mocks = vi.hoisted(() => {
         listen,
         json,
         expressFactory,
-        vetDar,
+        upload,
     }
 })
 
@@ -74,14 +74,15 @@ vi.mock('./api/utilities/index.ts', () => ({
 
 vi.mock('@canton-network/core-splice-codegen', () => ({
     TestTokenV2: {
+        DAR: { packageId: 'test-token' },
         utils: {
-            vetDar: mocks.vetDar,
+            readDar: () => new Uint8Array(),
         },
     },
 }))
 
 vi.mock('./common/defaultSdk.ts', () => ({
-    default: {},
+    default: { ledger: { dar: { upload: mocks.upload } } },
 }))
 
 describe('entry file', () => {
@@ -108,7 +109,7 @@ describe('entry file', () => {
         expect(mocks.use).toHaveBeenCalledTimes(8)
         expect(mocks.listen).toHaveBeenCalledOnce()
         expect(mocks.listen).toHaveBeenCalledWith(5634, expect.any(Function))
-        expect(mocks.vetDar).not.toHaveBeenCalled()
+        expect(mocks.upload).not.toHaveBeenCalled()
     })
 
     it('should return and store the port assigned by the server', async () => {

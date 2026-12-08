@@ -9,8 +9,8 @@ packages:
     - api-specs
     - core/**
     - docs/wallet-integration-guide/examples
+    - e2e/*
     - examples/**
-    - example-scripts
     - sdk/**
     - scripts
     - mock-oauth2
@@ -53,6 +53,7 @@ catalog:
     '@mui/material': ^9.6.0
     '@mui/system': ^9.6.0
     '@mui/x-date-pickers': ^9.18.0
+    '@nx/conformance': 24.1.0
     '@nx/js': 24.1.0
     '@nx/oxlint': 24.1.0
     '@nx/playwright': 24.1.0

@@ -86,6 +86,7 @@ Other useful commands:
 
 ```bash
 pnpm clean:all          # Clean all build artifacts and reset nx cache
+pnpm check:all          # Build, typecheck, lint and test all packages
 pnpm test:all           # Run tests across all packages
 pnpm test-coverage:all  # Run tests with coverage across all packages
 pnpm full:rebuild       # Clean, regenerate, and rebuild everything
@@ -186,7 +187,7 @@ The e2e tests run against production builds, as in CI, not the dev servers of `p
 pnpm start:canton --network=devnet         # ping and the extension
 pnpm start:localnet --network=devnet       # portfolio and the wallet SDK examples
 pnpm start:e2e example-ping                # builds and starts the Wallet Gateway, mock OAuth and ping (all dApps without arguments)
-pnpm nx playwright:e2e @canton-network/example-ping
+pnpm nx playwright:e2e @canton-network/e2e-ping
 pnpm stop:all
 ```
 

@@ -193,16 +193,16 @@ export interface SignMessageParams {
 }
 export interface GetTransactionParams {
     txId: TxId
-    [k: string]: any
+    extraParams?: ExtraParams
 }
 export interface GetTransactionsParams {
     txIds?: TxIds
     publicKeys?: PublicKeys
-    [k: string]: any
+    extraParams?: ExtraParams
 }
 export interface CreateKeyParams {
     name: Name
-    [k: string]: any
+    extraParams?: ExtraParams
 }
 /**
  *

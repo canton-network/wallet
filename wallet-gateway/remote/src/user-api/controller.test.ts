@@ -454,7 +454,7 @@ describe('userController', () => {
     })
 
     describe('listSigningProviders', () => {
-        it('returns the registered signing provider ids', async () => {
+        it('returns the registered signing provider ids and their names', async () => {
             const store = await createStore(logger, auth)
             const controller = createController(
                 store,
@@ -462,15 +462,20 @@ describe('userController', () => {
                 logger,
                 auth,
                 {
-                    [SigningProvider.PARTICIPANT]: {},
-                    [SigningProvider.FIREBLOCKS]: {},
+                    [SigningProvider.PARTICIPANT]: {
+                        label: 'Participant Node',
+                    },
+                    [SigningProvider.FIREBLOCKS]: { label: 'Fireblocks' },
                 }
             )
 
             await expect(controller.listSigningProviders()).resolves.toEqual({
                 signingProviders: [
-                    SigningProvider.PARTICIPANT,
-                    SigningProvider.FIREBLOCKS,
+                    {
+                        id: SigningProvider.PARTICIPANT,
+                        label: 'Participant Node',
+                    },
+                    { id: SigningProvider.FIREBLOCKS, label: 'Fireblocks' },
                 ],
             })
         })

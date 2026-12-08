@@ -186,6 +186,24 @@ describe('WalletConnectAdapter', () => {
         )
     })
 
+    it('drops events buffered before a connect', async () => {
+        const adapter = makeAdapter()
+        const txListener = vi.fn<EventListener<unknown>>()
+        const statusListener = vi.fn<EventListener<StatusEvent>>()
+
+        adapter.emit('txChanged', { commandId: 'old' })
+        await adapter.request({ method: 'connect' })
+        adapter.on('txChanged', txListener)
+        adapter.on('statusChanged', statusListener)
+
+        expect(txListener).not.toHaveBeenCalled()
+        expect(statusListener).toHaveBeenCalledWith(
+            expect.objectContaining({
+                connection: { isConnected: true, isNetworkConnected: true },
+            })
+        )
+    })
+
     it('removes event listeners', () => {
         const adapter = makeAdapter()
         const listener = vi.fn<EventListener<StatusEvent>>()

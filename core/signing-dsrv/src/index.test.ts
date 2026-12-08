@@ -228,7 +228,7 @@ describe('DsrvSigningDriver', () => {
 
             const result = await driver
                 .controller(claims)
-                .getTransaction({ userId, txId: 'dsrv-tx-1' })
+                .getTransaction({ txId: 'dsrv-tx-1' })
 
             expect(lastRequest()).toEqual({
                 url: `${BASE_URL}/api/signing/getTransaction`,
@@ -250,7 +250,7 @@ describe('DsrvSigningDriver', () => {
 
             const result = await driver
                 .controller(claims)
-                .getTransaction({ userId, txId: 'dsrv-tx-1' })
+                .getTransaction({ txId: 'dsrv-tx-1' })
 
             expect(result).toEqual({ txId: 'dsrv-tx-1', status: 'pending' })
         })
@@ -276,7 +276,7 @@ describe('DsrvSigningDriver', () => {
 
                 const result = await driver
                     .controller(claims)
-                    .getTransaction({ userId, txId: 'dsrv-tx-1' })
+                    .getTransaction({ txId: 'dsrv-tx-1' })
 
                 expect(result).toEqual({
                     txId: 'dsrv-tx-1',

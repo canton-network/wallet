@@ -38,11 +38,11 @@
         "flatpack": "pnpm pack --pack-destination \"$FLATPACK_OUTDIR\""
     },
     "dependencies": {
-        "@canton-network/core-signing-lib": "workspace:",
-        "@canton-network/core-wallet-auth": "workspace:"
+        "@canton-network/core-signing-lib": "workspace:"
     },
     "devDependencies": {
         "@canton-network/core-signing-store-sql": "workspace:",
+        "@canton-network/core-wallet-auth": "workspace:",
         "@types/node": "catalog:",
         "@vitest/coverage-v8": "catalog:",
         "tsdown": "catalog:",

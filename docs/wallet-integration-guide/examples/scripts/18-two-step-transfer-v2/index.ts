@@ -25,7 +25,12 @@ const basicSdk = await SDK.create({
     synchronizerId: localNetGlobalSynchronizer,
 })
 
-await TestTokenV2.utils.vetDar(basicSdk)
+await basicSdk.ledger.dar.upload(
+    TestTokenV2.utils.readDar(),
+    TestTokenV2.DAR.packageId,
+    undefined,
+    true
+)
 
 const adminKeys = basicSdk.keys.generate()
 const admin = await basicSdk.party.external

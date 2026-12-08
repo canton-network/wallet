@@ -62,21 +62,24 @@ const settleTrade = OTCTrade.commands.exercise.otcTrade.settle({
 })
 ```
 
-## DAR Vetting Utility
+## Uploading the DARs
 
-Both modules expose `utils.vetDar`, which loads a local DAR file and uploads it through the SDK:
+Each module exposes `utils.readDar`, which loads its local DAR file, so it can be uploaded and vetted through the SDK:
 
 ```ts
 import { TestToken } from '@canton-network/core-splice-codegen'
 
-await TestToken.utils.vetDar(sdk)
-await TestToken.utils.vetDar(sdk, 'global-synchronizer-id')
+await sdk.ledger.dar.upload(
+    TestToken.utils.readDar(),
+    TestToken.DAR.packageId,
+    'global-synchronizer-id', // or undefined for the SDK's default
+    true
+)
 ```
 
 Notes:
 
-- `vetDar` expects local DAR files to exist under `.localnet/dars/`.
-- If those files are absent, DAR upload will fail at runtime.
+- `readDar` expects local DAR files to exist under `.localnet/dars/` and throws if they are absent.
 
 ## Relationship To Token Standard
 

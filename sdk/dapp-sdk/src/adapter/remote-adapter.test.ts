@@ -36,8 +36,18 @@ const {
             }
             return true
         }),
-        removeListener: vi.fn(),
-        // only a helper for testing
+        removeListener: vi.fn(
+            (event: string, listener: EventListener<unknown>) => {
+                listeners.set(
+                    event,
+                    (listeners.get(event) ?? []).filter((l) => l !== listener)
+                )
+            }
+        ),
+        // only helpers for testing
+        reset() {
+            listeners.clear()
+        },
         emitToListeners(event: string, ...payload: unknown[]) {
             for (const listener of listeners.get(event) ?? []) {
                 listener(...payload)
@@ -119,6 +129,8 @@ describe('RemoteAdapter', () => {
 
     beforeEach(() => {
         localStorage.clear()
+        mockDappAsyncProvider.reset()
+        vi.mocked(clearAllLocalState).mockClear()
         adapter = new RemoteAdapter({ name: 'Gateway', rpcUrl: RPC_URL })
         mockController.status.mockResolvedValue(kernelSession())
         mockController.connect.mockResolvedValue(kernelSession().connection)
@@ -265,6 +277,23 @@ describe('RemoteAdapter', () => {
         })
 
         expect(clearAllLocalState).toHaveBeenCalledWith({ closePopup: true })
+    })
+
+    it('ignores the status events of a torn down session', () => {
+        adapter.provider()
+        adapter.teardown()
+
+        mockDappAsyncProvider.emitToListeners('statusChanged', kernelSession())
+        mockDappAsyncProvider.emitToListeners('statusChanged', {
+            provider: { id: 'remote-gateway' },
+            connection: {
+                isConnected: false,
+                isNetworkConnected: false,
+            },
+        })
+
+        expect(storage.getKernelSession()).toBeUndefined()
+        expect(clearAllLocalState).not.toHaveBeenCalled()
     })
 
     it('clears local state when the wallet gateway logs out', () => {

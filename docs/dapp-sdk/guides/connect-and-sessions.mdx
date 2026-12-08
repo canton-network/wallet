@@ -110,7 +110,7 @@ function subscribe() {
     sdk.onStatusChanged(handler)
 
     // Call on unmount to avoid leaks:
-    return () => sdk.offStatusChanged(handler)
+    return () => sdk.removeOnStatusChanged(handler)
 }
 ```
 

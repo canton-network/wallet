@@ -7,7 +7,6 @@ import path from 'path'
 import type { WrappedCommand } from '@canton-network/core-ledger-client-types'
 import type { HoldingView as HoldingViewV1 } from '@canton-network/core-token-standard'
 import type { HoldingView as HoldingViewV2 } from '@canton-network/core-token-standard-v2'
-import type { SDKInterface } from '@canton-network/wallet-sdk'
 
 type RequiredHoldingViewProps<
     HoldingView extends HoldingViewV1 | HoldingViewV2,
@@ -27,17 +26,12 @@ export type TestTokenHoldingView<
 > = RequiredHoldingViewProps<HoldingView> &
     OptionalHoldingViewProps<HoldingView>
 
-export const vetDarFactory =
-    (pathToDar: string, packageId: string) =>
-    async (
-        sdk: SDKInterface,
-        synchronizerId?: Parameters<SDKInterface['ledger']['dar']['upload']>[2]
-    ) => {
-        const darFile = path.join(import.meta.dirname, pathToDar)
-        const darBytes = readFileSync(darFile)
-
-        await sdk.ledger.dar.upload(darBytes, packageId, synchronizerId, true)
-    }
+/**
+ * Reads a DAR shipped with the LocalNet setup of this repository, e.g. to upload it
+ * with `sdk.ledger.dar.upload(readDar(), DAR.packageId, synchronizerId, true)`.
+ */
+export const readDarFactory = (pathToDar: string) => (): Uint8Array =>
+    readFileSync(path.join(import.meta.dirname, pathToDar))
 
 export const generateCommand = {
     create<CreateArgs>(templateId: string) {

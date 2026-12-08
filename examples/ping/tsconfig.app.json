@@ -21,12 +21,6 @@
         },
         {
             "path": "../../core/tx-visualizer"
-        },
-        {
-            "path": "../../core/wallet-test-utils"
-        },
-        {
-            "path": "../../core/rpc-errors"
         }
     ]
 }

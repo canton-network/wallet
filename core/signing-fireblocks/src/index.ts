@@ -90,6 +90,7 @@ export default class FireblocksSigningDriver implements SigningDriverInterface<'
     }
     public partyMode = PartyMode.EXTERNAL
     public signingProvider = SigningProvider.FIREBLOCKS
+    public label = 'Fireblocks'
     public requiredClaims = ['sub'] as const
 
     public controller = ({ sub }: ClaimsFor<'sub'>) =>

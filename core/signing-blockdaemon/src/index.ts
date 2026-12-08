@@ -85,6 +85,7 @@ export default class BlockdaemonSigningDriver implements SigningDriverInterface<
 
     public partyMode = PartyMode.EXTERNAL
     public signingProvider = SigningProvider.BLOCKDAEMON
+    public label = 'Blockdaemon'
     public requiredClaims = ['email'] as const
 
     public controller = ({ email }: ClaimsFor<'email'>) =>
@@ -149,8 +150,8 @@ export default class BlockdaemonSigningDriver implements SigningDriverInterface<
                 if (params.publicKeys || params.txIds) {
                     try {
                         const transactions = await this.client.getTransactions({
-                            txIds: params.txIds!,
-                            publicKeys: params.publicKeys!,
+                            txIds: params.txIds,
+                            publicKeys: params.publicKeys,
                             userIdentifier: email,
                         })
                         return {

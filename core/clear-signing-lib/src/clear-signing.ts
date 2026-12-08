@@ -214,3 +214,14 @@ export interface ClearSigner {
      */
     clearSign(request: ClearSignRequest): Promise<ClearSigningResult>
 }
+
+/**
+ * The versions of the clear-signing meta-schema this package supports. The schemas live in
+ * `api-specs/clear-signing/<version>/` and are versioned independently of this package.
+ * Adding a version here is a minor release of the package, removing one a major release.
+ */
+export const SUPPORTED_SCHEMA_VERSIONS = ['0.1.0'] as const
+
+/** The `$id` of a meta-schema version, which a descriptor names in its `$schema` member. */
+export const schemaId = (version: string): string =>
+    `https://raw.githubusercontent.com/canton-network/wallet/main/api-specs/clear-signing/${version}/canton-clear-signing.schema.json`

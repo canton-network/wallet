@@ -112,7 +112,9 @@ export const wallets = ({
         throw new Error('Function isWalletSyncNeeded not implemented.')
     },
     listSigningProviders: async () => ({
-        signingProviders: Object.keys(toSigningDrivers(signingDriver)),
+        signingProviders: Object.entries(toSigningDrivers(signingDriver)).map(
+            ([id, driver]) => ({ id, label: driver.label })
+        ),
     }),
     getWallet: async () => {
         throw new Error('Function getWallet not implemented.')

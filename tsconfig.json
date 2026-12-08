@@ -175,6 +175,15 @@
         },
         {
             "path": "./core/clear-signing"
+        },
+        {
+            "path": "./e2e/ping"
+        },
+        {
+            "path": "./e2e/extension"
+        },
+        {
+            "path": "./e2e/portfolio"
         }
     ]
 }

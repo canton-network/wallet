@@ -46,6 +46,8 @@ export type ClaimsFor<C extends ClaimName> = Pick<Required<IdentityClaims>, C>
 export interface SigningDriverInterface<C extends ClaimName = ClaimName> {
     partyMode: PartyMode
     signingProvider: SigningProvider
+    /** Name of the provider to show to people, instead of its configuration id */
+    label: string
     requiredClaims: ReadonlyArray<C>
     controller: (claims: ClaimsFor<C>) => Methods
 }

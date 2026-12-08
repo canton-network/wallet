@@ -448,7 +448,6 @@ describe('SecurosysSigningDriver', () => {
 
         expect(mockClient.createKey).toHaveBeenCalledWith({
             name: 'new-key',
-            userIdentifier: userId,
         })
         expect(result).toEqual({
             id: 'new-key',

@@ -1,6 +1,7 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import { WalletType } from '@canton-network/core-types'
 import type {
     Key,
     SigningProviderId,
@@ -9,6 +10,7 @@ import { css, html, nothing, type TemplateResult } from 'lit'
 import { property } from 'lit/decorators.js'
 
 import { BaseElement } from '../internal/base-element.ts'
+import type { SigningProviderOption } from '../signing-providers.ts'
 
 export class SigningProviderChangeEvent extends Event {
     constructor(public signingProviderId: SigningProviderId) {
@@ -25,7 +27,8 @@ export abstract class WgWalletForm extends BaseElement {
     protected abstract get isLoading(): boolean
     protected abstract get submitDisabled(): boolean
 
-    @property({ type: Array }) accessor signingProviders: string[] = []
+    @property({ type: Array })
+    accessor signingProviders: SigningProviderOption[] = []
     @property({ type: Boolean }) accessor signingProvidersLoading = false
     @property({ type: String }) accessor signingProvidersLoadingLabel =
         'Loading signing providers...'
@@ -34,6 +37,8 @@ export abstract class WgWalletForm extends BaseElement {
     @property({ type: Boolean }) accessor submitting = false
     @property({ type: Boolean }) accessor publicKeysLoading = false
     @property({ type: Array }) accessor publicKeys: Key[] = []
+    /** Where the wallet runs, which changes how some signing providers are described */
+    @property() accessor walletType: WalletType = WalletType.Remote
 
     protected get hasNoSigningProviders(): boolean {
         return (
