@@ -4,30 +4,30 @@
 import { generateKeyPairSync } from 'crypto'
 
 import naclUtil from 'tweetnacl-util'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import {
-    createMlDsa65KeyPair,
-    mlDsa65PublicKeyFromDer,
-    mlDsa65PublicKeyToDer,
-    signTransactionHashMlDsa65,
-    verifySignedTxHashMlDsa65,
-} from './ml-dsa.ts'
+import * as mlDsa from './ml-dsa.ts'
 
 const TX_HASH = 'iL6weD45T2EoaZutQpBjdKtkGX0mDbBbsM/utRi6OsI='
 
-describe('createMlDsa65KeyPair', () => {
-    it('returns a DER SPKI public key and 4032-byte secret key', () => {
-        const { publicKey, privateKey } = createMlDsa65KeyPair()
-        expect(naclUtil.decodeBase64(publicKey)).toHaveLength(1974)
-        expect(naclUtil.decodeBase64(privateKey)).toHaveLength(4032)
+const loadWithoutWebCrypto = async (): Promise<typeof mlDsa> => {
+    const { getRandomValues } = globalThis.crypto
+    vi.resetModules()
+    vi.stubGlobal('crypto', {
+        getRandomValues: getRandomValues.bind(globalThis.crypto),
+        subtle: undefined,
     })
+    const module = await import('./ml-dsa.ts')
+    await module.isWebCryptoMlDsa65Supported()
+    vi.unstubAllGlobals()
+    return module
+}
 
-    it('is deterministic for a given seed', () => {
-        const seed = new Uint8Array(32).fill(7)
-        expect(createMlDsa65KeyPair(seed)).toEqual(createMlDsa65KeyPair(seed))
-    })
+afterEach(() => {
+    vi.unstubAllGlobals()
 })
+
+const webCryptoSupported = await mlDsa.isWebCryptoMlDsa65Supported()
 
 describe('ML-DSA-65 DER encoding', () => {
     it('matches the SubjectPublicKeyInfo encoding of Node crypto', () => {
@@ -37,34 +37,172 @@ describe('ML-DSA-65 DER encoding', () => {
                 format: 'der',
             })
         )
+        const raw = mlDsa.mlDsa65PublicKeyFromDer(nodeDer)
 
-        const raw = mlDsa65PublicKeyFromDer(nodeDer)
-        expect(mlDsa65PublicKeyToDer(raw)).toEqual(nodeDer)
+        expect(mlDsa.mlDsa65PublicKeyToDer(raw)).toEqual(nodeDer)
     })
 
-    it('rejects keys of wrong length or algorithm', () => {
-        expect(() => mlDsa65PublicKeyToDer(new Uint8Array(32))).toThrow()
-        expect(() => mlDsa65PublicKeyFromDer(new Uint8Array(1974))).toThrow()
+    it('rejects keys of the wrong length or algorithm', () => {
+        expect(() => mlDsa.mlDsa65PublicKeyToDer(new Uint8Array(32))).toThrow()
+        expect(() =>
+            mlDsa.mlDsa65PublicKeyFromDer(new Uint8Array(1974))
+        ).toThrow()
     })
 })
 
-describe('signTransactionHashMlDsa65', () => {
-    it('produces a 3309-byte signature that verifies', () => {
-        const { publicKey, privateKey } = createMlDsa65KeyPair()
-        const signature = signTransactionHashMlDsa65(TX_HASH, privateKey)
-        expect(naclUtil.decodeBase64(signature)).toHaveLength(3309)
-        expect(verifySignedTxHashMlDsa65(TX_HASH, publicKey, signature)).toBe(
-            true
+const implementations: [string, () => Promise<typeof mlDsa>, boolean][] = [
+    ['WebCrypto', async () => mlDsa, webCryptoSupported],
+    ['pure-JS fallback', loadWithoutWebCrypto, true],
+]
+
+describe.each(implementations)('%s', (_name, load, available) => {
+    const options = { fallback: true }
+
+    it.runIf(available)(
+        'creates a DER SPKI public key and a 32-byte seed',
+        async () => {
+            const lib = await load()
+            const { publicKey, privateKey } =
+                await lib.createMlDsa65KeyPair(options)
+
+            expect(naclUtil.decodeBase64(publicKey)).toHaveLength(1974)
+            expect(naclUtil.decodeBase64(privateKey)).toHaveLength(32)
+        }
+    )
+
+    it.runIf(available)('is deterministic for a given seed', async () => {
+        const lib = await load()
+        const seed = new Uint8Array(32).fill(7)
+
+        expect(await lib.createMlDsa65KeyPair({ ...options, seed })).toEqual(
+            await lib.createMlDsa65KeyPair({ ...options, seed })
         )
     })
 
-    it('is rejected with a different public key', () => {
-        const { privateKey } = createMlDsa65KeyPair()
+    it.runIf(available)(
+        'produces a 3309-byte signature that verifies',
+        async () => {
+            const lib = await load()
+            const { publicKey, privateKey } =
+                await lib.createMlDsa65KeyPair(options)
+            const signature = await lib.signTransactionHashMlDsa65(
+                TX_HASH,
+                privateKey,
+                options
+            )
 
-        const { publicKey: otherPublicKey } = createMlDsa65KeyPair()
-        const signature = signTransactionHashMlDsa65(TX_HASH, privateKey)
+            expect(naclUtil.decodeBase64(signature)).toHaveLength(3309)
+            expect(
+                await lib.verifySignedTxHashMlDsa65(
+                    TX_HASH,
+                    publicKey,
+                    signature,
+                    options
+                )
+            ).toBe(true)
+        }
+    )
+
+    it.runIf(available)('is rejected with a different public key', async () => {
+        const lib = await load()
+        const { privateKey } = await lib.createMlDsa65KeyPair(options)
+        const { publicKey: otherPublicKey } =
+            await lib.createMlDsa65KeyPair(options)
+        const signature = await lib.signTransactionHashMlDsa65(
+            TX_HASH,
+            privateKey,
+            options
+        )
+
         expect(
-            verifySignedTxHashMlDsa65(TX_HASH, otherPublicKey, signature)
+            await lib.verifySignedTxHashMlDsa65(
+                TX_HASH,
+                otherPublicKey,
+                signature,
+                options
+            )
         ).toBe(false)
+    })
+})
+
+describe.runIf(webCryptoSupported)(
+    'WebCrypto and pure-JS interoperability',
+    () => {
+        it('derive the same key pair from a seed', async () => {
+            const js = await loadWithoutWebCrypto()
+            const seed = new Uint8Array(32).fill(42)
+
+            expect(
+                await js.createMlDsa65KeyPair({ seed, fallback: true })
+            ).toEqual(await mlDsa.createMlDsa65KeyPair({ seed }))
+        })
+
+        it('verify each other’s signatures', async () => {
+            const js = await loadWithoutWebCrypto()
+            const options = { fallback: true }
+            const { publicKey, privateKey } = await mlDsa.createMlDsa65KeyPair()
+
+            const jsSignature = await js.signTransactionHashMlDsa65(
+                TX_HASH,
+                privateKey,
+                options
+            )
+            const webSignature = await mlDsa.signTransactionHashMlDsa65(
+                TX_HASH,
+                privateKey
+            )
+
+            expect(
+                await mlDsa.verifySignedTxHashMlDsa65(
+                    TX_HASH,
+                    publicKey,
+                    jsSignature
+                )
+            ).toBe(true)
+            expect(
+                await js.verifySignedTxHashMlDsa65(
+                    TX_HASH,
+                    publicKey,
+                    webSignature,
+                    options
+                )
+            ).toBe(true)
+        })
+    }
+)
+
+describe('without WebCrypto support', () => {
+    it('falls back to the pure-JS implementation by default', async () => {
+        const lib = await loadWithoutWebCrypto()
+        const { publicKey, privateKey } = await lib.createMlDsa65KeyPair()
+        const signature = await lib.signTransactionHashMlDsa65(
+            TX_HASH,
+            privateKey
+        )
+
+        expect(
+            await lib.verifySignedTxHashMlDsa65(TX_HASH, publicKey, signature)
+        ).toBe(true)
+    })
+
+    it('throws when the pure-JS fallback is disabled', async () => {
+        const lib = await loadWithoutWebCrypto()
+
+        await expect(
+            lib.createMlDsa65KeyPair({ fallback: false })
+        ).rejects.toThrow(
+            `ML-DSA-65 is not supported by the WebCrypto API in this environment. The fallback was disabled with { fallback: false }.`
+        )
+    })
+
+    it('rejects a private key that is not a 32-byte seed', async () => {
+        const lib = await loadWithoutWebCrypto()
+
+        await expect(
+            lib.signTransactionHashMlDsa65(
+                TX_HASH,
+                naclUtil.encodeBase64(new Uint8Array(4032))
+            )
+        ).rejects.toThrow(/32-byte seed/)
     })
 })
