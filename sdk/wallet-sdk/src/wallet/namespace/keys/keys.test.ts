@@ -12,6 +12,7 @@ import { describe, it, expect } from 'vitest'
 
 import { KeysNamespace } from './index.ts'
 
+/* oxlint-disable typescript/no-deprecated */
 describe('Keys namespace', () => {
     it('should generate a valid keypair to sign transactions with', () => {
         const keys = new KeysNamespace()
@@ -43,13 +44,13 @@ describe('Keys namespace', () => {
         )
     })
 
-    it('should generate an ML_DSA-65 keypair to sign transactions with', () => {
+    it('should generate an ML_DSA-65 keypair to sign transactions with', async () => {
         const keys = new KeysNamespace()
-        const keyPair = keys.generate({ algorithm: 'ml-dsa-65' })
+        const keyPair = await keys.generate({ algorithm: 'ml-dsa-65' })
 
         const messageToSign = 'EiAbC9+Qc4sRfwZLpRB7+ZtCgLHYiIhiENMoM6DsFhcFHQ=='
 
-        const signature = signTransactionHashMlDsa65(
+        const signature = await signTransactionHashMlDsa65(
             messageToSign,
             keyPair.privateKey
         )
@@ -62,12 +63,14 @@ describe('Keys namespace', () => {
         expect(verify).toBe(true)
     })
 
-    it('should generate ed25519 keys by default', () => {
+    it('should generate ed25519 keys by default', async () => {
         const keys = new KeysNamespace()
 
         expect(base64ToBytes(keys.generate().publicKey)).toHaveLength(32)
         expect(
-            base64ToBytes(keys.generate({ algorithm: 'ed25519' }).publicKey)
+            base64ToBytes(
+                (await keys.generate({ algorithm: 'ed25519' })).publicKey
+            )
         ).toHaveLength(32)
     })
 })

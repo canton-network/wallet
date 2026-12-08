@@ -5,6 +5,7 @@ import {
     createKeyPair,
     createMlDsa65KeyPair,
     type KeyPair,
+    type MlDsaOptions,
     type PublicKey,
     type SigningAlgorithm,
 } from '@canton-network/core-signing-lib'
@@ -13,15 +14,34 @@ import { base64ToBytes, bytesToHex } from '../utils/encoding.ts'
 
 export class KeysNamespace {
     /**
-     * @param options.algorithm `ed25519` (default) or `ml-dsa-65` (post-quantum)
-     * For `ml-dsa-65` the public key is DER x.509 SubjectPublicKeyInfo, which is the format
-     * Canton accepts for ML-DSA keys and the bytes it fingerprints
-     * @returns A base64 encoded public/private key pair
+     * Generates a key pair asynchronously using the specified signing algorithm.
+     *
+     * @param options.algorithm `ed25519` (default) or `ml-dsa-65` (post-quantum).
+     * For `ml-dsa-65` the public key is DER X.509 SubjectPublicKeyInfo, which is the format
+     * Canton accepts for ML-DSA keys and the bytes it fingerprints.
+     * @returns A Promise resolving to a base64-encoded public/private key pair.
      */
-    public generate(options?: { algorithm?: SigningAlgorithm }): KeyPair {
+    public generate(
+        options?: { algorithm?: SigningAlgorithm } & MlDsaOptions
+    ): Promise<KeyPair>
+
+    /**
+     * Generates an Ed25519 key pair synchrously
+     * @deprecated Use `await generate({algorithm: 'ed25519})` instead
+     * This form only supports Ed25519 and will be removed in a future release
+     * @returns A base encoded public/private keypair
+     */
+    public generate(): KeyPair
+
+    public generate(
+        options?: { algorithm?: SigningAlgorithm } & MlDsaOptions
+    ): KeyPair | Promise<KeyPair> {
+        if (options === undefined) {
+            return createKeyPair()
+        }
         switch (options?.algorithm ?? 'ed25519') {
             case 'ed25519':
-                return createKeyPair()
+                return Promise.resolve(createKeyPair())
             case 'ml-dsa-65':
                 return createMlDsa65KeyPair()
         }
