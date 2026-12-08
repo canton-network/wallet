@@ -540,7 +540,7 @@ export class TrafficAccountNamespace {
     }
 
     /** Reports a term that neither the caller nor the paymaster supplied. */
-    private requireTerm(
+    private assertTerm(
         value: string | undefined,
         field: string
     ): asserts value is string {
