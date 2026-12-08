@@ -61,6 +61,83 @@ export async function connectWalletGateway(
     await expectDappConnected(dappPage, GATEWAY_NAME)
 }
 
+// Scopes the dApp requests on its next connect
+export async function fillDappScopes(
+    dappPage: Page,
+    scopes: string[]
+): Promise<void> {
+    await dappPage.getByLabel('Scopes', { exact: true }).fill(scopes.join(' '))
+}
+
+export async function connectSelfIssuedWithScopes(
+    wg: WalletGateway,
+    dappPage: Page,
+    args: { username: string; scopes: string[]; network?: string }
+): Promise<void> {
+    await test.step(`connect to self-issued login requesting scopes: ${args.scopes.join(' ') || 'none'}`, async () => {
+        await fillDappScopes(dappPage, args.scopes)
+        await wg.connectToSelfIssuedNetwork({
+            network: args.network ?? SELF_ISSUED_NETWORK,
+            username: args.username,
+            expectedScopes: args.scopes,
+        })
+    })
+}
+
+export type LedgerApiRequest = {
+    method: 'get' | 'post'
+    // Path as in the Ledger API spec, with placeholders, e.g. /v2/parties/{party}
+    endpoint: string
+    path?: Record<string, unknown>
+    query?: Record<string, unknown>
+    body?: Record<string, unknown>
+}
+
+// gRPC PERMISSION_DENIED, what Canton returns when the access token's scopes don't cover the endpoint
+const PERMISSION_DENIED_PATTERN = /"grpcCodeValue": 7\b/
+
+// Sends the request from the dApp's Ledger API tab and checks whether the ledger accepted it.
+// 'rejected' expects a permission denial, so a malformed request doesn't pass as rejected.
+export async function expectLedgerApi(
+    dappPage: Page,
+    request: LedgerApiRequest,
+    expected: 'success' | 'rejected'
+): Promise<void> {
+    const description = `${request.method.toUpperCase()} ${request.endpoint}`
+    await test.step(`the dApp's Ledger API call ${description} ends with ${expected}`, async () => {
+        await dappPage
+            .getByRole('button', { name: 'Ledger API', exact: true })
+            .click()
+
+        const toJson = (value?: Record<string, unknown>) =>
+            value ? JSON.stringify(value) : ''
+        await dappPage.getByLabel('Method').selectOption(request.method)
+        await dappPage.getByLabel('Endpoint').fill(request.endpoint)
+        await dappPage.getByLabel('Path params').fill(toJson(request.path))
+        await dappPage.getByLabel('Query params').fill(toJson(request.query))
+        await dappPage
+            .getByLabel('Body', { exact: true })
+            .fill(toJson(request.body))
+        await dappPage.getByTestId('ledger-api-send').click()
+
+        await expect(
+            dappPage.getByTestId('ledger-api-validation'),
+            `the dApp should accept the ${description} request input`
+        ).toHaveCount(0)
+        const result = dappPage.getByTestId('ledger-api-result')
+        await expect(
+            result,
+            `the ledger should respond to ${description} with ${expected}`
+        ).toHaveAttribute('data-status', expected)
+        if (expected === 'rejected') {
+            await expect(
+                result,
+                `the ledger should deny permission for ${description}`
+            ).toContainText(PERMISSION_DENIED_PATTERN)
+        }
+    })
+}
+
 export async function expectDappConnected(
     dappPage: Page,
     gatewayName: string
