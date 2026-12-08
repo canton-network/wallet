@@ -14,7 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
     createMockUserClient,
     makeIdp,
-    makePublicNetwork,
+    makeNetwork,
     mockIdpsPageFlow,
     mockRequest,
 } from '../../__tests__/test-helpers.ts'
@@ -250,11 +250,26 @@ describe('UserUiReviewIdp', () => {
     it('blocks deleting an identity provider that networks use', async () => {
         mockIdpsPageFlow([makeIdp({ id: 'idp-in-use' })], {
             networks: [
-                makePublicNetwork({
+                makeNetwork({
+                    id: 'main',
                     name: 'Main Net',
                     identityProviderId: 'idp-in-use',
                 }),
-                makePublicNetwork({
+                makeNetwork({
+                    id: 'admin-override',
+                    name: 'Admin Override Net',
+                    identityProviderId: 'other-idp',
+                    adminAuth: {
+                        method: 'client_credentials',
+                        identityProviderId: 'idp-in-use',
+                        audience: 'audience',
+                        scope: 'scope',
+                        clientId: 'admin',
+                        clientSecret: '',
+                    },
+                }),
+                makeNetwork({
+                    id: 'other',
                     name: 'Other Net',
                     identityProviderId: 'other-idp',
                 }),
@@ -268,6 +283,6 @@ describe('UserUiReviewIdp', () => {
         const form = el.shadowRoot!.querySelector('idp-form') as unknown as {
             usedByNetworks: string[]
         }
-        expect(form.usedByNetworks).toEqual(['Main Net'])
+        expect(form.usedByNetworks).toEqual(['Main Net', 'Admin Override Net'])
     })
 })

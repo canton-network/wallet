@@ -244,15 +244,21 @@ export function mockIdpsPageFlow(
     options: {
         isAdmin?: boolean
         configManagedIds?: string[]
-        networks?: PublicNetwork[]
+        networks?: Network[]
     } = {}
 ): void {
-    mockRequest.mockImplementation(async ({ method }) => {
+    const networks = options.networks ?? []
+    mockRequest.mockImplementation(async ({ method, params }) => {
         if (method === 'listIdps') {
             return { idps, configManagedIds: options.configManagedIds }
         }
         if (method === 'listNetworks') {
-            return { networks: options.networks ?? [] }
+            return { networks }
+        }
+        if (method === 'getNetwork') {
+            return {
+                network: networks.find((n) => n.id === params.networkId),
+            }
         }
         if (method === 'getUser') {
             return {

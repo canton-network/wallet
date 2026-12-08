@@ -8,7 +8,7 @@ import {
     handleErrorToast,
     toRelHref,
 } from '@canton-network/core-wallet-ui-components'
-import type { Idp } from '@canton-network/core-wallet-user-rpc-client'
+import type { Idp, Network } from '@canton-network/core-wallet-user-rpc-client'
 import { css, html, nothing } from 'lit'
 import { customElement, state } from 'lit/decorators.js'
 
@@ -19,6 +19,15 @@ import { createUserClient } from '../../rpc-client.ts'
 import '../../index.ts'
 import { stateManager } from '../../state-manager.ts'
 import { changedListHref } from '../../utils.ts'
+
+/** Whether the network logs in, or gets a client_credentials token, through `idpId` */
+const usesIdp = (network: Network, idpId: string) =>
+    network.identityProviderId === idpId ||
+    [network.auth, network.adminAuth, network.serviceAccountAuth].some(
+        (auth) =>
+            auth?.method === 'client_credentials' &&
+            auth.identityProviderId === idpId
+    )
 
 @customElement('user-ui-review-idp')
 export class UserUiReviewIdp extends BaseElement {
@@ -75,8 +84,18 @@ export class UserUiReviewIdp extends BaseElement {
             }
 
             this.idp = found
-            this.usedByNetworks = networksResult.networks
-                .filter((network) => network.identityProviderId === idpId)
+            // listNetworks leaves out the auth, which can override the IdP
+            const networks = await Promise.all(
+                networksResult.networks.map(async ({ id }) => {
+                    const { network } = await userClient.request({
+                        method: 'getNetwork',
+                        params: { networkId: id },
+                    })
+                    return network
+                })
+            )
+            this.usedByNetworks = networks
+                .filter((network) => usesIdp(network, idpId))
                 .map((network) => network.name)
         } catch (error) {
             handleErrorToast(error)
