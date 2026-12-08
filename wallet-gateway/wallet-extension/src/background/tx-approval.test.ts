@@ -859,6 +859,32 @@ describe('createTxApprovals', () => {
         expect(await recordedSession(ofAnotherSession.transactionId)).toBeNull()
     })
 
+    it("reports an extension page's orphaned transaction failed", async () => {
+        const orphan = nextRequest({ origin: EXTENSION_ORIGIN })
+        await storeTransaction(
+            orphan,
+            'pending',
+            preparedHash,
+            EXTENSION_ORIGIN
+        )
+        await storage.setItem(
+            `session:txSession:${orphan.transactionId}`,
+            orphan.sessionId
+        )
+
+        unlockListeners.forEach((listener) => listener())
+
+        await vi.waitFor(async () =>
+            expect(await stored(orphan.transactionId)).toBeUndefined()
+        )
+        expect(failures()).toEqual([
+            {
+                ...failedEvent(orphan, errorCodes.provider.userRejectedRequest),
+                origin: EXTENSION_ORIGIN,
+            },
+        ])
+    })
+
     it('keeps an orphan that is signed before its deletion runs', async () => {
         const orphan = nextRequest()
         await storeTransaction(orphan)

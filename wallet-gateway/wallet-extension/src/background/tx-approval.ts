@@ -395,7 +395,7 @@ export function createTxApprovals({
      * Deletes the pending transactions no prompt is in progress for: their
      * prompt ended while the vault was locked, or with a worker that has
      * since stopped. Signed ones are left, and so are the extension's own
-     * reviews, which have no prompt and expire in the token service.
+     * reviews, which never had a prompt and expire in the token service.
      * Reports those of the current session failed, as its dApps may still
      * wait for them.
      */
@@ -406,17 +406,16 @@ export function createTxApprovals({
             const store = (await getStore()).withAuthContext(context)
             const session = await store.getSession(context.accessToken)
             const orphans = (await store.listAllPendingTransactions()).filter(
-                ({ id, status, origin }) =>
-                    status === 'pending' &&
-                    origin !== EXTENSION_ORIGIN &&
-                    !prompts.has(id)
+                ({ id, status }) => status === 'pending' && !prompts.has(id)
             )
             // A later one may be signed while an earlier one is deleted.
             for (const transaction of orphans) {
                 const { id, commandId, origin } = transaction
                 if (prompts.has(id)) continue
-                if (!(await store.removePendingTransaction(id))) continue
                 const sessionId = await recordedSession(id)
+                // Only a prompt records a session.
+                if (origin === EXTENSION_ORIGIN && !sessionId) continue
+                if (!(await store.removePendingTransaction(id))) continue
                 await forgetSession(id)
                 if (session && sessionId === session.id) {
                     emitFailed(sessionId, commandId, { id, origin }, orphaned())
