@@ -555,6 +555,11 @@ class NetworkForm extends BaseElement {
                                               e.target as HTMLInputElement
                                           ).value
                                       }}
+                                      @keydown=${(e: KeyboardEvent) => {
+                                          // Enter would submit, and save, the form
+                                          if (e.key === 'Enter')
+                                              e.preventDefault()
+                                      }}
                                   />
                                   <button
                                       type="button"

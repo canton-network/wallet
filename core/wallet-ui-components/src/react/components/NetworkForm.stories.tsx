@@ -276,6 +276,21 @@ export const Delete: Story = {
     },
 }
 
+export const EnterInDeleteConfirmationDoesNotSave: Story = {
+    args: { mode: 'review', network: makeNetwork() },
+    play: async ({ args, canvasElement, userEvent }) => {
+        await fillField(
+            userEvent,
+            await findByShadowRole(canvasElement, 'textbox', {
+                name: 'Type canton:devnet to confirm.',
+            }),
+            'canton:devnet{Enter}'
+        )
+        await expect(args.onNetworkEditSave).not.toHaveBeenCalled()
+        await expect(args.onNetworkDelete).not.toHaveBeenCalled()
+    },
+}
+
 export const InvalidLedgerApi: Story = {
     args: { mode: 'review', network: makeNetwork() },
     play: async ({ args, canvasElement, userEvent }) => {
