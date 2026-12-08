@@ -9,7 +9,7 @@ Use this table to look up the v1 equivalent of a v0 controller method. For conte
 
 | v0 controller + method                                               | v1 namespace + method                                                                           |
 |----------------------------------------------------------------------|-------------------------------------------------------------------------------------------------|
-| `createKeyPair()`                                                    | `sdk.keys.generate()`                                                                           |
+| `createKeyPair()`                                                    | `await sdk.keys.generate({algorithm: 'ed25519})`                                                |                           
 | `sdk.userLedger.signAndAllocateExternalParty(privateKey, partyHint)` | `sdk.party.external.create(publicKey, {partyHint}).sign(privateKey).execute()`                  |
 | `sdk.userLedger.listWallets()`                                       | `sdk.party.list()`                                                                              |
 | `sdk.userLedger.prepareSignExecuteAndWaitFor`                        | `sdk.ledger.prepare({partyId, commands, disclosedContracts}).sign(privateKey).execute(partyId)` |

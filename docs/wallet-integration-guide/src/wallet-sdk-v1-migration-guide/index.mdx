@@ -155,7 +155,9 @@ The **keys** namespace is always available on the basic SDK. Use it instead of s
 
 | v0                | v1                    |
 | ----------------- | --------------------- |
-| `createKeyPair()` | `sdk.keys.generate()` |
+| `createKeyPair()` | `await sdk.keys.generate({algorithm: 'ed25519})` |
+
+The synchronous `sdk.keys.generate()` without arguments still works but is deprecated and will be removed in a later version.
 
 The **events** namespace replaces ledger update and completion subscriptions from `userLedger`. Like `amulet`, `token`, and `asset`, it is an extended namespace that you configure at creation time or via `.extend()`:
 
