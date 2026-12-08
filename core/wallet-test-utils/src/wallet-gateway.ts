@@ -1025,7 +1025,7 @@ export class WalletGateway {
             network.synchronizerId
         )
         await popup
-            .getByLabel(/^Identity provider\s*\*?$/)
+            .getByRole('combobox', { name: /^Identity provider\s*\*?$/ })
             .selectOption(network.identityProviderId)
         await this.fillNetworkFormField(
             'Ledger API base URL',
