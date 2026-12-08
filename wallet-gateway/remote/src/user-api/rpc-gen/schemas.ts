@@ -833,6 +833,27 @@ export const paramSchemas: Record<string, z.ZodType> = {
         },
         required: ['sessionId', 'messageId'],
     }),
+    completeSelfIssuedLogin: z.fromJSONSchema({
+        title: 'CompleteSelfIssuedLoginParams',
+        type: 'object',
+        additionalProperties: { type: 'null' },
+        properties: {
+            sessionId: {
+                title: 'sessionId',
+                type: 'string',
+                description:
+                    'Self issued login session id returned by startSelfIssuedLoginSession.',
+            },
+            messageId: {
+                title: 'MessageId',
+                type: 'string',
+                format: 'uuid',
+                description:
+                    'The internal identifier of the pending message-signing request.',
+            },
+        },
+        required: ['sessionId', 'messageId'],
+    }),
     removeSelfIssuedLoginSession: optionalParams(
         z.fromJSONSchema({
             title: 'RemoveSelfIssuedLoginSessionParams',

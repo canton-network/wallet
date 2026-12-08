@@ -328,6 +328,7 @@ export async function initialize(opts: CliOptions, logger: Logger) {
             'allocateSelfIssuedWallet',
             'signSelfIssuedAccessToken',
             'getSignSelfIssuedAccessTokenStatus',
+            'completeSelfIssuedLogin',
             'removeSelfIssuedLoginSession',
         ],
     }

@@ -81,6 +81,8 @@ import type {
     SignSelfIssuedAccessTokenParams,
     GetSignSelfIssuedAccessTokenStatusParams,
     SignSelfIssuedAccessTokenResult,
+    CompleteSelfIssuedLoginParams,
+    CompleteSelfIssuedLoginResult,
     RemoveSelfIssuedLoginSessionParams,
     AllocatePartyForWalletParams,
     GetTransactionResult,
@@ -257,9 +259,8 @@ export const userController = ({
         )
     }
 
-    async function connectIfAccessTokenSigned(
+    async function verifyIfAccessTokenSigned(
         service: SelfIssuedAuthService,
-        selfIssuedLoginSession: SelfIssuedLoginSession,
         signature: AccessTokenSignature
     ): Promise<SignSelfIssuedAccessTokenResult> {
         if (signature.status === 'awaiting-signature') {
@@ -276,38 +277,21 @@ export const userController = ({
             }
         }
 
-        const connection = await service.connectWithSignedAccessToken(
+        const verification = await service.verifySignedAccessToken(
             signature.messageId
         )
-        if (connection.status === 'failed') {
+        if (verification.status === 'failed') {
             return {
                 status: 'failed',
                 messageId: signature.messageId,
-                failureReason: connection.failureReason,
+                failureReason: verification.failureReason,
             }
         }
-        const { wallet, accessToken, session } = connection
-        const connectedContext = {
-            userId: selfIssuedLoginSession.userId,
-            accessToken,
-        }
-        const scopedStore = authAwareStore.withAuthContext(connectedContext)
-        const network = await scopedStore.getCurrentNetwork()
-        const ledgerClient = new LedgerClient({
-            baseUrl: new URL(network.ledgerApi.baseUrl),
-            accessTokenProvider: AuthTokenProvider.fromToken(accessToken),
-        })
-        await emitSessionConnected(
-            session.id,
-            network,
-            connectedContext,
-            ledgerClient
-        )
         return {
-            status: 'connected',
-            wallet,
-            accessToken,
-            sessionId: session.id,
+            status: 'signed',
+            messageId: signature.messageId,
+            wallet: verification.wallet,
+            accessToken: verification.accessToken,
         }
     }
 
@@ -762,11 +746,7 @@ export const userController = ({
             const selfIssuedLoginSession = requireSelfIssuedLoginSession()
             const service = await selfIssuedAuthService(selfIssuedLoginSession)
             const signature = await service.signAccessToken(params.partyId)
-            return connectIfAccessTokenSigned(
-                service,
-                selfIssuedLoginSession,
-                signature
-            )
+            return verifyIfAccessTokenSigned(service, signature)
         },
         getSignSelfIssuedAccessTokenStatus: async (
             params: GetSignSelfIssuedAccessTokenStatusParams
@@ -776,11 +756,46 @@ export const userController = ({
             const signature = await service.getAccessTokenSignatureStatus(
                 params.messageId
             )
-            return connectIfAccessTokenSigned(
-                service,
-                selfIssuedLoginSession,
-                signature
+            return verifyIfAccessTokenSigned(service, signature)
+        },
+        completeSelfIssuedLogin: async (
+            params: CompleteSelfIssuedLoginParams
+        ): Promise<CompleteSelfIssuedLoginResult> => {
+            const selfIssuedLoginSession = requireSelfIssuedLoginSession()
+            const service = await selfIssuedAuthService(selfIssuedLoginSession)
+            const connection = await service.connectWithSignedAccessToken(
+                params.messageId
             )
+            if (connection.status === 'failed') {
+                return {
+                    status: 'failed',
+                    messageId: params.messageId,
+                    failureReason: connection.failureReason,
+                }
+            }
+            const { wallet, accessToken, session } = connection
+            const connectedContext = {
+                userId: selfIssuedLoginSession.userId,
+                accessToken,
+            }
+            const scopedStore = authAwareStore.withAuthContext(connectedContext)
+            const network = await scopedStore.getCurrentNetwork()
+            const ledgerClient = new LedgerClient({
+                baseUrl: new URL(network.ledgerApi.baseUrl),
+                accessTokenProvider: AuthTokenProvider.fromToken(accessToken),
+            })
+            await emitSessionConnected(
+                session.id,
+                network,
+                connectedContext,
+                ledgerClient
+            )
+            return {
+                status: 'connected',
+                wallet,
+                accessToken,
+                sessionId: session.id,
+            }
         },
         removeSelfIssuedLoginSession: async (
             _params: RemoveSelfIssuedLoginSessionParams

@@ -17,6 +17,7 @@ export const unsupported = (): Pick<
     | 'allocateSelfIssuedWallet'
     | 'signSelfIssuedAccessToken'
     | 'getSignSelfIssuedAccessTokenStatus'
+    | 'completeSelfIssuedLogin'
     | 'listSelfIssuedSigningProviderKeys'
     | 'removeSelfIssuedLoginSession'
     | 'generateApiKey'
@@ -45,6 +46,9 @@ export const unsupported = (): Pick<
         throw new Error(
             'Function getSignSelfIssuedAccessTokenStatus not implemented.'
         )
+    },
+    completeSelfIssuedLogin: async () => {
+        throw new Error('Function completeSelfIssuedLogin not implemented.')
     },
     listSelfIssuedSigningProviderKeys: async () => {
         throw new Error(

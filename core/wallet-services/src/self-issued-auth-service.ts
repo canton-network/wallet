@@ -46,6 +46,10 @@ export type AccessTokenSignature =
     | { messageId: string; status: 'signed' | 'awaiting-signature' }
     | { messageId: string; status: 'failed'; failureReason: string }
 
+export type SignedAccessTokenVerification =
+    | { status: 'verified'; wallet: Wallet; accessToken: string }
+    | { status: 'failed'; failureReason: string }
+
 export type SignedAccessTokenConnection =
     | {
           status: 'connected'
@@ -102,9 +106,6 @@ export const SELF_ISSUED_LOGIN_UNAVAILABLE =
 
 export const SELF_ISSUED_LOGIN_EXPIRED =
     'Self-issued access token expired before login could be completed.'
-
-export const SELF_ISSUED_TOKEN_REJECTED =
-    'Self-issued access token was rejected by the participant'
 
 async function fetchLedgerUser(
     ledgerClient: LedgerClient,
@@ -325,9 +326,13 @@ export class SelfIssuedAuthService {
         return this.toAccessTokenSignResult(messageId, result)
     }
 
-    async connectWithSignedAccessToken(
+    /**
+     * Configures the ledger user for the signed token and returns it.
+     * The login session is left tokenless, see `connectWithSignedAccessToken`.
+     */
+    async verifySignedAccessToken(
         messageId: string
-    ): Promise<SignedAccessTokenConnection> {
+    ): Promise<SignedAccessTokenVerification> {
         const { message, wallet } = await this.requireTokenMessage(messageId)
         if (message.status !== 'signed' || !message.signature) {
             throw new Error(
@@ -359,15 +364,21 @@ export class SelfIssuedAuthService {
             message.message,
             message.signature
         )
-        try {
-            await this.probeLedger(accessToken)
-        } catch (error) {
-            this.logger.warn(
-                { error },
-                'Ledger API rejected the self-issued token'
-            )
-            return this.failLogin(messageId, SELF_ISSUED_TOKEN_REJECTED)
+        return { status: 'verified', wallet: authPartyWallet, accessToken }
+    }
+
+    /**
+     * Adds the signed token to the login session. The token is verified again,
+     * so a session never gets a token that skipped `verifySignedAccessToken`.
+     */
+    async connectWithSignedAccessToken(
+        messageId: string
+    ): Promise<SignedAccessTokenConnection> {
+        const verification = await this.verifySignedAccessToken(messageId)
+        if (verification.status === 'failed') {
+            return verification
         }
+        const { wallet, accessToken } = verification
         const session = await this.store.upgradeSelfIssuedLoginSession(
             this.session.sessionId,
             accessToken,
@@ -376,21 +387,16 @@ export class SelfIssuedAuthService {
 
         this.logger.info(
             {
-                username,
-                partyId: authPartyWallet.partyId,
-                status: authPartyWallet.status,
-                signingProviderId: authPartyWallet.signingProviderId,
-                isAuthParty: authPartyWallet.isAuthParty,
+                username: this.session.userId,
+                partyId: wallet.partyId,
+                status: wallet.status,
+                signingProviderId: wallet.signingProviderId,
+                isAuthParty: wallet.isAuthParty,
             },
             'Established self-issued session'
         )
 
-        return {
-            status: 'connected',
-            wallet: authPartyWallet,
-            accessToken,
-            session,
-        }
+        return { status: 'connected', wallet, accessToken, session }
     }
 
     private toAccessTokenSignResult(
@@ -520,17 +526,6 @@ export class SelfIssuedAuthService {
         })
     }
 
-    private async probeLedger(accessToken: string): Promise<void> {
-        const network = await this.store.getCurrentNetwork()
-        const probe = new LedgerClient({
-            baseUrl: new URL(network.ledgerApi.baseUrl),
-            accessTokenProvider: AuthTokenProvider.fromToken(accessToken),
-        })
-        // That endpoint requires no scopes, but it requires auth.
-        // An error means that canton doesn't accept the token rather than that a user doesn't have permission to use specific endpoint.
-        await probe.getWithRetry('/v2/version')
-    }
-
     private async failTokenMessage(
         messageId: string,
         failureReason: string
@@ -545,7 +540,7 @@ export class SelfIssuedAuthService {
     private async failLogin(
         messageId: string,
         failureReason: string
-    ): Promise<SignedAccessTokenConnection> {
+    ): Promise<{ status: 'failed'; failureReason: string }> {
         await this.failTokenMessage(messageId, failureReason)
         return { status: 'failed', failureReason }
     }

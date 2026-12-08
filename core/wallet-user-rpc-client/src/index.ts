@@ -430,12 +430,12 @@ export interface Key {
  *
  */
 export type Keys = Key[]
-export type SignSelfIssuedAccessTokenStatusConnected = 'connected'
-export interface SignSelfIssuedAccessTokenConnected {
-    status: SignSelfIssuedAccessTokenStatusConnected
+export type SignSelfIssuedAccessTokenStatusSigned = 'signed'
+export interface SignSelfIssuedAccessTokenSigned {
+    status: SignSelfIssuedAccessTokenStatusSigned
+    messageId: MessageId
     wallet: Wallet
     accessToken: AccessToken
-    sessionId: SessionId
 }
 export type SignSelfIssuedAccessTokenStatusAwaitingSignature =
     'awaiting-signature'
@@ -452,6 +452,19 @@ export type SignSelfIssuedAccessTokenStatusFailed = 'failed'
 export type FailureReason = string
 export interface SignSelfIssuedAccessTokenFailed {
     status: SignSelfIssuedAccessTokenStatusFailed
+    messageId: MessageId
+    failureReason: FailureReason
+}
+export type CompleteSelfIssuedLoginStatusConnected = 'connected'
+export interface CompleteSelfIssuedLoginConnected {
+    status: CompleteSelfIssuedLoginStatusConnected
+    wallet: Wallet
+    accessToken: AccessToken
+    sessionId: SessionId
+}
+export type CompleteSelfIssuedLoginStatusFailed = 'failed'
+export interface CompleteSelfIssuedLoginFailed {
+    status: CompleteSelfIssuedLoginStatusFailed
     messageId: MessageId
     failureReason: FailureReason
 }
@@ -791,6 +804,10 @@ export interface GetSignSelfIssuedAccessTokenStatusParams {
     sessionId: SessionId
     messageId: MessageId
 }
+export interface CompleteSelfIssuedLoginParams {
+    sessionId: SessionId
+    messageId: MessageId
+}
 export interface RemoveSelfIssuedLoginSessionParams {
     sessionId: SessionId
 }
@@ -901,9 +918,12 @@ export interface AllocateSelfIssuedWalletResult {
     wallet: Wallet
 }
 export type SignSelfIssuedAccessTokenResult =
-    | SignSelfIssuedAccessTokenConnected
+    | SignSelfIssuedAccessTokenSigned
     | SignSelfIssuedAccessTokenAwaitingSignature
     | SignSelfIssuedAccessTokenFailed
+export type CompleteSelfIssuedLoginResult =
+    | CompleteSelfIssuedLoginConnected
+    | CompleteSelfIssuedLoginFailed
 export interface AllocatePartyForWalletResult {
     wallet: Wallet
 }
@@ -1062,6 +1082,9 @@ export type SignSelfIssuedAccessToken = (
 export type GetSignSelfIssuedAccessTokenStatus = (
     params: GetSignSelfIssuedAccessTokenStatusParams
 ) => Promise<SignSelfIssuedAccessTokenResult>
+export type CompleteSelfIssuedLogin = (
+    params: CompleteSelfIssuedLoginParams
+) => Promise<CompleteSelfIssuedLoginResult>
 export type RemoveSelfIssuedLoginSession = (
     params: RemoveSelfIssuedLoginSessionParams
 ) => Promise<Null>
@@ -1213,6 +1236,11 @@ export type RpcTypes = {
     getSignSelfIssuedAccessTokenStatus: {
         params: Params<GetSignSelfIssuedAccessTokenStatus>
         result: Result<GetSignSelfIssuedAccessTokenStatus>
+    }
+
+    completeSelfIssuedLogin: {
+        params: Params<CompleteSelfIssuedLogin>
+        result: Result<CompleteSelfIssuedLogin>
     }
 
     removeSelfIssuedLoginSession: {

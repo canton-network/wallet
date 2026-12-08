@@ -19,6 +19,7 @@ import type { CreateSelfIssuedWallet } from './typings.ts'
 import type { AllocateSelfIssuedWallet } from './typings.ts'
 import type { SignSelfIssuedAccessToken } from './typings.ts'
 import type { GetSignSelfIssuedAccessTokenStatus } from './typings.ts'
+import type { CompleteSelfIssuedLogin } from './typings.ts'
 import type { RemoveSelfIssuedLoginSession } from './typings.ts'
 import type { AllocatePartyForWallet } from './typings.ts'
 import type { SetPrimaryWallet } from './typings.ts'
@@ -68,6 +69,7 @@ export type Methods = {
     allocateSelfIssuedWallet: AllocateSelfIssuedWallet
     signSelfIssuedAccessToken: SignSelfIssuedAccessToken
     getSignSelfIssuedAccessTokenStatus: GetSignSelfIssuedAccessTokenStatus
+    completeSelfIssuedLogin: CompleteSelfIssuedLogin
     removeSelfIssuedLoginSession: RemoveSelfIssuedLoginSession
     allocatePartyForWallet: AllocatePartyForWallet
     setPrimaryWallet: SetPrimaryWallet
@@ -121,6 +123,7 @@ function buildController(methods: Methods) {
         signSelfIssuedAccessToken: methods.signSelfIssuedAccessToken,
         getSignSelfIssuedAccessTokenStatus:
             methods.getSignSelfIssuedAccessTokenStatus,
+        completeSelfIssuedLogin: methods.completeSelfIssuedLogin,
         removeSelfIssuedLoginSession: methods.removeSelfIssuedLoginSession,
         allocatePartyForWallet: methods.allocatePartyForWallet,
         setPrimaryWallet: methods.setPrimaryWallet,
