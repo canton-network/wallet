@@ -86,7 +86,7 @@ const STATES: Record<
         headline: (origin) => html`${origin} will get full ledger access`,
         why: () =>
             html`The validator's Canton version doesn't enforce access scopes.`,
-        hint: 'Access scopes need Canton 3.8 or later on the validator. Ask your network operator.',
+        hint: 'Access scopes need Canton 3.8 or later on the validator.',
     },
     unconfirmed: {
         variant: 'warning',
@@ -199,8 +199,8 @@ class WgScopeReview extends BaseElement {
                           </h2>
                           ${this.renderScopes(unrecognized, true)}
                           <p class="small text-body-secondary mt-2 mb-0">
-                              They may have no effect, or an effect Wallet
-                              Gateway can't describe.
+                              Unrecognized scopes may have no effect, or an
+                              effect Wallet Gateway can't describe.
                           </p>`
                     : nothing
             }
