@@ -461,9 +461,9 @@ export class TrafficAccountNamespace {
         const paymasterReceiver =
             params.paymasterReceiver ?? served.purchaser?.paymasterReceiver
 
-        this.requireTerm(trafficPurchaserCid, 'trafficPurchaserCid')
-        this.requireTerm(conversionRateCid, 'conversionRateCid')
-        this.requireTerm(paymasterReceiver, 'paymasterReceiver')
+        this.assertTerm(trafficPurchaserCid, 'trafficPurchaserCid')
+        this.assertTerm(conversionRateCid, 'conversionRateCid')
+        this.assertTerm(paymasterReceiver, 'paymasterReceiver')
 
         this.warnOnStaleTerms(params, served.rate)
 
@@ -622,7 +622,7 @@ export class TrafficAccountNamespace {
             // assertion only exists to fail loudly rather than silently if
             // that ever stops being true.
             const { conversionRate } = terms
-            this.requireTerm(conversionRate, 'conversionRate')
+            this.assertTerm(conversionRate, 'conversionRate')
 
             if (
                 this.withErrorHandling(() => wholeBytes(trafficAmount)) !==
