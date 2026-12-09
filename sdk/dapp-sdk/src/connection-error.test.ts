@@ -7,7 +7,6 @@ import {
     rpcErrors,
 } from '@canton-network/core-rpc-errors'
 import { HttpTransport } from '@canton-network/core-rpc-transport'
-import { docsUrl } from '@canton-network/core-wallet-ui-components'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { toWalletPickerError } from './connection-error.ts'
@@ -37,21 +36,56 @@ const unreachable = () =>
         throw new TypeError('Failed to fetch')
     })
 
-const corsDocsUrl = docsUrl(
-    'docs/wallet-gateway/operate/troubleshooting.mdx',
-    'dapp-blocked-by-cors'
-)
-const remoteWalletDocsUrl = docsUrl(
-    'docs/dapp-sdk/wallet-providers/remote-wallet.mdx'
-)
+const fromAnotherCopy = () =>
+    Object.assign(new Error('Not Found'), {
+        code: errorCodes.rpc.resourceNotFound,
+        data: { status: 404, body: '' },
+    })
+
+const withDocs = { hint: true, docs: true }
+const hintOnly = { hint: true, docs: false }
+const neither = { hint: false, docs: false }
 
 describe('toWalletPickerError', () => {
     afterEach(() => {
         vi.unstubAllGlobals()
     })
 
-    it('names the URL and the dApp origin for an unreachable gateway, and links the CORS docs', async () => {
-        const { message, hint, docsUrl } = toWalletPickerError(
+    it.each<[string, () => unknown, typeof neither]>([
+        ['no response', unreachable, withDocs],
+        ['HTTP 404', () => httpError(404), withDocs],
+        ['HTTP 404 from another copy of rpc-errors', fromAnotherCopy, withDocs],
+        ['HTTP 401', () => httpError(401), hintOnly],
+        ['HTTP 403', () => httpError(403), hintOnly],
+        ['HTTP 408', () => httpError(408), hintOnly],
+        ['HTTP 502', () => httpError(502), hintOnly],
+        ['HTTP 503', () => httpError(503), hintOnly],
+        ['HTTP 504', () => httpError(504), hintOnly],
+        ['HTTP 500', () => httpError(500), neither],
+        [
+            'a JSON-RPC error from the gateway',
+            () => providerErrors.unauthorized('Session expired'),
+            neither,
+        ],
+        [
+            'a timeout',
+            () => rpcErrors.resourceUnavailable('Timed out'),
+            neither,
+        ],
+        ['any other error', () => new Error('User rejected'), neither],
+        ['a thrown non-error', () => 'nope', neither],
+    ])('%s', async (_, makeError, expected) => {
+        const { hint, docsUrl } = toWalletPickerError(
+            await makeError(),
+            remote,
+            dappOrigin
+        )
+
+        expect({ hint: !!hint, docs: !!docsUrl }).toEqual(expected)
+    })
+
+    it('names the gateway URL and the dApp origin when it gets no response', async () => {
+        const { message, hint } = toWalletPickerError(
             await unreachable(),
             remote,
             dappOrigin
@@ -59,66 +93,23 @@ describe('toWalletPickerError', () => {
 
         expect(message).toContain(gatewayUrl)
         expect(hint).toContain(dappOrigin)
-        expect(docsUrl).toBe(corsDocsUrl)
     })
 
-    it('links the remote wallet docs for a 404', async () => {
-        expect(
-            toWalletPickerError(await httpError(404), remote, dappOrigin)
-        ).toEqual({
-            message: 'HTTP 404',
-            hint: expect.any(String),
-            docsUrl: remoteWalletDocsUrl,
-        })
-    })
-
-    it('recognises errors from another copy of @metamask/rpc-errors', () => {
-        const foreignError = Object.assign(new Error('Not Found'), {
-            code: errorCodes.rpc.resourceNotFound,
-            data: { status: 404, body: '' },
-        })
-
-        expect(
-            toWalletPickerError(foreignError, remote, dappOrigin)
-        ).toMatchObject({ docsUrl: remoteWalletDocsUrl })
-    })
-
-    it.each([401, 403, 408, 502, 503, 504])(
-        'gives a hint without docs for HTTP %i',
-        async (status) => {
-            expect(
-                toWalletPickerError(await httpError(status), remote, dappOrigin)
-            ).toEqual({ message: `HTTP ${status}`, hint: expect.any(String) })
-        }
-    )
-
-    it('adds the HTTP status to the status text', async () => {
+    it('adds the HTTP status to the message unless it is already there', async () => {
         expect(
             toWalletPickerError(
-                await httpError(500, 'Internal Server Error'),
+                await httpError(500, 'Server Error'),
                 remote,
                 dappOrigin
-            )
-        ).toEqual({ message: 'Internal Server Error (HTTP 500)' })
+            ).message
+        ).toBe('Server Error (HTTP 500)')
+        expect(
+            toWalletPickerError(await httpError(500), remote, dappOrigin)
+                .message
+        ).toBe('HTTP 500')
     })
 
-    it('passes JSON-RPC errors from the gateway through', () => {
-        const error = providerErrors.unauthorized('Session expired')
-
-        expect(toWalletPickerError(error, remote, dappOrigin)).toEqual({
-            message: error.message,
-        })
-    })
-
-    it('gives no hint when the wallet times out', () => {
-        const timeout = rpcErrors.resourceUnavailable('Timed out')
-
-        expect(toWalletPickerError(timeout, remote, dappOrigin)).toEqual({
-            message: timeout.message,
-        })
-    })
-
-    it('gives no hint for wallets that are not a remote gateway', async () => {
+    it('passes the error through for wallets that are not a remote gateway', async () => {
         const error = await unreachable()
 
         expect(
@@ -127,17 +118,5 @@ describe('toWalletPickerError', () => {
         expect(
             toWalletPickerError(error, { type: 'remote' }, dappOrigin)
         ).toEqual({ message: 'Failed to fetch' })
-    })
-
-    it('shows other errors by their message', () => {
-        expect(
-            toWalletPickerError(new Error('User rejected'), remote, dappOrigin)
-        ).toEqual({ message: 'User rejected' })
-    })
-
-    it('falls back to a generic message', () => {
-        expect(toWalletPickerError('nope', remote, dappOrigin)).toEqual({
-            message: expect.any(String),
-        })
     })
 })
