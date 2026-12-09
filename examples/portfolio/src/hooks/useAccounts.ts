@@ -2,13 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import type * as sdk from '@canton-network/dapp-sdk'
-import { useMemo } from 'react'
+import { useAccounts as useDappAccounts } from '@canton-network/dapp-sdk-react'
 
-import { useConnection } from '../contexts/ConnectionContext.tsx'
+export const useAccounts = (): sdk.dappAPI.Wallet[] =>
+    useDappAccounts().accounts
 
-export const useAccounts = (): sdk.dappAPI.Wallet[] => useConnection().accounts
-
-export const usePrimaryAccount = (): sdk.dappAPI.Wallet | null => {
-    const accounts = useAccounts()
-    return useMemo(() => accounts.find((a) => a.primary) ?? null, [accounts])
-}
+export const usePrimaryAccount = (): sdk.dappAPI.Wallet | null =>
+    useDappAccounts().primaryAccount ?? null

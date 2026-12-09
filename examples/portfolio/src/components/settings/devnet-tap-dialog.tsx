@@ -5,9 +5,9 @@ import {
     tapAmountError,
     useTap,
 } from '@canton-network/core-wallet-ui-components/react/token'
+import { useConnection } from '@canton-network/dapp-sdk-react'
 import { CopyableIdentifier } from '@components/copyable-identifier'
 import { PillButton } from '@components/ui/PillButton'
-import { useConnection } from '@contexts/ConnectionContext'
 import { usePrimaryAccount } from '@hooks/useAccounts'
 import { useWalletSdk } from '@hooks/useWalletSdk'
 import CloseIcon from '@mui/icons-material/Close'
