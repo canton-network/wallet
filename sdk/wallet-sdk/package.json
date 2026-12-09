@@ -1,6 +1,6 @@
 {
     "name": "@canton-network/wallet-sdk",
-    "version": "1.7.0",
+    "version": "1.8.0",
     "description": "Node/browser SDK for integrating with Canton Network",
     "homepage": "https://github.com/canton-network/wallet/tree/main/sdk/wallet-sdk#readme",
     "bugs": {

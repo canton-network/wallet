@@ -1,6 +1,6 @@
 {
     "name": "@canton-network/core-types",
-    "version": "2.6.0",
+    "version": "2.7.0",
     "description": "Types and transport-agnostic parsers for data sent across Wallet components.",
     "homepage": "https://github.com/canton-network/wallet/tree/main/core/types#readme",
     "bugs": {

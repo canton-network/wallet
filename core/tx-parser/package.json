@@ -1,6 +1,6 @@
 {
     "name": "@canton-network/core-tx-parser",
-    "version": "1.20.0",
+    "version": "1.21.0",
     "description": "Transaction parsing utilities for Canton Network transactions, including parsing of transaction trees and extraction of relevant information from transaction events.",
     "homepage": "https://github.com/canton-network/wallet/tree/main/core/tx-parser#readme",
     "bugs": {

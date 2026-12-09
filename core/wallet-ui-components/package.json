@@ -1,6 +1,6 @@
 {
     "name": "@canton-network/core-wallet-ui-components",
-    "version": "1.22.0",
+    "version": "1.23.0",
     "description": "Reusable UI components for the Splice wallet",
     "homepage": "https://github.com/canton-network/wallet/tree/main/core/wallet-ui-components#readme",
     "bugs": {
