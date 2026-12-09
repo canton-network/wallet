@@ -60,7 +60,7 @@ export const toWalletPickerError = (
         }
         return {
             message: `Can't reach the wallet at ${walletUrl}`,
-            hint: `Check that the URL is correct and the wallet is running. If it is, make sure the wallet allows requests from this app (${dappOrigin}). For a Wallet Gateway, add it to allowedOrigins.`,
+            hint: `Check that the URL is correct and the wallet is running. If it is, make sure the wallet allows requests from this app (${dappOrigin}).`,
             docsUrl: CORS_DOCS_URL,
         }
     }
@@ -69,7 +69,7 @@ export const toWalletPickerError = (
         case errorCodes.rpc.resourceNotFound:
             return {
                 message,
-                hint: 'Check the URL points to the wallet\'s dApp API. For a Wallet Gateway, you can copy it from its menu ("dApp API URL").',
+                hint: "Check the URL points to the wallet's dApp API.",
                 docsUrl: REMOTE_WALLET_DOCS_URL,
             }
         case errorCodes.provider.unauthorized:
