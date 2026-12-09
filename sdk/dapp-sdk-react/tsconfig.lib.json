@@ -1,0 +1,9 @@
+{
+    "extends": ["./tsconfig.json", "../../tsconfig.lib.json"],
+    "exclude": [
+        "${configDir}/dist",
+        "${configDir}/**/*.test.ts",
+        "${configDir}/**/*.test.tsx",
+        "${configDir}/**/__tests__/**"
+    ]
+}
