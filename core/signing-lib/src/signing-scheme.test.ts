@@ -1,6 +1,8 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import { createPublicKey } from 'node:crypto'
+
 import { base64ToBytes, bytesToBase64 } from '@canton-network/core-types'
 import { configure, reset } from '@logtape/logtape'
 import { createLogRecorder } from '@logtape/testing/recorder'
@@ -42,14 +44,21 @@ afterEach(() => {
 const ALGORITHMS: {
     algorithm: SigningAlgorithm
     webCryptoName: string
+    /** Length in the default format, SPKI */
     publicKeyLength: number
+    rawPublicKeyLength: number
+    spkiPublicKeyLength: number
+    nodeKeyType: string
     privateKeyLength: number
     signatureLength: number
 }[] = [
     {
         algorithm: 'ed25519',
         webCryptoName: 'Ed25519',
-        publicKeyLength: 32,
+        publicKeyLength: 44,
+        rawPublicKeyLength: 32,
+        spkiPublicKeyLength: 44,
+        nodeKeyType: 'ed25519',
         privateKeyLength: 32,
         signatureLength: 64,
     },
@@ -57,6 +66,9 @@ const ALGORITHMS: {
         algorithm: 'ml-dsa-65',
         webCryptoName: 'ML-DSA-65',
         publicKeyLength: 1974,
+        rawPublicKeyLength: 1952,
+        spkiPublicKeyLength: 1974,
+        nodeKeyType: 'ml-dsa-65',
         privateKeyLength: 32,
         signatureLength: 3309,
     },
@@ -68,6 +80,9 @@ describe.each(ALGORITHMS)(
         algorithm,
         webCryptoName,
         publicKeyLength,
+        rawPublicKeyLength,
+        spkiPublicKeyLength,
+        nodeKeyType,
         privateKeyLength,
         signatureLength,
     }) => {
@@ -90,6 +105,73 @@ describe.each(ALGORITHMS)(
                 expect(base64ToBytes(publicKey)).toHaveLength(publicKeyLength)
                 expect(base64ToBytes(privateKey)).toHaveLength(privateKeyLength)
             })
+
+            it.runIf(available)(
+                'creates the public key in the requested format',
+                async () => {
+                    const seed = new Uint8Array(32).fill(3)
+                    const raw = base64ToBytes(
+                        (
+                            await run(() =>
+                                scheme.createKeyPair({
+                                    seed,
+                                    publicKeyFormat: 'raw',
+                                })
+                            )
+                        ).publicKey
+                    )
+                    const spki = base64ToBytes(
+                        (
+                            await run(() =>
+                                scheme.createKeyPair({
+                                    seed,
+                                    publicKeyFormat: 'spki',
+                                })
+                            )
+                        ).publicKey
+                    )
+
+                    expect(raw).toHaveLength(rawPublicKeyLength)
+                    expect(spki).toHaveLength(spkiPublicKeyLength)
+                    expect(spki.subarray(-rawPublicKeyLength)).toEqual(raw)
+                    expect(
+                        createPublicKey({
+                            key: Buffer.from(spki),
+                            format: 'der',
+                            type: 'spki',
+                        }).asymmetricKeyType
+                    ).toBe(nodeKeyType)
+                }
+            )
+
+            it.runIf(available)(
+                'verifies with a public key in either format',
+                async () => {
+                    const { privateKey } = await run(() =>
+                        scheme.createKeyPair()
+                    )
+                    const signature = await run(() =>
+                        scheme.signTransactionHash(TX_HASH, privateKey)
+                    )
+
+                    for (const publicKeyFormat of ['raw', 'spki'] as const) {
+                        const publicKey = await run(() =>
+                            scheme.getPublicKeyFromPrivate(privateKey, {
+                                publicKeyFormat,
+                            })
+                        )
+                        expect(
+                            await run(() =>
+                                scheme.verifySignedTxHash(
+                                    TX_HASH,
+                                    publicKey,
+                                    signature
+                                )
+                            )
+                        ).toBe(true)
+                    }
+                }
+            )
 
             it.runIf(available)(
                 'derives the public key from the private key',
@@ -390,7 +472,11 @@ describe.each([
         const legacy = createKeyPair()
 
         expect(
-            await run(() => scheme.getPublicKeyFromPrivate(legacy.privateKey))
+            await run(() =>
+                scheme.getPublicKeyFromPrivate(legacy.privateKey, {
+                    publicKeyFormat: 'raw',
+                })
+            )
         ).toBe(legacy.publicKey)
         expect(
             await run(() =>
@@ -427,7 +513,7 @@ describe.each([
 
     it('creates keys the synchronous API accepts after conversion', async () => {
         const { publicKey, privateKey } = await run(() =>
-            scheme.createKeyPair()
+            scheme.createKeyPair({ publicKeyFormat: 'raw' })
         )
         const legacyPrivateKey = legacyOf(privateKey)
         const signature = await run(() =>
