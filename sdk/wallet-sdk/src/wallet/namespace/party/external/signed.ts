@@ -13,6 +13,10 @@ import { AuthTokenProvider } from '@canton-network/core-wallet-auth'
 import { SynchronizerResolver } from '../../../init/synchronizer.ts'
 import type { SDKContext } from '../../../sdk.ts'
 import { LedgerNamespace } from '../../ledger/index.ts'
+import {
+    DEFAULT_SIGNING_ALGORITHM,
+    LEDGER_SIGNING_SPECS,
+} from '../../utils/signing.ts'
 import { ExternalPartyNamespace } from './service.ts'
 import type {
     CreatePartyOptions,
@@ -218,6 +222,10 @@ export class SignedPartyCreationService {
             defaultLedgerProvider,
         } = options
         const ledgerProvider = defaultLedgerProvider ?? this.ctx.ledgerProvider
+        const { signatureFormat, signingAlgorithmSpec } =
+            LEDGER_SIGNING_SPECS[
+                this.createPartyOptions?.algorithm ?? DEFAULT_SIGNING_ALGORITHM
+            ]
         try {
             const synchronizerId =
                 await SynchronizerResolver.requireSynchronizerId(
@@ -233,10 +241,10 @@ export class SignedPartyCreationService {
                 })),
                 [
                     {
-                        format: 'SIGNATURE_FORMAT_CONCAT',
+                        format: signatureFormat,
                         signature,
                         signedBy: party.publicKeyFingerprint,
-                        signingAlgorithmSpec: 'SIGNING_ALGORITHM_SPEC_ED25519',
+                        signingAlgorithmSpec: signingAlgorithmSpec,
                     },
                 ]
             )

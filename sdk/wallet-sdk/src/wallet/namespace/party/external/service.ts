@@ -11,6 +11,10 @@ import { AuthTokenProvider } from '@canton-network/core-wallet-auth'
 import { SynchronizerResolver } from '../../../init/synchronizer.ts'
 import type { SDKLogger } from '../../../logger/index.ts'
 import type { SDKContext } from '../../../sdk.ts'
+import {
+    DEFAULT_SIGNING_ALGORITHM,
+    LEDGER_SIGNING_SPECS,
+} from '../../utils/signing.ts'
 import { PreparedPartyCreationService } from './prepared.ts'
 import type { ParticipantEndpointConfig } from './types.ts'
 import type { CreatePartyOptions } from './types.ts'
@@ -28,6 +32,10 @@ export class ExternalPartyNamespace {
      * @returns PreparedPartyCreation builder for chaining sign() and execute()
      */
     public create(publicKey: PublicKey, options?: CreatePartyOptions) {
+        const { keyFormat, keySpec } =
+            LEDGER_SIGNING_SPECS[
+                options?.algorithm ?? DEFAULT_SIGNING_ALGORITHM
+            ]
         const partyCreationPromise = Promise.all([
             this.resolveParticipantUids(
                 options?.observingParticipantEndpoints ?? []
@@ -55,9 +63,9 @@ export class ExternalPartyNamespace {
                                 partyHint:
                                     options?.partyHint ?? crypto.randomUUID(),
                                 publicKey: {
-                                    format: 'CRYPTO_KEY_FORMAT_DER_X509_SUBJECT_PUBLIC_KEY_INFO',
-                                    keyData: toSpkiPublicKey(publicKey),
-                                    keySpec: 'SIGNING_KEY_SPEC_EC_CURVE25519',
+                                    format: keyFormat,
+                                    keyData: publicKey,
+                                    keySpec: keySpec,
                                 },
                                 localParticipantObservationOnly:
                                     options?.localParticipantObservationOnly ??

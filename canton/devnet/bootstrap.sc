@@ -80,7 +80,10 @@ val testedProtocolVersion = ProtocolVersion.v37
 
 
 val newStaticSynchronizerParameters =
-  StaticSynchronizerParameters.defaultsWithoutKMS(protocolVersion = testedProtocolVersion)
+  StaticSynchronizerParameters.defaults(
+    com.digitalasset.canton.config.CryptoConfig(enableExperimental = true),protocolVersion = testedProtocolVersion
+  )
+
 
 val physicalSynchronizerId = com.digitalasset.canton.topology.PhysicalSynchronizerId(
   synchronizerId,

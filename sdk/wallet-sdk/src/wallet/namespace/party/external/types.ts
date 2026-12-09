@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import type { Ops } from '@canton-network/core-provider-ledger'
+import type { SigningAlgorithm } from '@canton-network/core-signing-lib'
 import type { TokenProviderConfig } from '@canton-network/core-wallet-auth'
 
 export type CreatePartyOptions = Partial<{
@@ -13,6 +14,7 @@ export type CreatePartyOptions = Partial<{
     confirmingParticipantEndpoints: ParticipantEndpointConfig[]
     observingParticipantEndpoints: ParticipantEndpointConfig[]
     localParticipantObservationOnly: boolean
+    algorithm: SigningAlgorithm
 }>
 
 /**

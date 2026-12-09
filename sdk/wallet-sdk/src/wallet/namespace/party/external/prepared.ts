@@ -1,13 +1,10 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import {
-    type PrivateKey,
-    type PublicKey,
-    signTransactionHash,
-} from '@canton-network/core-signing-lib'
+import type { PrivateKey, PublicKey } from '@canton-network/core-signing-lib'
 
 import type { SDKContext } from '../../../sdk.ts'
+import { signHash } from '../../utils/signing.ts'
 import { SignedPartyCreationService } from './signed.ts'
 import type { GenerateTransactionResponse } from './types.ts'
 import type { CreatePartyOptions } from './types.ts'
@@ -31,11 +28,12 @@ export class PreparedPartyCreationService {
      */
     public sign(privateKey: PrivateKey) {
         const signedPartyPromise = this.partyCreationPromise.then(
-            (transactionResponse) => ({
+            async (transactionResponse) => ({
                 party: transactionResponse,
-                signature: signTransactionHash(
+                signature: await signHash(
                     transactionResponse.multiHash,
-                    privateKey
+                    privateKey,
+                    this.createPartyOptions?.algorithm
                 ),
             })
         )
