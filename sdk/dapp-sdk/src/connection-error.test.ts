@@ -105,7 +105,7 @@ describe('toWalletPickerError', () => {
         expect({ hint: !!hint, docs: !!docsUrl }).toEqual(expected)
     })
 
-    it('names the gateway URL and the dApp origin when it gets no response', async () => {
+    it('names the wallet URL and the dApp origin when it gets no response', async () => {
         const { message, hint } = toWalletPickerError(
             await unreachable(),
             remote,
@@ -130,7 +130,7 @@ describe('toWalletPickerError', () => {
         ).toBe('HTTP 500')
     })
 
-    it('passes the error through for wallets that are not a remote gateway', async () => {
+    it('passes the error through for wallets that are not remote', async () => {
         const error = await unreachable()
 
         expect(

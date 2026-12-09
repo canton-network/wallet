@@ -28,7 +28,7 @@ type TransportError = {
 
 /**
  * What the wallet picker tells the user when connecting to `picked` failed.
- * Remote gateways get a hint on how to fix the most common setup mistakes.
+ * Remote wallets get a hint on how to fix the most common setup mistakes.
  */
 export const toWalletPickerError = (
     error: unknown,
@@ -47,20 +47,20 @@ export const toWalletPickerError = (
             ? errorMessage
             : `${errorMessage} (HTTP ${status})`
 
-    const gatewayUrl = picked.type === 'remote' ? picked.url : undefined
-    if (!gatewayUrl) return { message }
+    const walletUrl = picked.type === 'remote' ? picked.url : undefined
+    if (!walletUrl) return { message }
 
     if (status === undefined) {
         if (
             code !== errorCodes.rpc.resourceUnavailable ||
             !(data?.cause instanceof TypeError)
         ) {
-            // A JSON-RPC error from the gateway, or not a JSON-RPC error
+            // A JSON-RPC error from the wallet, or not a JSON-RPC error
             return { message }
         }
         return {
-            message: `Can't reach the Wallet Gateway at ${gatewayUrl}`,
-            hint: `Check that the URL is correct and the gateway is running. If it is, make sure the gateway allows requests from this app (${dappOrigin}) in allowedOrigins.`,
+            message: `Can't reach the wallet at ${walletUrl}`,
+            hint: `Check that the URL is correct and the wallet is running. If it is, make sure the wallet allows requests from this app (${dappOrigin}). For a Wallet Gateway, add it to allowedOrigins.`,
             docsUrl: CORS_DOCS_URL,
         }
     }
@@ -69,18 +69,18 @@ export const toWalletPickerError = (
         case errorCodes.rpc.resourceNotFound:
             return {
                 message,
-                hint: 'Check the URL points to the Wallet Gateway\'s dApp API. You can copy it from the gateway menu ("dApp API URL").',
+                hint: 'Check the URL points to the wallet\'s dApp API. For a Wallet Gateway, you can copy it from its menu ("dApp API URL").',
                 docsUrl: REMOTE_WALLET_DOCS_URL,
             }
         case errorCodes.provider.unauthorized:
             return {
                 message,
-                hint: 'The Wallet Gateway refused the request. Check that this app is allowed to connect.',
+                hint: 'The wallet rejected the request. Check your credentials and that they have permission for this action.',
             }
         case errorCodes.rpc.resourceUnavailable:
             return {
                 message,
-                hint: "The Wallet Gateway, or a proxy in front of it, is unavailable. Check that it's running, then try again.",
+                hint: "The wallet, or a proxy in front of it, is unavailable. Check that it's running, then try again.",
             }
         default:
             return { message }
