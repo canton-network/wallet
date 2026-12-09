@@ -31,7 +31,7 @@ const sdkOptions = {
 } as const
 
 const sdk = await SDK.create<LedgerTypes, typeof sdkOptions>(sdkOptions)
-const senderKeys = sdk.keys.generate()
+const senderKeys = await sdk.keys.generate({ algorithm: 'ed25519' })
 
 const sender = await sdk.party.external
     .create(senderKeys.publicKey, {
@@ -42,7 +42,7 @@ const sender = await sdk.party.external
 
 logger.info({ sender }, 'Sender party representation:')
 
-const receiverKeys = sdk.keys.generate()
+const receiverKeys = await sdk.keys.generate({ algorithm: 'ed25519' })
 
 const receiverPartyCreation = sdk.party.external.create(
     receiverKeys.publicKey,

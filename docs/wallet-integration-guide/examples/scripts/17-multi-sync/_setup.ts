@@ -175,12 +175,15 @@ export async function setupMultiSyncTrade(
         'DARs vetted: app-user + app-provider participant nodes have TestTokenV1 + trading-app on both synchronizers (sv not vetted — not a stakeholder in either trade leg)'
     )
 
-    const aliceKey = aliceSdk.keys.generate()
-    const bobKey = bobSdk.keys.generate()
-    const tradingAppKey = tradingAppSdk.keys.generate()
-    const tokenAdminKey = tokenAdminSdk.keys.generate()
-    const charlieKey = charlieSdk.keys.generate()
-
+    const aliceKey = await aliceSdk.keys.generate({ algorithm: 'ed25519' })
+    const bobKey = await bobSdk.keys.generate({ algorithm: 'ed25519' })
+    const tradingAppKey = await tradingAppSdk.keys.generate({
+        algorithm: 'ed25519',
+    })
+    const tokenAdminKey = await tokenAdminSdk.keys.generate({
+        algorithm: 'ed25519',
+    })
+    const charlieKey = await charlieSdk.keys.generate({ algorithm: 'ed25519' })
     const [
         allocatedAlice,
         allocatedBob,

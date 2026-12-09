@@ -10,7 +10,7 @@ export default async function () {
         ledgerClientUrl: localNetStaticConfig.LOCALNET_APP_USER_LEDGER_URL,
         synchronizerId: global.LOCALNET_GLOBAL_SYNCHRONIZER,
     })
-    const keys = sdk.keys.generate()
+    const keys = await sdk.keys.generate({ algorithm: 'ed25519' })
 
     const preparedParty = EXISTING_TOPOLOGY
 

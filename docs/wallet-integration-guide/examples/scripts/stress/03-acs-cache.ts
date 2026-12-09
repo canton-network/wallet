@@ -16,7 +16,7 @@ const sdk = await SDK.create({
 })
 
 const setupParty = async () => {
-    const keys = sdk.keys.generate()
+    const keys = await sdk.keys.generate({ algorithm: 'ed25519' })
 
     const { partyId } = await sdk.party.external
         .create(keys.publicKey)
