@@ -129,9 +129,9 @@ catalog:
     jose: ^6.3.0
     js-yaml: ^5.5.1
     jsonc-parser: ^3.3.1
-    knip: ^6.52.0
+    knip: ^6.53.0
     kysely: ^0.29.9
-    lint-staged: ^17.6.3
+    lint-staged: ^17.7.0
     lit: ^3.3.3
     lodash: ^4.18.1
     nx: 24.1.0
@@ -140,7 +140,7 @@ catalog:
     openapi-ts-router: ^0.4.1
     openapi-typescript: ^7.13.0
     oxfmt: ^0.81.0
-    oxlint: ^1.96.0
+    oxlint: ^1.97.0
     oxlint-tsgolint: ^7.0.2009
     pg: ^8.23.1
     pino: ^10.4.0
@@ -155,10 +155,10 @@ catalog:
     rolldown: ^1.4.0
     shadow-dom-testing-library: ^1.14.2
     sonner: ^2.0.8
-    storybook: ^10.6.9
+    storybook: ^10.6.10
     supertest: ^7.3.2
     tar-fs: ^3.1.4
-    tsdown: ^0.23.8
+    tsdown: ^0.23.9
     tsx: ^4.23.15
     tweetnacl: ^1.0.3
     tweetnacl-util: ^0.15.1
@@ -167,7 +167,7 @@ catalog:
     typescript-lru-cache: ^2.0.0
     umzug: ^3.8.3
     undici: ^8.14.1
-    vite: ^8.4.1
+    vite: ^8.4.2
     vite-express: ^0.22.1
     vite-plugin-dts: ^5.1.2
     vitest: ^5.1.2
