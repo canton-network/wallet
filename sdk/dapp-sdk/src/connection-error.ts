@@ -19,7 +19,7 @@ const REMOTE_WALLET_DOCS_URL = docsUrl(
 
 /**
  * The parts of a JSON-RPC error from HttpTransport that tell what went wrong.
- * It sets `status` for an HTTP error response, and only `cause` when it got no response.
+ * It sets `status` for an HTTP error response, and `cause` to the TypeError fetch rejected with when it got no response.
  */
 type TransportError = {
     code?: unknown
@@ -53,7 +53,7 @@ export const toWalletPickerError = (
     if (status === undefined) {
         if (
             code !== errorCodes.rpc.resourceUnavailable ||
-            data?.cause === undefined
+            !(data?.cause instanceof TypeError)
         ) {
             // A JSON-RPC error from the gateway, or not a JSON-RPC error
             return { message }

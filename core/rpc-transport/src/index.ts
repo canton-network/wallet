@@ -236,9 +236,12 @@ export class HttpTransport implements RpcTransport {
             },
             body: JSON.stringify(request),
         }).catch((error: unknown) => {
-            // No response (offline, connection refused, CORS), like a 502 or 504
-            const { message, data } = toJsonRpcError(error)
-            throw rpcErrors.resourceUnavailable({ message, data })
+            // No response (offline, connection refused, CORS), like a 502 or 504.
+            // fetch rejects with a TypeError, which a JSON-RPC error body can't carry.
+            throw rpcErrors.resourceUnavailable({
+                message: toJsonRpcError(error).message,
+                data: { cause: error },
+            })
         })
 
         if (!response.ok) {

@@ -106,18 +106,18 @@ describe('HttpTransport', () => {
     )
 
     it('throws network failures as resource unavailable JSON-RPC errors', async () => {
-        fetchMock.mockRejectedValue(new TypeError('Failed to fetch'))
+        const networkError = new TypeError('Failed to fetch')
+        fetchMock.mockRejectedValue(networkError)
 
         const pending = new HttpTransport(url).submit({ method: 'isConnected' })
         await expect(pending).rejects.toBeInstanceOf(JsonRpcError)
         await expect(pending).rejects.toMatchObject({
             code: errorCodes.rpc.resourceUnavailable,
-            message: 'Failed to fetch',
-            data: {
-                cause: expect.objectContaining({ message: 'Failed to fetch' }),
-            },
+            message: networkError.message,
         })
-        await expect(pending).rejects.not.toHaveProperty('data.status')
+        await expect(pending).rejects.toHaveProperty('data', {
+            cause: networkError,
+        })
     })
 
     it.each([400, 200])(

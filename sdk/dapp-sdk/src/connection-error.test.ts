@@ -68,6 +68,27 @@ describe('toWalletPickerError', () => {
             neither,
         ],
         [
+            'a JSON-RPC error from the gateway about a downstream failure',
+            () =>
+                transportError(
+                    async () =>
+                        new Response(
+                            JSON.stringify({
+                                jsonrpc: '2.0',
+                                id: '1',
+                                error: rpcErrors
+                                    .resourceUnavailable({
+                                        message: 'Ledger unavailable',
+                                        data: { cause: 'ECONNREFUSED' },
+                                    })
+                                    .serialize(),
+                            }),
+                            { status: 503 }
+                        )
+                ),
+            neither,
+        ],
+        [
             'a timeout',
             () => rpcErrors.resourceUnavailable('Timed out'),
             neither,
