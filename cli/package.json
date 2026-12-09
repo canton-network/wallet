@@ -1,7 +1,7 @@
 {
     "name": "@canton-network/wallet-cli",
     "version": "1.0.0",
-    "description": "Wallet CLI",
+    "description": "CLI for Canton Network wallet development and integration",
     "keywords": [
         "cli",
         "wallet"

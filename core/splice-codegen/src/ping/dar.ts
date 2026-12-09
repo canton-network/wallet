@@ -2,4 +2,4 @@
 // SPDX-License-Identifier: Apache-2.0
 
 export const packageId =
-    '#canton-builtin-admin-workflow-ping:Canton.Internal.Ping:Ping'
+    '#canton-builtin-admin-workflow-ping:Canton.Internal.Ping:Ping' as const

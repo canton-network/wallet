@@ -58,6 +58,11 @@ updates:
                   - 'major'
               patterns:
                   - '@logtape/*'
+          optique:
+              update-types:
+                  - 'major'
+              patterns:
+                  - '@optique/*'
           minor-and-patch:
               update-types:
                   - 'minor'

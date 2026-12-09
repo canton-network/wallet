@@ -94,16 +94,6 @@
             "pnpm oxfmt --no-error-on-unmatched-pattern"
         ]
     },
-    "packageManager": "pnpm@12.21.0",
-    "dependencies": {
-        "@logtape/logtape": "catalog:",
-        "@nx/js": "catalog:",
-        "@optique/clack": "catalog:",
-        "@optique/discover": "catalog:",
-        "@optique/logtape": "catalog:",
-        "@optique/man": "catalog:",
-        "nx": "catalog:"
-    },
     "repository": {
         "type": "git",
         "url": "git+https://github.com/canton-network/wallet.git"

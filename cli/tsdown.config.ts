@@ -10,7 +10,4 @@ export default defineConfig({
     format: 'esm',
     platform: 'node',
     target: 'node24',
-    // Extensionless output (dist/wallet). tsdown makes it executable (chmod 755)
-    // because the entry starts with a shebang.
-    outExtensions: () => ({ js: '' }),
 })
