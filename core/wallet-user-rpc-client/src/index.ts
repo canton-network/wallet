@@ -515,10 +515,16 @@ export interface SignResultFailed {
 export type Status = string
 /**
  *
- * The message to sign.
+ * The message to sign: a UTF-8 string, or a base64 prepared transaction when signingPayloadKind is canton-prepared-transaction.
  *
  */
 export type Message = string
+/**
+ *
+ * The Canton data the message carries.
+ *
+ */
+export type SigningPayloadKind = 'canton-prepared-transaction'
 /**
  *
  * The timestamp when the API key was created.
@@ -537,6 +543,7 @@ export interface MessageRaw {
     partyId: PartyId
     publicKey: PublicKey
     message: Message
+    signingPayloadKind?: SigningPayloadKind
     origin?: Origin
     createdAt: CreatedAt
     signedAt?: SignedAt

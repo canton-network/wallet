@@ -141,10 +141,25 @@ export type PackageId = string
 export type PackageIdSelectionPreference = PackageId[]
 /**
  *
- * The message to sign.
+ * The message to sign: a UTF-8 string, or a base64 prepared transaction when signingPayloadKind is canton-prepared-transaction.
  *
  */
 export type Message = string
+/**
+ *
+ * The kind of payload the message carries, as the SigningPayloadKind of @canton-network/core-clear-signing-lib names it. The wallet decodes the message as this kind, displays it, signs the hash it computes itself and submits nothing.
+ *
+ */
+export type SigningPayloadKind = 'canton-prepared-transaction'
+/**
+ *
+ * The hashing scheme a prepared transaction was hashed under, as the prepare response returns it. Optional, and only valid with the canton-prepared-transaction signingPayloadKind. When omitted, the wallet uses its configured hashing scheme (HASHING_SCHEME_VERSION_V2 by default).
+ *
+ */
+export type HashingSchemeVersion =
+    | 'HASHING_SCHEME_VERSION_V2'
+    | 'HASHING_SCHEME_VERSION_V3'
+    | 'HASHING_SCHEME_VERSION_V4'
 export type RequestMethod = 'get' | 'post' | 'patch' | 'put' | 'delete'
 export type Resource = string
 export interface Body {
@@ -546,6 +561,8 @@ export interface PrepareExecuteParams {
  */
 export interface SignMessageParams {
     message: Message
+    signingPayloadKind?: SigningPayloadKind
+    hashingSchemeVersion?: HashingSchemeVersion
 }
 /**
  *

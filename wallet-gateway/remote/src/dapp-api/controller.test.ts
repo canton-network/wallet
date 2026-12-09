@@ -26,6 +26,7 @@ import {
 
 import type { KernelInfo } from '../config/Config.ts'
 import { dappController, type DappControllerDeps } from './controller.ts'
+import type { SignMessageParams } from './rpc-gen/typings.ts'
 
 const ledgerMocks = vi.hoisted(() => ({
     getWithRetry: vi.fn(),
@@ -744,6 +745,61 @@ describe('dappController', () => {
             await expect(
                 controller.signMessage({ message: '' })
             ).rejects.toThrow('Message is required')
+        })
+
+        it.each<[string, unknown]>([
+            [
+                'a signingPayloadKind',
+                {
+                    message: 'hello',
+                    signingPayloadKind: 'canton-prepared-transaction',
+                },
+            ],
+            [
+                'an unknown signingPayloadKind',
+                { message: 'hello', signingPayloadKind: 'unknown' },
+            ],
+            [
+                'an empty signingPayloadKind',
+                { message: 'hello', signingPayloadKind: '' },
+            ],
+        ])('rejects %s', async (_, params) => {
+            const store = await createStore(logger, auth)
+            const controller = createController(
+                store,
+                notificationService,
+                logger,
+                auth
+            )
+
+            await expect(
+                controller.signMessage(params as SignMessageParams)
+            ).rejects.toMatchObject({
+                code: -32602,
+                message: expect.stringContaining(
+                    'Unsupported signingPayloadKind'
+                ),
+            })
+        })
+
+        it('rejects a hashingSchemeVersion without a signingPayloadKind', async () => {
+            const store = await createStore(logger, auth)
+            const controller = createController(
+                store,
+                notificationService,
+                logger,
+                auth
+            )
+
+            await expect(
+                controller.signMessage({
+                    message: 'hello',
+                    hashingSchemeVersion: 'HASHING_SCHEME_VERSION_V3',
+                })
+            ).rejects.toMatchObject({
+                code: -32602,
+                message: expect.stringContaining('needs a signingPayloadKind'),
+            })
         })
 
         it('throws when auth context is missing', async () => {

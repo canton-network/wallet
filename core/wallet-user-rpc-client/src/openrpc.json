@@ -2528,7 +2528,13 @@
                     "message": {
                         "title": "message",
                         "type": "string",
-                        "description": "The message to sign."
+                        "description": "The message to sign: a UTF-8 string, or a base64 prepared transaction when signingPayloadKind is canton-prepared-transaction."
+                    },
+                    "signingPayloadKind": {
+                        "title": "signingPayloadKind",
+                        "type": "string",
+                        "enum": ["canton-prepared-transaction"],
+                        "description": "The Canton data the message carries."
                     },
                     "origin": {
                         "title": "origin",
