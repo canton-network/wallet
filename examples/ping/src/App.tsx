@@ -30,6 +30,9 @@ function App() {
 
     const [ledgerApiVersion, setLedgerApiVersion] = useState<string>()
 
+    const [scopesInput, setScopesInput] = useState('')
+    const scopes = scopesInput.split(/\s+/).filter((s) => s.length > 0)
+
     useEffect(() => {
         if (connectResult?.isNetworkConnected) {
             void sdk
@@ -43,6 +46,22 @@ function App() {
                 })
         }
     }, [connectResult])
+
+    function handleConnect(params?: sdk.ConnectParams) {
+        console.log('Connecting to Wallet...', params)
+        setLoading(true)
+        connect(params)
+            .then(() => {
+                setLoading(false)
+                setErrorMsg('')
+                void status()
+            })
+            .catch((err) => {
+                console.log(err)
+                setLoading(false)
+                setErrorMsg(err instanceof Error ? err.message : String(err))
+            })
+    }
 
     return (
         <div>
@@ -72,25 +91,11 @@ function App() {
                         <button
                             data-testid="connect-wallet"
                             disabled={loading}
-                            onClick={() => {
-                                console.log('Connecting to Wallet...')
-                                setLoading(true)
-                                connect()
-                                    .then(() => {
-                                        setLoading(false)
-                                        setErrorMsg('')
-                                        void status()
-                                    })
-                                    .catch((err) => {
-                                        console.log(err)
-                                        setLoading(false)
-                                        setErrorMsg(
-                                            err instanceof Error
-                                                ? err.message
-                                                : String(err)
-                                        )
-                                    })
-                            }}
+                            onClick={() =>
+                                handleConnect(
+                                    scopes.length > 0 ? { scopes } : undefined
+                                )
+                            }
                         >
                             connect to Wallet
                         </button>
@@ -106,6 +111,35 @@ function App() {
                         open Wallet
                     </button>
                 </div>
+                {!connectResult?.isConnected && (
+                    <>
+                        <p>
+                            To connect with a scoped access token, list the
+                            scopes below separated by spaces. Leave it empty to
+                            connect with an unscoped access token.
+                        </p>
+                        <div
+                            style={{
+                                gap: '10px',
+                                display: 'flex',
+                                justifyContent: 'center',
+                                alignItems: 'center',
+                            }}
+                        >
+                            <label htmlFor="connect-scopes">Scopes</label>
+                            <input
+                                id="connect-scopes"
+                                data-testid="connect-scopes"
+                                style={{ width: '360px' }}
+                                type="text"
+                                placeholder="ledger:read users:self"
+                                disabled={loading}
+                                value={scopesInput}
+                                onChange={(e) => setScopesInput(e.target.value)}
+                            />
+                        </div>
+                    </>
+                )}
                 {loading && <p>Loading...</p>}
                 {errorMsg && (
                     <p className="error">
