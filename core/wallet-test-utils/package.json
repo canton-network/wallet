@@ -45,8 +45,7 @@
         "@logtape/testing": "catalog:",
         "@playwright/test": "catalog:",
         "decimal.js": "catalog:",
-        "tweetnacl": "catalog:",
-        "tweetnacl-util": "catalog:"
+        "tweetnacl": "catalog:"
     },
     "devDependencies": {
         "tsdown": "catalog:",

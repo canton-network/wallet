@@ -47,7 +47,6 @@
         "@vitest/coverage-v8": "catalog:",
         "tsdown": "catalog:",
         "tweetnacl": "catalog:",
-        "tweetnacl-util": "catalog:",
         "typescript": "catalog:",
         "vitest": "catalog:"
     }
