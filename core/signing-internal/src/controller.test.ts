@@ -16,7 +16,6 @@ import {
 } from '@canton-network/core-signing-store-sql'
 import type { AuthContext } from '@canton-network/core-wallet-auth'
 import nacl from 'tweetnacl'
-import naclUtil from 'tweetnacl-util'
 import { expect, test, vi } from 'vitest'
 
 // import request from 'supertest'
@@ -99,9 +98,9 @@ test('transaction signature', async () => {
 
     expect(
         nacl.sign.detached.verify(
-            naclUtil.decodeBase64(TEST_TRANSACTION_HASH),
-            naclUtil.decodeBase64(tx.signature || ''),
-            naclUtil.decodeBase64(key.publicKey)
+            Buffer.from(TEST_TRANSACTION_HASH, 'base64'),
+            Buffer.from(tx.signature || '', 'base64'),
+            Buffer.from(key.publicKey, 'base64')
         )
     ).toBe(true)
 
@@ -144,8 +143,8 @@ test('signMessage signs a message with a stored key', async () => {
     expect(
         nacl.sign.detached.verify(
             new TextEncoder().encode(TEST_MESSAGE),
-            naclUtil.decodeBase64(result.signature),
-            naclUtil.decodeBase64(key.publicKey)
+            Buffer.from(result.signature, 'base64'),
+            Buffer.from(key.publicKey, 'base64')
         )
     ).toBe(true)
 })
