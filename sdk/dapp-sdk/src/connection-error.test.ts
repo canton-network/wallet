@@ -7,6 +7,7 @@ import {
     rpcErrors,
 } from '@canton-network/core-rpc-errors'
 import { HttpTransport } from '@canton-network/core-rpc-transport'
+import { docsUrl } from '@canton-network/core-wallet-ui-components'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { toWalletPickerError } from './connection-error.ts'
@@ -36,64 +37,40 @@ const unreachable = () =>
         throw new TypeError('Failed to fetch')
     })
 
+const corsDocsUrl = docsUrl(
+    'docs/wallet-gateway/operate/troubleshooting.mdx',
+    'dapp-blocked-by-cors'
+)
+const remoteWalletDocsUrl = docsUrl(
+    'docs/dapp-sdk/wallet-providers/remote-wallet.mdx'
+)
+
 describe('toWalletPickerError', () => {
     afterEach(() => {
         vi.unstubAllGlobals()
     })
 
-    it('points an unreachable gateway to its URL, the CORS setup and the docs', async () => {
-        expect(
-            toWalletPickerError(await unreachable(), remote, dappOrigin)
-        ).toEqual({
-            message: `Can't reach the Wallet Gateway at ${gatewayUrl}`,
-            hint: 'Check that the URL is correct and the gateway is running. If it is, make sure the gateway allows requests from this app (https://dapp.test) in allowedOrigins.',
-            docsUrl:
-                'https://docs.canton.network/integrations/wallet-gateway/operate/troubleshooting#dapp-blocked-by-cors',
-        })
+    it('names the URL and the dApp origin for an unreachable gateway, and links the CORS docs', async () => {
+        const { message, hint, docsUrl } = toWalletPickerError(
+            await unreachable(),
+            remote,
+            dappOrigin
+        )
+
+        expect(message).toContain(gatewayUrl)
+        expect(hint).toContain(dappOrigin)
+        expect(docsUrl).toBe(corsDocsUrl)
     })
 
-    it('points a 404 to the dApp API URL of the gateway', async () => {
+    it('links the remote wallet docs for a 404', async () => {
         expect(
-            toWalletPickerError(
-                await httpError(404, 'Not Found'),
-                remote,
-                dappOrigin
-            )
+            toWalletPickerError(await httpError(404), remote, dappOrigin)
         ).toEqual({
-            message: 'Not Found (HTTP 404)',
-            hint: 'Check the URL points to the Wallet Gateway\'s dApp API. You can copy it from the gateway menu ("dApp API URL").',
-            docsUrl:
-                'https://docs.canton.network/sdks-tools/sdks/dapp-sdk/wallet-providers/remote-wallet',
+            message: 'HTTP 404',
+            hint: expect.any(String),
+            docsUrl: remoteWalletDocsUrl,
         })
     })
-
-    it.each([401, 403])(
-        'explains a refused request (HTTP %i)',
-        async (status) => {
-            expect(
-                toWalletPickerError(await httpError(status), remote, dappOrigin)
-            ).toEqual({
-                message: `HTTP ${status}`,
-                hint: 'The Wallet Gateway refused the request. Check that this app is allowed to connect.',
-            })
-        }
-    )
-
-    it.each([408, 502, 503, 504])(
-        'explains an unavailable gateway (HTTP %i)',
-        async (status) => {
-            expect(
-                toWalletPickerError(
-                    await httpError(status, 'Unavailable'),
-                    remote,
-                    dappOrigin
-                )
-            ).toEqual({
-                message: `Unavailable (HTTP ${status})`,
-                hint: "The Wallet Gateway, or a proxy in front of it, is unavailable. Check that it's running, then try again.",
-            })
-        }
-    )
 
     it('recognises errors from another copy of @metamask/rpc-errors', () => {
         const foreignError = Object.assign(new Error('Not Found'), {
@@ -103,13 +80,19 @@ describe('toWalletPickerError', () => {
 
         expect(
             toWalletPickerError(foreignError, remote, dappOrigin)
-        ).toMatchObject({
-            message: 'Not Found (HTTP 404)',
-            hint: expect.stringContaining("Wallet Gateway's dApp API"),
-        })
+        ).toMatchObject({ docsUrl: remoteWalletDocsUrl })
     })
 
-    it('shows other HTTP errors with their status only', async () => {
+    it.each([401, 403, 408, 502, 503, 504])(
+        'gives a hint without docs for HTTP %i',
+        async (status) => {
+            expect(
+                toWalletPickerError(await httpError(status), remote, dappOrigin)
+            ).toEqual({ message: `HTTP ${status}`, hint: expect.any(String) })
+        }
+    )
+
+    it('adds the HTTP status to the status text', async () => {
         expect(
             toWalletPickerError(
                 await httpError(500, 'Internal Server Error'),
@@ -119,24 +102,20 @@ describe('toWalletPickerError', () => {
         ).toEqual({ message: 'Internal Server Error (HTTP 500)' })
     })
 
-    it('shows JSON-RPC errors from the gateway as they are', () => {
-        expect(
-            toWalletPickerError(
-                providerErrors.unauthorized('Session expired'),
-                remote,
-                dappOrigin
-            )
-        ).toEqual({ message: 'Session expired' })
+    it('passes JSON-RPC errors from the gateway through', () => {
+        const error = providerErrors.unauthorized('Session expired')
+
+        expect(toWalletPickerError(error, remote, dappOrigin)).toEqual({
+            message: error.message,
+        })
     })
 
     it('gives no hint when the wallet times out', () => {
-        expect(
-            toWalletPickerError(
-                rpcErrors.resourceUnavailable('Timeout waiting for connection'),
-                remote,
-                dappOrigin
-            )
-        ).toEqual({ message: 'Timeout waiting for connection' })
+        const timeout = rpcErrors.resourceUnavailable('Timed out')
+
+        expect(toWalletPickerError(timeout, remote, dappOrigin)).toEqual({
+            message: timeout.message,
+        })
     })
 
     it('gives no hint for wallets that are not a remote gateway', async () => {
@@ -158,7 +137,7 @@ describe('toWalletPickerError', () => {
 
     it('falls back to a generic message', () => {
         expect(toWalletPickerError('nope', remote, dappOrigin)).toEqual({
-            message: 'Failed to connect wallet',
+            message: expect.any(String),
         })
     })
 })

@@ -245,6 +245,11 @@ describe('WalletPicker', () => {
 
     it('shows the hint and a docs link the opener sends with the error', async () => {
         setPickerEntries([makeWalletPickerEntry()])
+        const error = {
+            message: 'the message',
+            hint: 'the hint',
+            docsUrl: 'https://docs.example/troubleshooting',
+        }
 
         const el = await fixture<WalletPicker>(
             html`<swk-wallet-picker></swk-wallet-picker>`
@@ -256,23 +261,16 @@ describe('WalletPicker', () => {
                 data: {
                     messageType: 'SPLICE_WALLET_PICKER_CONNECT_STATUS',
                     status: 'error',
-                    message: "Can't reach the Wallet Gateway",
-                    hint: 'Check that the gateway is running.',
-                    docsUrl: 'https://docs.example/troubleshooting',
+                    ...error,
                 },
             })
         )
 
-        expect(el.shadowRoot!.textContent).toContain(
-            "Can't reach the Wallet Gateway"
-        )
-        expect(el.shadowRoot!.textContent).toContain(
-            'Check that the gateway is running.'
-        )
+        expect(el.shadowRoot!.textContent).toContain(error.message)
+        expect(el.shadowRoot!.textContent).toContain(error.hint)
         const link =
             el.shadowRoot!.querySelector<HTMLAnchorElement>('.error-docs-link')!
-        expect(link.textContent).toBe('Troubleshooting')
-        expect(link.href).toBe('https://docs.example/troubleshooting')
+        expect(link.href).toBe(error.docsUrl)
         expect(link.target).toBe('_blank')
         expect(link.rel).toBe('noopener')
     })

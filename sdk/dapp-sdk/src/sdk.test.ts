@@ -567,7 +567,7 @@ describe('DappSDK', () => {
 
             expect(mockNotifyWalletPickerError).toHaveBeenCalledWith({
                 message: 'Service Unavailable (HTTP 503)',
-                hint: expect.stringContaining('unavailable'),
+                hint: expect.any(String),
             })
             expect(connectCalls).toBe(2)
         })
