@@ -5,89 +5,108 @@ import { base64ToBytes, bytesToBase64 } from '@canton-network/core-types'
 
 import type { KeyPair } from './index.ts'
 
-/**
- * @param fallback Defaults to true; set to false to throw instead.
- * If the platform does not support WebCrypto API ML_DSA-65, this will fallbackt o use @noble/post-quantum library
- */
 export type MlDsaOptions = {
+    /**
+     * Whether to fallback to the `@noble/post-quantum` implementation when the
+     * platform's WebCrypto API does not support the algorithm. Defaults to true; when
+     * false, the call throws instead.
+     */
     fallback?: boolean
 }
 
+/** Parameters of an ML-DSA parameter set (FIPS 204). */
+interface MlDsaParameters {
+    /** WebCrypto algorithm name. */
+    readonly name: 'ML-DSA-44' | 'ML-DSA-65' | 'ML-DSA-87'
+    /** The matching export of `@noble/post-quantum/ml-dsa.js`. */
+    readonly noble: 'ml_dsa44' | 'ml_dsa65' | 'ml_dsa87'
+    /** Raw public key length in bytes. */
+    readonly publicKeyLength: number
+    /**
+     * DER prefix of an X.509 SubjectPublicKeyInfo holding the key (RFC 9881); the raw
+     * key follows it.
+     */
+    readonly spkiPrefix: Uint8Array
+}
+
+const ML_DSA_65: MlDsaParameters = {
+    name: 'ML-DSA-65',
+    noble: 'ml_dsa65',
+    publicKeyLength: 1952,
+    spkiPrefix: Uint8Array.from([
+        0x30, 0x82, 0x07, 0xb2, 0x30, 0x0b, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01,
+        0x65, 0x03, 0x04, 0x03, 0x12, 0x03, 0x82, 0x07, 0xa1, 0x00,
+    ]),
+}
+
 /** Raw ML-DSA-65 public key length in bytes (FIPS 204). */
-export const ML_DSA_65_PUBLIC_KEY_LENGTH = 1952
-/** ML-DSA-65 seed (private key) length in bytes. */
+export const ML_DSA_65_PUBLIC_KEY_LENGTH = ML_DSA_65.publicKeyLength
+/** ML-DSA seed (private key) length in bytes, the same for every parameter set. */
 export const ML_DSA_65_SEED_LENGTH = 32
 
-/**
- * DER prefix of an X.509 SubjectPublicKeyInfo holding an ML-DSA-65 key
- * (RFC 9881, OID 2.16.840.1.101.3.4.3.18). The raw key follows it.
- */
-const ML_DSA_65_SPKI_PREFIX = Uint8Array.from([
-    0x30, 0x82, 0x07, 0xb2, 0x30, 0x0b, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01,
-    0x65, 0x03, 0x04, 0x03, 0x12, 0x03, 0x82, 0x07, 0xa1, 0x00,
-])
-
-/** Wraps a raw ML-DSA-65 public key in an X.509 SubjectPublicKeyInfo. */
-export const mlDsa65PublicKeyToDer = (rawPublicKey: Uint8Array): Uint8Array => {
-    if (rawPublicKey.length !== ML_DSA_65_PUBLIC_KEY_LENGTH) {
+const publicKeyToDer = (
+    params: MlDsaParameters,
+    rawPublicKey: Uint8Array
+): Uint8Array => {
+    if (rawPublicKey.length !== params.publicKeyLength) {
         throw new Error(
-            `ML-DSA-65 public key must be ${ML_DSA_65_PUBLIC_KEY_LENGTH} bytes, got ${rawPublicKey.length}`
+            `${params.name} public key must be ${params.publicKeyLength} bytes, got ${rawPublicKey.length}`
         )
     }
-    const der = new Uint8Array(
-        ML_DSA_65_SPKI_PREFIX.length + rawPublicKey.length
-    )
-    der.set(ML_DSA_65_SPKI_PREFIX, 0)
-    der.set(rawPublicKey, ML_DSA_65_SPKI_PREFIX.length)
+    const der = new Uint8Array(params.spkiPrefix.length + rawPublicKey.length)
+    der.set(params.spkiPrefix, 0)
+    der.set(rawPublicKey, params.spkiPrefix.length)
     return der
 }
 
-/** Extracts the raw ML-DSA-65 public key from its X.509 SubjectPublicKeyInfo. */
-export const mlDsa65PublicKeyFromDer = (
+const publicKeyFromDer = (
+    params: MlDsaParameters,
     derPublicKey: Uint8Array
 ): Uint8Array => {
-    const prefix = derPublicKey.subarray(0, ML_DSA_65_SPKI_PREFIX.length)
+    const { spkiPrefix } = params
     if (
-        derPublicKey.length !==
-            ML_DSA_65_SPKI_PREFIX.length + ML_DSA_65_PUBLIC_KEY_LENGTH ||
-        !prefix.every((byte, i) => byte === ML_DSA_65_SPKI_PREFIX[i])
+        derPublicKey.length !== spkiPrefix.length + params.publicKeyLength ||
+        !spkiPrefix.every((byte, i) => byte === derPublicKey[i])
     ) {
-        throw new Error('Not a DER X.509 SubjectPublicKeyInfo ML-DSA-65 key')
+        throw new Error(
+            `Not a DER X.509 SubjectPublicKeyInfo ${params.name} key`
+        )
     }
-    return derPublicKey.slice(ML_DSA_65_SPKI_PREFIX.length)
+    return derPublicKey.slice(spkiPrefix.length)
 }
 
-const base64UrlToBytes = (value: string): Uint8Array =>
-    base64ToBytes(value.replace(/-/g, '+').replace(/_/g, '/'))
+/** Wraps a raw ML-DSA-65 public key in an X.509 SubjectPublicKeyInfo. */
+export const mlDsa65PublicKeyToDer = (rawPublicKey: Uint8Array): Uint8Array =>
+    publicKeyToDer(ML_DSA_65, rawPublicKey)
 
-interface MlDsa65Implementation {
+/** Extracts the raw ML-DSA-65 public key from its X.509 SubjectPublicKeyInfo. */
+export const mlDsa65PublicKeyFromDer = (derPublicKey: Uint8Array): Uint8Array =>
+    publicKeyFromDer(ML_DSA_65, derPublicKey)
+
+/**
+ * A signature scheme whose private key is a seed and whose public key is a DER X.509
+ * SubjectPublicKeyInfo. Implemented with WebCrypto and with `@noble/post-quantum`.
+ */
+interface SignatureScheme {
     publicKeyFromSeed(seed: Uint8Array): Promise<Uint8Array>
     sign(message: Uint8Array, seed: Uint8Array): Promise<Uint8Array>
     verify(
         signature: Uint8Array,
         message: Uint8Array,
-        rawPublicKey: Uint8Array
+        derPublicKey: Uint8Array
     ): Promise<boolean>
 }
 
-/**
- * The parts of SubtleCrypto used here. ML-DSA and the `raw-seed` / `raw-public`
- * formats are newer than the TypeScript DOM typings.
- */
-interface MlDsaSubtleCrypto {
-    generateKey(
-        algorithm: { name: string },
-        extractable: boolean,
-        usages: string[]
-    ): Promise<unknown>
+interface PostQuantumSubtleCrypto {
     importKey(
-        format: 'raw-seed' | 'raw-public',
+        format: 'raw-seed' | 'spki',
         keyData: Uint8Array,
         algorithm: { name: string },
         extractable: boolean,
         usages: string[]
     ): Promise<unknown>
-    exportKey(format: 'jwk', key: unknown): Promise<{ pub?: string }>
+    getPublicKey(key: unknown, usages: string[]): Promise<unknown>
+    exportKey(format: 'spki', key: unknown): Promise<ArrayBuffer>
     sign(
         algorithm: { name: string },
         key: unknown,
@@ -101,81 +120,99 @@ interface MlDsaSubtleCrypto {
     ): Promise<boolean>
 }
 
-const ML_DSA_65 = { name: 'ML-DSA-65' }
+const WEBCRYPTO_OPERATIONS = [
+    'importKey',
+    'getPublicKey',
+    'exportKey',
+    'sign',
+    'verify',
+] as const
 
-const webCryptoImplementation = (
-    s: MlDsaSubtleCrypto
-): MlDsa65Implementation => ({
-    async publicKeyFromSeed(seed) {
-        const key = await s.importKey('raw-seed', seed, ML_DSA_65, true, [
-            'sign',
-        ])
-        const { pub } = await s.exportKey('jwk', key)
-        if (!pub) throw new Error('WebCrypto did not export the public key')
-        return base64UrlToBytes(pub)
-    },
-    async sign(message, seed) {
-        const key = await s.importKey('raw-seed', seed, ML_DSA_65, false, [
-            'sign',
-        ])
-        return new Uint8Array(await s.sign(ML_DSA_65, key, message))
-    },
-    async verify(signature, message, rawPublicKey) {
-        const key = await s.importKey(
-            'raw-public',
-            rawPublicKey,
-            ML_DSA_65,
-            false,
-            ['verify']
+type SubtleCryptoSupports = (operation: string, algorithm: string) => boolean
+
+/**
+ * Whether the platform's WebCrypto API supports every operation used here for the
+ * algorithm, detected with `SubtleCrypto.supports`. See
+ * https://developer.chrome.com/docs/modern-web-guidance/guides/security/digital-signatures#fallback_strategies
+ */
+const isWebCryptoSupported = (params: MlDsaParameters): boolean => {
+    const subtleCrypto = (
+        globalThis as { SubtleCrypto?: { supports?: SubtleCryptoSupports } }
+    ).SubtleCrypto
+    return (
+        globalThis.crypto?.subtle !== undefined &&
+        typeof subtleCrypto?.supports === 'function' &&
+        WEBCRYPTO_OPERATIONS.every((operation) =>
+            subtleCrypto.supports?.(operation, params.name)
         )
-        return s.verify(ML_DSA_65, key, signature, message)
-    },
-})
+    )
+}
 
-const jsImplementation = async (): Promise<MlDsa65Implementation> => {
-    const { ml_dsa65 } = await import('@noble/post-quantum/ml-dsa.js')
+export const isWebCryptoMlDsa65Supported = (): boolean =>
+    isWebCryptoSupported(ML_DSA_65)
+
+const webCryptoScheme = (params: MlDsaParameters): SignatureScheme => {
+    const subtle = globalThis.crypto
+        .subtle as unknown as PostQuantumSubtleCrypto
+    const algorithm = { name: params.name }
+    const importSeed = (seed: Uint8Array) =>
+        subtle.importKey('raw-seed', seed, algorithm, false, ['sign'])
     return {
-        publicKeyFromSeed: async (seed) => ml_dsa65.keygen(seed).publicKey,
-        sign: async (message, seed) =>
-            ml_dsa65.sign(message, ml_dsa65.keygen(seed).secretKey),
-        verify: async (signature, message, rawPublicKey) =>
-            ml_dsa65.verify(signature, message, rawPublicKey),
+        async publicKeyFromSeed(seed) {
+            const publicKey = await subtle.getPublicKey(
+                await importSeed(seed),
+                ['verify']
+            )
+            return new Uint8Array(await subtle.exportKey('spki', publicKey))
+        },
+        async sign(message, seed) {
+            return new Uint8Array(
+                await subtle.sign(algorithm, await importSeed(seed), message)
+            )
+        },
+        async verify(signature, message, derPublicKey) {
+            const publicKey = await subtle.importKey(
+                'spki',
+                derPublicKey,
+                algorithm,
+                false,
+                ['verify']
+            )
+            return subtle.verify(algorithm, publicKey, signature, message)
+        },
     }
 }
 
-let webCrypto: Promise<MlDsaSubtleCrypto | undefined> | undefined
+const nobleScheme = async (
+    params: MlDsaParameters
+): Promise<SignatureScheme> => {
+    const mlDsa = (await import('@noble/post-quantum/ml-dsa.js'))[params.noble]
+    return {
+        publicKeyFromSeed: async (seed) =>
+            publicKeyToDer(params, mlDsa.keygen(seed).publicKey),
+        sign: async (message, seed) =>
+            mlDsa.sign(message, mlDsa.keygen(seed).secretKey),
+        verify: async (signature, message, derPublicKey) =>
+            mlDsa.verify(
+                signature,
+                message,
+                publicKeyFromDer(params, derPublicKey)
+            ),
+    }
+}
 
-/** The platform's SubtleCrypto if it supports ML-DSA-65. Detected once, on first use. */
-const detectWebCrypto = (): Promise<MlDsaSubtleCrypto | undefined> =>
-    (webCrypto ??= (async () => {
-        const s = globalThis.crypto?.subtle as unknown as
-            | MlDsaSubtleCrypto
-            | undefined
-        if (!s) return undefined
-        try {
-            await s.generateKey(ML_DSA_65, false, ['sign', 'verify'])
-            return s
-        } catch {
-            return undefined
-        }
-    })())
-
-/** Whether the platform's WebCrypto API supports ML-DSA-65. The result is cached. */
-export const isWebCryptoMlDsa65Supported = async (): Promise<boolean> =>
-    (await detectWebCrypto()) !== undefined
-
-const implementation = async (
+const signatureScheme = async (
+    params: MlDsaParameters,
     options?: MlDsaOptions
-): Promise<MlDsa65Implementation> => {
-    const s = await detectWebCrypto()
-    if (s) {
-        return webCryptoImplementation(s)
+): Promise<SignatureScheme> => {
+    if (isWebCryptoSupported(params)) {
+        return webCryptoScheme(params)
     }
     if (options?.fallback ?? true) {
-        return jsImplementation()
+        return nobleScheme(params)
     }
     throw new Error(
-        'ML-DSA-65 is not supported by the WebCrypto API in this environment. The fallback was disabled with { fallback: false }.'
+        `${params.name} is not supported by the WebCrypto API in this environment. The fallback was disabled with { fallback: false }.`
     )
 }
 
@@ -197,7 +234,7 @@ const decodeSeed = (privateKey: string): Uint8Array => {
 export const createMlDsa65KeyPair = async (
     options?: MlDsaOptions & { seed?: Uint8Array }
 ): Promise<KeyPair> => {
-    const impl = await implementation(options)
+    const scheme = await signatureScheme(ML_DSA_65, options)
     const seed =
         options?.seed ??
         globalThis.crypto.getRandomValues(new Uint8Array(ML_DSA_65_SEED_LENGTH))
@@ -206,9 +243,8 @@ export const createMlDsa65KeyPair = async (
             `ML-DSA-65 seed must be ${ML_DSA_65_SEED_LENGTH} bytes, got ${seed.length}`
         )
     }
-    const rawPublicKey = await impl.publicKeyFromSeed(seed)
     return {
-        publicKey: bytesToBase64(mlDsa65PublicKeyToDer(rawPublicKey)),
+        publicKey: bytesToBase64(await scheme.publicKeyFromSeed(seed)),
         privateKey: bytesToBase64(seed),
     }
 }
@@ -219,8 +255,8 @@ export const signTransactionHashMlDsa65 = async (
     privateKey: string,
     options?: MlDsaOptions
 ): Promise<string> => {
-    const impl = await implementation(options)
-    const signature = await impl.sign(
+    const scheme = await signatureScheme(ML_DSA_65, options)
+    const signature = await scheme.sign(
         base64ToBytes(txHash),
         decodeSeed(privateKey)
     )
@@ -234,10 +270,12 @@ export const verifySignedTxHashMlDsa65 = async (
     signature: string,
     options?: MlDsaOptions
 ): Promise<boolean> => {
-    const impl = await implementation(options)
-    return impl.verify(
+    const derPublicKey = base64ToBytes(publicKey)
+    publicKeyFromDer(ML_DSA_65, derPublicKey)
+    const scheme = await signatureScheme(ML_DSA_65, options)
+    return scheme.verify(
         base64ToBytes(signature),
         base64ToBytes(txHash),
-        mlDsa65PublicKeyFromDer(base64ToBytes(publicKey))
+        derPublicKey
     )
 }
