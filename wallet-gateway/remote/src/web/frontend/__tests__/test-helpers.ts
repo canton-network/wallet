@@ -165,6 +165,9 @@ export function mockNetworksPageFlow(
         if (method === 'listNetworks') {
             return { networks, configManagedIds: options.configManagedIds }
         }
+        if (method === 'listIdps') {
+            return { idps: [makeIdp()] }
+        }
         if (method === 'listSessions') {
             return { sessions: [] }
         }
@@ -218,6 +221,9 @@ export function mockReviewNetworkFlow(
         if (method === 'getNetwork') {
             return { network }
         }
+        if (method === 'listIdps') {
+            return { idps: [makeIdp()] }
+        }
         if (method === 'getUser') {
             return {
                 userId: 'user-1',
@@ -235,11 +241,24 @@ export function mockReviewNetworkFlow(
 
 export function mockIdpsPageFlow(
     idps: Idp[],
-    options: { isAdmin?: boolean; configManagedIds?: string[] } = {}
+    options: {
+        isAdmin?: boolean
+        configManagedIds?: string[]
+        networks?: Network[]
+    } = {}
 ): void {
-    mockRequest.mockImplementation(async ({ method }) => {
+    const networks = options.networks ?? []
+    mockRequest.mockImplementation(async ({ method, params }) => {
         if (method === 'listIdps') {
             return { idps, configManagedIds: options.configManagedIds }
+        }
+        if (method === 'listNetworks') {
+            return { networks }
+        }
+        if (method === 'getNetwork') {
+            return {
+                network: networks.find((n) => n.id === params.networkId),
+            }
         }
         if (method === 'getUser') {
             return {

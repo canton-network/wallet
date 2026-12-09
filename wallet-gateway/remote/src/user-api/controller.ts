@@ -37,7 +37,11 @@ import {
     type SelfIssuedLoginSession,
     type SigningDrivers,
 } from '@canton-network/core-wallet-services'
-import type { Store, Network } from '@canton-network/core-wallet-store'
+import {
+    referencedIdentityProviderIds,
+    type Network,
+    type Store,
+} from '@canton-network/core-wallet-store'
 import type { Logger } from 'pino'
 
 import type { KernelInfo } from '../config/Config.ts'
@@ -451,25 +455,13 @@ export const userController = ({
                 ledgerApi,
             }
 
-            const referencedIdentityProviderIds = new Set([
-                newNetwork.identityProviderId,
-                ...[
-                    newNetwork.auth,
-                    newNetwork.adminAuth,
-                    newNetwork.serviceAccountAuth,
-                ].flatMap((auth) =>
-                    auth?.method === 'client_credentials' &&
-                    auth.identityProviderId
-                        ? [auth.identityProviderId]
-                        : []
-                ),
-            ])
+            const referencedIdpIds = referencedIdentityProviderIds(newNetwork)
             const configuredIdentityProviderIds = new Set(
                 (await store.listIdps()).map((idp) => idp.id)
             )
-            const missingIdentityProviderId = [
-                ...referencedIdentityProviderIds,
-            ].find((id) => !configuredIdentityProviderIds.has(id))
+            const missingIdentityProviderId = [...referencedIdpIds].find(
+                (id) => !configuredIdentityProviderIds.has(id)
+            )
             if (missingIdentityProviderId) {
                 throw new Error(
                     `Identity provider "${missingIdentityProviderId}" not found`

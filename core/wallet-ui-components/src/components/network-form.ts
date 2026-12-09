@@ -5,13 +5,27 @@ import {
     type Network as StoreNetwork,
     networkSchema,
 } from '@canton-network/core-wallet-store'
-import type { Network as ApiNetwork } from '@canton-network/core-wallet-user-rpc-client'
+import type {
+    Network as ApiNetwork,
+    Idp,
+} from '@canton-network/core-wallet-user-rpc-client'
 import { css, html, nothing } from 'lit'
 import { customElement, property, state } from 'lit/decorators.js'
+import { repeat } from 'lit/directives/repeat.js'
 
+import { chevronDownIcon } from '../icons/index.ts'
 import { BaseElement } from '../internal/base-element.ts'
 import { AuthEditor, type AuthEditorChangeEvent } from './auth-editor.ts'
 import './auth-editor.ts'
+import './delete-confirmation.ts'
+import './info-tip.ts'
+
+/** Docs pages that the info icons of the auth sections link to */
+export interface NetworkFormDocsUrls {
+    auth: string
+    adminAuth: string
+    serviceAccountAuth: string
+}
 
 /**
  * Emitted when the user clicks the Cancel button on the form
@@ -66,6 +80,13 @@ class NetworkForm extends BaseElement {
             clientId: '',
         },
     }
+
+    /** The identity providers the network can reference */
+    @property({ type: Array })
+    accessor idps: Idp[] = []
+
+    @property({ attribute: false })
+    accessor docsUrls!: NetworkFormDocsUrls
 
     @state() private accessor _error = ''
 
@@ -139,51 +160,20 @@ class NetworkForm extends BaseElement {
                 display: inline-flex;
             }
 
+            .field-help {
+                margin: 0;
+                font-size: var(--wg-font-size-xs);
+                color: var(--wg-text-secondary);
+            }
+
             .section-title {
+                display: flex;
+                align-items: center;
+                gap: 0.15rem;
                 margin: var(--wg-space-4) 0 var(--wg-space-2);
                 font-size: var(--wg-font-size-base);
                 font-weight: var(--wg-font-weight-bold);
                 color: var(--wg-text);
-            }
-
-            .delete-section {
-                margin-top: var(--wg-space-8);
-                padding-top: var(--wg-space-6);
-                border-top: 1px solid var(--wg-border);
-            }
-
-            .delete-title {
-                margin: 0 0 var(--wg-space-2);
-                font-size: var(--wg-font-size-base);
-                font-weight: var(--wg-font-weight-bold);
-                color: var(--wg-text);
-            }
-
-            .delete-desc {
-                margin: 0 0 var(--wg-space-4);
-                font-size: var(--wg-font-size-sm);
-                color: var(--wg-text-secondary);
-            }
-
-            .btn-delete {
-                display: inline-flex;
-                align-items: center;
-                gap: var(--wg-space-1);
-                border: 1px solid var(--wg-error);
-                border-radius: var(--wg-radius-full);
-                background: transparent;
-                color: var(--wg-error);
-                font-size: var(--wg-font-size-sm);
-                font-weight: var(--wg-font-weight-semibold);
-                padding: 0.4rem 1rem;
-                cursor: pointer;
-                transition:
-                    background 0.2s ease,
-                    color 0.2s ease;
-            }
-
-            .btn-delete:hover {
-                background: rgba(var(--wg-error-rgb), 0.08);
             }
 
             .form-error {
@@ -257,6 +247,13 @@ class NetworkForm extends BaseElement {
         } as StoreNetwork
     }
 
+    /** The IdP IDs to choose from, keeping the current one even if it is gone */
+    private idpOptions(): string[] {
+        const ids = this.idps.map((idp) => idp.id)
+        const current = this.network.identityProviderId
+        return current && !ids.includes(current) ? [current, ...ids] : ids
+    }
+
     render() {
         const isReview = this.mode === 'review'
 
@@ -271,6 +268,7 @@ class NetworkForm extends BaseElement {
                             class="form-control field-control"
                             type="text"
                             required
+                            ?readonly=${isReview}
                             .value=${this.network.id ?? ''}
                             @change=${(e: Event) => {
                                 this.network.id = (
@@ -279,7 +277,11 @@ class NetworkForm extends BaseElement {
                             }}
                         />
                         <p class="field-help mb-0">
-                            A unique identifier for the network
+                            ${
+                                isReview
+                                    ? "A unique identifier for the network. It can't be changed."
+                                    : 'A unique identifier for the network'
+                            }
                         </p>
                     </div>
 
@@ -340,21 +342,56 @@ class NetworkForm extends BaseElement {
                     </div>
 
                     <div class="field-group d-flex flex-column">
-                        <label class="form-label field-label mb-0">
-                            Identity provider ID
+                        <label
+                            class="form-label field-label mb-0"
+                            for="identity-provider"
+                        >
+                            Identity provider
                             <span class="required">*</span>
                         </label>
-                        <input
-                            class="form-control field-control"
-                            type="text"
-                            required
-                            .value=${this.network.identityProviderId ?? ''}
-                            @change=${(e: Event) => {
-                                this.network.identityProviderId = (
-                                    e.target as HTMLInputElement
-                                ).value
-                            }}
-                        />
+                        <div class="select-wrap">
+                            <select
+                                id="identity-provider"
+                                class="form-select field-control"
+                                required
+                                @change=${(e: Event) => {
+                                    this.network.identityProviderId = (
+                                        e.target as HTMLSelectElement
+                                    ).value
+                                }}
+                            >
+                                <option
+                                    value=""
+                                    disabled
+                                    ?selected=${!this.network.identityProviderId}
+                                >
+                                    Select an identity provider
+                                </option>
+                                ${repeat(
+                                    this.idpOptions(),
+                                    // Keyed, so a re-render doesn't reuse the
+                                    // option the user picked for another IdP
+                                    (id) => id,
+                                    (id) =>
+                                        html`<option
+                                            value=${id}
+                                            .selected=${
+                                                id ===
+                                                this.network.identityProviderId
+                                            }
+                                        >
+                                            ${id}
+                                        </option>`
+                                )}
+                            </select>
+                            <span class="select-chevron"
+                                >${chevronDownIcon}</span
+                            >
+                        </div>
+                        <p class="field-help">
+                            Users log in to this network through this identity
+                            provider.
+                        </p>
                     </div>
 
                     <div class="field-group d-flex flex-column">
@@ -375,7 +412,13 @@ class NetworkForm extends BaseElement {
                         />
                     </div>
 
-                    <h3 class="section-title">Configure user auth</h3>
+                    <h3 class="section-title">
+                        Configure user auth
+                        <wg-info-tip
+                            text="How users log in to this network."
+                            docsUrl=${this.docsUrls.auth}
+                        ></wg-info-tip>
+                    </h3>
                     <auth-editor
                         .auth=${this.network.auth}
                         @auth-change=${(e: AuthEditorChangeEvent) => {
@@ -388,7 +431,13 @@ class NetworkForm extends BaseElement {
                         }}
                     ></auth-editor>
 
-                    <h3 class="section-title">Configure admin auth</h3>
+                    <h3 class="section-title">
+                        Configure admin auth
+                        <wg-info-tip
+                            text="How the Wallet Gateway gets a token for its own tasks, such as syncing parties when a user logs in."
+                            docsUrl=${this.docsUrls.adminAuth}
+                        ></wg-info-tip>
+                    </h3>
                     <auth-editor
                         .auth=${this.network.adminAuth}
                         .optional=${true}
@@ -406,6 +455,10 @@ class NetworkForm extends BaseElement {
 
                     <h3 class="section-title">
                         Configure service account auth
+                        <wg-info-tip
+                            text="The credentials that API keys use to submit transactions. Without them, API keys don't work on this network."
+                            docsUrl=${this.docsUrls.serviceAccountAuth}
+                        ></wg-info-tip>
                     </h3>
                     <auth-editor
                         .auth=${this.network.serviceAccountAuth}
@@ -433,25 +486,18 @@ class NetworkForm extends BaseElement {
                 ${
                     isReview
                         ? html`
-                              <div class="delete-section">
-                                  <h4 class="delete-title">Delete network</h4>
-                                  <p class="delete-desc">
-                                      You will not be able to undo the change
-                                      once you delete this network.
-                                  </p>
-                                  <button
-                                      type="button"
-                                      class="btn-delete"
-                                      @click=${() =>
-                                          this.dispatchEvent(
-                                              new NetworkDeleteEvent(
-                                                  this.network
-                                              )
-                                          )}
-                                  >
-                                      Delete Network
-                                  </button>
-                              </div>
+                              <wg-delete-confirmation
+                                  heading="Delete network"
+                                  description="Deleting this network also deletes the parties and activity history that the Wallet Gateway stores for it, for every user. You can't undo this."
+                                  .confirmValue=${this.network.id}
+                                  buttonLabel="Delete Network"
+                                  @delete-confirm=${(e: Event) => {
+                                      e.stopPropagation()
+                                      this.dispatchEvent(
+                                          new NetworkDeleteEvent(this.network)
+                                      )
+                                  }}
+                              ></wg-delete-confirmation>
 
                               <div class="form-actions">
                                   <button

@@ -184,39 +184,6 @@ export interface paths {
         patch?: never
         trace?: never
     }
-    '/v0/scan-proxy/transfer-command-counter/{party}': {
-        parameters: {
-            query?: never
-            header?: never
-            path?: never
-            cookie?: never
-        }
-        get: operations['lookupTransferCommandCounterByParty']
-        put?: never
-        post?: never
-        delete?: never
-        options?: never
-        head?: never
-        patch?: never
-        trace?: never
-    }
-    '/v0/scan-proxy/transfer-command/status': {
-        parameters: {
-            query?: never
-            header?: never
-            path?: never
-            cookie?: never
-        }
-        /** @description Retrieve the status of all transfer commands of the given sender for the specified nonce. */
-        get: operations['lookupTransferCommandStatus']
-        put?: never
-        post?: never
-        delete?: never
-        options?: never
-        head?: never
-        patch?: never
-        trace?: never
-    }
     '/v0/scan-proxy/holdings/summary': {
         parameters: {
             query?: never
@@ -445,78 +412,6 @@ export interface components {
         /** @description A Daml contract of template `Splice.AmuletRules:TransferPreapproval`. */
         LookupTransferPreapprovalByPartyResponse: {
             transfer_preapproval: components['schemas']['ContractWithState']
-        }
-        /** @description A Daml contract of template `Splice.ExternalPartyAmuletRules:TransferCommandCounter`. */
-        LookupTransferCommandCounterByPartyResponse: {
-            transfer_command_counter: components['schemas']['ContractWithState']
-        }
-        BaseLookupTransferCommandStatusResponse: {
-            /**
-             * @description The status of the transfer command.
-             *     created:
-             *       The transfer command has been created and is waiting for automation to complete it.
-             *     sent:
-             *       The transfer command has been completed and the transfer to the receiver has finished.
-             *     failed:
-             *       The transfer command has failed permanently and nothing has been transferred. Refer to
-             *       failure_reason for details. A new transfer command can be created.
-             */
-            status: string
-        }
-        TransferCommandCreatedResponse: components['schemas']['BaseLookupTransferCommandStatusResponse'] & {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            status: 'created'
-        }
-        TransferCommandSentResponse: components['schemas']['BaseLookupTransferCommandStatusResponse'] & {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            status: 'sent'
-        }
-        TransferCommandFailedResponse: components['schemas']['BaseLookupTransferCommandStatusResponse'] & {
-            /**
-             * @description The reason for the failure of the TransferCommand.
-             *     failed:
-             *       Completing the transfer failed, check the reason for details.
-             *     withdrawn:
-             *       The sender has withdrawn the TransferCommand before it could be completed.
-             *     expired:
-             *       The expiry time on the TransferCommand was reached before it could be completed.
-             * @enum {string}
-             */
-            failure_kind: 'failed' | 'expired' | 'withdrawn'
-            /** @description Human readable description of the failure */
-            reason: string
-        } & {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            status: 'failed'
-        }
-        TransferCommandContractStatus:
-            | components['schemas']['TransferCommandCreatedResponse']
-            | components['schemas']['TransferCommandSentResponse']
-            | components['schemas']['TransferCommandFailedResponse']
-        /**
-         * @description A contract of Daml template `Splice.ExternalPartyAmuletRules:TransferCommand`,
-         *     and its status determined by the latest transactions.
-         */
-        TransferCommandContractWithStatus: {
-            contract: components['schemas']['Contract']
-            status: components['schemas']['TransferCommandContractStatus']
-        }
-        TransferCommandMap: {
-            [
-                key: string
-            ]: components['schemas']['TransferCommandContractWithStatus']
-        }
-        LookupTransferCommandStatusResponse: {
-            transfer_commands_by_contract_id: components['schemas']['TransferCommandMap']
         }
         HoldingsSummaryRequest: {
             /**
@@ -927,55 +822,6 @@ export interface operations {
                     'application/json': components['schemas']['LookupTransferPreapprovalByPartyResponse']
                 }
             }
-            404: components['responses']['404']
-        }
-    }
-    lookupTransferCommandCounterByParty: {
-        parameters: {
-            query?: never
-            header?: never
-            path: {
-                party: string
-            }
-            cookie?: never
-        }
-        requestBody?: never
-        responses: {
-            /** @description ok */
-            200: {
-                headers: {
-                    [name: string]: unknown
-                }
-                content: {
-                    'application/json': components['schemas']['LookupTransferCommandCounterByPartyResponse']
-                }
-            }
-            /** @description No TransferCommandCounter exists for this party. This means the nonce that should be used is 0. */
-            404: components['responses']['404']
-        }
-    }
-    lookupTransferCommandStatus: {
-        parameters: {
-            query: {
-                sender: string
-                nonce: number
-            }
-            header?: never
-            path?: never
-            cookie?: never
-        }
-        requestBody?: never
-        responses: {
-            /** @description ok */
-            200: {
-                headers: {
-                    [name: string]: unknown
-                }
-                content: {
-                    'application/json': components['schemas']['LookupTransferCommandStatusResponse']
-                }
-            }
-            /** @description No TransferCommand exists with this contract id within the last 24h */
             404: components['responses']['404']
         }
     }

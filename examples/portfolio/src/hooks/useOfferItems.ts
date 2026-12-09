@@ -1,13 +1,13 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import type {
-    AllocationView,
-    SettlementInfo,
-    TransferLeg,
-} from '@canton-network/core-token-standard'
 import { TokenStandardService } from '@canton-network/core-token-standard-service'
-import type { PrettyContract } from '@canton-network/core-tx-parser'
+import {
+    pendingTransfersQueryOptions,
+    pendingTransfersV2QueryOptions,
+    useAllocationRequests,
+    useTokenContext,
+} from '@canton-network/core-wallet-ui-components/react/token'
 import type {
     ActionItem,
     AllocationActionItem,
@@ -24,12 +24,8 @@ import { useMemo } from 'react'
 
 import {
     useAllocationInstructionsV2QueryOptions,
-    useAllocationRequestsQueryOptions,
     useAllocationRequestsV2QueryOptions,
-    useAllocationsQueryOptions,
     useAllocationsV2QueryOptions,
-    usePendingTransfersQueryOptions,
-    usePendingTransfersV2QueryOptions,
 } from './query-options.ts'
 import { usePrimaryAccount } from './useAccounts.ts'
 
@@ -42,17 +38,6 @@ export interface OfferItemsResult {
 
 const expiryTime = (item: ActionItem) =>
     item.expiry ? getExpiryTime(item.expiry) : Number.POSITIVE_INFINITY
-
-// Allocation requests and allocations are returned as separate contracts.
-// Use the settlement reference plus transfer leg ID as a stable join key so
-// each request leg can be decorated with any allocations already created.
-function allocationKey(settlement: SettlementInfo, transferLegId: string) {
-    return JSON.stringify([
-        settlement.settlementRef.id,
-        settlement.settlementRef.cid,
-        transferLegId,
-    ])
-}
 
 function compareOfferItemsByExpiry(left: ActionItem, right: ActionItem) {
     const leftExpiry = expiryTime(left)
@@ -69,19 +54,17 @@ function compareOfferItemsByExpiry(left: ActionItem, right: ActionItem) {
 
 export function useOfferItems(): OfferItemsResult {
     const primaryParty = usePrimaryAccount()?.partyId
+    const { client } = useTokenContext()
 
     // Offers combine transfers (v1 and v2), v1 allocation requests, and v2 allocation requests, allocations, and instructions
     const pendingTransfers = useQuery(
-        usePendingTransfersQueryOptions(primaryParty)
+        pendingTransfersQueryOptions({ client, partyId: primaryParty })
     )
     const pendingTransfersV2 = useQuery(
-        usePendingTransfersV2QueryOptions(primaryParty)
+        pendingTransfersV2QueryOptions({ client, partyId: primaryParty })
     )
 
-    const allocationRequests = useQuery(
-        useAllocationRequestsQueryOptions(primaryParty)
-    )
-    const allocations = useQuery(useAllocationsQueryOptions(primaryParty))
+    const v1Allocations = useAllocationRequests(primaryParty)
 
     const allocationRequestsV2 = useQuery(
         useAllocationRequestsV2QueryOptions(primaryParty)
@@ -90,31 +73,6 @@ export function useOfferItems(): OfferItemsResult {
     const allocationInstructionsV2 = useQuery(
         useAllocationInstructionsV2QueryOptions(primaryParty)
     )
-
-    // Group existing allocations by the allocation request leg they fulfill.
-    const groupedAllocations = useMemo(() => {
-        const grouped = new Map<string, PrettyContract<AllocationView>[]>()
-
-        for (const allocationRequest of allocationRequests.data ?? []) {
-            const { settlement, transferLegs } =
-                allocationRequest.interfaceViewValue
-            for (const transferLegId in transferLegs) {
-                const key = allocationKey(settlement, transferLegId)
-                grouped.set(key, [])
-            }
-        }
-
-        for (const allocation of allocations.data ?? []) {
-            const { settlement, transferLegId } =
-                allocation.interfaceViewValue.allocation
-            const key = allocationKey(settlement, transferLegId)
-            if (grouped.has(key)) {
-                grouped.get(key)!.push(allocation)
-            }
-        }
-
-        return grouped
-    }, [allocationRequests.data, allocations.data])
 
     const items = useMemo(() => {
         if (!primaryParty) return []
@@ -201,33 +159,12 @@ export function useOfferItems(): OfferItemsResult {
 
         const allocationCidsShownOnV1Requests = new Set<string>()
 
-        for (const request of allocationRequests.data ?? []) {
+        for (const request of v1Allocations.requests) {
             if (v2RequestCids.has(request.contractId)) continue
 
-            const { settlement, transferLegs } = request.interfaceViewValue
-            const typedTransferLegs = transferLegs as Record<
-                string,
-                TransferLeg
-            >
-            const legsWithAllocations = Object.entries(typedTransferLegs).map(
-                ([transferLegId, transferLeg]) => ({
-                    transferLegId,
-                    transferLeg,
-                    allocations:
-                        groupedAllocations.get(
-                            allocationKey(settlement, transferLegId)
-                        ) ?? [],
-                })
-            )
+            const { settlement, transferLegs } = request
 
-            const relevantLegs = legsWithAllocations.filter(
-                (leg) =>
-                    leg.transferLeg.sender === primaryParty ||
-                    leg.transferLeg.receiver === primaryParty
-            )
-            if (relevantLegs.length === 0) continue
-
-            for (const leg of relevantLegs) {
+            for (const leg of transferLegs) {
                 for (const allocation of leg.allocations) {
                     allocationCidsShownOnV1Requests.add(allocation.contractId)
                 }
@@ -239,7 +176,7 @@ export function useOfferItems(): OfferItemsResult {
                 currentPartyId: primaryParty,
                 expiry: settlement.allocateBefore,
                 settlement,
-                transferLegs: relevantLegs,
+                transferLegs,
             } satisfies AllocationActionItem)
         }
 
@@ -261,19 +198,17 @@ export function useOfferItems(): OfferItemsResult {
     }, [
         pendingTransfers.data,
         pendingTransfersV2.data,
-        allocationRequests.data,
+        v1Allocations.requests,
         allocationInstructionsV2.data,
         allocationRequestsV2.data,
         allocationsV2.data,
-        groupedAllocations,
         primaryParty,
     ])
 
     const queries = [
         pendingTransfers,
         pendingTransfersV2,
-        allocations,
-        allocationRequests,
+        v1Allocations,
         allocationInstructionsV2,
         allocationRequestsV2,
         allocationsV2,

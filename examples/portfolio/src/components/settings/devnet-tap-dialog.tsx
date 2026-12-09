@@ -1,12 +1,15 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import {
+    tapAmountError,
+    useTap,
+} from '@canton-network/core-wallet-ui-components/react/token'
 import { CopyableIdentifier } from '@components/copyable-identifier'
 import { PillButton } from '@components/ui/PillButton'
 import { useConnection } from '@contexts/ConnectionContext'
 import { usePrimaryAccount } from '@hooks/useAccounts'
 import { useWalletSdk } from '@hooks/useWalletSdk'
-import { submitViaProvider } from '@lib/submit'
 import CloseIcon from '@mui/icons-material/Close'
 import {
     Box,
@@ -31,10 +34,10 @@ interface DevNetTapDialogProps {
 const amountValidator = z
     .string()
     .trim()
-    .min(1, 'Amount is required')
-    .refine((value) => {
-        return Number(value) > 0
-    }, 'Amount must be a positive number')
+    .superRefine((value, ctx) => {
+        const message = tapAmountError(value)
+        if (message) ctx.addIssue({ code: 'custom', message })
+    })
 
 const defaultValues = {
     amount: '100',
@@ -44,6 +47,7 @@ export function DevNetTapDialog({ open, onClose }: DevNetTapDialogProps) {
     const sessionToken = useConnection().status?.session?.accessToken
     const primaryParty = usePrimaryAccount()?.partyId
     const { sdk } = useWalletSdk()
+    const tap = useTap(primaryParty)
 
     const form = useForm({
         defaultValues,
@@ -62,10 +66,7 @@ export function DevNetTapDialog({ open, onClose }: DevNetTapDialogProps) {
             }
 
             try {
-                await submitViaProvider(
-                    await sdk.amulet.tap(primaryParty, formData.amount),
-                    primaryParty
-                )
+                await tap.mutateAsync(formData.amount.trim())
                 toast.success('Tap successful')
                 form.reset()
                 onClose()

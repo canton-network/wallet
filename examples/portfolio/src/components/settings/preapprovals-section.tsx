@@ -1,14 +1,17 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { CopyableIdentifier } from '@components/copyable-identifier'
-import { usePrimaryAccount } from '@hooks/useAccounts'
 import {
     formatInstrumentName,
+    PREAPPROVAL_STATUS_LABEL,
+    preapprovalSwitchOn,
     usePreapprovalRows,
-} from '@hooks/usePreapprovalRows'
-import { usePreapprovalStatuses } from '@hooks/usePreapprovalStatuses'
-import { useTogglePreapproval } from '@hooks/useTogglePreapproval'
+    usePreapprovalStatuses,
+    useTogglePreapproval,
+    type PreapprovalRow,
+} from '@canton-network/core-wallet-ui-components/react/token'
+import { CopyableIdentifier } from '@components/copyable-identifier'
+import { usePrimaryAccount } from '@hooks/useAccounts'
 import { useWalletSdk } from '@hooks/useWalletSdk'
 import {
     Alert,
@@ -25,8 +28,7 @@ import {
     TableRow,
     Typography,
 } from '@mui/material'
-
-import type { PreapprovalRow } from '../../types/preapprovals.ts'
+import { toast } from 'sonner'
 
 export function PreapprovalsSection() {
     const primaryParty = usePrimaryAccount()?.partyId
@@ -36,16 +38,23 @@ export function PreapprovalsSection() {
         error: walletSdkError,
         refresh,
     } = useWalletSdk()
-    const rows = usePreapprovalRows()
-    const statusQueries = usePreapprovalStatuses({
-        rows,
-        primaryParty,
-        sdk,
-    })
-    const togglePreapprovalMutation = useTogglePreapproval({
-        primaryParty,
-        sdk,
-    })
+    const { rows } = usePreapprovalRows()
+    const statuses = usePreapprovalStatuses(primaryParty, rows)
+    const togglePreapprovalMutation = useTogglePreapproval(primaryParty)
+
+    const toggle = (row: PreapprovalRow, enabled: boolean) =>
+        togglePreapprovalMutation.mutate(
+            { row, enabled },
+            {
+                onSuccess: () =>
+                    toast.success(
+                        enabled
+                            ? 'Preapproval submitted. Waiting for it to show.'
+                            : 'Preapproval withdrawn. Waiting for it to show.'
+                    ),
+                onError: (error) => toast.error(error.message),
+            }
+        )
 
     return (
         <Box
@@ -114,34 +123,25 @@ export function PreapprovalsSection() {
                     </TableHead>
                     <TableBody>
                         {rows.length > 0 ? (
-                            rows.map((row, index) => {
-                                const statusQuery = statusQueries[index]
-                                const hasError = Boolean(statusQuery?.isError)
-                                const enabled = Boolean(statusQuery?.data)
-                                // A failed status query is "resolved" (we stop
-                                // showing "Checking...") but the ledger state
-                                // is unknown, so never present it as Disabled.
-                                const hasResolvedStatus =
-                                    statusQuery?.data !== undefined || hasError
-                                const isInitialCheck =
-                                    !hasResolvedStatus || isWalletSdkLoading
-                                const isUpdating =
-                                    togglePreapprovalMutation.isPending &&
-                                    togglePreapprovalMutation.variables?.row
-                                        .key === row.key
+                            rows.map((row) => {
+                                const state = statuses.stateOf(row.key)
+                                const hasError = state.state === 'error'
+                                const sharedContract =
+                                    state.state === 'enabled' &&
+                                    state.coversOtherInstruments
+                                const enabled = preapprovalSwitchOn(state)
                                 const disabled =
                                     !primaryParty ||
                                     !sdk ||
-                                    !hasResolvedStatus ||
-                                    hasError ||
+                                    isWalletSdkLoading ||
+                                    (state.state !== 'enabled' &&
+                                        state.state !== 'disabled') ||
                                     togglePreapprovalMutation.isPending
-                                const statusLabel = isUpdating
-                                    ? 'Updating...'
-                                    : isInitialCheck
-                                      ? 'Checking...'
-                                      : enabled
-                                        ? 'Enabled'
-                                        : 'Disabled'
+                                const statusLabel = hasError
+                                    ? ''
+                                    : isWalletSdkLoading
+                                      ? PREAPPROVAL_STATUS_LABEL.checking
+                                      : PREAPPROVAL_STATUS_LABEL[state.state]
 
                                 return (
                                     <TableRow
@@ -198,29 +198,53 @@ export function PreapprovalsSection() {
                                                     <Button
                                                         color="inherit"
                                                         size="small"
-                                                        onClick={() =>
-                                                            statusQuery?.refetch()
+                                                        onClick={
+                                                            statuses.refetch
                                                         }
                                                     >
                                                         Retry
                                                     </Button>
                                                 </Box>
+                                            ) : sharedContract ? (
+                                                <Typography variant="body2">
+                                                    Covers other assets of this
+                                                    registry
+                                                </Typography>
                                             ) : (
-                                                <PreapprovalSwitch
-                                                    checked={enabled}
-                                                    disabled={disabled}
-                                                    label={statusLabel}
-                                                    row={row}
-                                                    onToggle={(nextEnabled) =>
-                                                        togglePreapprovalMutation.mutate(
-                                                            {
+                                                <Box
+                                                    sx={{
+                                                        display: 'flex',
+                                                        alignItems: 'center',
+                                                        gap: 1,
+                                                    }}
+                                                >
+                                                    <PreapprovalSwitch
+                                                        checked={enabled}
+                                                        disabled={disabled}
+                                                        label={statusLabel}
+                                                        row={row}
+                                                        onToggle={(
+                                                            nextEnabled
+                                                        ) =>
+                                                            toggle(
                                                                 row,
-                                                                enabled:
-                                                                    nextEnabled,
+                                                                nextEnabled
+                                                            )
+                                                        }
+                                                    />
+                                                    {state.state ===
+                                                        'not-visible' && (
+                                                        <Button
+                                                            color="inherit"
+                                                            size="small"
+                                                            onClick={
+                                                                statuses.refetch
                                                             }
-                                                        )
-                                                    }
-                                                />
+                                                        >
+                                                            Retry
+                                                        </Button>
+                                                    )}
+                                                </Box>
                                             )}
                                         </BodyCell>
                                     </TableRow>

@@ -39,7 +39,7 @@ export const Pending: Story = {
     play: async ({ args, canvasElement, userEvent }) => {
         await expect(
             await findByShadowRole(canvasElement, 'heading', {
-                name: 'Message Details',
+                name: 'Message details',
             })
         ).toBeInTheDocument()
         await expect(
@@ -92,7 +92,7 @@ export const Pending: Story = {
 export const Minimal: Story = {
     play: async ({ canvasElement }) => {
         await findByShadowRole(canvasElement, 'heading', {
-            name: 'Message Details',
+            name: 'Message details',
         })
         // The optional rows and the back link are only shown when set
         await expect(

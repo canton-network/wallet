@@ -29,6 +29,7 @@ import { registerFirstRunOnboarding, registerOpenUiHandler } from './open-ui.ts'
 import { createPagePresence } from './page-presence.ts'
 import { currentSessionCheck } from './session-check.ts'
 import { createSiteApprovals } from './site-approval.ts'
+import { createAmuletStore } from './store/amulet.ts'
 import { createApprovedSiteStore } from './store/approved-sites.ts'
 import {
     createSigningStore,
@@ -37,8 +38,10 @@ import {
 } from './store/index.ts'
 import { createRegistryStore } from './store/registries.ts'
 import { createTabIcons } from './tab-icon.ts'
-import { createTokenSdk } from './token/sdk.ts'
+import { fetchHistoryPage } from './token/history.ts'
+import { createAmuletSdk, createTokenSdk } from './token/sdk.ts'
 import { createTokenService } from './token/service.ts'
+import { utilityPreapprovals } from './token/utility-preapprovals.ts'
 import { registerTrustedService } from './trusted-service.ts'
 import { createTxApprovals } from './tx-approval.ts'
 import { createUnlockRequests } from './unlock-request.ts'
@@ -136,10 +139,15 @@ export function startBackground({
         requireUnlocked(
             vault,
             createTokenService({
-                getStore,
+                getStore: () => walletStore.get(),
                 authContext,
                 registries: createRegistryStore(vault),
                 createSdk: createTokenSdk,
+                submitter: transactionSubmitter(deps),
+                fetchHistoryPage,
+                amuletSettings: createAmuletStore(vault),
+                createAmuletSdk,
+                utilityPreapprovals,
             })
         )
     )

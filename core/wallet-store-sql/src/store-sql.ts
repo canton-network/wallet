@@ -35,6 +35,7 @@ import type {
 import {
     assertUniqueSelfIssuedAudience,
     hashAccessToken,
+    referencedIdentityProviderIds,
     resolveSelfIssuedNetworkByAudiences,
     sessionExpiry,
 } from '@canton-network/core-wallet-store'
@@ -727,7 +728,7 @@ export class StoreSql implements BaseStore, AuthAware<StoreSql> {
 
     async removeIdp(idpId: string): Promise<void> {
         const networks = await this.listNetworks()
-        if (networks.some((n) => n.identityProviderId === idpId)) {
+        if (networks.some((n) => referencedIdentityProviderIds(n).has(idpId))) {
             throw new Error(
                 `Cannot delete IDP ${idpId} as it is in use by existing networks`
             )
