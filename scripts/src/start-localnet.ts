@@ -20,6 +20,9 @@ const CANTON_MAX_COMMANDS_IN_FLIGHT = 256
 
 const SCAN_CACHED_BY_PARTY_TTL = '1s'
 
+const TRAFFIC_PURCHASE_TEST_PAYMASTER =
+    'traffic_paymaster::1220313650fcfa8a3df4a1d087681311409972377d327af18281c371bc5c5e27c00c'
+
 function ensureComposeOverride() {
     fs.mkdirSync(path.dirname(GENERATED_COMPOSE_OVERRIDE), { recursive: true })
     fs.writeFileSync(
@@ -39,11 +42,24 @@ function ensureComposeOverride() {
             // enforce-cost-on-submissions = true would charge every submission
             // (including the ones LocalNet's own validator makes to onboard
             // itself, which have no account to charge) against a traffic account.
+            //
+            // top-up = daml-credit makes the participant's built-in TEA credit
+            // accounts from TrafficCreditReporter_PublishCredit exercises, but
+            // only for the paymasters listed here. This one is the fixed-key
+            // external party the traffic-purchase integration test uses
+            // (sdk/wallet-sdk/src/wallet/namespace/traffic/test-support/
+            // traffic-paymaster-identity.ts); keep the two in sync.
             '      ADDITIONAL_CONFIG_TRAFFIC_ENFORCEMENT: |-',
             '        canton.participants.app-user.traffic-enforcement {',
             '          enabled = true',
             '          enforce-cost-on-submissions = false',
-            '          traffic-enforcement-server { type = internal }',
+            '          traffic-enforcement-server {',
+            '            type = internal',
+            '            top-up {',
+            '              type = daml-credit',
+            `              paymasters = ["${TRAFFIC_PURCHASE_TEST_PAYMASTER}"]`,
+            '            }',
+            '          }',
             '        }',
             '  splice:',
             '    environment:',

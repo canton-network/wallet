@@ -11,9 +11,15 @@ import { describe, expect, it } from 'vitest'
 
 import { localNetStaticConfig } from '../../../config.ts'
 import { SDK } from '../../sdk.ts'
+import type { TrafficAccountNamespace } from './namespace.ts'
 import { localNetAuth } from './test-support/localnet-auth.ts'
 import { TrafficPaymasterApi } from './test-support/traffic-paymaster-api.ts'
-import { TrafficScan } from './test-support/traffic-scan.ts'
+import {
+    trafficPaymasterKeys,
+    trafficPaymasterPartyHint,
+    trafficPaymasterPartyId,
+} from './test-support/traffic-paymaster-identity.ts'
+import type { TrafficAccount } from './types.ts'
 
 /**
  * The full round trip a wallet provider sets `traffic` up for, against a real
@@ -25,15 +31,14 @@ import { TrafficScan } from './test-support/traffic-scan.ts'
  *  1. `traffic.setup` converges a paymaster onto selling traffic for Amulet.
  *  2. `traffic.purchaseTraffic` buys traffic for a user account, paid for by an
  *     external party signing for itself.
- *  3. A `TrafficScan` -- standing in for the participant TEA -- notices the
- *     `TrafficCreditReporter_PublishCredit` exercise the purchase makes on the
- *     participant's own update stream and applies it to the account with
- *     `topUpTraffic`.
- *  4. `traffic.getTraffic` reads the balance back, independently of what the
- *     scan reported, to confirm it is the participant's own account that moved.
+ *  3. The participant's built-in TEA picks up the
+ *     `TrafficCreditReporter_PublishCredit` exercise the purchase makes and
+ *     credits the account itself -- it trusts this paymaster because
+ *     `start-localnet` lists it under `top-up.paymasters`.
+ *  4. `traffic.getTraffic` reads the balance back to confirm the credit landed.
  */
 describe('traffic.setup and traffic.purchaseTraffic on LocalNet', () => {
-    it('buys traffic for a user account, and the scan tops the balance up', async () => {
+    it('buys traffic for a user account, and the participant credits it', async () => {
         const auth = localNetAuth(localNetStaticConfig.LOCALNET_USER_ID)
 
         const admin = await SDK.create({
@@ -93,12 +98,17 @@ describe('traffic.setup and traffic.purchaseTraffic on LocalNet', () => {
         const suffix = randomUUID().slice(0, 8)
         const bytesPerAmulet = '1048576' // a mebibyte of traffic per Amulet
 
-        // 1. Set a paymaster up to sell traffic for Amulet. A paymaster is a
-        // participant-hosted party, so its setup is submitted directly rather
-        // than through the interactive-submission flow an external party needs.
-        const paymaster = await admin.party.internal.allocate({
-            partyHint: `traffic_paymaster_${suffix}`,
-        })
+        // 1. Set a paymaster up to sell traffic for Amulet. It is an external
+        // party with a fixed key, so its id is the one start-localnet told the
+        // participant's TEA to trust. Allocation and setup both converge, so
+        // reruns against the same LocalNet reuse it.
+        const { partyId: paymaster } = await admin.party.external
+            .create(trafficPaymasterKeys.publicKey, {
+                partyHint: trafficPaymasterPartyHint,
+            })
+            .sign(trafficPaymasterKeys.privateKey)
+            .execute()
+        expect(paymaster).toBe(trafficPaymasterPartyId)
 
         const setup = await admin.traffic.setup({
             paymaster,
@@ -106,11 +116,14 @@ describe('traffic.setup and traffic.purchaseTraffic on LocalNet', () => {
                 { instrumentId: amulet, conversionRate: bytesPerAmulet },
             ],
         })
-        if (setup.commands.length > 0) {
-            await admin.ledger.internal.submit({
-                commands: setup.commands,
-                actAs: [paymaster],
-            })
+        // Interactive submission prepares one command per transaction, so
+        // the plan goes in command by command. Its commands are independent,
+        // and setup converges, so a run cut short is finished by the next.
+        for (const command of setup.commands) {
+            await admin.ledger
+                .prepare({ partyId: paymaster, commands: command })
+                .sign(trafficPaymasterKeys.privateKey)
+                .execute({ partyId: paymaster })
         }
 
         // The paymaster's own off-ledger API, which is how the buyer finds the
@@ -125,15 +138,17 @@ describe('traffic.setup and traffic.purchaseTraffic on LocalNet', () => {
 
         // Amulet refuses to settle a direct transfer to a party that has not
         // pre-approved one, so the paymaster needs one before it can be paid.
-        const preapprovalCommand =
-            await admin.amulet.preapproval.command.create({
-                parties: { receiver: paymaster },
-            })
-        await admin.ledger.internal.submit({
-            commands: [preapprovalCommand],
-            actAs: [paymaster],
-        })
-        await admin.amulet.preapproval.fetchStatus(paymaster)
+        if (!(await admin.amulet.preapproval.fetchQuick(paymaster))) {
+            const preapprovalCommand =
+                await admin.amulet.preapproval.command.create({
+                    parties: { receiver: paymaster },
+                })
+            await admin.ledger
+                .prepare({ partyId: paymaster, commands: preapprovalCommand })
+                .sign(trafficPaymasterKeys.privateKey)
+                .execute({ partyId: paymaster })
+            await admin.amulet.preapproval.fetchStatus(paymaster)
+        }
 
         // The buyer: an external party, since a purchase's execute step needs
         // partySignatures -- a locally hosted party has no key of its own to
@@ -159,14 +174,11 @@ describe('traffic.setup and traffic.purchaseTraffic on LocalNet', () => {
             .sign(buyerKeys.privateKey)
             .execute({ partyId: buyer.partyId })
 
-        // 3. The scan: started before the purchase, so it is following the
-        // stream by the time the purchase's transaction commits.
-        const scan = await TrafficScan.start({
-            ledgerApiUrl: localNetStaticConfig.LOCALNET_APP_USER_LEDGER_URL,
-            auth,
-            traffic: admin.traffic,
-            parties: [paymaster, buyer.partyId],
-        })
+        // The buyer's own submissions so far are debited from its account, so
+        // the credit is measured against where it stood before the purchase.
+        const { balance: balanceBefore } = await admin.traffic.getTraffic(
+            buyer.partyId
+        )
 
         try {
             // 2. Buy two mebibytes of traffic for the buyer's own account, paid
@@ -195,24 +207,49 @@ describe('traffic.setup and traffic.purchaseTraffic on LocalNet', () => {
                 .sign(buyerKeys.privateKey)
                 .execute({ partyId: buyer.partyId })
 
-            // 3. Wait for the scan to have applied the credit...
-            const credit = await scan.waitForCredit(buyer.partyId)
-            expect(credit.balanceDelta).toBe(2_097_152)
-
-            // 4. ...and confirm it against the participant's own account,
-            // independently of what the scan reported.
-            await expect(
-                admin.traffic.getTraffic(buyer.partyId)
-            ).resolves.toEqual({
-                accountId: buyer.partyId,
-                balance: credit.balance,
-            })
+            // 3./4. The participant's TEA credits the account asynchronously.
+            // The purchase's own submission is debited from the same account,
+            // so the net move is the credit less that cost: positive, and at
+            // most what was bought.
+            const credited = await waitForCredit(
+                admin.traffic,
+                buyer.partyId,
+                balanceBefore
+            )
+            expect(credited.accountId).toBe(buyer.partyId)
+            const netDelta = credited.balance - balanceBefore
+            expect(netDelta).toBeGreaterThan(0)
+            expect(netDelta).toBeLessThanOrEqual(Number(trafficAmount))
         } finally {
-            await scan.stop()
             await paymasterApi.stop()
         }
     })
 })
+
+/**
+ * Polls until the account's balance rises above `balanceBefore`. A purchase
+ * only ever lowers it through debits, so a rise is the TEA's credit landing.
+ */
+async function waitForCredit(
+    traffic: TrafficAccountNamespace,
+    accountId: string,
+    balanceBefore: number,
+    timeoutMs = 60_000
+): Promise<TrafficAccount> {
+    const deadline = Date.now() + timeoutMs
+    for (;;) {
+        const account = await traffic.getTraffic(accountId)
+        if (account.balance > balanceBefore) return account
+        if (Date.now() >= deadline) {
+            throw new Error(
+                `Traffic account ${accountId} was not credited within ${timeoutMs}ms ` +
+                    `(balance ${account.balance}, was ${balanceBefore}). Is LocalNet ` +
+                    `running with the top-up config scripts/src/start-localnet.ts adds?`
+            )
+        }
+        await new Promise((resolve) => setTimeout(resolve, 500))
+    }
+}
 
 /**
  * `damljs/traffic-purchase-models/.daml/dist/traffic-purchase-models-1.0.0.dar`,
