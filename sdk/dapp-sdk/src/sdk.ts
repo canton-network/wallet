@@ -53,6 +53,7 @@ import {
 import { requestAnnouncedProviders } from './announce-discovery.ts'
 import { CANTON_LOGO_PNG } from './assets.ts'
 import { DappClient, type DappLedgerApiCallParams } from './client.ts'
+import { toWalletPickerError } from './connection-error.ts'
 import defaultGatewayList from './gateways.json'
 import * as storage from './storage.ts'
 import { clearAllLocalState } from './util.ts'
@@ -267,46 +268,6 @@ export class DappSDK {
         } catch {
             // best-effort
         }
-    }
-
-    private getHttpStatusCode(error: unknown): number | undefined {
-        const asNumber = (value: unknown): number | undefined =>
-            typeof value === 'number' ? value : undefined
-
-        if (typeof error !== 'object' || error === null) return undefined
-
-        const obj = error as Record<string, unknown>
-        const response = obj.response as Record<string, unknown> | undefined
-        const cause = obj.cause as Record<string, unknown> | undefined
-
-        return (
-            asNumber(obj.status) ??
-            asNumber(obj.statusCode) ??
-            asNumber(response?.status) ??
-            asNumber(cause?.status) ??
-            asNumber(cause?.statusCode)
-        )
-    }
-
-    private formatConnectionErrorMessage(error: unknown): string {
-        const fallbackMessage = 'Failed to connect wallet'
-        const baseMessage =
-            error instanceof Error && error.message.trim().length > 0
-                ? error.message
-                : fallbackMessage
-
-        const statusCode = this.getHttpStatusCode(error)
-        if (!statusCode) return baseMessage
-
-        const lowerMessage = baseMessage.toLowerCase()
-        if (
-            lowerMessage.includes(`http ${statusCode}`) ||
-            lowerMessage.includes(`status ${statusCode}`)
-        ) {
-            return baseMessage
-        }
-
-        return `${baseMessage} (HTTP ${statusCode})`
     }
 
     /**
@@ -623,8 +584,13 @@ export class DappSDK {
                     cleanup()
                     resolve(s.connection)
                 } catch (error) {
-                    const message = this.formatConnectionErrorMessage(error)
-                    notifyWalletPickerError(message)
+                    notifyWalletPickerError(
+                        toWalletPickerError(
+                            error,
+                            picked,
+                            window.location.origin
+                        )
+                    )
 
                     this.dropConnection()
 

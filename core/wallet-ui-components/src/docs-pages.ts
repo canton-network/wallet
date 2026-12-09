@@ -6,6 +6,7 @@
  * headings it links to. See docs/README.md.
  */
 export const DOCS_PAGES = {
+    'docs/dapp-sdk/wallet-providers/remote-wallet.mdx': [],
     'docs/wallet-gateway/automation/service-account-automations.mdx': [],
     'docs/wallet-gateway/operate/configure.mdx': ['administration-page'],
     'docs/wallet-gateway/operate/networks-and-identity.mdx': [
@@ -19,6 +20,7 @@ export const DOCS_PAGES = {
     'docs/wallet-gateway/operate/self-issued-authentication.mdx': [
         'wallet-gateway-ui',
     ],
+    'docs/wallet-gateway/operate/troubleshooting.mdx': ['dapp-blocked-by-cors'],
     'docs/wallet-gateway/operate/signing-providers.mdx': [
         'internal',
         'participant',

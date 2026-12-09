@@ -4,6 +4,7 @@
 import type {
     BrowserPlatform,
     WalletPickerEntry,
+    WalletPickerError,
     WalletPickerSuggestedEntry,
 } from '@canton-network/core-types'
 import { css } from 'lit'
@@ -15,6 +16,17 @@ export type {
     WalletPickerEntry,
     WalletPickerResult,
 } from '@canton-network/core-types'
+
+/** What the opener tells the picker about the connection to the wallet the user picked */
+export type WalletPickerConnectStatus =
+    | {
+          messageType: 'SPLICE_WALLET_PICKER_CONNECT_STATUS'
+          status: 'connected'
+      }
+    | ({
+          messageType: 'SPLICE_WALLET_PICKER_CONNECT_STATUS'
+          status: 'error'
+      } & WalletPickerError)
 
 /** A remote gateway the user added by URL, as opposed to one from discovery */
 type CustomGatewayEntry = WalletPickerEntry & { url: string }
@@ -515,6 +527,11 @@ const SUBSTITUTABLE_CSS = cssToString([
             color: var(--wg-error);
         }
 
+        .error-docs-link {
+            font-size: 14px;
+            color: var(--wg-accent);
+        }
+
         .btn-row {
             display: flex;
             gap: 8px;
@@ -600,7 +617,7 @@ export class WalletPicker extends HTMLElement {
     private editingRpcUrl: string | null = null
     private state: 'list' | 'connecting' | 'connected' | 'error' = 'list'
     private selectedEntry: WalletPickerEntry | null = null
-    private errorMessage = ''
+    private error: WalletPickerError | null = null
 
     private wcUri: string | null = null
     private wcQrDataUrl: string | null = null
@@ -608,20 +625,13 @@ export class WalletPicker extends HTMLElement {
     private readonly onOpenerStatusMessage = (event: MessageEvent): void => {
         if (event.origin !== window.location.origin) return
 
-        const data = event.data
+        const data = event.data as WalletPickerConnectStatus | undefined
         if (data?.messageType !== 'SPLICE_WALLET_PICKER_CONNECT_STATUS') return
 
         if (data.status === 'connected') {
             this.setConnected()
-            return
-        }
-
-        if (data.status === 'error') {
-            const message =
-                typeof data.message === 'string' && data.message.length > 0
-                    ? data.message
-                    : 'Failed to connect wallet'
-            this.setError(message)
+        } else {
+            this.setError(data)
         }
     }
 
@@ -826,15 +836,15 @@ export class WalletPicker extends HTMLElement {
         }, 1200)
     }
 
-    public setError(message: string): void {
-        this.errorMessage = message
+    public setError(error: WalletPickerError): void {
+        this.error = error
         this.state = 'error'
         this.render()
     }
 
     private goBackToList(): void {
         this.selectedEntry = null
-        this.errorMessage = ''
+        this.error = null
         this.state = 'list'
         this.render()
     }
@@ -1365,8 +1375,21 @@ export class WalletPicker extends HTMLElement {
 
         view.appendChild(this.el('h3', 'Failed to connect'))
         view.appendChild(
-            this.el('p', this.errorMessage || 'An unexpected error occurred')
+            this.el('p', this.error?.message || 'An unexpected error occurred')
         )
+        if (this.error?.hint) {
+            view.appendChild(this.el('p', this.error.hint))
+        }
+        if (this.error?.docsUrl) {
+            view.appendChild(
+                this.el('a', 'Troubleshooting', {
+                    class: 'error-docs-link',
+                    href: this.error.docsUrl,
+                    target: '_blank',
+                    rel: 'noopener',
+                })
+            )
+        }
 
         const btnRow = this.el('div', '', { class: 'btn-row' })
         const retryBtn = this.el('button', 'Try Again', {

@@ -171,13 +171,19 @@ describe('windows/wallet-picker', () => {
 
     it('notifyWalletPickerError posts error status', () => {
         const { mockWin } = startPick()
-        notifyWalletPickerError('Something went wrong')
+        notifyWalletPickerError({
+            message: 'Something went wrong',
+            hint: 'Try again',
+            docsUrl: 'https://docs.example/help',
+        })
 
         expect(mockWin.postMessage).toHaveBeenCalledWith(
             {
                 messageType: 'SPLICE_WALLET_PICKER_CONNECT_STATUS',
                 status: 'error',
                 message: 'Something went wrong',
+                hint: 'Try again',
+                docsUrl: 'https://docs.example/help',
             },
             window.location.origin
         )
