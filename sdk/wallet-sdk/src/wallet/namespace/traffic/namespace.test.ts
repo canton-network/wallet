@@ -1,10 +1,16 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import { TokenStandardService } from '@canton-network/core-token-standard-service'
 import { describe, it, vi, beforeEach, expect } from 'vitest'
 
 import * as mock from '../../__tests__/mocks.ts'
-import { TrafficAccountNamespace } from './namespace.ts'
+import { ParsedURL } from '../utils/url.ts'
+import {
+    TrafficAccountNamespace,
+    type TrafficPurchaseContext,
+} from './namespace.ts'
+import type { PurchaseTrafficParams } from './types.ts'
 
 /**
  * Simple test inserted only to get some coverage for the traffic namespace.
@@ -13,9 +19,23 @@ import { TrafficAccountNamespace } from './namespace.ts'
 describe('TrafficAccountNamespace', () => {
     let namespace: TrafficAccountNamespace
 
+    const emptyTokenStandardService = () =>
+        new TokenStandardService(
+            mock.ctx.ledgerProvider,
+            {
+                getAccessToken: vi.fn().mockResolvedValue('test-token'),
+                getAuthContext: vi.fn().mockResolvedValue(''),
+            },
+            false
+        )
+
     beforeEach(() => {
         vi.clearAllMocks()
-        namespace = new TrafficAccountNamespace(mock.ctx)
+        namespace = new TrafficAccountNamespace({
+            ...mock.ctx,
+            tokenStandardService: emptyTokenStandardService(),
+            registryUrls: [],
+        })
     })
 
     describe('getTraffic', () => {
@@ -66,11 +86,10 @@ describe('TrafficAccountNamespace', () => {
         })
 
         it('generates a deduplicationId when none is provided', async () => {
+            const generated = '00000000-0000--0000-0000-000000000004'
             const randomUUID = vi
                 .spyOn(crypto, 'randomUUID')
-                .mockReturnValue(
-                    'generated-uuid' as `${string}-${string}-${string}-${string}-${string}`
-                )
+                .mockReturnValue(generated)
             mock.ledgerProvider.request.mockResolvedValueOnce({ response: {} })
 
             await namespace.topUpTraffic({
@@ -83,7 +102,7 @@ describe('TrafficAccountNamespace', () => {
                 expect.objectContaining({
                     params: expect.objectContaining({
                         body: expect.objectContaining({
-                            deduplicationId: 'generated-uuid',
+                            deduplicationId: generated,
                         }),
                     }),
                 })
@@ -91,17 +110,115 @@ describe('TrafficAccountNamespace', () => {
         })
     })
 
-    describe('unimplemented operations', () => {
-        it('purchaseTraffic throws an unsupported error', async () => {
-            await namespace.purchaseTraffic()
+    describe('purchaseTraffic', () => {
+        // A registry stub that answers just enough for the purchase path: it
+        // lists one asset, hands back a holding to spend, and settles the
+        // payment as a one-step transfer.
+        const purchaseCtx = (): TrafficPurchaseContext => {
+            const tokenStandardService = {
+                registriesToAssets: vi.fn().mockResolvedValue([
+                    {
+                        id: 'Amulet',
+                        admin: 'dso::1',
+                        registryUrl: 'http://example.com',
+                    },
+                ]),
+                core: {
+                    getInputHoldingsCids: vi
+                        .fn()
+                        .mockResolvedValue(['holding-1']),
+                },
+                transfer: {
+                    fetchTransferFactoryChoiceContext: vi
+                        .fn()
+                        .mockResolvedValue({
+                            factoryId: 'factory-1',
+                            transferKind: 'transfer',
+                            choiceContext: {
+                                choiceContextData: { values: { k: 'v' } },
+                                disclosedContracts: [],
+                            },
+                        }),
+                },
+            } as unknown as TokenStandardService
+            return {
+                ...mock.ctx,
+                tokenStandardService,
+                registryUrls: [new ParsedURL(mock.ctx, 'http://example.com')],
+            }
+        }
 
-            expect(mock.ctx.error.throw).toHaveBeenCalledWith({
-                message: 'traffic.purchaseTraffic is not implemented yet',
-                type: 'SDKOperationUnsupported',
-            })
+        // Without trafficAmount/conversionRate, i.e. "spend the holdings in full".
+        const spendAllParams: PurchaseTrafficParams = {
+            purchaser: 'buyer::1',
+            trafficPurchaserCid: 'tp-cid',
+            conversionRateCid: 'cr-cid',
+            paymasterReceiver: 'pm::1',
+            instrumentId: 'Amulet',
+            registryUrl: 'http://example.com',
+            targetAccount: 'buyer::1',
+        }
+
+        const params: PurchaseTrafficParams = {
+            ...spendAllParams,
+            trafficAmount: '1048576',
+            conversionRate: '1048576',
+        }
+
+        it('builds the PurchaseCredits exercise command', async () => {
+            const extended = new TrafficAccountNamespace(purchaseCtx())
+
+            const [command, disclosed] = await extended.purchaseTraffic(params)
+
+            expect(command.ExerciseCommand.choice).toBe(
+                'TrafficPurchaser_PurchaseCredits'
+            )
+            expect(command.ExerciseCommand.contractId).toBe('tp-cid')
+            expect(command.ExerciseCommand.choiceArgument).toEqual(
+                expect.objectContaining({
+                    purchaser: 'buyer::1',
+                    requestedTrafficAmount: '1048576',
+                    transferFactoryCid: 'factory-1',
+                })
+            )
+            expect(Array.isArray(disclosed)).toBe(true)
         })
 
-        it('setup throws an unsupported error', async () => {
+        it('spends the offered holdings in full when no trafficAmount is given', async () => {
+            // No trafficAmount means the model spends the holdings whole, so the
+            // namespace reads them for their amounts via the token-standard
+            // service rather than pricing a figure.
+            vi.spyOn(TokenStandardService, 'isHoldingLocked').mockReturnValue(
+                false
+            )
+            const ctx = purchaseCtx()
+            ctx.tokenStandardService.listContractsByInterface = vi
+                .fn()
+                .mockResolvedValue([
+                    {
+                        contractId: 'holding-1',
+                        interfaceViewValue: {
+                            amount: '5',
+                            instrumentId: { id: 'Amulet', admin: 'dso::1' },
+                        },
+                    },
+                ])
+
+            const extended = new TrafficAccountNamespace(ctx)
+
+            const [command] = await extended.purchaseTraffic(spendAllParams)
+
+            expect(command.ExerciseCommand.choiceArgument).toEqual(
+                expect.objectContaining({
+                    // null tells the choice to spend the holdings in full.
+                    requestedTrafficAmount: null,
+                })
+            )
+        })
+    })
+
+    describe('setup', () => {
+        it('throws an unsupported error', async () => {
             await namespace.setup()
 
             expect(mock.ctx.error.throw).toHaveBeenCalledWith({
