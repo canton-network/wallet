@@ -1,6 +1,6 @@
 {
     "name": "@canton-network/core-signing-blockdaemon",
-    "version": "1.20.0",
+    "version": "1.21.0",
     "description": "Wallet Gateway signing driver for Blockdaemon",
     "homepage": "https://github.com/canton-network/wallet/tree/main/core/signing-blockdaemon#readme",
     "bugs": {

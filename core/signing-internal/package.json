@@ -1,6 +1,6 @@
 {
     "name": "@canton-network/core-signing-internal",
-    "version": "2.6.0",
+    "version": "2.7.0",
     "description": "Wallet Gateway driver for offline Ed25519 keypairs",
     "homepage": "https://github.com/canton-network/wallet/tree/main/core/signing-internal#readme",
     "bugs": {

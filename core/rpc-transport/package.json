@@ -1,6 +1,6 @@
 {
     "name": "@canton-network/core-rpc-transport",
-    "version": "1.20.0",
+    "version": "1.21.0",
     "description": "RPC transport implementations",
     "homepage": "https://github.com/canton-network/wallet/tree/main/core/rpc-transport#readme",
     "bugs": {

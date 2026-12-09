@@ -1,6 +1,6 @@
 {
     "name": "@canton-network/core-splice-codegen",
-    "version": "1.10.0",
+    "version": "2.0.0",
     "description": "daml codegen js for default packages",
     "homepage": "https://github.com/canton-network/wallet/tree/main/core/splice-codegen#readme",
     "bugs": {

@@ -1,6 +1,6 @@
 {
     "name": "@canton-network/core-splice-provider",
-    "version": "1.20.0",
+    "version": "1.21.0",
     "description": "A JavaScript Splice Provider API (EIP-1193 compliant).",
     "homepage": "https://github.com/canton-network/wallet/tree/main/core/splice-provider#readme",
     "bugs": {

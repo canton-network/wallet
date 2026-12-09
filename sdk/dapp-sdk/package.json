@@ -1,6 +1,6 @@
 {
     "name": "@canton-network/dapp-sdk",
-    "version": "1.10.0",
+    "version": "1.11.0",
     "description": "Browser SDK for dApp development on the Canton Network",
     "homepage": "https://github.com/canton-network/wallet/tree/main/sdk/dapp-sdk#readme",
     "bugs": {
