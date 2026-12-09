@@ -15,6 +15,7 @@ export { default as buildController, type Methods } from './rpc-gen/index.ts'
 export type * from './rpc-gen/typings.ts'
 export type * from './SigningDriverStore.ts'
 export * from './config/schema.ts'
+export * from './signing-scheme.ts'
 
 export const CC_COIN_TYPE = 6767
 
