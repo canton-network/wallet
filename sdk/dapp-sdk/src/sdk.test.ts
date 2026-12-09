@@ -1,7 +1,11 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { errorCodes, JsonRpcError } from '@canton-network/core-rpc-errors'
+import {
+    errorCodes,
+    JsonRpcError,
+    rpcErrors,
+} from '@canton-network/core-rpc-errors'
 import type {
     EventListener,
     Provider,
@@ -525,7 +529,7 @@ describe('DappSDK', () => {
             ])
         })
 
-        it('retries after a connection failure and appends HTTP status details', async () => {
+        it('retries after a connection failure and tells the user how to fix it', async () => {
             const provider = makeMockProvider()
             let connectCalls = 0
             const defaultProvider = makeMockProvider()
@@ -533,8 +537,9 @@ describe('DappSDK', () => {
                 if (args.method === 'connect') {
                     connectCalls += 1
                     if (connectCalls === 1) {
-                        throw Object.assign(new Error('Gateway unavailable'), {
-                            status: 503,
+                        throw rpcErrors.resourceUnavailable({
+                            message: 'Service Unavailable',
+                            data: { status: 503, body: '' },
                         })
                     }
                 }
@@ -553,15 +558,17 @@ describe('DappSDK', () => {
                     providerId: 'remote:test',
                     name: 'Test Wallet',
                     type: 'remote',
+                    url: 'https://gateway.test',
                 }),
             })
 
             await sdk.init({ defaultAdapters: [adapter] })
             await expect(sdk.connect()).resolves.toEqual(connectedResult())
 
-            expect(mockNotifyWalletPickerError).toHaveBeenCalledWith(
-                'Gateway unavailable (HTTP 503)'
-            )
+            expect(mockNotifyWalletPickerError).toHaveBeenCalledWith({
+                message: 'Service Unavailable (HTTP 503)',
+                hint: expect.stringContaining('unavailable'),
+            })
             expect(connectCalls).toBe(2)
         })
 

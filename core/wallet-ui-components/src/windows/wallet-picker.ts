@@ -1,7 +1,10 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import type { WalletPickerError } from '@canton-network/core-types'
+
 import type {
+    WalletPickerConnectStatus,
     WalletPickerEntry,
     WalletPickerResult,
 } from '../components/wallet-picker.ts'
@@ -9,12 +12,6 @@ import { WalletPicker } from '../components/wallet-picker.ts'
 import { popup } from './popup.ts'
 
 let activeWalletPickerWindow: WindowProxy | undefined
-
-type WalletPickerConnectStatus = {
-    messageType: 'SPLICE_WALLET_PICKER_CONNECT_STATUS'
-    status: 'connected' | 'error'
-    message?: string
-}
 
 const postWalletPickerStatus = (payload: WalletPickerConnectStatus): void => {
     const win = activeWalletPickerWindow
@@ -52,11 +49,11 @@ export const notifyWalletPickerConnected = (
     })
 }
 
-export const notifyWalletPickerError = (message: string): void => {
+export const notifyWalletPickerError = (error: WalletPickerError): void => {
     postWalletPickerStatus({
         messageType: 'SPLICE_WALLET_PICKER_CONNECT_STATUS',
         status: 'error',
-        message,
+        ...error,
     })
 }
 

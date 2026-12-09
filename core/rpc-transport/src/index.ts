@@ -164,6 +164,12 @@ export class WindowTransport implements RpcTransport {
     }
 }
 
+/** `data` of the error HttpTransport throws for an HTTP error response without a JSON-RPC error body */
+export interface HttpErrorData {
+    status: number
+    body: string
+}
+
 export class HttpTransport implements RpcTransport {
     constructor(
         private url: URL,
@@ -186,7 +192,7 @@ export class HttpTransport implements RpcTransport {
 
         const details = {
             message: response.statusText || `HTTP ${response.status}`,
-            data: body,
+            data: { status: response.status, body } satisfies HttpErrorData,
         }
         switch (response.status) {
             case 400:

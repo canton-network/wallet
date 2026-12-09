@@ -84,7 +84,10 @@ describe('HttpTransport', () => {
         [404, errorCodes.rpc.resourceNotFound],
         [413, errorCodes.rpc.limitExceeded],
         [429, errorCodes.rpc.limitExceeded],
+        [408, errorCodes.rpc.resourceUnavailable],
+        [502, errorCodes.rpc.resourceUnavailable],
         [503, errorCodes.rpc.resourceUnavailable],
+        [504, errorCodes.rpc.resourceUnavailable],
     ])(
         'maps HTTP %i without a JSON-RPC body to code %i',
         async (status, code) => {
@@ -97,7 +100,7 @@ describe('HttpTransport', () => {
             await expect(pending).rejects.toMatchObject({
                 code,
                 message: `HTTP ${status}`,
-                data: 'body',
+                data: { status, body: 'body' },
             })
         }
     )
@@ -110,7 +113,11 @@ describe('HttpTransport', () => {
         await expect(pending).rejects.toMatchObject({
             code: errorCodes.rpc.resourceUnavailable,
             message: 'Failed to fetch',
+            data: {
+                cause: expect.objectContaining({ message: 'Failed to fetch' }),
+            },
         })
+        await expect(pending).rejects.not.toHaveProperty('data.status')
     })
 
     it.each([400, 200])(
