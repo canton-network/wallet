@@ -1,6 +1,8 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import path from 'node:path'
+
 import { defineConfig, devices } from '@playwright/test'
 
 /**
@@ -94,10 +96,21 @@ export default defineConfig({
         // },
     ],
 
-    /* Run your local dev server before starting the tests */
-    // webServer: {
-    //   command: 'npm run start',
-    //   url: 'http://localhost:3030',
-    //   reuseExistingServer: !process.env.CI,
-    // },
+    // CI already serves the preview build (ecosystem.ci.config.js). Starting
+    // another Vite there would fight it for 8081. Locally, reuse a dev server
+    // or start one.
+    ...(process.env.CI
+        ? {}
+        : {
+              webServer: {
+                  command: 'pnpm exec vite --port 8081 --strictPort',
+                  cwd: path.resolve(
+                      import.meta.dirname,
+                      '../../examples/portfolio'
+                  ),
+                  url: 'http://localhost:8081',
+                  reuseExistingServer: true,
+                  timeout: 120_000,
+              },
+          }),
 })
