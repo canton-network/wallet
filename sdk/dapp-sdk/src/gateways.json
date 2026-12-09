@@ -2,5 +2,9 @@
     {
         "name": "Wallet Gateway (localhost, dev)",
         "rpcUrl": "http://localhost:3030/api/v0/dapp"
+    },
+    {
+        "name": "supanova",
+        "rpcUrl": "https://connect.supanova.app/v1/rpc"
     }
 ]
