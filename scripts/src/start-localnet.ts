@@ -37,18 +37,7 @@ function ensureComposeOverride() {
             `        canton.participants.sv.ledger-api.command-service.max-commands-in-flight = ${CANTON_MAX_COMMANDS_IN_FLIGHT}`,
             // The /v2/traffic/* endpoints of the JSON Ledger API only exist on a
             // participant that runs with traffic-enforcement.enabled = true, which
-            // stock LocalNet leaves off. Enforcement itself stays off:
-            // enabled = true is what exposes the endpoints, while
-            // enforce-cost-on-submissions = true would charge every submission
-            // (including the ones LocalNet's own validator makes to onboard
-            // itself, which have no account to charge) against a traffic account.
-            //
-            // top-up = daml-credit makes the participant's built-in TEA credit
-            // accounts from TrafficCreditReporter_PublishCredit exercises, but
-            // only for the paymasters listed here. This one is the fixed-key
-            // external party the traffic-purchase integration test uses
-            // (sdk/wallet-sdk/src/wallet/namespace/traffic/test-support/
-            // traffic-paymaster-identity.ts); keep the two in sync.
+            // stock LocalNet leaves off. Enforcement itself stays off: enforce-cost-on-submissions = false
             '      ADDITIONAL_CONFIG_TRAFFIC_ENFORCEMENT: |-',
             '        canton.participants.app-user.traffic-enforcement {',
             '          enabled = true',
