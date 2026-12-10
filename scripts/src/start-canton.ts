@@ -25,8 +25,6 @@ const processName = 'canton'
 async function main() {
     const network: Network = getNetworkArg()
     const tlsEnabled: boolean = getArgValue('tls') === 'true'
-    const experimentalCrypto: boolean =
-        getArgValue('experimental-crypto') === 'true'
 
     const envConfig = SUPPORTED_VERSIONS[network]?.canton
     if (!envConfig) {
@@ -79,10 +77,6 @@ async function main() {
                         interpreter: '/bin/bash',
                         script: CANTON_BIN,
                         args: `daemon --no-tty --config ${inputCantonConf} --bootstrap ${cantonBootstrap} --log-level-stdout=INFO --log-level-canton=INFO`,
-                        env: {
-                            CANTON_EXPERIMENTAL_CRYPTO:
-                                String(experimentalCrypto),
-                        },
                     },
                     function (err) {
                         pm2.launchBus((err, bus) => {
