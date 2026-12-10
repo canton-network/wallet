@@ -31,6 +31,15 @@
             "path": "../../core/tx-visualizer"
         },
         {
+            "path": "../../core/tx-hashing"
+        },
+        {
+            "path": "../../core/clear-signing-lib"
+        },
+        {
+            "path": "../../core/clear-signing"
+        },
+        {
             "path": "../../core/signing-store-sql"
         },
         {
