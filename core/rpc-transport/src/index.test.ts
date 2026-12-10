@@ -10,6 +10,7 @@ import {
     HttpTransport,
     jsonRpcRequest,
     jsonRpcResponse,
+    type NotificationHandler,
 } from './index.ts'
 
 describe('jsonRpc helpers', () => {
@@ -214,7 +215,7 @@ describe('CallbackTransport', () => {
 
     it('rejects as unavailable when the wallet sends no response', async () => {
         const transport = new CallbackTransport({
-            request: async () => undefined as never,
+            request: async () => undefined,
         })
 
         await expect(
@@ -235,6 +236,22 @@ describe('CallbackTransport', () => {
 
         expect(subscribe).toHaveBeenCalledWith(handler)
         expect(unsubscribe).toHaveBeenCalledOnce()
+    })
+
+    it('calls the subscribe callback on its options', () => {
+        const options = {
+            request: vi.fn(),
+            handlers: [] as NotificationHandler[],
+            subscribe(handler: NotificationHandler) {
+                this.handlers.push(handler)
+                return () => {}
+            },
+        }
+        const handler = vi.fn()
+
+        new CallbackTransport(options).onNotification?.(handler)
+
+        expect(options.handlers).toEqual([handler])
     })
 
     it('has no notifications without a subscribe callback', () => {

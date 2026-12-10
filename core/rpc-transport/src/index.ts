@@ -270,7 +270,7 @@ export type CallbackTransportOptions = {
      * when the wallet refuses it. No answer, or a rejection, means the wallet
      * couldn't be reached, unless it rejects with a `JsonRpcError`.
      */
-    request: (request: JsonRpcRequest) => Promise<JsonRpcResponse>
+    request: (request: JsonRpcRequest) => Promise<JsonRpcResponse | undefined>
     /**
      * Subscribes a handler to the wallet's notifications. Called once for
      * every `onNotification` call; the function it returns must stop
@@ -291,7 +291,10 @@ export class CallbackTransport implements RpcTransport {
     readonly onNotification?: (handler: NotificationHandler) => () => void
 
     constructor(private readonly options: CallbackTransportOptions) {
-        if (options.subscribe) this.onNotification = options.subscribe
+        const { subscribe } = options
+        if (subscribe) {
+            this.onNotification = (handler) => subscribe.call(options, handler)
+        }
     }
 
     submit = async (payload: RequestPayload): Promise<SuccessResponse> => {
