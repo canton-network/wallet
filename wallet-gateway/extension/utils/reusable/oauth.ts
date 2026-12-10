@@ -2,47 +2,18 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {
+    authorizationUrl,
+    createPkcePair,
+    exchangeAuthorizationCode,
     fetchOidcDiscovery,
-    oidcTokenResponseSchema,
-    parseIdpResponse,
 } from '@canton-network/core-wallet-auth'
-
-const PKCE_CODE_VERIFIER_LENGTH = 64
-
-const toBase64Url = (bytes: Uint8Array): string => {
-    const binary = String.fromCharCode(...bytes)
-    return btoa(binary)
-        .replace(/\+/g, '-')
-        .replace(/\//g, '_')
-        .replace(/=+$/g, '')
-}
-
-const createPkcePair = async (): Promise<{
-    verifier: string
-    challenge: string
-}> => {
-    const verifierBytes = crypto.getRandomValues(
-        new Uint8Array(PKCE_CODE_VERIFIER_LENGTH)
-    )
-    const verifier = toBase64Url(verifierBytes)
-
-    const digest = await crypto.subtle.digest(
-        'SHA-256',
-        new TextEncoder().encode(verifier)
-    )
-
-    return {
-        verifier,
-        challenge: toBase64Url(new Uint8Array(digest)),
-    }
-}
 
 interface OAuthAuthorizeParams {
     configUrl: string
     clientId: string
-    audience?: string | undefined
+    audience: string | undefined
     redirectUri: string
-    scope?: string | undefined
+    scope: string | undefined
 }
 
 export const buildAuthorization = async (
@@ -65,19 +36,14 @@ export const buildAuthorization = async (
     const { verifier, challenge } = await createPkcePair()
     sessionStorage.setItem(`oauth-pkce-${statePayload.stateId}`, verifier)
 
-    const urlParams = new URLSearchParams({
-        response_type: 'code',
-        client_id: clientId,
-        redirect_uri: redirectUri,
-        nonce: crypto.randomUUID(),
+    return authorizationUrl(config.authorization_endpoint, {
+        clientId,
+        redirectUri,
+        scope,
+        audience,
         state: btoa(JSON.stringify(statePayload)),
-        code_challenge: challenge,
-        code_challenge_method: 'S256',
+        codeChallenge: challenge,
     })
-    if (scope) urlParams.set('scope', scope)
-    if (audience) urlParams.set('audience', audience)
-
-    return `${config.authorization_endpoint}?${urlParams.toString()}`
 }
 
 export const fetchToken = async (
@@ -110,32 +76,11 @@ export const fetchToken = async (
         throw new Error('OIDC discovery document has no token_endpoint')
     }
 
-    const body = new URLSearchParams({
-        grant_type: 'authorization_code',
+    return exchangeAuthorizationCode(config.token_endpoint, {
         code,
-        redirect_uri: redirectUri,
-        client_id: state.clientId,
-        code_verifier: pkceVerifier,
+        redirectUri,
+        clientId: state.clientId,
+        audience: state.audience,
+        codeVerifier: pkceVerifier,
     })
-    if (state.audience) body.set('audience', state.audience)
-
-    const res = await fetch(config.token_endpoint, {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/x-www-form-urlencoded',
-            Accept: 'application/json',
-        },
-        body,
-    })
-
-    if (!res.ok) {
-        throw new Error(`OAuth token request failed: ${res.status}`)
-    }
-    const tokenResponse = parseIdpResponse(
-        oidcTokenResponseSchema,
-        await res.json(),
-        'OAuth token response'
-    )
-
-    return tokenResponse.access_token
 }

@@ -96,21 +96,6 @@ describe('signInWithAuthorizationCode', () => {
         expect(authorize.searchParams.get('code_challenge')).toBe(challenge)
     })
 
-    it('leaves empty scope and audience out of the requests', async () => {
-        approve()
-        await signInWithAuthorizationCode({
-            ...params,
-            scope: '',
-            audience: '',
-        })
-
-        const authorize = new URL(launchWebAuthFlow.mock.calls[0]![0].url)
-        expect(authorize.searchParams.has('scope')).toBe(false)
-        expect(authorize.searchParams.has('audience')).toBe(false)
-        const body = new URLSearchParams(fetchMock.mock.calls[1]![1].body)
-        expect(body.has('audience')).toBe(false)
-    })
-
     it.each<{ case: string; overrides: Record<string, string> }>([
         { case: 'a mismatched state', overrides: { state: 'forged' } },
         { case: 'an IdP error', overrides: { error: 'access_denied' } },

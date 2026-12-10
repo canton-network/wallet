@@ -2,10 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {
+    exchangeAuthorizationCode,
     fetchOidcDiscovery,
     jwtExpiresAt,
-    oidcTokenResponseSchema,
-    parseIdpResponse,
 } from '@canton-network/core-wallet-auth'
 import {
     handleErrorToast,
@@ -68,49 +67,30 @@ export class LoginCallback extends LitElement {
                 window.location.origin
             ).toString()
 
-            const body = new URLSearchParams({
-                grant_type: 'authorization_code',
-                code,
-                redirect_uri: redirectUri,
-                client_id: state.clientId,
-                code_verifier: pkceVerifier,
-            })
-            if (state.audience) body.set('audience', state.audience)
-
-            const res = await fetch(config.token_endpoint, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/x-www-form-urlencoded',
-                    Accept: 'application/json',
-                },
-                body,
-            })
-
-            if (!res.ok) {
-                throw new Error(`OAuth token request failed: ${res.status}`)
-            }
-            const tokenResponse = parseIdpResponse(
-                oidcTokenResponseSchema,
-                await res.json(),
-                'OAuth token response'
+            const accessToken = await exchangeAuthorizationCode(
+                config.token_endpoint,
+                {
+                    code,
+                    redirectUri,
+                    clientId: state.clientId,
+                    audience: state.audience,
+                    codeVerifier: pkceVerifier,
+                }
             )
 
             const currentOrigin = await detectCurrentOrigin()
 
             stateManager.expirationDate.set(
-                jwtExpiresAt(tokenResponse.access_token).toISOString(),
+                jwtExpiresAt(accessToken).toISOString(),
                 currentOrigin
             )
 
-            await stateManager.accessToken.set(
-                tokenResponse.access_token,
-                currentOrigin
-            )
+            await stateManager.accessToken.set(accessToken, currentOrigin)
 
             // Pages behind the login need the network in the localStorage
             stateManager.networkId.set(networkId, currentOrigin)
 
-            await addUserSession(tokenResponse.access_token, networkId)
+            await addUserSession(accessToken, networkId)
             await redirectToIntendedOrDefault()
         } catch (error) {
             this.hasError = true

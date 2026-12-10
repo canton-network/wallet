@@ -6,7 +6,7 @@ import { getLogger, lazy } from '@logtape/logtape'
 import type { ClientCredentials } from './auth-service.ts'
 import {
     fetchOidcDiscovery,
-    oidcTokenResponseSchema,
+    oauthTokenResponseSchema,
     parseIdpResponse,
     type OidcDiscovery,
 } from './auth-utils.ts'
@@ -36,7 +36,7 @@ export class ClientCredentialsService {
                 credentials
             )
             const json = parseIdpResponse(
-                oidcTokenResponseSchema,
+                oauthTokenResponseSchema,
                 await res.json(),
                 'token endpoint response'
             )

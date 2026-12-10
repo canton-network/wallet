@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {
+    authorizationUrl,
+    createPkcePair,
     fetchOidcDiscovery,
     jwtExpiresAt,
 } from '@canton-network/core-wallet-auth'
@@ -33,36 +35,6 @@ import { PAGE_HELP } from '../page-help.ts'
 import { createUserClient } from '../rpc-client.ts'
 import { stateManager } from '../state-manager.ts'
 import { showToast } from '../utils.ts'
-
-const PKCE_CODE_VERIFIER_LENGTH = 64
-
-const toBase64Url = (bytes: Uint8Array): string => {
-    const binary = String.fromCharCode(...bytes)
-    return btoa(binary)
-        .replace(/\+/g, '-')
-        .replace(/\//g, '_')
-        .replace(/=+$/g, '')
-}
-
-const createPkcePair = async (): Promise<{
-    verifier: string
-    challenge: string
-}> => {
-    const verifierBytes = crypto.getRandomValues(
-        new Uint8Array(PKCE_CODE_VERIFIER_LENGTH)
-    )
-    const verifier = toBase64Url(verifierBytes)
-
-    const digest = await crypto.subtle.digest(
-        'SHA-256',
-        new TextEncoder().encode(verifier)
-    )
-
-    return {
-        verifier,
-        challenge: toBase64Url(new Uint8Array(digest)),
-    }
-}
 
 @customElement('user-ui-login')
 export class LoginUI extends BaseElement {
@@ -237,29 +209,21 @@ export class LoginUI extends BaseElement {
                         selectedNetwork.id
                     )
 
-                    const params = new URLSearchParams({
-                        response_type: 'code',
-                        client_id: selectedNetwork.clientId || '',
-                        redirect_uri: redirectUri,
-                        nonce: crypto.randomUUID(),
-                        state: btoa(JSON.stringify(statePayload)),
-                        code_challenge: challenge,
-                        code_challenge_method: 'S256',
-                    })
-                    if (selectedNetwork.scope) {
-                        params.set('scope', selectedNetwork.scope)
-                    }
-                    if (selectedNetwork.audience) {
-                        params.set('audience', selectedNetwork.audience)
-                    }
+                    const url = authorizationUrl(
+                        config.authorization_endpoint,
+                        {
+                            clientId: selectedNetwork.clientId || '',
+                            redirectUri,
+                            scope: selectedNetwork.scope,
+                            audience: selectedNetwork.audience,
+                            state: btoa(JSON.stringify(statePayload)),
+                            codeChallenge: challenge,
+                        }
+                    )
 
                     this.connectingMessage = `Redirecting to ${selectedNetwork.name}...`
 
-                    setTimeout(() => {
-                        setLocationHref(
-                            `${config.authorization_endpoint}?${params.toString()}`
-                        )
-                    }, 250)
+                    setTimeout(() => setLocationHref(url), 250)
                     return
                 }
 

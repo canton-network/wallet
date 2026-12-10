@@ -115,10 +115,9 @@ export type OidcUserInfo = z.infer<typeof oidcUserInfoSchema>
  * The successful response of an OAuth token endpoint.
  * https://datatracker.ietf.org/doc/html/rfc6749#section-5.1
  */
-export const oidcTokenResponseSchema = z.looseObject({
+export const oauthTokenResponseSchema = z.looseObject({
     access_token: z.string().min(1),
 })
-export type OidcTokenResponse = z.infer<typeof oidcTokenResponseSchema>
 
 /**
  * Validate a JSON response received from an IDP, throwing a readable error
