@@ -2,9 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {
+    signingAlgorithmOf,
     signingScheme,
     signTransactionHash,
     type PrivateKey,
+    type PublicKey,
     type SigningAlgorithm,
 } from '@canton-network/core-signing-lib'
 
@@ -12,13 +14,11 @@ export const DEFAULT_SIGNING_ALGORITHM: SigningAlgorithm = 'ed25519'
 
 export const LEDGER_SIGNING_SPECS = {
     ed25519: {
-        keyFormat: 'CRYPTO_KEY_FORMAT_RAW',
         keySpec: 'SIGNING_KEY_SPEC_EC_CURVE25519',
         signatureFormat: 'SIGNATURE_FORMAT_CONCAT',
         signingAlgorithmSpec: 'SIGNING_ALGORITHM_SPEC_ED25519',
     },
     'ml-dsa-65': {
-        keyFormat: 'CRYPTO_KEY_FORMAT_DER_X509_SUBJECT_PUBLIC_KEY_INFO',
         keySpec: 'SIGNING_KEY_SPEC_ML_DSA_65',
         signatureFormat: 'SIGNATURE_FORMAT_CONCAT',
         signingAlgorithmSpec: 'SIGNING_ALGORITHM_SPEC_ML_DSA_65',
@@ -26,27 +26,38 @@ export const LEDGER_SIGNING_SPECS = {
 } as const satisfies Record<
     SigningAlgorithm,
     {
-        keyFormat: string
         keySpec: string
         signatureFormat: string
         signingAlgorithmSpec: string
     }
 >
 
+export const signingAlgorithmOfParty = (
+    publicKey: PublicKey | undefined
+): SigningAlgorithm =>
+    publicKey === undefined ? 'ed25519' : signingAlgorithmOf(publicKey)
+
+export const ledgerSigningSpecsOf = (publicKey: PublicKey | undefined) =>
+    LEDGER_SIGNING_SPECS[signingAlgorithmOfParty(publicKey)]
+
 export const signHash = async (
     hash: string,
     privateKey: PrivateKey,
-    algorithm: SigningAlgorithm = DEFAULT_SIGNING_ALGORITHM
+    publicKey: PublicKey | undefined
 ): Promise<string> => {
+    const algorithm = signingAlgorithmOfParty(publicKey)
     switch (algorithm) {
         case 'ed25519':
             return signTransactionHash(hash, privateKey)
         case 'ml-dsa-65':
-            return signingScheme('ml-dsa-65').signTransactionHash(
+            return signingScheme(algorithm).signTransactionHash(
                 hash,
                 privateKey
             )
         default:
-            throw new Error(`Unsupported signing algorithm`)
+            const unsupported: never = algorithm
+            throw new Error(
+                `Unsupported signing algorithm ${String(unsupported)}`
+            )
     }
 }

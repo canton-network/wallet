@@ -33,7 +33,7 @@ export class PreparedPartyCreationService {
                 signature: await signHash(
                     transactionResponse.multiHash,
                     privateKey,
-                    this.createPartyOptions?.algorithm
+                    this.publicKey
                 ),
             })
         )
@@ -43,7 +43,7 @@ export class PreparedPartyCreationService {
             signedPartyPromise,
             this.createPartyOptions,
             this.publicKey,
-            privateKey
+            this.publicKey
         )
     }
 
