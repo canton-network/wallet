@@ -39,13 +39,11 @@
     },
     "dependencies": {
         "@canton-network/core-types": "workspace:",
-        "@logtape/logtape": "catalog:",
         "@noble/post-quantum": "catalog:",
         "tweetnacl": "catalog:",
         "zod": "catalog:"
     },
     "devDependencies": {
-        "@logtape/testing": "catalog:",
         "@types/node": "catalog:",
         "@vitest/coverage-v8": "catalog:",
         "tsdown": "catalog:",

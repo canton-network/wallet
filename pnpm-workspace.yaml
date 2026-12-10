@@ -53,7 +53,7 @@ catalog:
     '@mui/material': ^9.6.0
     '@mui/system': ^9.6.0
     '@mui/x-date-pickers': ^9.19.0
-    '@noble/post-quantum': ^0.7.1
+    '@noble/post-quantum': ^0.8.0
     '@nx/conformance': 24.1.0
     '@nx/js': 24.1.0
     '@nx/oxlint': 24.1.0

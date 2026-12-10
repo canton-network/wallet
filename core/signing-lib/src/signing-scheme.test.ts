@@ -3,11 +3,12 @@
 
 import { createPublicKey } from 'node:crypto'
 
-import { base64ToBytes, bytesToBase64 } from '@canton-network/core-types'
-import { configure, reset } from '@logtape/logtape'
-import { createLogRecorder } from '@logtape/testing/recorder'
-import nacl from 'tweetnacl'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+    base64ToBytes,
+    bytesToBase64,
+    fingerprintPublicKey,
+} from '@canton-network/core-types'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
     createKeyPair,
@@ -19,6 +20,10 @@ import {
 import { signingScheme, type SigningAlgorithm } from './signing-scheme.ts'
 
 const TX_HASH = 'iL6weD45T2EoaZutQpBjdKtkGX0mDbBbsM/utRi6OsI='
+
+/** The raw key at the end of an SPKI public key. */
+const rawOf = (spkiPublicKey: string, rawLength: number) =>
+    bytesToBase64(base64ToBytes(spkiPublicKey).subarray(-rawLength))
 
 type Run = <T>(fn: () => Promise<T>) => Promise<T>
 
@@ -34,6 +39,7 @@ const withSupports =
     }
 
 const withoutWebCrypto = withSupports(() => false)
+// Not async, so a method that throws instead of rejecting fails the test
 const withWebCrypto: Run = (fn) => fn()
 
 afterEach(() => {
@@ -44,32 +50,25 @@ afterEach(() => {
 const ALGORITHMS: {
     algorithm: SigningAlgorithm
     webCryptoName: string
-    /** Length in the default format, SPKI */
-    publicKeyLength: number
     rawPublicKeyLength: number
     spkiPublicKeyLength: number
     nodeKeyType: string
-    privateKeyLength: number
     signatureLength: number
 }[] = [
     {
         algorithm: 'ed25519',
         webCryptoName: 'Ed25519',
-        publicKeyLength: 44,
         rawPublicKeyLength: 32,
         spkiPublicKeyLength: 44,
         nodeKeyType: 'ed25519',
-        privateKeyLength: 32,
         signatureLength: 64,
     },
     {
         algorithm: 'ml-dsa-65',
         webCryptoName: 'ML-DSA-65',
-        publicKeyLength: 1974,
         rawPublicKeyLength: 1952,
         spkiPublicKeyLength: 1974,
         nodeKeyType: 'ml-dsa-65',
-        privateKeyLength: 32,
         signatureLength: 3309,
     },
 ]
@@ -79,382 +78,220 @@ describe.each(ALGORITHMS)(
     ({
         algorithm,
         webCryptoName,
-        publicKeyLength,
         rawPublicKeyLength,
         spkiPublicKeyLength,
         nodeKeyType,
-        privateKeyLength,
         signatureLength,
     }) => {
         const scheme = signingScheme(algorithm)
-        const webCryptoSupported = (
-            globalThis as {
-                SubtleCrypto?: { supports?: (o: string, a: string) => boolean }
-            }
-        ).SubtleCrypto?.supports?.('sign', webCryptoName)
 
         describe.each([
-            ['WebCrypto', withWebCrypto, webCryptoSupported],
-            ['pure-JS fallback', withoutWebCrypto, true],
-        ] as const)('%s', (_name, run, available) => {
-            it.runIf(available)('creates a key pair', async () => {
+            ['WebCrypto', withWebCrypto],
+            ['pure-JS fallback', withoutWebCrypto],
+        ] as const)('%s', (_name, run) => {
+            it('derives an SPKI public key', async () => {
+                const seed = bytesToBase64(new Uint8Array(32).fill(3))
+                const spkiPublicKey = base64ToBytes(
+                    await run(() => scheme.getPublicKeyFromPrivate(seed))
+                )
+
+                expect(spkiPublicKey).toHaveLength(spkiPublicKeyLength)
+                expect(
+                    createPublicKey({
+                        key: Buffer.from(spkiPublicKey),
+                        format: 'der',
+                        type: 'spki',
+                    }).asymmetricKeyType
+                ).toBe(nodeKeyType)
+            })
+
+            it('signs and verifies with a public key in either format', async () => {
                 const { publicKey, privateKey } = await run(() =>
                     scheme.createKeyPair()
                 )
+                const signature = await run(() =>
+                    scheme.signTransactionHash(TX_HASH, privateKey)
+                )
 
-                expect(base64ToBytes(publicKey)).toHaveLength(publicKeyLength)
-                expect(base64ToBytes(privateKey)).toHaveLength(privateKeyLength)
+                expect(base64ToBytes(privateKey)).toHaveLength(32)
+                expect(base64ToBytes(signature)).toHaveLength(signatureLength)
+                expect(
+                    await run(() => scheme.getPublicKeyFromPrivate(privateKey))
+                ).toBe(publicKey)
+                for (const key of [
+                    publicKey,
+                    rawOf(publicKey, rawPublicKeyLength),
+                ]) {
+                    expect(
+                        await run(() =>
+                            scheme.verifySignedTxHash(TX_HASH, key, signature)
+                        )
+                    ).toBe(true)
+                }
             })
 
-            it.runIf(available)(
-                'creates the public key in the requested format',
-                async () => {
-                    const seed = new Uint8Array(32).fill(3)
-                    const raw = base64ToBytes(
-                        (
-                            await run(() =>
-                                scheme.createKeyPair({
-                                    seed,
-                                    publicKeyFormat: 'raw',
-                                })
-                            )
-                        ).publicKey
-                    )
-                    const spki = base64ToBytes(
-                        (
-                            await run(() =>
-                                scheme.createKeyPair({
-                                    seed,
-                                    publicKeyFormat: 'spki',
-                                })
-                            )
-                        ).publicKey
-                    )
+            it('signs the UTF-8 encoding of a message', async () => {
+                const message = 'Grüezi 👋'
+                const { publicKey, privateKey } = await run(() =>
+                    scheme.createKeyPair()
+                )
+                const signature = await run(() =>
+                    scheme.signMessage(message, privateKey)
+                )
 
-                    expect(raw).toHaveLength(rawPublicKeyLength)
-                    expect(spki).toHaveLength(spkiPublicKeyLength)
-                    expect(spki.subarray(-rawPublicKeyLength)).toEqual(raw)
-                    expect(
-                        createPublicKey({
-                            key: Buffer.from(spki),
-                            format: 'der',
-                            type: 'spki',
-                        }).asymmetricKeyType
-                    ).toBe(nodeKeyType)
-                }
-            )
-
-            it.runIf(available)(
-                'verifies with a public key in either format',
-                async () => {
-                    const { privateKey } = await run(() =>
-                        scheme.createKeyPair()
-                    )
-                    const signature = await run(() =>
-                        scheme.signTransactionHash(TX_HASH, privateKey)
-                    )
-
-                    for (const publicKeyFormat of ['raw', 'spki'] as const) {
-                        const publicKey = await run(() =>
-                            scheme.getPublicKeyFromPrivate(privateKey, {
-                                publicKeyFormat,
-                            })
+                expect(
+                    await run(() =>
+                        scheme.verifySignedTxHash(
+                            bytesToBase64(new TextEncoder().encode(message)),
+                            publicKey,
+                            signature
                         )
-                        expect(
-                            await run(() =>
-                                scheme.verifySignedTxHash(
-                                    TX_HASH,
-                                    publicKey,
-                                    signature
-                                )
-                            )
-                        ).toBe(true)
-                    }
-                }
-            )
-
-            it.runIf(available)(
-                'derives the public key from the private key',
-                async () => {
-                    const { publicKey, privateKey } = await run(() =>
-                        scheme.createKeyPair()
                     )
+                ).toBe(true)
+            })
 
-                    expect(
-                        await run(() =>
-                            scheme.getPublicKeyFromPrivate(privateKey)
-                        )
-                    ).toBe(publicKey)
-                }
-            )
+            it('is rejected with a different public key', async () => {
+                const { privateKey } = await run(() => scheme.createKeyPair())
+                const { publicKey: otherPublicKey } = await run(() =>
+                    scheme.createKeyPair()
+                )
+                const signature = await run(() =>
+                    scheme.signTransactionHash(TX_HASH, privateKey)
+                )
 
-            it.runIf(available)(
-                'signs the UTF-8 encoding of a message',
-                async () => {
-                    const message = 'Grüezi 👋'
-                    const { publicKey, privateKey } = await run(() =>
-                        scheme.createKeyPair()
-                    )
-                    const signature = await run(() =>
-                        scheme.signMessage(message, privateKey)
-                    )
-
-                    expect(
-                        await run(() =>
-                            scheme.verifySignedTxHash(
-                                bytesToBase64(
-                                    new TextEncoder().encode(message)
-                                ),
-                                publicKey,
-                                signature
-                            )
-                        )
-                    ).toBe(true)
-                }
-            )
-
-            it.runIf(available)(
-                'is deterministic for a given seed',
-                async () => {
-                    const seed = new Uint8Array(32).fill(7)
-
-                    expect(
-                        await run(() => scheme.createKeyPair({ seed }))
-                    ).toEqual(await run(() => scheme.createKeyPair({ seed })))
-                }
-            )
-
-            it.runIf(available)(
-                'produces a signature that verifies',
-                async () => {
-                    const { publicKey, privateKey } = await run(() =>
-                        scheme.createKeyPair()
-                    )
-                    const signature = await run(() =>
-                        scheme.signTransactionHash(TX_HASH, privateKey)
-                    )
-
-                    expect(base64ToBytes(signature)).toHaveLength(
-                        signatureLength
-                    )
-                    expect(
-                        await run(() =>
-                            scheme.verifySignedTxHash(
-                                TX_HASH,
-                                publicKey,
-                                signature
-                            )
-                        )
-                    ).toBe(true)
-                }
-            )
-
-            it.runIf(available)(
-                'is rejected with a different public key',
-                async () => {
-                    const { privateKey } = await run(() =>
-                        scheme.createKeyPair()
-                    )
-                    const { publicKey: otherPublicKey } = await run(() =>
-                        scheme.createKeyPair()
-                    )
-                    const signature = await run(() =>
-                        scheme.signTransactionHash(TX_HASH, privateKey)
-                    )
-
-                    expect(
-                        await run(() =>
-                            scheme.verifySignedTxHash(
-                                TX_HASH,
-                                otherPublicKey,
-                                signature
-                            )
-                        )
-                    ).toBe(false)
-                }
-            )
-
-            it.runIf(available)(
-                'rejects a signature of the wrong length',
-                async () => {
-                    const { publicKey } = await run(() =>
-                        scheme.createKeyPair()
-                    )
-
-                    expect(
-                        await run(() =>
-                            scheme.verifySignedTxHash(
-                                TX_HASH,
-                                publicKey,
-                                bytesToBase64(new Uint8Array(10))
-                            )
-                        )
-                    ).toBe(false)
-                }
-            )
-
-            it.runIf(available)('rejects a malformed public key', async () => {
-                await expect(
-                    run(() =>
+                expect(
+                    await run(() =>
                         scheme.verifySignedTxHash(
                             TX_HASH,
-                            bytesToBase64(new Uint8Array(publicKeyLength - 1)),
-                            bytesToBase64(new Uint8Array(signatureLength))
+                            otherPublicKey,
+                            signature
                         )
                     )
-                ).rejects.toThrow(webCryptoName)
+                ).toBe(false)
             })
 
-            it.runIf(available)(
-                'rejects a private key of the wrong length',
-                async () => {
-                    await expect(
-                        run(() =>
-                            scheme.signTransactionHash(
-                                TX_HASH,
-                                bytesToBase64(
-                                    new Uint8Array(privateKeyLength + 1)
-                                )
-                            )
-                        )
-                    ).rejects.toThrow(webCryptoName)
-                }
-            )
+            it('rejects a signature of the wrong length', async () => {
+                const { publicKey } = await run(() => scheme.createKeyPair())
 
-            it.runIf(available)(
-                'rejects a seed of the wrong length',
-                async () => {
-                    await expect(
-                        run(() =>
-                            scheme.createKeyPair({ seed: new Uint8Array(31) })
-                        )
-                    ).rejects.toThrow('Seed must be 32 bytes, got 31')
-                }
-            )
-        })
-
-        describe.runIf(webCryptoSupported)('implementation selection', () => {
-            it('uses WebCrypto when it is supported', async () => {
-                const sign = vi.spyOn(globalThis.crypto.subtle, 'sign')
-                const { privateKey } = await scheme.createKeyPair()
-                await scheme.signTransactionHash(TX_HASH, privateKey)
-
-                expect(sign).toHaveBeenCalledOnce()
-            })
-
-            it.each([
-                ['SubtleCrypto.supports is missing', withSupports()],
-                ['the algorithm is not supported', withoutWebCrypto],
-            ])('falls back when %s', async (_name, run) => {
-                const sign = vi.spyOn(globalThis.crypto.subtle, 'sign')
-                const { privateKey } = await run(() => scheme.createKeyPair())
-                await run(() => scheme.signTransactionHash(TX_HASH, privateKey))
-
-                expect(sign).not.toHaveBeenCalled()
-            })
-
-            it('uses WebCrypto for the operations it supports', async () => {
-                const subtle = globalThis.crypto.subtle as unknown as {
-                    getPublicKey: (...args: unknown[]) => unknown
-                    sign: (...args: unknown[]) => unknown
-                }
-                const getPublicKey = vi.spyOn(subtle, 'getPublicKey')
-                const sign = vi.spyOn(subtle, 'sign')
-                const run = withSupports((method) => method !== 'getPublicKey')
-
-                const { privateKey } = await run(() => scheme.createKeyPair())
-                await run(() => scheme.signTransactionHash(TX_HASH, privateKey))
-
-                expect(getPublicKey).not.toHaveBeenCalled()
-                expect(sign).toHaveBeenCalledOnce()
-            })
-
-            describe('logging', () => {
-                const recorder = createLogRecorder()
-
-                beforeEach(async () => {
-                    await configure({
-                        sinks: { recorder: recorder.sink },
-                        loggers: [
-                            {
-                                category: ['core', 'signing-lib'],
-                                sinks: ['recorder'],
-                                lowestLevel: 'debug',
-                            },
-                        ],
-                    })
-                })
-
-                afterEach(async () => {
-                    recorder.clear()
-                    await reset()
-                })
-
-                it('logs the fallback at debug level', async () => {
-                    await withoutWebCrypto(() => scheme.createKeyPair())
-
-                    recorder.assertLogged({
-                        category: ['core', 'signing-lib', 'signing-scheme'],
-                        level: 'debug',
-                        properties: {
-                            operation: 'publicKeyFromSeed',
-                            algorithm: webCryptoName,
-                        },
-                    })
-                })
-
-                it('does not log when WebCrypto is used', async () => {
-                    await scheme.createKeyPair()
-
-                    expect(recorder.records).toHaveLength(0)
-                })
-            })
-        })
-
-        describe.runIf(webCryptoSupported)(
-            'WebCrypto and pure-JS interoperability',
-            () => {
-                it('derive the same key pair from a seed', async () => {
-                    const seed = new Uint8Array(32).fill(42)
-
-                    expect(
-                        await withoutWebCrypto(() =>
-                            scheme.createKeyPair({ seed })
-                        )
-                    ).toEqual(await scheme.createKeyPair({ seed }))
-                })
-
-                it('verify each others signatures', async () => {
-                    const { publicKey, privateKey } =
-                        await scheme.createKeyPair()
-
-                    const jsSignature = await withoutWebCrypto(() =>
-                        scheme.signTransactionHash(TX_HASH, privateKey)
-                    )
-                    const webSignature = await scheme.signTransactionHash(
-                        TX_HASH,
-                        privateKey
-                    )
-
-                    expect(
-                        await scheme.verifySignedTxHash(
+                expect(
+                    await run(() =>
+                        scheme.verifySignedTxHash(
                             TX_HASH,
                             publicKey,
-                            jsSignature
+                            bytesToBase64(new Uint8Array(10))
                         )
-                    ).toBe(true)
-                    expect(
-                        await withoutWebCrypto(() =>
-                            scheme.verifySignedTxHash(
-                                TX_HASH,
-                                publicKey,
-                                webSignature
-                            )
+                    )
+                ).toBe(false)
+            })
+
+            const privateKey = bytesToBase64(new Uint8Array(32).fill(1))
+            const tooLongPrivateKey = bytesToBase64(new Uint8Array(33))
+
+            it.each<[string, () => Promise<unknown>, string]>([
+                [
+                    'a malformed public key',
+                    () =>
+                        scheme.verifySignedTxHash(
+                            TX_HASH,
+                            bytesToBase64(
+                                new Uint8Array(spkiPublicKeyLength - 1)
+                            ),
+                            bytesToBase64(new Uint8Array(signatureLength))
+                        ),
+                    `${webCryptoName} public key must be`,
+                ],
+                [
+                    'a private key of the wrong length when signing',
+                    () =>
+                        scheme.signTransactionHash(TX_HASH, tooLongPrivateKey),
+                    `${webCryptoName} seed must be 32 bytes, got 33`,
+                ],
+                [
+                    'a private key of the wrong length when deriving the public key',
+                    () => scheme.getPublicKeyFromPrivate(tooLongPrivateKey),
+                    `${webCryptoName} seed must be 32 bytes, got 33`,
+                ],
+                [
+                    'a transaction hash that is not base64',
+                    () => scheme.signTransactionHash('not base64!', privateKey),
+                    'Invalid Base64 value',
+                ],
+            ])('rejects %s', async (_case, call, message) => {
+                await expect(run(call)).rejects.toThrow(message)
+            })
+        })
+
+        describe('implementation selection', () => {
+            it.each([
+                [
+                    'uses WebCrypto when it supports the algorithm',
+                    withWebCrypto,
+                    true,
+                ],
+                [
+                    'falls back when SubtleCrypto.supports is missing',
+                    withSupports(),
+                    false,
+                ],
+                [
+                    'falls back when the algorithm is not supported',
+                    withoutWebCrypto,
+                    false,
+                ],
+                [
+                    'falls back for every operation when WebCrypto lacks one method',
+                    withSupports((method) => method !== 'getPublicKey'),
+                    false,
+                ],
+            ] as const)('%s', async (_case, run, usesWebCrypto) => {
+                const sign = vi.spyOn(globalThis.crypto.subtle, 'sign')
+                const { privateKey } = await run(() => scheme.createKeyPair())
+                await run(() => scheme.signTransactionHash(TX_HASH, privateKey))
+
+                expect(sign).toHaveBeenCalledTimes(usesWebCrypto ? 1 : 0)
+            })
+        })
+
+        describe('WebCrypto and pure-JS interoperability', () => {
+            it('derive the same public key from a seed', async () => {
+                const seed = bytesToBase64(new Uint8Array(32).fill(42))
+
+                expect(
+                    await withoutWebCrypto(() =>
+                        scheme.getPublicKeyFromPrivate(seed)
+                    )
+                ).toBe(await scheme.getPublicKeyFromPrivate(seed))
+            })
+
+            it("verify each other's signatures", async () => {
+                const { publicKey, privateKey } = await scheme.createKeyPair()
+
+                const jsSignature = await withoutWebCrypto(() =>
+                    scheme.signTransactionHash(TX_HASH, privateKey)
+                )
+                const webSignature = await scheme.signTransactionHash(
+                    TX_HASH,
+                    privateKey
+                )
+
+                expect(
+                    await scheme.verifySignedTxHash(
+                        TX_HASH,
+                        publicKey,
+                        jsSignature
+                    )
+                ).toBe(true)
+                expect(
+                    await withoutWebCrypto(() =>
+                        scheme.verifySignedTxHash(
+                            TX_HASH,
+                            publicKey,
+                            webSignature
                         )
-                    ).toBe(true)
-                })
-            }
-        )
+                    )
+                ).toBe(true)
+            })
+        })
     }
 )
 
@@ -463,76 +300,172 @@ describe.each([
     ['pure-JS fallback', withoutWebCrypto],
 ] as const)('ed25519 with the synchronous API (%s)', (_name, run) => {
     const scheme = signingScheme('ed25519')
-    const seedOf = (legacyPrivateKey: string) =>
-        bytesToBase64(base64ToBytes(legacyPrivateKey).subarray(0, 32))
-    const legacyOf = (seed: string) =>
-        bytesToBase64(nacl.sign.keyPair.fromSeed(base64ToBytes(seed)).secretKey)
 
-    it('accepts keys from the synchronous API', async () => {
+    it('accepts keys from the synchronous API and their seeds', async () => {
         const legacy = createKeyPair()
+        const seed = bytesToBase64(
+            base64ToBytes(legacy.privateKey).subarray(0, 32)
+        )
+        const signature = signTransactionHash(TX_HASH, legacy.privateKey)
 
         expect(
-            await run(() =>
-                scheme.getPublicKeyFromPrivate(legacy.privateKey, {
-                    publicKeyFormat: 'raw',
-                })
+            rawOf(
+                await run(() =>
+                    scheme.getPublicKeyFromPrivate(legacy.privateKey)
+                ),
+                32
             )
         ).toBe(legacy.publicKey)
-        expect(
-            await run(() =>
-                scheme.signTransactionHash(TX_HASH, legacy.privateKey)
-            )
-        ).toBe(signTransactionHash(TX_HASH, legacy.privateKey))
+        for (const privateKey of [legacy.privateKey, seed]) {
+            expect(
+                await run(() => scheme.signTransactionHash(TX_HASH, privateKey))
+            ).toBe(signature)
+        }
         expect(
             await run(() => scheme.signMessage('hello', legacy.privateKey))
         ).toBe(signMessage('hello', legacy.privateKey))
         expect(
             await run(() =>
-                scheme.verifySignedTxHash(
-                    TX_HASH,
-                    legacy.publicKey,
-                    signTransactionHash(TX_HASH, legacy.privateKey)
-                )
+                scheme.verifySignedTxHash(TX_HASH, legacy.publicKey, signature)
             )
         ).toBe(true)
     })
 
-    it('signs the same with a synchronous-API key and its seed', async () => {
-        const legacy = createKeyPair()
-
-        expect(
-            await run(() =>
-                scheme.signTransactionHash(TX_HASH, seedOf(legacy.privateKey))
-            )
-        ).toBe(
-            await run(() =>
-                scheme.signTransactionHash(TX_HASH, legacy.privateKey)
-            )
-        )
-    })
-
-    it('creates keys the synchronous API accepts after conversion', async () => {
+    it('creates keys the synchronous API accepts', async () => {
         const { publicKey, privateKey } = await run(() =>
-            scheme.createKeyPair({ publicKeyFormat: 'raw' })
+            scheme.createKeyPair()
         )
-        const legacyPrivateKey = legacyOf(privateKey)
         const signature = await run(() =>
             scheme.signTransactionHash(TX_HASH, privateKey)
         )
 
-        expect(getPublicKeyFromPrivate(legacyPrivateKey)).toBe(publicKey)
-        expect(signTransactionHash(TX_HASH, legacyPrivateKey)).toBe(signature)
+        expect(getPublicKeyFromPrivate(privateKey)).toBe(rawOf(publicKey, 32))
+        expect(signTransactionHash(TX_HASH, privateKey)).toBe(signature)
+        expect(signMessage('hello', privateKey)).toBe(
+            await run(() => scheme.signMessage('hello', privateKey))
+        )
         expect(verifySignedTxHash(TX_HASH, publicKey, signature)).toBe(true)
     })
 
-    it('rejects a 64-byte private key with a mismatched public key', async () => {
-        const mismatched = base64ToBytes(createKeyPair().privateKey)
+    describe('handles invalid input like the synchronous API', () => {
+        const { publicKey, privateKey } = createKeyPair()
+        const signature = signTransactionHash(TX_HASH, privateKey)
+        const mismatched = base64ToBytes(privateKey)
         mismatched.set(base64ToBytes(createKeyPair().publicKey), 32)
+        const badPrivateKeys = {
+            'a 33-byte private key': bytesToBase64(new Uint8Array(33)),
+            'a 64-byte private key with a mismatched public key':
+                bytesToBase64(mismatched),
+            'an invalid base64 private key': 'not base64!',
+        }
 
-        await expect(
-            run(() =>
-                scheme.signTransactionHash(TX_HASH, bytesToBase64(mismatched))
+        const outcome = async (fn: () => unknown) => {
+            try {
+                return { value: await fn() }
+            } catch (error) {
+                return { error: (error as Error).message }
+            }
+        }
+
+        it.each([
+            ...Object.entries(badPrivateKeys).flatMap(([name, key]) => [
+                [
+                    `getPublicKeyFromPrivate with ${name}`,
+                    () => getPublicKeyFromPrivate(key),
+                    () => scheme.getPublicKeyFromPrivate(key),
+                ] as const,
+                [
+                    `signTransactionHash with ${name}`,
+                    () => signTransactionHash(TX_HASH, key),
+                    () => scheme.signTransactionHash(TX_HASH, key),
+                ] as const,
+                [
+                    `signMessage with ${name}`,
+                    () => signMessage('hello', key),
+                    () => scheme.signMessage('hello', key),
+                ] as const,
+            ]),
+            [
+                'signTransactionHash with an invalid base64 hash',
+                () => signTransactionHash('not base64!', privateKey),
+                () => scheme.signTransactionHash('not base64!', privateKey),
+            ] as const,
+            [
+                'verifySignedTxHash with a signature of the wrong length',
+                () =>
+                    verifySignedTxHash(
+                        TX_HASH,
+                        publicKey,
+                        bytesToBase64(new Uint8Array(10))
+                    ),
+                () =>
+                    scheme.verifySignedTxHash(
+                        TX_HASH,
+                        publicKey,
+                        bytesToBase64(new Uint8Array(10))
+                    ),
+            ] as const,
+            [
+                'verifySignedTxHash with a public key of the wrong length',
+                () =>
+                    verifySignedTxHash(
+                        TX_HASH,
+                        bytesToBase64(new Uint8Array(33)),
+                        signature
+                    ),
+                () =>
+                    scheme.verifySignedTxHash(
+                        TX_HASH,
+                        bytesToBase64(new Uint8Array(33)),
+                        signature
+                    ),
+            ] as const,
+        ])('%s', async (_name, synchronous, asynchronous) => {
+            expect(await outcome(() => run<unknown>(asynchronous))).toEqual(
+                await outcome(synchronous)
             )
-        ).rejects.toThrow('does not end with the public key of its seed')
+        })
+    })
+})
+
+describe('fingerprint', () => {
+    it('hashes the raw Ed25519 key, as Canton does, in either format', async () => {
+        // From https://docs.canton.network/appdev/deep-dives/external-signing-topology#3-fingerprint
+        const rawPublicKey = '2RwUiIHVUVdulxzD8NKtPmIaaBqMer1A90rDjoklJPY='
+        const spkiPublicKey = createPublicKey({
+            key: {
+                kty: 'OKP',
+                crv: 'Ed25519',
+                x: Buffer.from(rawPublicKey, 'base64').toString('base64url'),
+            },
+            format: 'jwk',
+        })
+            .export({ type: 'spki', format: 'der' })
+            .toString('base64')
+        const scheme = signingScheme('ed25519')
+
+        for (const publicKey of [rawPublicKey, spkiPublicKey]) {
+            expect(await scheme.fingerprint(publicKey)).toBe(
+                '1220205057e331cc8929dd217e2f8e63f503b7081773de60d01fb46839700bc5caaa'
+            )
+        }
+    })
+
+    it('hashes the SPKI ML-DSA-65 key in either format', async () => {
+        const scheme = signingScheme('ml-dsa-65')
+        const { publicKey: spkiPublicKey } = await scheme.createKeyPair()
+        const rawPublicKey = rawOf(spkiPublicKey, 1952)
+        const expected = await fingerprintPublicKey(spkiPublicKey)
+
+        expect(await scheme.fingerprint(spkiPublicKey)).toBe(expected)
+        expect(await scheme.fingerprint(rawPublicKey)).toBe(expected)
+    })
+
+    it('rejects a malformed public key', async () => {
+        await expect(
+            signingScheme('ed25519').fingerprint(
+                bytesToBase64(new Uint8Array(33))
+            )
+        ).rejects.toThrow('Ed25519 public key must be')
     })
 })

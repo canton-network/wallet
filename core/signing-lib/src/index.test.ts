@@ -70,4 +70,16 @@ describe('verifySignedTxHash', () => {
             false
         )
     })
+
+    it('rejects a signature of the wrong length', () => {
+        const { publicKey } = createKeyPair()
+
+        expect(
+            verifySignedTxHash(
+                TX_HASH,
+                publicKey,
+                bytesToBase64(new Uint8Array(10))
+            )
+        ).toBe(false)
+    })
 })

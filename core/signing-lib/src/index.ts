@@ -7,6 +7,7 @@ import nacl from 'tweetnacl'
 import { SigningProvider } from './config/schema.ts'
 import type { Methods } from './rpc-gen/index.ts'
 import type { Error as RpcError } from './rpc-gen/typings.ts'
+import { ed25519, toRaw } from './signing-scheme.ts'
 
 // Re-export SigningProvider from config schema
 export { SigningProvider }
@@ -15,7 +16,11 @@ export { default as buildController, type Methods } from './rpc-gen/index.ts'
 export type * from './rpc-gen/typings.ts'
 export type * from './SigningDriverStore.ts'
 export * from './config/schema.ts'
-export * from './signing-scheme.ts'
+export {
+    signingScheme,
+    type SigningAlgorithm,
+    type SigningScheme,
+} from './signing-scheme.ts'
 
 export const CC_COIN_TYPE = 6767
 
@@ -53,38 +58,56 @@ export interface SigningDriverInterface<C extends ClaimName = ClaimName> {
     controller: (claims: ClaimsFor<C>) => Methods
 }
 
+// The functions below accept Ed25519 keys in every format the signing scheme does, and
+// behave like signingScheme('ed25519'), but synchronously.
+
+/** Key pair of a 32-byte seed or a 64-byte private key. */
+const keyPairOf = (privateKey: string) =>
+    nacl.sign.keyPair.fromSeed(
+        ed25519.seedFromPrivateKey(base64ToBytes(privateKey))
+    )
+
+/** Verifies an Ed25519 signature; the public key may be raw or SPKI. */
 export const verifySignedTxHash = (
     txHash: string,
     publicKey: string,
     signature: string
 ): boolean => {
-    return nacl.sign.detached.verify(
-        base64ToBytes(txHash),
-        base64ToBytes(signature),
-        base64ToBytes(publicKey)
+    const rawPublicKey = toRaw(ed25519, base64ToBytes(publicKey))
+    const signatureBytes = base64ToBytes(signature)
+    return (
+        signatureBytes.length === nacl.sign.signatureLength &&
+        nacl.sign.detached.verify(
+            base64ToBytes(txHash),
+            signatureBytes,
+            rawPublicKey
+        )
     )
 }
 
+/** Signs a base64 transaction hash with an Ed25519 seed or 64-byte private key. */
 export const signTransactionHash = (
     txHash: string,
     privateKey: string
 ): string => {
-    const decodedKey = base64ToBytes(privateKey)
-
-    return bytesToBase64(nacl.sign.detached(base64ToBytes(txHash), decodedKey))
+    const message = base64ToBytes(txHash)
+    return bytesToBase64(
+        nacl.sign.detached(message, keyPairOf(privateKey).secretKey)
+    )
 }
 
-export const signMessage = (message: string, privateKey: string): string => {
-    const msgBytes = new TextEncoder().encode(message)
-    const decodedKey = base64ToBytes(privateKey)
-    return bytesToBase64(nacl.sign.detached(msgBytes, decodedKey))
-}
+/** Signs the UTF-8 encoding of a message with an Ed25519 seed or 64-byte private key. */
+export const signMessage = (message: string, privateKey: string): string =>
+    bytesToBase64(
+        nacl.sign.detached(
+            new TextEncoder().encode(message),
+            keyPairOf(privateKey).secretKey
+        )
+    )
 
-export const getPublicKeyFromPrivate = (privateKeyBase64: string): string => {
-    const secretKey = base64ToBytes(privateKeyBase64)
-    const keyPair = nacl.sign.keyPair.fromSecretKey(secretKey)
-    return bytesToBase64(keyPair.publicKey)
-}
+/** Returns the raw public key of an Ed25519 seed or 64-byte private key. */
+export const getPublicKeyFromPrivate = (privateKeyBase64: string): string =>
+    bytesToBase64(keyPairOf(privateKeyBase64).publicKey)
 
 export const createKeyPair = (): KeyPair => {
     const key = nacl.sign.keyPair()
