@@ -3285,6 +3285,12 @@ importers:
 
   wallet-gateway/remote:
     dependencies:
+      '@canton-network/core-clear-signing':
+        specifier: 'workspace:'
+        version: link:../../core/clear-signing
+      '@canton-network/core-clear-signing-lib':
+        specifier: 'workspace:'
+        version: link:../../core/clear-signing-lib
       '@canton-network/core-ledger-client':
         specifier: 'workspace:'
         version: link:../../core/ledger-client
@@ -3327,6 +3333,9 @@ importers:
       '@canton-network/core-signing-store-sql':
         specifier: 'workspace:'
         version: link:../../core/signing-store-sql
+      '@canton-network/core-tx-hashing':
+        specifier: 'workspace:'
+        version: link:../../core/tx-hashing
       '@canton-network/core-tx-visualizer':
         specifier: 'workspace:'
         version: link:../../core/tx-visualizer
