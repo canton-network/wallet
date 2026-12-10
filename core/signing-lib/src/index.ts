@@ -18,8 +18,11 @@ export type * from './SigningDriverStore.ts'
 export * from './config/schema.ts'
 export {
     fingerprint,
+    publicKeysEqual,
     signingAlgorithmOf,
     signingScheme,
+    toRawPublicKey,
+    toSpkiPublicKey,
     type SigningAlgorithm,
     type SigningScheme,
 } from './signing-scheme.ts'

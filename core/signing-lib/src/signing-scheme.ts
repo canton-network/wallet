@@ -378,3 +378,30 @@ export const signingAlgorithmOf = (publicKey: string): SigningAlgorithm => {
     }
     return algorithm
 }
+
+/** Returns a raw or SPKI public key as SPKI, the format of the signing scheme and Canton. */
+export const toSpkiPublicKey = (publicKey: string): string => {
+    const algorithm = ALGORITHMS[signingAlgorithmOf(publicKey)]
+    return bytesToBase64(
+        toSpki(algorithm, toRaw(algorithm, base64ToBytes(publicKey)))
+    )
+}
+
+/** Returns a raw or SPKI public key as the raw key. */
+export const toRawPublicKey = (publicKey: string): string => {
+    const algorithm = ALGORITHMS[signingAlgorithmOf(publicKey)]
+    return bytesToBase64(toRaw(algorithm, base64ToBytes(publicKey)))
+}
+
+/**
+ * Whether two public keys are the same key, raw or SPKI. A value that is not a
+ * public key of a supported algorithm only equals itself.
+ */
+export const publicKeysEqual = (a: string, b: string): boolean => {
+    if (a === b) return true
+    try {
+        return toSpkiPublicKey(a) === toSpkiPublicKey(b)
+    } catch {
+        return false
+    }
+}
