@@ -40,6 +40,8 @@ if (btoa(String.fromCharCode(...hash)) !== response.preparedTransactionHash) {
 
 `hashPreparedTransaction(preparedTransaction, options?)` resolves to the same hash as a `Converter`, to read with `toBase64()` or `toHex()`. It also takes a `PreparedTransaction` that `@canton-network/core-ledger-proto` decoded, the scheme as `options.hashingScheme` (V2 by default), and `options.readUnknownField: false` to drop unknown fields of a base64 input instead of refusing them. `sdk.utils.hash.preparedTransaction` of `@canton-network/wallet-sdk` hashes with it.
 
+`decodeBase64(text)` is the decoder `computePreparedTransactionHash` applies to a base64 input. It accepts only non-empty canonical standard base64: padded to a multiple of 4, no whitespace, and zero trailing bits, so each byte string has exactly one accepted encoding. Anything else throws a `TxHashingError` with code `DECODE_FAILED`.
+
 The [wallet integration guide example](../../docs/wallet-integration-guide/examples/snippets/verify-transaction-hash.ts) runs the same check with the Wallet SDK, from prepare to execute.
 
 Display the transaction as `@canton-network/core-ledger-proto` decodes it, directly or through `core-tx-visualizer`: that is what the hash covers.

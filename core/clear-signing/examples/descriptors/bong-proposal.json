@@ -1,0 +1,105 @@
+{
+    "$schema": "https://example.org/canton-clear-signing/0.1.0/schema.json",
+    "context": {
+        "preparedTransaction": {
+            "template": {
+                "packageId": "de2cc2f90eb523414ff54e899951dadd8789a4c07e0f71f6d6c9eaf57d412a54",
+                "moduleName": "Canton.Internal.Bong",
+                "entityName": "BongProposal"
+            }
+        }
+    },
+    "metadata": {
+        "version": "1.0.0",
+        "publisher": "Blockdaemon",
+        "name": "Canton bong proposal"
+    },
+    "display": {
+        "formats": {
+            "create": {
+                "intent": "Bong proposal",
+                "interpolatedIntent": "Propose bong {#.id} from {#.initiator} at level {#.maxLevel}",
+                "fields": [
+                    {
+                        "path": "#.id",
+                        "label": "Bong ID",
+                        "format": "string"
+                    },
+                    {
+                        "path": "#.initiator",
+                        "label": "Initiator",
+                        "format": "party"
+                    },
+                    {
+                        "path": "#.candidates",
+                        "label": "Candidates",
+                        "format": "raw"
+                    },
+                    {
+                        "path": "#.validators",
+                        "label": "Validators",
+                        "format": "raw"
+                    },
+                    {
+                        "path": "#.responders",
+                        "label": "Responders",
+                        "format": "raw"
+                    },
+                    {
+                        "path": "#.maxLevel",
+                        "label": "Level",
+                        "format": "number"
+                    },
+                    {
+                        "path": "#.timeout",
+                        "label": "Timeout",
+                        "format": "dateTime"
+                    }
+                ]
+            },
+            "exercises": [
+                {
+                    "choice": "Accept",
+                    "intent": "Accept bong proposal",
+                    "interpolatedIntent": "Accept bong {@.contract.id} as {#.validator}",
+                    "fields": [
+                        {
+                            "path": "@.contract.id",
+                            "label": "Bong ID",
+                            "format": "string"
+                        },
+                        {
+                            "path": "#.validator",
+                            "label": "Validator",
+                            "format": "party"
+                        }
+                    ]
+                },
+                {
+                    "choice": "AbortBongProposal",
+                    "intent": "Abort bong proposal",
+                    "interpolatedIntent": "Abort bong proposal {@.contract.id} as {#.anyone}",
+                    "fields": [
+                        {
+                            "path": "@.contract.id",
+                            "label": "Bong ID",
+                            "format": "string"
+                        },
+                        {
+                            "path": "#.anyone",
+                            "label": "Aborted by",
+                            "format": "party"
+                        }
+                    ]
+                }
+            ]
+        }
+    },
+    "signatures": [
+        {
+            "scheme": "ed25519",
+            "signature": "Q4GFzWKe4j5ZtbbVta70Cm7pGvn++sFSAUz3MQHa16/35laW+chm3WaHkqAxld+ok6s8OduuQxC8FlCvF9xQBg==",
+            "publicKey": "RF9nfV7c/KhUJc5wcmkWt6awyV2x8Ij/ueGQb1t9ZhQ="
+        }
+    ]
+}
