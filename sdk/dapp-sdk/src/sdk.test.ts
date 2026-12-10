@@ -6,10 +6,15 @@ import {
     JsonRpcError,
     rpcErrors,
 } from '@canton-network/core-rpc-errors'
+import {
+    CallbackTransport,
+    jsonRpcResponse,
+} from '@canton-network/core-rpc-transport'
 import type {
     EventListener,
     Provider,
 } from '@canton-network/core-splice-provider'
+import { WalletEvent } from '@canton-network/core-types'
 import type {
     AccountsChangedEvent,
     ConnectResult,
@@ -31,6 +36,7 @@ import {
     makeMockProvider as makeBaseMockProvider,
     type MockProvider,
 } from './__tests__/test-utils.ts'
+import { ExtensionAdapter } from './adapter/extension-adapter.ts'
 import defaultGatewayList from './gateways.json'
 import {
     DappSDK,
@@ -855,6 +861,35 @@ describe('DappSDK', () => {
 
             expect(walletPicker).not.toHaveBeenCalled()
             expect(sdk.getConnectedProvider()).toBe(adapter.provider())
+        })
+
+        it('posts the open message for an extension adapter with a transport', async () => {
+            const adapter = new ExtensionAdapter({
+                transport: new CallbackTransport({
+                    request: async ({ id, method }) =>
+                        jsonRpcResponse(id ?? null, {
+                            result:
+                                method === 'status'
+                                    ? connectedStatus()
+                                    : connectedResult(),
+                        }),
+                }),
+            })
+            const postMessage = vi.spyOn(window, 'postMessage')
+            const sdk = new DappSDK({ walletPicker: pickerSpy() })
+
+            await sdk.init({ defaultAdapters: [adapter], skipPicker: true })
+            await sdk.connect()
+            await sdk.open()
+
+            expect(postMessage).toHaveBeenCalledWith(
+                {
+                    type: WalletEvent.SPLICE_WALLET_EXT_OPEN,
+                    url: connectedStatus().provider.userUrl,
+                    target: undefined,
+                },
+                '*'
+            )
         })
     })
 
