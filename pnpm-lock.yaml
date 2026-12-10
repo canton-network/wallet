@@ -2486,6 +2486,9 @@ importers:
       '@canton-network/dapp-sdk':
         specifier: workspace:^
         version: link:../../sdk/dapp-sdk
+      '@canton-network/dapp-sdk-react':
+        specifier: workspace:^
+        version: link:../../sdk/dapp-sdk-react
       '@canton-network/wallet-sdk':
         specifier: workspace:^
         version: link:../../sdk/wallet-sdk
@@ -2544,6 +2547,9 @@ importers:
       '@canton-network/dapp-sdk':
         specifier: workspace:^
         version: link:../../sdk/dapp-sdk
+      '@canton-network/dapp-sdk-react':
+        specifier: workspace:^
+        version: link:../../sdk/dapp-sdk-react
       '@canton-network/wallet-sdk':
         specifier: workspace:^
         version: link:../../sdk/wallet-sdk

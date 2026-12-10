@@ -1,39 +1,30 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import * as sdk from '@canton-network/dapp-sdk'
+import { useConnection, useSignMessage } from '@canton-network/dapp-sdk-react'
 import { useContext, useState } from 'react'
 
 import { ErrorContext } from '../ErrorContext.ts'
 import { prettyjson } from '../utils.ts'
 
-export function Signing(props: { connectResult?: sdk.dappAPI.ConnectResult }) {
+export function Signing() {
     const { setErrorMsg } = useContext(ErrorContext)
     const [message, setMessage] = useState('')
-    const [loading, setLoading] = useState(false)
-    const [result, setResult] = useState<sdk.dappAPI.SignMessageResult>()
-
-    const connected = props.connectResult?.isConnected ?? false
+    const { isConnected: connected } = useConnection()
+    const {
+        mutateAsync: sign,
+        data: result,
+        isPending: loading,
+    } = useSignMessage()
 
     function signMessage() {
         setErrorMsg('')
-        setResult(undefined)
-        setLoading(true)
-
-        sdk.dappSDK
-            .signMessage({ message })
-            .then((response) => {
-                setResult(response)
-            })
-            .catch((err) => {
-                console.error('Error signing message:', err)
-                setErrorMsg(
-                    err instanceof Error ? err.message : JSON.stringify(err)
-                )
-            })
-            .finally(() => {
-                setLoading(false)
-            })
+        sign({ message }).catch((err: unknown) => {
+            console.error('Error signing message:', err)
+            setErrorMsg(
+                err instanceof Error ? err.message : JSON.stringify(err)
+            )
+        })
     }
 
     return (
