@@ -138,21 +138,12 @@ export const ed25519: Algorithm = {
         0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00,
     ]),
     seedFromPrivateKey: (privateKey) => {
-        if (privateKey.length !== nacl.sign.secretKeyLength) {
-            checkSeedLength('Ed25519', privateKey)
-            return privateKey
-        }
         // The synchronous API's private key: seed followed by public key
-        const seed = privateKey.slice(0, SEED_LENGTH)
-        const publicKey = nacl.sign.keyPair.fromSeed(seed).publicKey
-        if (
-            !publicKey.every((byte, i) => byte === privateKey[SEED_LENGTH + i])
-        ) {
-            throw new Error(
-                'Ed25519 64-byte private key does not end with the public key of its seed'
-            )
+        if (privateKey.length === nacl.sign.secretKeyLength) {
+            return privateKey.slice(0, SEED_LENGTH)
         }
-        return seed
+        checkSeedLength('Ed25519', privateKey)
+        return privateKey
     },
     fallback: async () => ({
         publicKeyFromSeed: async (seed) =>
