@@ -138,13 +138,25 @@ describe('exchangeAuthorizationCode', () => {
         }
     )
 
-    it('fails when the token endpoint rejects the code', async () => {
+    it("fails with the IdP's error when it rejects the code", async () => {
         fetchMock.mockResolvedValue(
-            Response.json({ error: 'invalid_grant' }, { status: 400 })
+            Response.json(
+                {
+                    error: 'invalid_grant',
+                    error_description: 'the description',
+                },
+                { status: 400 }
+            )
         )
 
-        await expect(
-            exchangeAuthorizationCode('https://idp.example/token', exchange)
-        ).rejects.toThrow('400')
+        const error = await exchangeAuthorizationCode(
+            'https://idp.example/token',
+            exchange
+        ).catch((e: unknown) => e)
+
+        expect(error).toBeInstanceOf(Error)
+        expect((error as Error).message).toContain('400')
+        expect((error as Error).message).toContain('invalid_grant')
+        expect((error as Error).message).toContain('the description')
     })
 })

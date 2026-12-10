@@ -126,8 +126,6 @@ describe('signInWithAuthorizationCode', () => {
                   })
                 : new Response(null, { status: 400 })
         )
-        await expect(signInWithAuthorizationCode(params)).rejects.toThrow(
-            'OAuth token request failed: 400'
-        )
+        await expect(signInWithAuthorizationCode(params)).rejects.toThrow('400')
     })
 })

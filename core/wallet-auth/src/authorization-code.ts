@@ -3,7 +3,11 @@
 
 import { base64url } from 'jose'
 
-import { oauthTokenResponseSchema, parseIdpResponse } from './auth-utils.ts'
+import {
+    oauthTokenResponseSchema,
+    parseIdpResponse,
+    tokenEndpointError,
+} from './auth-utils.ts'
 
 const PKCE_VERIFIER_BYTES = 64
 
@@ -94,9 +98,7 @@ export async function exchangeAuthorizationCode(
         },
         body,
     })
-    if (!res.ok) {
-        throw new Error(`OAuth token request failed: ${res.status}`)
-    }
+    if (!res.ok) throw await tokenEndpointError(res)
 
     return parseIdpResponse(
         oauthTokenResponseSchema,

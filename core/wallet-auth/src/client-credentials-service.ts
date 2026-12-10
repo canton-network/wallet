@@ -8,6 +8,7 @@ import {
     fetchOidcDiscovery,
     oauthTokenResponseSchema,
     parseIdpResponse,
+    tokenEndpointError,
     type OidcDiscovery,
 } from './auth-utils.ts'
 
@@ -91,9 +92,7 @@ export class ClientCredentialsService {
                 statusText: res.statusText,
             })
 
-            throw new Error(
-                `Token endpoint error: ${res.status} ${res.statusText}`
-            )
+            throw await tokenEndpointError(res)
         }
 
         return res
