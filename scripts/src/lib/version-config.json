@@ -29,9 +29,5 @@
                 }
             }
         }
-    },
-    "CANTON_TRAFFIC_CREDIT_DAR": {
-        "cantonVersion": "3.7.3",
-        "hash": "f4fe30ea45edb0265bfe3965709aa8b71bfd53ec07f5889d14ca5e2dbf8b3b30"
     }
 }

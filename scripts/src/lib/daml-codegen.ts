@@ -3,25 +3,15 @@
 
 import { execSync } from 'child_process'
 import * as fs from 'fs'
-import { tmpdir } from 'os'
 import * as path from 'path'
-import { pipeline } from 'stream/promises'
-import zlib from 'zlib'
-
-import * as tar from 'tar-fs'
 
 import {
-    CANTON_TRAFFIC_CREDIT_DAR,
-    downloadWithRetry,
-    ensureDir,
     info,
-    warn,
     error,
     getRepoRoot,
-    verifyFileIntegrity,
+    type Network,
+    DAML_RELEASE_VERSION,
 } from './utils.ts'
-
-const CANTON_TRAFFIC_CREDIT_DAR_FILE = 'canton-api-traffic-credit-v1-1.0.0.dar'
 
 /**
  * Returns the directory containing the DARs shipped with localnet, fetching localnet if needed.
@@ -40,54 +30,18 @@ export function ensureLocalnetDars(): string {
     return darsDir
 }
 
-/**
- * Returns the path of Canton's published `canton-api-traffic-credit-v1` DAR
- */
-export async function ensureCantonTrafficCreditDar(): Promise<string> {
-    const { cantonVersion, hash } = CANTON_TRAFFIC_CREDIT_DAR
-    const darDir = path.join(
-        getRepoRoot(),
-        'damljs/canton-api-traffic-credit-v1'
-    )
-    const darPath = path.join(darDir, CANTON_TRAFFIC_CREDIT_DAR_FILE)
+export function ensureCantonDars(network: Network): string {
+    const repoRoot = getRepoRoot()
+    const darsDir = path.join(repoRoot, `.canton/${network}/dars`)
 
-    if (await verifyFileIntegrity(darPath, hash)) return darPath
-
-    const url = `https://www.canton.io/releases/canton-open-source-${cantonVersion}.tar.gz`
-    const downloadDir = fs.mkdtempSync(path.join(tmpdir(), 'canton-'))
-    try {
-        const tarball = path.join(downloadDir, 'canton.tar.gz')
-        console.log(
-            info(
-                `Downloading ${url} to extract ${CANTON_TRAFFIC_CREDIT_DAR_FILE}...`
-            )
-        )
-        await downloadWithRetry(url, tarball)
-
-        await ensureDir(darDir)
-        const darEntrySuffix = `/dars/${CANTON_TRAFFIC_CREDIT_DAR_FILE}`
-        await pipeline(
-            fs.createReadStream(tarball),
-            zlib.createGunzip(),
-            tar.extract(darDir, {
-                map: (header) =>
-                    header.name.endsWith(darEntrySuffix)
-                        ? { ...header, name: CANTON_TRAFFIC_CREDIT_DAR_FILE }
-                        : header,
-                ignore: (_name, header) =>
-                    header?.name !== CANTON_TRAFFIC_CREDIT_DAR_FILE,
-            })
-        )
-    } finally {
-        fs.rmSync(downloadDir, { recursive: true, force: true })
+    if (!fs.existsSync(darsDir)) {
+        execSync(`pnpm script:fetch:canton --network=${network}`, {
+            cwd: repoRoot,
+            stdio: 'inherit',
+        })
     }
 
-    if (!(await verifyFileIntegrity(darPath, hash))) {
-        throw new Error(
-            `${CANTON_TRAFFIC_CREDIT_DAR_FILE} extracted from ${url} does not match the pinned hash ${hash}`
-        )
-    }
-    return darPath
+    return darsDir
 }
 
 /**
@@ -110,7 +64,7 @@ export function runDamlBuild(workingDir: string): void {
             encoding: 'utf-8',
         })
         console.log(output)
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        // oxlint-disable-next-line typescript/no-explicit-any
     } catch (err: any) {
         const stdout = err.stdout?.toString() || ''
         const stderr = err.stderr?.toString() || ''
@@ -119,32 +73,17 @@ export function runDamlBuild(workingDir: string): void {
         if (stdout) console.log(stdout)
         if (stderr) console.error(stderr)
 
-        // `dpm` reports a missing SDK as SDK_NOT_INSTALLED and tells us which
-        // version to install; recover from that automatically.
         const installMatch = combinedOutput.includes('SDK_NOT_INSTALLED')
             ? combinedOutput.match(/via\s+'dpm install ([^']+)'/)
             : null
-
-        if (!installMatch?.[1]) {
-            throw err
-        }
-
-        const version = installMatch[1]
-        console.log(warn(`SDK not installed, installing version ${version}...`))
-        try {
-            execSync(`dpm install ${version}`, {
-                cwd: workingDir,
-                stdio: 'inherit',
-            })
-            console.log(info('SDK installed, retrying build...'))
-            execSync('dpm build', { cwd: workingDir, stdio: 'inherit' })
-        } catch (installErr) {
+        if (installMatch) {
             console.error(
-                error(
-                    `Failed to install SDK or retry build: ${String(installErr)}`
-                )
+                'Ensure version specified in sdk-version matched DAML_RELEASE_VERSION from version-config.json!',
+                {
+                    sdkVersion: installMatch[1],
+                    versionConfig: DAML_RELEASE_VERSION,
+                }
             )
-            throw installErr
         }
     }
 }
