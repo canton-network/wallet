@@ -162,6 +162,9 @@
             "path": "./sdk/dapp-sdk"
         },
         {
+            "path": "./sdk/dapp-sdk-react"
+        },
+        {
             "path": "./mock-oauth2"
         },
         {

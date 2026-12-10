@@ -690,9 +690,9 @@ jobs:
 
             - uses: ./.github/actions/setup_pnpm/artifacts
 
-            # Make sure both SDKs are built, even if only one was affected by the changes
+            # Make sure all SDKs are built, even if only one was affected by the changes
             - name: Build SDKs
-              run: pnpm nx run-many -t build -p @canton-network/wallet-sdk @canton-network/dapp-sdk --parallel
+              run: pnpm nx run-many -t build -p @canton-network/wallet-sdk @canton-network/dapp-sdk @canton-network/dapp-sdk-react --parallel
 
             - name: Validate SDK package install
               run: pnpm script:validate:package
