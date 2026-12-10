@@ -1,59 +1,43 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { base64ToBytes, bytesToBase64 } from '@canton-network/core-types'
-import { getLogger } from '@logtape/logtape'
+import {
+    base64ToBytes,
+    bytesToBase64,
+    fingerprintPublicKey,
+} from '@canton-network/core-types'
 import nacl from 'tweetnacl'
 
 import type { KeyPair } from './index.ts'
 
-const logger = getLogger(['core', 'signing-lib', 'signing-scheme'])
-
-/**
- * Signing algorithms. ML-DSA (FIPS 204) is post-quantum.
- *
- * Keys and signatures are base64. The private key is the 32-byte seed the key pair
- * is derived from; Ed25519 also accepts the 64-byte private key of the synchronous
- * API (seed followed by public key).
- */
+/** Signing algorithms. ML-DSA (FIPS 204) is post-quantum. */
 export type SigningAlgorithm = 'ed25519' | 'ml-dsa-65'
 
 /**
- * Public key encoding, as in Canton's `CryptoKeyFormat`: `spki` is a DER X.509
- * SubjectPublicKeyInfo (`DER_X509_SUBJECT_PUBLIC_KEY_INFO`), `raw` the bare key
- * (`RAW`). Canton accepts raw keys only for Ed25519, and migrates them to SPKI.
+ * Key generation, signing and verification with one signing algorithm.
  *
- * | Algorithm   | `spki`     | `raw`      | Signature  |
- * | ----------- | ---------- | ---------- | ---------- |
- * | `ed25519`   | 44 bytes   | 32 bytes   | 64 bytes   |
- * | `ml-dsa-65` | 1974 bytes | 1952 bytes | 3309 bytes |
+ * Keys and signatures are base64. Public keys are DER X.509 SubjectPublicKeyInfo
+ * (SPKI), Canton's `DER_X509_SUBJECT_PUBLIC_KEY_INFO`; where a public key is an
+ * input, the raw key is accepted too, as the synchronous API creates raw Ed25519
+ * keys. The private key is the 32-byte seed the key pair is derived from; Ed25519
+ * also accepts the 64-byte private key of the synchronous API (seed followed by
+ * public key).
  */
-export type PublicKeyFormat = 'spki' | 'raw'
-
-export interface PublicKeyOptions {
-    /** Defaults to `spki`. */
-    publicKeyFormat?: PublicKeyFormat
-}
-
-/** Key generation, signing and verification with one signing algorithm. */
 export interface SigningScheme {
-    /**
-     * Creates a key pair whose private key is the seed.
-     * @param options.seed optional 32-byte seed for deterministic key generation
-     */
-    createKeyPair(
-        options?: PublicKeyOptions & { seed?: Uint8Array }
-    ): Promise<KeyPair>
+    /** Creates a random key pair. */
+    createKeyPair(): Promise<KeyPair>
     /** Derives the public key from a private key. */
-    getPublicKeyFromPrivate(
-        privateKey: string,
-        options?: PublicKeyOptions
-    ): Promise<string>
+    getPublicKeyFromPrivate(privateKey: string): Promise<string>
     /** Signs a base64 transaction hash. */
     signTransactionHash(txHash: string, privateKey: string): Promise<string>
     /** Signs the UTF-8 encoding of a message. */
     signMessage(message: string, privateKey: string): Promise<string>
-    /** Verifies a signature of a base64 transaction hash; the public key may be in either format. */
+    /**
+     * Returns Canton's hex fingerprint of a public key, which also names the
+     * namespace of a party the key owns.
+     */
+    fingerprint(publicKey: string): Promise<string>
+    /** Verifies a signature of a base64 transaction hash. */
     verifySignedTxHash(
         txHash: string,
         publicKey: string,
@@ -83,11 +67,17 @@ interface Algorithm {
         keyData: Uint8Array
     }
     readonly publicKeyLength: number
+    /**
+     * The format Canton hashes for the fingerprint. For Ed25519 that is raw, to keep
+     * the fingerprints of keys from before Canton stored them as SPKI; see
+     * `getDataForFingerprint` in Canton's `Signing.scala`.
+     */
+    readonly fingerprintFormat: 'raw' | 'spki'
     /** DER prefix of a SubjectPublicKeyInfo holding the key; the raw key follows it. */
     readonly spkiPrefix: Uint8Array
     /** Throws unless the private key is supported; returns its seed. */
     readonly seedFromPrivateKey: (privateKey: Uint8Array) => Uint8Array
-    /** Pure-JS implementation, used for operations WebCrypto does not support. */
+    /** Pure-JS implementation, used when WebCrypto does not support the algorithm. */
     readonly fallback: () => Promise<Implementation>
 }
 
@@ -102,7 +92,10 @@ const toSpki = (algorithm: Algorithm, rawPublicKey: Uint8Array) =>
     concat(algorithm.spkiPrefix, rawPublicKey)
 
 /** Returns the raw public key of a public key in either format. */
-const toRaw = (algorithm: Algorithm, publicKey: Uint8Array): Uint8Array => {
+export const toRaw = (
+    algorithm: Algorithm,
+    publicKey: Uint8Array
+): Uint8Array => {
     const { name, publicKeyLength, spkiPrefix } = algorithm
     if (publicKey.length === publicKeyLength) {
         return publicKey
@@ -118,16 +111,16 @@ const toRaw = (algorithm: Algorithm, publicKey: Uint8Array): Uint8Array => {
     )
 }
 
-const checkSeedLength = (name: string, privateKey: Uint8Array) => {
-    if (privateKey.length !== SEED_LENGTH) {
+const checkSeedLength = (name: string, seed: Uint8Array) => {
+    if (seed.length !== SEED_LENGTH) {
         throw new Error(
-            `${name} private key must be a ${SEED_LENGTH}-byte seed, got ${privateKey.length} bytes`
+            `${name} seed must be ${SEED_LENGTH} bytes, got ${seed.length}`
         )
     }
 }
 
 /** Ed25519 (RFC 8032, RFC 8410). */
-const ed25519: Algorithm = {
+export const ed25519: Algorithm = {
     name: 'Ed25519',
     privateKeyImport: (seed) => ({
         format: 'pkcs8',
@@ -140,6 +133,7 @@ const ed25519: Algorithm = {
         ),
     }),
     publicKeyLength: nacl.sign.publicKeyLength,
+    fingerprintFormat: 'raw',
     spkiPrefix: Uint8Array.from([
         0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00,
     ]),
@@ -168,7 +162,7 @@ const ed25519: Algorithm = {
                 message,
                 nacl.sign.keyPair.fromSeed(seed).secretKey
             ),
-        // tweetnacl throws on a signature of the wrong length; WebCrypto returns false
+        // tweetnacl throws on a signature of the wrong length, WebCrypto returns false
         verify: async (signature, message, publicKey) =>
             signature.length === nacl.sign.signatureLength &&
             nacl.sign.detached.verify(message, signature, publicKey),
@@ -190,6 +184,7 @@ const mlDsa = ({
     name,
     privateKeyImport: (seed) => ({ format: 'raw-seed', keyData: seed }),
     publicKeyLength,
+    fingerprintFormat: 'spki',
     spkiPrefix: Uint8Array.from(spkiPrefix),
     seedFromPrivateKey: (privateKey) => {
         checkSeedLength(name, privateKey)
@@ -201,7 +196,9 @@ const mlDsa = ({
             publicKeyFromSeed: async (seed) => scheme.keygen(seed).publicKey,
             sign: async (message, seed) =>
                 scheme.sign(message, scheme.keygen(seed).secretKey),
+            // noble throws on a signature of the wrong length, WebCrypto returns false
             verify: async (signature, message, publicKey) =>
+                signature.length === scheme.lengths.signature &&
                 scheme.verify(signature, message, publicKey),
         }
     },
@@ -247,24 +244,21 @@ interface ModernSubtleCrypto {
     ): Promise<boolean>
 }
 
-type Operation = keyof Implementation
-
-/** The WebCrypto methods each operation calls. */
-const WEBCRYPTO_METHODS: Record<Operation, string[]> = {
-    publicKeyFromSeed: ['importKey', 'getPublicKey', 'exportKey'],
-    sign: ['importKey', 'sign'],
-    verify: ['importKey', 'verify'],
-}
+/** The WebCrypto methods the implementation calls. */
+const WEBCRYPTO_METHODS = [
+    'importKey',
+    'getPublicKey',
+    'exportKey',
+    'sign',
+    'verify',
+]
 
 /**
- * Whether the platform's WebCrypto API supports an operation with the algorithm,
- * detected with `SubtleCrypto.supports`. See
+ * Whether the platform's WebCrypto API supports the algorithm, detected with
+ * `SubtleCrypto.supports`. See
  * https://developer.chrome.com/docs/modern-web-guidance/guides/security/digital-signatures#fallback_strategies
  */
-const isWebCryptoSupported = (
-    algorithm: Algorithm,
-    operation: Operation
-): boolean => {
+const isWebCryptoSupported = (algorithm: Algorithm): boolean => {
     const subtleCrypto = (
         globalThis as {
             SubtleCrypto?: {
@@ -275,7 +269,7 @@ const isWebCryptoSupported = (
     return (
         globalThis.crypto?.subtle !== undefined &&
         typeof subtleCrypto?.supports === 'function' &&
-        WEBCRYPTO_METHODS[operation].every((method) =>
+        WEBCRYPTO_METHODS.every((method) =>
             subtleCrypto.supports?.(method, algorithm.name)
         )
     )
@@ -294,10 +288,8 @@ const webCrypto = (algorithm: Algorithm): Implementation => {
                 await importPrivateKey(seed),
                 ['verify']
             )
-            // SPKI rather than raw: ML-DSA exports its raw key as 'raw-public', Ed25519 as 'raw'
-            return toRaw(
-                algorithm,
-                new Uint8Array(await subtle.exportKey('spki', publicKey))
+            return new Uint8Array(
+                await subtle.exportKey('raw-public', publicKey)
             )
         },
         async sign(message, seed) {
@@ -307,8 +299,8 @@ const webCrypto = (algorithm: Algorithm): Implementation => {
         },
         async verify(signature, message, publicKey) {
             const key = await subtle.importKey(
-                'spki',
-                toSpki(algorithm, publicKey),
+                'raw-public',
+                publicKey,
                 params,
                 false,
                 ['verify']
@@ -318,73 +310,61 @@ const webCrypto = (algorithm: Algorithm): Implementation => {
     }
 }
 
-const implementation = (
-    algorithm: Algorithm,
-    operation: Operation
-): Promise<Implementation> => {
-    if (isWebCryptoSupported(algorithm, operation)) {
-        return Promise.resolve(webCrypto(algorithm))
-    }
-    logger.debug(
-        'WebCrypto does not support {operation} with {algorithm}, using the pure-JS implementation',
-        { operation, algorithm: algorithm.name }
-    )
-    return algorithm.fallback()
-}
+const implementation = (algorithm: Algorithm): Promise<Implementation> =>
+    isWebCryptoSupported(algorithm)
+        ? Promise.resolve(webCrypto(algorithm))
+        : algorithm.fallback()
 
 /**
  * Returns the signing scheme of an algorithm. It uses the platform's WebCrypto API
- * for each operation it supports with the algorithm, and a pure-JS implementation
- * otherwise.
+ * if it supports the algorithm, and a pure-JS implementation otherwise.
  */
 export const signingScheme = (algorithm: SigningAlgorithm): SigningScheme => {
     const alg = ALGORITHMS[algorithm]
-    const publicKeyFromSeed = async (
-        seed: Uint8Array,
-        { publicKeyFormat = 'spki' }: PublicKeyOptions = {}
-    ) => {
-        const rawPublicKey = await (
-            await implementation(alg, 'publicKeyFromSeed')
-        ).publicKeyFromSeed(seed)
-        return bytesToBase64(
-            publicKeyFormat === 'spki'
-                ? toSpki(alg, rawPublicKey)
-                : rawPublicKey
+    const publicKeyFromSeed = async (seed: Uint8Array) =>
+        bytesToBase64(
+            toSpki(
+                alg,
+                await (await implementation(alg)).publicKeyFromSeed(seed)
+            )
         )
-    }
     const sign = async (message: Uint8Array, privateKey: string) => {
         const seed = alg.seedFromPrivateKey(base64ToBytes(privateKey))
         return bytesToBase64(
-            await (await implementation(alg, 'sign')).sign(message, seed)
+            await (await implementation(alg)).sign(message, seed)
         )
     }
     return {
-        async createKeyPair(options) {
-            const seed =
-                options?.seed ??
-                globalThis.crypto.getRandomValues(new Uint8Array(SEED_LENGTH))
-            if (seed.length !== SEED_LENGTH) {
-                throw new Error(
-                    `Seed must be ${SEED_LENGTH} bytes, got ${seed.length}`
-                )
-            }
+        async createKeyPair() {
+            const seed = globalThis.crypto.getRandomValues(
+                new Uint8Array(SEED_LENGTH)
+            )
             return {
-                publicKey: await publicKeyFromSeed(seed, options),
+                publicKey: await publicKeyFromSeed(seed),
                 privateKey: bytesToBase64(seed),
             }
         },
-        getPublicKeyFromPrivate: (privateKey, options) =>
+        getPublicKeyFromPrivate: async (privateKey) =>
             publicKeyFromSeed(
-                alg.seedFromPrivateKey(base64ToBytes(privateKey)),
-                options
+                alg.seedFromPrivateKey(base64ToBytes(privateKey))
             ),
-        signTransactionHash: (txHash, privateKey) =>
+        signTransactionHash: async (txHash, privateKey) =>
             sign(base64ToBytes(txHash), privateKey),
         signMessage: (message, privateKey) =>
             sign(new TextEncoder().encode(message), privateKey),
+        fingerprint: async (publicKey) => {
+            const rawPublicKey = toRaw(alg, base64ToBytes(publicKey))
+            return fingerprintPublicKey(
+                bytesToBase64(
+                    alg.fingerprintFormat === 'spki'
+                        ? toSpki(alg, rawPublicKey)
+                        : rawPublicKey
+                )
+            )
+        },
         async verifySignedTxHash(txHash, publicKey, signature) {
             const rawPublicKey = toRaw(alg, base64ToBytes(publicKey))
-            return (await implementation(alg, 'verify')).verify(
+            return (await implementation(alg)).verify(
                 base64ToBytes(signature),
                 base64ToBytes(txHash),
                 rawPublicKey
