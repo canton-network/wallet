@@ -80,6 +80,12 @@ const concat = (a: Uint8Array, b: Uint8Array): Uint8Array => {
 const toSpki = (algorithm: Algorithm, rawPublicKey: Uint8Array) =>
     concat(algorithm.spkiPrefix, rawPublicKey)
 
+/** Whether a public key is a SubjectPublicKeyInfo of the algorithm. */
+const isSpki = (algorithm: Algorithm, publicKey: Uint8Array) =>
+    publicKey.length ===
+        algorithm.spkiPrefix.length + algorithm.publicKeyLength &&
+    algorithm.spkiPrefix.every((byte, i) => byte === publicKey[i])
+
 /** Returns the raw public key of a public key in either format. */
 export const toRaw = (
     algorithm: Algorithm,
@@ -89,10 +95,7 @@ export const toRaw = (
     if (publicKey.length === publicKeyLength) {
         return publicKey
     }
-    if (
-        publicKey.length === spkiPrefix.length + publicKeyLength &&
-        spkiPrefix.every((byte, i) => byte === publicKey[i])
-    ) {
+    if (isSpki(algorithm, publicKey)) {
         return publicKey.slice(spkiPrefix.length)
     }
     throw new Error(
@@ -349,13 +352,29 @@ export const signingScheme = (algorithm: SigningAlgorithm): SigningScheme => {
  */
 export const fingerprint = (publicKey: string): Promise<string> => {
     const key = base64ToBytes(publicKey)
-    const { spkiPrefix, publicKeyLength } = ed25519
-    const isEd25519Spki =
-        key.length === spkiPrefix.length + publicKeyLength &&
-        spkiPrefix.every((byte, i) => byte === key[i])
     return fingerprintPublicKey(
-        isEd25519Spki
-            ? bytesToBase64(key.subarray(spkiPrefix.length))
+        isSpki(ed25519, key)
+            ? bytesToBase64(key.subarray(ed25519.spkiPrefix.length))
             : publicKey
     )
+}
+
+/**
+ * Returns the signing algorithm of a raw or SPKI public key, for example to pick
+ * the signing scheme of a stored key pair, whose private key alone does not tell
+ * (every algorithm uses a 32-byte seed).
+ */
+export const signingAlgorithmOf = (publicKey: string): SigningAlgorithm => {
+    const key = base64ToBytes(publicKey)
+    const algorithm = (Object.keys(ALGORITHMS) as SigningAlgorithm[]).find(
+        (name) =>
+            key.length === ALGORITHMS[name].publicKeyLength ||
+            isSpki(ALGORITHMS[name], key)
+    )
+    if (algorithm === undefined) {
+        throw new Error(
+            `A public key of ${key.length} bytes is not a raw or SPKI key of a supported signing algorithm`
+        )
+    }
+    return algorithm
 }

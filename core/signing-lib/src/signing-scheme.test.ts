@@ -19,6 +19,7 @@ import {
 } from './index.ts'
 import {
     fingerprint,
+    signingAlgorithmOf,
     signingScheme,
     type SigningAlgorithm,
 } from './signing-scheme.ts'
@@ -456,5 +457,29 @@ describe('fingerprint', () => {
         expect(await fingerprint(publicKey)).toBe(
             await fingerprintPublicKey(publicKey)
         )
+    })
+})
+
+describe('signingAlgorithmOf', () => {
+    it.each(ALGORITHMS)(
+        'detects $algorithm from an SPKI or raw public key',
+        async ({ algorithm, rawPublicKeyLength }) => {
+            const { publicKey } = await signingScheme(algorithm).createKeyPair()
+
+            expect(signingAlgorithmOf(publicKey)).toBe(algorithm)
+            expect(
+                signingAlgorithmOf(rawOf(publicKey, rawPublicKeyLength))
+            ).toBe(algorithm)
+        }
+    )
+
+    it('detects ed25519 from a key of the synchronous API', () => {
+        expect(signingAlgorithmOf(createKeyPair().publicKey)).toBe('ed25519')
+    })
+
+    it('rejects a key of no supported algorithm', () => {
+        expect(() =>
+            signingAlgorithmOf(bytesToBase64(new Uint8Array(33)))
+        ).toThrow('A public key of 33 bytes is not')
     })
 })
