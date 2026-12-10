@@ -30,6 +30,7 @@ describe('authorizationUrl', () => {
         redirectUri: 'https://wallet.example/callback',
         scope: 'openid',
         audience: 'the-audience',
+        prompt: 'login',
         state: 'the-state',
         codeChallenge: 'the-challenge',
     }
@@ -46,6 +47,7 @@ describe('authorizationUrl', () => {
             redirect_uri: 'https://wallet.example/callback',
             scope: 'openid',
             audience: 'the-audience',
+            prompt: 'login',
             state: 'the-state',
             nonce: expect.any(String),
             code_challenge: 'the-challenge',
@@ -68,6 +70,17 @@ describe('authorizationUrl', () => {
             expect(url.searchParams.has('audience')).toBe(false)
         }
     )
+
+    it('leaves out an unset prompt', () => {
+        const url = new URL(
+            authorizationUrl('https://idp.example/authorize', {
+                ...request,
+                prompt: undefined,
+            })
+        )
+
+        expect(url.searchParams.has('prompt')).toBe(false)
+    })
 
     it('keeps query parameters already on the endpoint', () => {
         const url = new URL(

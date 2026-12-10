@@ -6,6 +6,7 @@ import {
     createPkcePair,
     exchangeAuthorizationCode,
     fetchOidcDiscovery,
+    type OAuthPrompt,
 } from '@canton-network/core-wallet-auth'
 
 interface OAuthAuthorizeParams {
@@ -14,12 +15,13 @@ interface OAuthAuthorizeParams {
     audience: string | undefined
     redirectUri: string
     scope: string | undefined
+    prompt: OAuthPrompt | undefined
 }
 
 export const buildAuthorization = async (
     params: OAuthAuthorizeParams
 ): Promise<string> => {
-    const { configUrl, clientId, audience, scope, redirectUri } = params
+    const { configUrl, clientId, audience, scope, redirectUri, prompt } = params
 
     const config = await fetchOidcDiscovery(configUrl)
     if (!config.authorization_endpoint) {
@@ -41,6 +43,7 @@ export const buildAuthorization = async (
         redirectUri,
         scope,
         audience,
+        prompt,
         state: btoa(JSON.stringify(statePayload)),
         codeChallenge: challenge,
     })

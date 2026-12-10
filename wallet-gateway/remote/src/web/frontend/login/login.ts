@@ -216,6 +216,7 @@ export class LoginUI extends BaseElement {
                             redirectUri,
                             scope: selectedNetwork.scope,
                             audience: selectedNetwork.audience,
+                            prompt: selectedIdp.prompt,
                             state: btoa(JSON.stringify(statePayload)),
                             codeChallenge: challenge,
                         }

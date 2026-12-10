@@ -8,6 +8,7 @@ import {
     parseIdpResponse,
     tokenEndpointError,
 } from './auth-utils.ts'
+import type { OAuthPrompt } from './config/schema.ts'
 
 const PKCE_VERIFIER_BYTES = 64
 
@@ -34,6 +35,7 @@ export interface AuthorizationRequest {
     redirectUri: string
     scope: string | undefined
     audience: string | undefined
+    prompt: OAuthPrompt | undefined
     state: string
     codeChallenge: string
 }
@@ -54,6 +56,7 @@ export function authorizationUrl(
         redirect_uri: request.redirectUri,
         scope: request.scope,
         audience: request.audience,
+        prompt: request.prompt,
         state: request.state,
         nonce: crypto.randomUUID(),
         code_challenge: request.codeChallenge,

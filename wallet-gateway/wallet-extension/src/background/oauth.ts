@@ -6,6 +6,7 @@ import {
     createPkcePair,
     exchangeAuthorizationCode,
     fetchOidcDiscovery,
+    type OAuthPrompt,
 } from '@canton-network/core-wallet-auth'
 import { browser } from 'wxt/browser'
 
@@ -24,6 +25,7 @@ export interface AuthorizationCodeParams {
     clientId: string
     scope: string
     audience: string
+    prompt: OAuthPrompt | undefined
 }
 
 /**
@@ -40,6 +42,7 @@ export async function signInWithAuthorizationCode({
     clientId,
     scope,
     audience,
+    prompt,
 }: AuthorizationCodeParams): Promise<string> {
     const config = await fetchOidcDiscovery(configUrl)
     if (!config.authorization_endpoint || !config.token_endpoint) {
@@ -57,6 +60,7 @@ export async function signInWithAuthorizationCode({
         redirectUri,
         scope,
         audience,
+        prompt,
         state,
         codeChallenge: challenge,
     })
