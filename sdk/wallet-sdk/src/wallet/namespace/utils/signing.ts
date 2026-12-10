@@ -20,7 +20,7 @@ export const LEDGER_SIGNING_SPECS = {
     'ml-dsa-65': {
         keyFormat: 'CRYPTO_KEY_FORMAT_DER_X509_SUBJECT_PUBLIC_KEY_INFO',
         keySpec: 'SIGNING_KEY_SPEC_ML_DSA_65',
-        signatureFormat: 'SIGNATURE_FORMAT_DER',
+        signatureFormat: 'SIGNATURE_FORMAT_CONCAT',
         signingAlgorithmSpec: 'SIGNING_ALGORITHM_SPEC_ML_DSA_65',
     },
 } as const satisfies Record<
