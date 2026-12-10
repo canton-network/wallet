@@ -43,7 +43,7 @@ export class PreparedPartyCreationService {
             signedPartyPromise,
             this.createPartyOptions,
             this.publicKey,
-            this.publicKey
+            privateKey
         )
     }
 
@@ -65,7 +65,8 @@ export class PreparedPartyCreationService {
         const signedParty = new SignedPartyCreationService(
             this.ctx,
             signedPartyPromise,
-            this.createPartyOptions
+            this.createPartyOptions,
+            this.publicKey
         )
 
         return await signedParty.execute(options)
