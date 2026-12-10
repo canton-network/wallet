@@ -103,6 +103,18 @@ With a `transport`, the adapter counts as detected and doesn't use `target`. You
 background decides how it treats requests from its own pages, for example whether they
 need a site approval.
 
+`sdk.open()` still posts the `SPLICE_WALLET_EXT_OPEN` message on `window`, with the
+`userUrl` from `status` as `url`. No content script runs in your own pages, so relay it
+to your background there, as your content script does on web pages:
+
+```typescript
+window.addEventListener('message', (event) => {
+    if (event.source === window && event.data?.type === 'SPLICE_WALLET_EXT_OPEN') {
+        void chrome.runtime.sendMessage(event.data)
+    }
+})
+```
+
 ## Next steps
 
 - [CIP-103 Specification](https://github.com/canton-foundation/cips/blob/main/cip-0103/cip-0103.md) — Ensure your provider implements the required methods and events.
