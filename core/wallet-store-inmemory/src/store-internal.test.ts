@@ -19,6 +19,7 @@ import {
     UserLevelRight,
     PartyLevelRight,
     type ApiKey,
+    type ClearSigningDescriptor,
 } from '@canton-network/core-wallet-store'
 import { getLogger, type Logger } from '@logtape/logtape'
 import { beforeEach, describe, expect, test } from 'vitest'
@@ -1510,8 +1511,73 @@ implementations.forEach(([name, StoreImpl]) => {
             const count = await store.transactionsCount()
             expect(count).toBe(10)
         })
+
+        test('should store clear-signing descriptors per user and package id', async () => {
+            const first = clearSigningDescriptor('pkg-1', 'first')
+            const secondVersion = clearSigningDescriptor('pkg-2', 'second')
+            const replacement = clearSigningDescriptor('pkg-1', 'replaced')
+
+            expect(await store.listClearSigningDescriptors()).toEqual([])
+
+            await store.setClearSigningDescriptor(first)
+            await store.setClearSigningDescriptor(secondVersion)
+            expect(await store.listClearSigningDescriptors()).toEqual([
+                first.descriptor,
+                secondVersion.descriptor,
+            ])
+
+            await store.setClearSigningDescriptor(replacement)
+            expect(await store.listClearSigningDescriptors()).toEqual([
+                replacement.descriptor,
+                secondVersion.descriptor,
+            ])
+
+            await store.removeClearSigningDescriptor({
+                packageId: 'pkg-1',
+                moduleName: 'Canton.Internal.Ping',
+                entityName: 'Ping',
+            })
+            expect(await store.listClearSigningDescriptors()).toEqual([
+                secondVersion.descriptor,
+            ])
+
+            const other = (store as StoreInternal).withAuthContext({
+                userId: 'other-user',
+                accessToken: 'other-token',
+            })
+            expect(await other.listClearSigningDescriptors()).toEqual([])
+            await other.removeClearSigningDescriptor({
+                packageId: 'pkg-2',
+                moduleName: 'Canton.Internal.Ping',
+                entityName: 'Ping',
+            })
+            expect(await store.listClearSigningDescriptors()).toEqual([
+                secondVersion.descriptor,
+            ])
+        })
     })
 })
+
+function clearSigningDescriptor(
+    packageId: string,
+    name: string
+): ClearSigningDescriptor {
+    return {
+        packageId,
+        moduleName: 'Canton.Internal.Ping',
+        entityName: 'Ping',
+        descriptor: JSON.stringify({
+            context: {
+                template: {
+                    packageId,
+                    moduleName: 'Canton.Internal.Ping',
+                    entityName: 'Ping',
+                },
+            },
+            metadata: { name },
+        }),
+    }
+}
 
 function sha256Hex(value: string): string {
     return createHash('sha256').update(value, 'utf8').digest('hex')

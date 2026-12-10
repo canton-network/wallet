@@ -19,6 +19,9 @@
             "path": "../tx-visualizer"
         },
         {
+            "path": "../clear-signing-lib"
+        },
+        {
             "path": "../rpc-errors"
         },
         {

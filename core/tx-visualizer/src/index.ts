@@ -2,12 +2,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {
+    HashingSchemeVersion,
     PreparedTransaction,
     UntypedVersionedMessage,
     decodeUnknownFields,
     v30_topology,
     v31_topology,
 } from '@canton-network/core-ledger-proto'
+import {
+    hashPreparedTransaction,
+    type HashingScheme,
+} from '@canton-network/core-tx-hashing'
 
 import { fromBase64 } from './utils.ts'
 export {
@@ -107,6 +112,32 @@ const dataOf = ({ wrapper }: Pick<UntypedVersionedMessage, 'wrapper'>) => {
         throw new Error('Topology transaction without data')
     }
     return wrapper.data
+}
+
+/**
+ * The hash a user approves when reviewing `preparedTransaction`: computed here from the bytes being
+ * displayed, never taken from the server. `claimedHash` (the hash the gateway reports) only selects
+ * the hashing scheme. Returns undefined when no scheme reproduces it, in which case the displayed
+ * transaction is not the one the gateway would sign, and approval must not be offered.
+ */
+export const hashForReview = async (
+    preparedTransaction: string,
+    claimedHash: string
+): Promise<string | undefined> => {
+    const schemes: HashingScheme[] = [
+        HashingSchemeVersion.V3,
+        HashingSchemeVersion.V2,
+    ]
+    for (const hashingScheme of schemes) {
+        const hash = (
+            await hashPreparedTransaction(preparedTransaction, {
+                hashingScheme,
+                readUnknownField: 'throw',
+            })
+        ).toBase64()
+        if (hash === claimedHash) return hash
+    }
+    return undefined
 }
 
 type ValidationResult = Record<
