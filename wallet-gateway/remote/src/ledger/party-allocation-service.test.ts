@@ -123,7 +123,7 @@ describe('PartyAllocationService', () => {
             httpLedgerUrl: network.ledgerApi.baseUrl,
         })
 
-        vi.spyOn(service, 'createFingerprintFromKey').mockReturnValue(
+        vi.spyOn(service, 'createFingerprintFromKey').mockResolvedValue(
             'mypublickey'
         )
     })

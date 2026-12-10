@@ -115,21 +115,27 @@ export class WalletSyncService {
                 return []
             }
 
-            return (result.keys ?? [])
-                .map((key) => {
-                    const normalizedKey =
-                        partyAllocator.normalizePublicKeyToBase64(key.publicKey)
-                    if (!normalizedKey) return undefined
-                    return {
-                        id: key.id,
-                        publicKey: key.publicKey,
-                        fingerprint:
-                            partyAllocator.createFingerprintFromKey(
-                                normalizedKey
-                            ),
+            const keys = await Promise.all(
+                (result.keys ?? []).map(async (key) => {
+                    try {
+                        return {
+                            id: key.id,
+                            publicKey: key.publicKey,
+                            fingerprint:
+                                await partyAllocator.createFingerprintFromKey(
+                                    key.publicKey
+                                ),
+                        }
+                    } catch (err) {
+                        this.logger.warn(
+                            { err, providerId, keyId: key.id },
+                            'Skipping signing provider key that cannot be fingerprinted'
+                        )
+                        return undefined
                     }
                 })
-                .filter((key) => key !== undefined)
+            )
+            return keys.filter((key) => key !== undefined)
         } catch (err) {
             this.logger.error(
                 { err, providerId },

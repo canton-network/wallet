@@ -342,8 +342,21 @@ describe('LedgerClient', () => {
 
             const client = createLedgerClient()
             await expect(
-                client.generateTopology('sync-1', 'public-key-bytes', 'alice')
+                client.generateTopology(
+                    'sync-1',
+                    'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=',
+                    'alice'
+                )
             ).resolves.toEqual({ partyId: 'generated::namespace' })
+            const generateRequest = fetchMock.mock.calls[1][0] as Request
+            expect(
+                JSON.parse(await generateRequest.clone().text()).publicKey
+            ).toEqual({
+                format: 'CRYPTO_KEY_FORMAT_DER_X509_SUBJECT_PUBLIC_KEY_INFO',
+                keyData:
+                    'MCowBQYDK2VwAyEAAAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=',
+                keySpec: 'SIGNING_KEY_SPEC_EC_CURVE25519',
+            })
 
             const onboardingTransactions = [{ hash: 'tx-hash' }] as never
             const multiHashSignatures = [{ format: 'signature' }] as never

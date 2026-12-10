@@ -12,6 +12,9 @@
             "path": "../types"
         },
         {
+            "path": "../signing-lib"
+        },
+        {
             "path": "../ledger-proto"
         },
         {

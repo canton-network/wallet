@@ -19,8 +19,11 @@ import {
 } from './index.ts'
 import {
     fingerprint,
+    publicKeysEqual,
     signingAlgorithmOf,
     signingScheme,
+    toRawPublicKey,
+    toSpkiPublicKey,
     type SigningAlgorithm,
 } from './signing-scheme.ts'
 
@@ -481,5 +484,61 @@ describe('signingAlgorithmOf', () => {
         expect(() =>
             signingAlgorithmOf(bytesToBase64(new Uint8Array(33)))
         ).toThrow('A public key of 33 bytes is not')
+    })
+})
+
+describe('toSpkiPublicKey and toRawPublicKey', () => {
+    it.each(ALGORITHMS)(
+        'convert an $algorithm key from either format',
+        async ({ algorithm, rawPublicKeyLength }) => {
+            const { publicKey } = await signingScheme(algorithm).createKeyPair()
+            const rawPublicKey = rawOf(publicKey, rawPublicKeyLength)
+
+            for (const key of [publicKey, rawPublicKey]) {
+                expect(toSpkiPublicKey(key)).toBe(publicKey)
+                expect(toRawPublicKey(key)).toBe(rawPublicKey)
+            }
+        }
+    )
+
+    it('reject a key of no supported algorithm', () => {
+        const key = bytesToBase64(new Uint8Array(33))
+
+        expect(() => toSpkiPublicKey(key)).toThrow(
+            'A public key of 33 bytes is not'
+        )
+        expect(() => toRawPublicKey(key)).toThrow(
+            'A public key of 33 bytes is not'
+        )
+    })
+})
+
+describe('publicKeysEqual', () => {
+    it.each(ALGORITHMS)(
+        'equates an $algorithm key in either format, but not another key',
+        async ({ algorithm, rawPublicKeyLength }) => {
+            const scheme = signingScheme(algorithm)
+            const { publicKey } = await scheme.createKeyPair()
+            const { publicKey: otherPublicKey } = await scheme.createKeyPair()
+            const rawPublicKey = rawOf(publicKey, rawPublicKeyLength)
+
+            expect(publicKeysEqual(rawPublicKey, publicKey)).toBe(true)
+            expect(publicKeysEqual(publicKey, rawPublicKey)).toBe(true)
+            expect(publicKeysEqual(publicKey, otherPublicKey)).toBe(false)
+            expect(
+                publicKeysEqual(
+                    rawPublicKey,
+                    rawOf(otherPublicKey, rawPublicKeyLength)
+                )
+            ).toBe(false)
+        }
+    )
+
+    it('equates a value that is not a public key only with itself', async () => {
+        const { publicKey } = await signingScheme('ed25519').createKeyPair()
+
+        expect(publicKeysEqual('not a key', 'not a key')).toBe(true)
+        expect(publicKeysEqual('not a key', 'not a key either')).toBe(false)
+        expect(publicKeysEqual('not a key', publicKey)).toBe(false)
     })
 })

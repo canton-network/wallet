@@ -4,6 +4,7 @@
 import { errorCodes } from '@canton-network/core-rpc-errors'
 import {
     isRpcError,
+    publicKeysEqual,
     SIGN_MESSAGE_CAPABLE_SIGNING_PROVIDERS,
     type SigningProvider,
 } from '@canton-network/core-signing-lib'
@@ -178,7 +179,7 @@ export class SignMessageService {
                 `No wallet found for partyId ${pending.partyId} (from message request ${pending.id})`
             )
         }
-        if (wallet.publicKey !== pending.publicKey) {
+        if (!publicKeysEqual(wallet.publicKey, pending.publicKey)) {
             return await emitFailedAndPersist(
                 errorCodes.rpc.invalidInput,
                 `Wallet public key changed for partyId ${pending.partyId}; refusing to sign message request ${pending.id}`

@@ -11,7 +11,10 @@ import {
     providerErrors,
     rpcErrors,
 } from '@canton-network/core-rpc-errors'
-import type { SigningProvider } from '@canton-network/core-signing-lib'
+import {
+    publicKeysEqual,
+    type SigningProvider,
+} from '@canton-network/core-signing-lib'
 import {
     assertConnected,
     type AuthContext,
@@ -1485,9 +1488,9 @@ export const userController = ({
             const { signingProviderId, partyId, publicKey } = params
             const signingProviderKeys = await getSigningProviderKeys(params)
             if (
-                !signingProviderKeys.keys
-                    .map((key) => key.publicKey)
-                    .includes(publicKey)
+                !signingProviderKeys.keys.some((key) =>
+                    publicKeysEqual(key.publicKey, publicKey)
+                )
             )
                 throw new Error(
                     `provided publicKey does not belong to ${signingProviderId}`
@@ -1509,15 +1512,8 @@ export const userController = ({
                 accessTokenProvider: adminTokenProvider,
                 httpLedgerUrl: network.ledgerApi.baseUrl,
             })
-            const normalizedKey =
-                partyAllocator.normalizePublicKeyToBase64(publicKey)
-            if (!normalizedKey) {
-                throw new Error(
-                    'provided key cannot be converted to Base64 format'
-                )
-            }
             const namespace =
-                partyAllocator.createFingerprintFromKey(normalizedKey)
+                await partyAllocator.createFingerprintFromKey(publicKey)
 
             await store.updateWallet({
                 partyId,
