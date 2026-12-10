@@ -17,6 +17,7 @@ export type * from './rpc-gen/typings.ts'
 export type * from './SigningDriverStore.ts'
 export * from './config/schema.ts'
 export {
+    fingerprint,
     signingScheme,
     type SigningAlgorithm,
     type SigningScheme,

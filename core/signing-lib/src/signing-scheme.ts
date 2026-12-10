@@ -32,11 +32,6 @@ export interface SigningScheme {
     signTransactionHash(txHash: string, privateKey: string): Promise<string>
     /** Signs the UTF-8 encoding of a message. */
     signMessage(message: string, privateKey: string): Promise<string>
-    /**
-     * Returns Canton's hex fingerprint of a public key, which also names the
-     * namespace of a party the key owns.
-     */
-    fingerprint(publicKey: string): Promise<string>
     /** Verifies a signature of a base64 transaction hash. */
     verifySignedTxHash(
         txHash: string,
@@ -67,12 +62,6 @@ interface Algorithm {
         keyData: Uint8Array
     }
     readonly publicKeyLength: number
-    /**
-     * The format Canton hashes for the fingerprint. For Ed25519 that is raw, to keep
-     * the fingerprints of keys from before Canton stored them as SPKI; see
-     * `getDataForFingerprint` in Canton's `Signing.scala`.
-     */
-    readonly fingerprintFormat: 'raw' | 'spki'
     /** DER prefix of a SubjectPublicKeyInfo holding the key; the raw key follows it. */
     readonly spkiPrefix: Uint8Array
     /** Throws unless the private key is supported; returns its seed. */
@@ -133,7 +122,6 @@ export const ed25519: Algorithm = {
         ),
     }),
     publicKeyLength: nacl.sign.publicKeyLength,
-    fingerprintFormat: 'raw',
     spkiPrefix: Uint8Array.from([
         0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00,
     ]),
@@ -175,7 +163,6 @@ const mlDsa = ({
     name,
     privateKeyImport: (seed) => ({ format: 'raw-seed', keyData: seed }),
     publicKeyLength,
-    fingerprintFormat: 'spki',
     spkiPrefix: Uint8Array.from(spkiPrefix),
     seedFromPrivateKey: (privateKey) => {
         checkSeedLength(name, privateKey)
@@ -343,16 +330,6 @@ export const signingScheme = (algorithm: SigningAlgorithm): SigningScheme => {
             sign(base64ToBytes(txHash), privateKey),
         signMessage: (message, privateKey) =>
             sign(new TextEncoder().encode(message), privateKey),
-        fingerprint: async (publicKey) => {
-            const rawPublicKey = toRaw(alg, base64ToBytes(publicKey))
-            return fingerprintPublicKey(
-                bytesToBase64(
-                    alg.fingerprintFormat === 'spki'
-                        ? toSpki(alg, rawPublicKey)
-                        : rawPublicKey
-                )
-            )
-        },
         async verifySignedTxHash(txHash, publicKey, signature) {
             const rawPublicKey = toRaw(alg, base64ToBytes(publicKey))
             return (await implementation(alg)).verify(
@@ -362,4 +339,23 @@ export const signingScheme = (algorithm: SigningAlgorithm): SigningScheme => {
             )
         },
     }
+}
+
+/**
+ * Returns Canton's hex fingerprint of a public key of any algorithm, which also
+ * names the namespace of a party the key owns. Canton hashes the key as given,
+ * except the raw key of an Ed25519 SPKI key, to keep the fingerprints of keys from
+ * before it stored them as SPKI (`getDataForFingerprint` in `Signing.scala`).
+ */
+export const fingerprint = (publicKey: string): Promise<string> => {
+    const key = base64ToBytes(publicKey)
+    const { spkiPrefix, publicKeyLength } = ed25519
+    const isEd25519Spki =
+        key.length === spkiPrefix.length + publicKeyLength &&
+        spkiPrefix.every((byte, i) => byte === key[i])
+    return fingerprintPublicKey(
+        isEd25519Spki
+            ? bytesToBase64(key.subarray(spkiPrefix.length))
+            : publicKey
+    )
 }

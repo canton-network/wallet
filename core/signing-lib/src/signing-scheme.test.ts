@@ -17,7 +17,11 @@ import {
     signTransactionHash,
     verifySignedTxHash,
 } from './index.ts'
-import { signingScheme, type SigningAlgorithm } from './signing-scheme.ts'
+import {
+    fingerprint,
+    signingScheme,
+    type SigningAlgorithm,
+} from './signing-scheme.ts'
 
 const TX_HASH = 'iL6weD45T2EoaZutQpBjdKtkGX0mDbBbsM/utRi6OsI='
 
@@ -438,30 +442,19 @@ describe('fingerprint', () => {
         })
             .export({ type: 'spki', format: 'der' })
             .toString('base64')
-        const scheme = signingScheme('ed25519')
 
         for (const publicKey of [rawPublicKey, spkiPublicKey]) {
-            expect(await scheme.fingerprint(publicKey)).toBe(
+            expect(await fingerprint(publicKey)).toBe(
                 '1220205057e331cc8929dd217e2f8e63f503b7081773de60d01fb46839700bc5caaa'
             )
         }
     })
 
-    it('hashes the SPKI ML-DSA-65 key in either format', async () => {
-        const scheme = signingScheme('ml-dsa-65')
-        const { publicKey: spkiPublicKey } = await scheme.createKeyPair()
-        const rawPublicKey = rawOf(spkiPublicKey, 1952)
-        const expected = await fingerprintPublicKey(spkiPublicKey)
+    it('hashes an ML-DSA-65 key as given', async () => {
+        const { publicKey } = await signingScheme('ml-dsa-65').createKeyPair()
 
-        expect(await scheme.fingerprint(spkiPublicKey)).toBe(expected)
-        expect(await scheme.fingerprint(rawPublicKey)).toBe(expected)
-    })
-
-    it('rejects a malformed public key', async () => {
-        await expect(
-            signingScheme('ed25519').fingerprint(
-                bytesToBase64(new Uint8Array(33))
-            )
-        ).rejects.toThrow('Ed25519 public key must be')
+        expect(await fingerprint(publicKey)).toBe(
+            await fingerprintPublicKey(publicKey)
+        )
     })
 })
