@@ -24,6 +24,13 @@ const queryClient = new QueryClient({
     },
 })
 
+// On GitHub Pages, deep links hit the site's 404.html, which sends them back
+// here with the original path in ?redirect (see scripts/src/build-pages.ts).
+const redirect = new URLSearchParams(window.location.search).get('redirect')
+if (redirect !== null) {
+    window.history.replaceState(null, '', import.meta.env.BASE_URL + redirect)
+}
+
 const router = createRouter({
     routeTree,
     basepath: import.meta.env.BASE_URL,
