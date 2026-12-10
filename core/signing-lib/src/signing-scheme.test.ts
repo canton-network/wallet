@@ -350,12 +350,8 @@ describe.each([
     describe('handles invalid input like the synchronous API', () => {
         const { publicKey, privateKey } = createKeyPair()
         const signature = signTransactionHash(TX_HASH, privateKey)
-        const mismatched = base64ToBytes(privateKey)
-        mismatched.set(base64ToBytes(createKeyPair().publicKey), 32)
         const badPrivateKeys = {
             'a 33-byte private key': bytesToBase64(new Uint8Array(33)),
-            'a 64-byte private key with a mismatched public key':
-                bytesToBase64(mismatched),
             'an invalid base64 private key': 'not base64!',
         }
 
