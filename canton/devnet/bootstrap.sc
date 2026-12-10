@@ -77,11 +77,12 @@ val synchronizerId = SynchronizerId.tryFromString(better.files.File(s"$synchroni
 logger.info(s"synchronizer id is $synchronizerId")
 
 val testedProtocolVersion = ProtocolVersion.v37
-
+val experimentalCrypto = sys.env.get("CANTON_EXPERIMENTAL_CRYPTO").contains("true")
+logger.info(s"canton bootstrap experimentalCrypto: $experimentalCrypto")
 
 val newStaticSynchronizerParameters =
   StaticSynchronizerParameters.defaults(
-    com.digitalasset.canton.config.CryptoConfig(enableExperimental = true),protocolVersion = testedProtocolVersion
+    com.digitalasset.canton.config.CryptoConfig(enableExperimental = experimentalCrypto),protocolVersion = testedProtocolVersion
   )
 
 

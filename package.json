@@ -10,6 +10,7 @@
         "start:all": "pnpm exec pm2 start ecosystem.config.js --env development",
         "start:e2e": "tsx ./scripts/src/start-e2e.ts",
         "start:canton": "tsx ./scripts/src/start-canton.ts",
+        "start:canton:experimental-crypto": "tsx ./scripts/src/start-canton.ts --experimental-crypto=true",
         "start:canton:tls": "tsx ./scripts/src/start-canton.ts --network=mainnet --tls=true",
         "start:localnet": "tsx ./scripts/src/start-localnet.ts start",
         "start:canton:console": ".canton/bin/canton --config canton/canton.conf --bootstrap canton/bootstrap.canton",

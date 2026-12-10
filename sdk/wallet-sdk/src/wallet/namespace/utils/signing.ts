@@ -23,7 +23,15 @@ export const LEDGER_SIGNING_SPECS = {
         signatureFormat: 'SIGNATURE_FORMAT_DER',
         signingAlgorithmSpec: 'SIGNING_ALGORITHM_SPEC_ML_DSA_65',
     },
-}
+} as const satisfies Record<
+    SigningAlgorithm,
+    {
+        keyFormat: string
+        keySpec: string
+        signatureFormat: string
+        signingAlgorithmSpec: string
+    }
+>
 
 export const signHash = async (
     hash: string,
