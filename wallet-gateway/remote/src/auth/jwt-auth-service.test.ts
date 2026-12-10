@@ -1,6 +1,7 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import { toSpkiPublicKey } from '@canton-network/core-signing-lib'
 import {
     IdpUnavailableError,
     type AuthContext,
@@ -1476,6 +1477,28 @@ describe('jwtAuthService', () => {
 
             const result = await service.verifyToken(token)
             expect(result).toEqual({
+                userId: SELF_ISSUED_USER_ID,
+                accessToken: token.split(' ')[1],
+            })
+        })
+
+        it('verifies a token against a wallet public key in SPKI form', async () => {
+            const spkiStore = new StoreInternal(
+                { idps: [], networks: [] },
+                getLogger('mock'),
+                authContext
+            )
+            await spkiStore.addNetwork(createSelfIssuedNetwork())
+            await spkiStore.addWallet(
+                selfIssuedWallet(toSpkiPublicKey(walletPublicKey))
+            )
+            const service = jwtAuthService(spkiStore, mockLogger)
+            const token = await eddsaBearerToken(
+                selfIssuedClaims(),
+                ed25519PrivateKey
+            )
+
+            await expect(service.verifyToken(token)).resolves.toEqual({
                 userId: SELF_ISSUED_USER_ID,
                 accessToken: token.split(' ')[1],
             })

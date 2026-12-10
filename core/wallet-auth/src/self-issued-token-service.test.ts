@@ -1,6 +1,7 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import { toSpkiPublicKey } from '@canton-network/core-signing-lib'
 import {
     base64url,
     calculateJwkThumbprint,
@@ -63,6 +64,31 @@ describe('self-issued token service', () => {
         )
         expect(token.startsWith(`${signingInput}.`)).toBe(true)
         expect(token.split('.')).toHaveLength(3)
+    })
+
+    it('builds the same JWK and kid from the SPKI form of the key', async () => {
+        const spkiPublicKey = toSpkiPublicKey(publicKey)
+
+        expect(
+            SelfIssuedTokenService.publicKeyToEd25519Jwk(spkiPublicKey)
+        ).toEqual(SelfIssuedTokenService.publicKeyToEd25519Jwk(publicKey))
+        const claims = {
+            audience: 'participant-aud',
+            scope: 'daml_ledger_api',
+            partyId: 'alice::ns',
+            username: 'alice',
+            synchronizerId: 'global-domain::fingerprint',
+            ttlSeconds: 60,
+        }
+        expect(
+            decodeProtectedHeader(
+                `${await SelfIssuedTokenService.prepareForSigning(spkiPublicKey, claims)}.sig`
+            ).kid
+        ).toBe(
+            decodeProtectedHeader(
+                `${await SelfIssuedTokenService.prepareForSigning(publicKey, claims)}.sig`
+            ).kid
+        )
     })
 
     it('gives each token a unique jti so identical claims never sign the same payload', async () => {

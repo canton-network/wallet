@@ -3,6 +3,9 @@
     "include": ["src"],
     "references": [
         {
+            "path": "../signing-lib"
+        },
+        {
             "path": "../rpc-errors"
         }
     ]

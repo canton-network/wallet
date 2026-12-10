@@ -1,6 +1,7 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import { toRawPublicKey } from '@canton-network/core-signing-lib'
 import { base64url, calculateJwkThumbprint, type JWK } from 'jose'
 
 import { jwtExpiresAt } from './auth-utils.ts'
@@ -15,13 +16,15 @@ export type SelfIssuedTokenClaimsInputs = {
 }
 
 export class SelfIssuedTokenService {
-    // RFC 7638 JWK thumbprint from a public key
+    // RFC 7638 JWK thumbprint from an Ed25519 public key, raw or SPKI
     static publicKeyToEd25519Jwk(publicKeyBase64: string): JWK {
         return {
             kty: 'OKP',
             crv: 'Ed25519',
             x: base64url.encode(
-                SelfIssuedTokenService.publicKeyBytes(publicKeyBase64)
+                SelfIssuedTokenService.publicKeyBytes(
+                    toRawPublicKey(publicKeyBase64)
+                )
             ),
         }
     }

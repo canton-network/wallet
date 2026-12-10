@@ -1,6 +1,7 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import { toRawPublicKey } from '@canton-network/core-signing-lib'
 import {
     type AuthContext,
     type AuthService,
@@ -173,16 +174,11 @@ function normalizeAudienceClaim(value: JWTPayload['aud']): string[] {
     return []
 }
 
-// wallet.publicKey is 32 raw Ed25519 bytes as standard base64. jwtVerify
-// wants a JWK: OKP = octet key pair, crv names Ed25519, x is the same
+// wallet.publicKey is an Ed25519 key, raw or SPKI, as standard base64. jwtVerify
+// wants a JWK: OKP = octet key pair, crv names Ed25519, x is the raw
 // point in base64url (RFC 8037).
 async function ed25519KeyFromWalletPublicKey(publicKey: string) {
-    const raw = Buffer.from(publicKey, 'base64')
-    if (raw.length !== 32) {
-        throw new Error(
-            `Wallet public key must be 32 raw bytes, got ${raw.length}`
-        )
-    }
+    const raw = Buffer.from(toRawPublicKey(publicKey), 'base64')
 
     return importJWK(
         {

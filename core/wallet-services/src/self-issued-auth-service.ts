@@ -8,6 +8,7 @@ import {
 } from '@canton-network/core-ledger-client'
 import {
     type Keys,
+    publicKeysEqual,
     SIGN_MESSAGE_CAPABLE_SIGNING_PROVIDERS,
     SigningProvider,
 } from '@canton-network/core-signing-lib'
@@ -422,7 +423,7 @@ export class SelfIssuedAuthService {
         }
 
         const wallet = await this.requireLoginWallet(message.partyId)
-        if (wallet.publicKey !== message.publicKey) {
+        if (!publicKeysEqual(wallet.publicKey, message.publicKey)) {
             throw new Error(
                 `Wallet public key ${wallet.partyId} doesn't match public key used for signing access token. Refusing to complete login.`
             )
