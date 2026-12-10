@@ -3,8 +3,8 @@
     "SUPPORTED_VERSIONS": {
         "devnet": {
             "canton": {
-                "version": "3.8.0",
-                "hash": "31905988ae3d3470ee0412ee912a03a78c72236737f925d08c401cc342e040c7"
+                "version": "3.7.7",
+                "hash": "fb307caec37cc619a4043f103c5fecd158d7bd08df690f49e8139b1f0076115a"
             },
             "splice": {
                 "version": "0.10.5",
