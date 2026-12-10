@@ -89,7 +89,7 @@ const sdk = new DappSDK()
 await sdk.init({
     defaultAdapters: [
         new ExtensionAdapter({
-            providerId: 'browser:ext:com.example.mywallet' as never,
+            providerId: 'browser:ext:com.example.mywallet',
             name: 'My Wallet',
             transport,
         }),
