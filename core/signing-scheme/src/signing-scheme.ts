@@ -400,14 +400,32 @@ export const signingAlgorithmOf = (publicKey: string): SigningAlgorithm => {
 }
 
 /**
- * Returns the DER X.509 SubjectPublicKeyInfo (SPKI) form of a raw or SPKI public
- * key of any supported algorithm, as base64. This is the format Canton expects for
- * `CRYPTO_KEY_FORMAT_DER_X509_SUBJECT_PUBLIC_KEY_INFO`.
+ * Returns an SPKI public key or a raw Ed25519 key as base64 DER X.509
+ * SubjectPublicKeyInfo (SPKI). This is the format of the signing scheme and the one
+ * Canton expects for `CRYPTO_KEY_FORMAT_DER_X509_SUBJECT_PUBLIC_KEY_INFO`.
  */
 export const toSpkiPublicKey = (publicKey: string): string => {
     const algorithm = ALGORITHMS[signingAlgorithmOf(publicKey)]
-    const key = base64ToBytes(publicKey)
-    return isSpki(algorithm, key)
-        ? publicKey
-        : bytesToBase64(toSpki(algorithm, key))
+    return bytesToBase64(
+        toSpki(algorithm, toRaw(algorithm, base64ToBytes(publicKey)))
+    )
+}
+
+/** Returns the raw key of an SPKI public key or a raw Ed25519 key. */
+export const toRawPublicKey = (publicKey: string): string => {
+    const algorithm = ALGORITHMS[signingAlgorithmOf(publicKey)]
+    return bytesToBase64(toRaw(algorithm, base64ToBytes(publicKey)))
+}
+
+/**
+ * Whether two public keys are the same key, as SPKI or raw Ed25519 keys. A value
+ * that is not such a key only equals itself.
+ */
+export const publicKeysEqual = (a: string, b: string): boolean => {
+    if (a === b) return true
+    try {
+        return toSpkiPublicKey(a) === toSpkiPublicKey(b)
+    } catch {
+        return false
+    }
 }

@@ -10,8 +10,10 @@ export {
 } from './ed25519-sync.ts'
 export {
     fingerprint,
+    publicKeysEqual,
     signingAlgorithmOf,
     signingScheme,
+    toRawPublicKey,
     toSpkiPublicKey,
     type KeyPair,
     type PrivateKey,
