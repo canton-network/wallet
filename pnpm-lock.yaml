@@ -1896,6 +1896,9 @@ importers:
       '@canton-network/core-rpc-errors':
         specifier: 'workspace:'
         version: link:../rpc-errors
+      '@canton-network/core-signing-scheme':
+        specifier: 'workspace:'
+        version: link:../signing-scheme
       '@logtape/logtape':
         specifier: 'catalog:'
         version: 2.4.3
@@ -2011,6 +2014,9 @@ importers:
       '@canton-network/core-signing-lib':
         specifier: 'workspace:'
         version: link:../signing-lib
+      '@canton-network/core-signing-scheme':
+        specifier: 'workspace:'
+        version: link:../signing-scheme
       '@canton-network/core-wallet-auth':
         specifier: 'workspace:'
         version: link:../wallet-auth
