@@ -4,11 +4,12 @@
 // Actual server acting as mock wallet using HTTP with SSE transport for testing CIP-0103 async API.
 
 import * as http from 'node:http'
+
 import {
     handleMockJsonRpc,
     MOCK_DAPP_API_PATH,
     MOCK_SSE_PUSH_PATH,
-} from './json-rpc-handlers'
+} from './json-rpc-handlers.ts'
 
 const cors = {
     'Access-Control-Allow-Origin': '*',
@@ -154,6 +155,12 @@ export function startMockRemoteGateway(port: number): Promise<{
     ): Promise<void> {
         const url = new URL(req.url ?? '/', baseUrl)
         const method = req.method
+
+        if (method === 'OPTIONS') {
+            res.writeHead(204, cors)
+            res.end()
+            return
+        }
 
         if (method !== 'GET' && method !== 'POST') {
             sendText(res, 404, 'not found')

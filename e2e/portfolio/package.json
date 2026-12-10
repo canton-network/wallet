@@ -1,0 +1,29 @@
+{
+    "name": "@canton-network/e2e-portfolio",
+    "version": "0.0.0",
+    "private": true,
+    "description": "Playwright e2e tests for the portfolio example dApp against LocalNet and the remote Wallet Gateway",
+    "author": "Pascal Honegger <pascal.honegger@digitalasset.com>",
+    "type": "module",
+    "scripts": {
+        "e2e": "nx playwright:e2e --ui",
+        "otc-trade": "tsx ./scripts/otc-trade.ts"
+    },
+    "devDependencies": {
+        "@canton-network/core-wallet-test-utils": "workspace:",
+        "@canton-network/wallet-sdk": "workspace:^",
+        "@inquirer/prompts": "catalog:",
+        "@playwright/test": "catalog:",
+        "@types/node": "catalog:",
+        "nx": "catalog:",
+        "tsx": "catalog:",
+        "typescript": "catalog:"
+    },
+    "nx": {
+        "implicitDependencies": [
+            "@canton-network/example-portfolio",
+            "@canton-network/wallet-gateway-remote",
+            "@canton-network/mock-oauth2"
+        ]
+    }
+}

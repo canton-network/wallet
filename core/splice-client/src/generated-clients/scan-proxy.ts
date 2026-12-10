@@ -25,7 +25,29 @@ export interface paths {
             path?: never
             cookie?: never
         }
+        /**
+         * @deprecated
+         * @description Deprecated. Please use /v1/scan-proxy/dso instead. This endpoint fails when the validator
+         *     is connected to more than one Scan instance, as the `sv_user` and `sv_party_id` fields
+         *     differ between Scan instances.
+         */
         get: operations['getDsoInfo']
+        put?: never
+        post?: never
+        delete?: never
+        options?: never
+        head?: never
+        patch?: never
+        trace?: never
+    }
+    '/v1/scan-proxy/dso': {
+        parameters: {
+            query?: never
+            header?: never
+            path?: never
+            cookie?: never
+        }
+        get: operations['getDsoInfoV1']
         put?: never
         post?: never
         delete?: never
@@ -154,39 +176,6 @@ export interface paths {
             cookie?: never
         }
         get: operations['lookupTransferPreapprovalByParty']
-        put?: never
-        post?: never
-        delete?: never
-        options?: never
-        head?: never
-        patch?: never
-        trace?: never
-    }
-    '/v0/scan-proxy/transfer-command-counter/{party}': {
-        parameters: {
-            query?: never
-            header?: never
-            path?: never
-            cookie?: never
-        }
-        get: operations['lookupTransferCommandCounterByParty']
-        put?: never
-        post?: never
-        delete?: never
-        options?: never
-        head?: never
-        patch?: never
-        trace?: never
-    }
-    '/v0/scan-proxy/transfer-command/status': {
-        parameters: {
-            query?: never
-            header?: never
-            path?: never
-            cookie?: never
-        }
-        /** @description Retrieve the status of all transfer commands of the given sender for the specified nonce. */
-        get: operations['lookupTransferCommandStatus']
         put?: never
         post?: never
         delete?: never
@@ -326,6 +315,48 @@ export interface components {
             /** @description Initial round from which the network bootstraps */
             initial_round?: string
         }
+        GetDsoInfoResponseV1: {
+            /**
+             * @description Party representing the whole DSO; for Scan only, also returned by
+             *     `/v0/dso-party-id`
+             */
+            dso_party_id: string
+            /**
+             * @description Threshold required to pass vote requests; also known as the
+             *     "governance threshold", it is always derived from the number of
+             *     `svs` in `dso_rules`
+             */
+            voting_threshold: number
+            /**
+             * @description Contract of the Daml template `Splice.Round.OpenMiningRound`, the
+             *     one with the highest round number on the ledger that has been signed
+             *     by `dso_party_id`. The round may not be usable as it may not be
+             *     opened yet, in accordance with its `opensAt` template field
+             */
+            latest_mining_round: components['schemas']['ContractWithState']
+            /**
+             * @description Contract of the Daml template `Splice.AmuletRules.AmuletRules`,
+             *     including the full schedule of `AmuletConfig` changes approved by
+             *     the DSO. Callers should not assume that `initialValue` is up-to-date,
+             *     and should instead search `futureValues` for the latest configuration
+             *     valid as of now
+             */
+            amulet_rules: components['schemas']['ContractWithState']
+            /**
+             * @description Contract of the Daml template `Splice.DsoRules.DsoRules`, listing
+             *     the governance rules approved by the DSO governing this Splice network.
+             */
+            dso_rules: components['schemas']['ContractWithState']
+            /**
+             * @description For every one of `svs` listed in `dso_rules`, a contract of the Daml
+             *     template `Splice.DSO.SvState.SvNodeState`. This does not include
+             *     states for offboarded SVs, though they may still have an on-ledger
+             *     state contract
+             */
+            sv_node_states: components['schemas']['ContractWithState'][]
+            /** @description Initial round from which the network bootstraps */
+            initial_round?: string
+        }
         /** @description If defined, a contract of Daml template `Splice.Amulet.FeaturedAppRight`. */
         LookupFeaturedAppRightResponse: {
             featured_app_right?: components['schemas']['Contract']
@@ -381,78 +412,6 @@ export interface components {
         /** @description A Daml contract of template `Splice.AmuletRules:TransferPreapproval`. */
         LookupTransferPreapprovalByPartyResponse: {
             transfer_preapproval: components['schemas']['ContractWithState']
-        }
-        /** @description A Daml contract of template `Splice.ExternalPartyAmuletRules:TransferCommandCounter`. */
-        LookupTransferCommandCounterByPartyResponse: {
-            transfer_command_counter: components['schemas']['ContractWithState']
-        }
-        BaseLookupTransferCommandStatusResponse: {
-            /**
-             * @description The status of the transfer command.
-             *     created:
-             *       The transfer command has been created and is waiting for automation to complete it.
-             *     sent:
-             *       The transfer command has been completed and the transfer to the receiver has finished.
-             *     failed:
-             *       The transfer command has failed permanently and nothing has been transferred. Refer to
-             *       failure_reason for details. A new transfer command can be created.
-             */
-            status: string
-        }
-        TransferCommandCreatedResponse: components['schemas']['BaseLookupTransferCommandStatusResponse'] & {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            status: 'created'
-        }
-        TransferCommandSentResponse: components['schemas']['BaseLookupTransferCommandStatusResponse'] & {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            status: 'sent'
-        }
-        TransferCommandFailedResponse: components['schemas']['BaseLookupTransferCommandStatusResponse'] & {
-            /**
-             * @description The reason for the failure of the TransferCommand.
-             *     failed:
-             *       Completing the transfer failed, check the reason for details.
-             *     withdrawn:
-             *       The sender has withdrawn the TransferCommand before it could be completed.
-             *     expired:
-             *       The expiry time on the TransferCommand was reached before it could be completed.
-             * @enum {string}
-             */
-            failure_kind: 'failed' | 'expired' | 'withdrawn'
-            /** @description Human readable description of the failure */
-            reason: string
-        } & {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            status: 'failed'
-        }
-        TransferCommandContractStatus:
-            | components['schemas']['TransferCommandCreatedResponse']
-            | components['schemas']['TransferCommandSentResponse']
-            | components['schemas']['TransferCommandFailedResponse']
-        /**
-         * @description A contract of Daml template `Splice.ExternalPartyAmuletRules:TransferCommand`,
-         *     and its status determined by the latest transactions.
-         */
-        TransferCommandContractWithStatus: {
-            contract: components['schemas']['Contract']
-            status: components['schemas']['TransferCommandContractStatus']
-        }
-        TransferCommandMap: {
-            [
-                key: string
-            ]: components['schemas']['TransferCommandContractWithStatus']
-        }
-        LookupTransferCommandStatusResponse: {
-            transfer_commands_by_contract_id: components['schemas']['TransferCommandMap']
         }
         HoldingsSummaryRequest: {
             /**
@@ -668,6 +627,26 @@ export interface operations {
             }
         }
     }
+    getDsoInfoV1: {
+        parameters: {
+            query?: never
+            header?: never
+            path?: never
+            cookie?: never
+        }
+        requestBody?: never
+        responses: {
+            /** @description ok */
+            200: {
+                headers: {
+                    [name: string]: unknown
+                }
+                content: {
+                    'application/json': components['schemas']['GetDsoInfoResponseV1']
+                }
+            }
+        }
+    }
     lookupFeaturedAppRight: {
         parameters: {
             query?: never
@@ -843,55 +822,6 @@ export interface operations {
                     'application/json': components['schemas']['LookupTransferPreapprovalByPartyResponse']
                 }
             }
-            404: components['responses']['404']
-        }
-    }
-    lookupTransferCommandCounterByParty: {
-        parameters: {
-            query?: never
-            header?: never
-            path: {
-                party: string
-            }
-            cookie?: never
-        }
-        requestBody?: never
-        responses: {
-            /** @description ok */
-            200: {
-                headers: {
-                    [name: string]: unknown
-                }
-                content: {
-                    'application/json': components['schemas']['LookupTransferCommandCounterByPartyResponse']
-                }
-            }
-            /** @description No TransferCommandCounter exists for this party. This means the nonce that should be used is 0. */
-            404: components['responses']['404']
-        }
-    }
-    lookupTransferCommandStatus: {
-        parameters: {
-            query: {
-                sender: string
-                nonce: number
-            }
-            header?: never
-            path?: never
-            cookie?: never
-        }
-        requestBody?: never
-        responses: {
-            /** @description ok */
-            200: {
-                headers: {
-                    [name: string]: unknown
-                }
-                content: {
-                    'application/json': components['schemas']['LookupTransferCommandStatusResponse']
-                }
-            }
-            /** @description No TransferCommand exists with this contract id within the last 24h */
             404: components['responses']['404']
         }
     }

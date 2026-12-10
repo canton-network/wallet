@@ -1,10 +1,10 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { html } from 'lit'
-import { customElement, state } from 'lit/decorators.js'
-
-import '@canton-network/core-wallet-ui-components'
+import {
+    fetchOidcDiscovery,
+    jwtExpiresAt,
+} from '@canton-network/core-wallet-auth'
 import {
     BaseElement,
     handleErrorToast,
@@ -12,20 +12,27 @@ import {
     type WgLoginForm,
     toRelHref,
 } from '@canton-network/core-wallet-ui-components'
-import {
-    fetchOidcDiscovery,
-    jwtExpiresAt,
-} from '@canton-network/core-wallet-auth'
-import { createUserClient } from '../rpc-client'
+import '@canton-network/core-wallet-ui-components'
 import type {
     PublicNetwork,
     Idp,
 } from '@canton-network/core-wallet-user-rpc-client'
-import { stateManager } from '../state-manager'
-import '../index'
-import { redirectToIntendedOrDefault, addUserSession } from '../index'
-import { setLocationHref } from '../navigation.js'
-import { detectCurrentOrigin } from '../listeners.js'
+import { html } from 'lit'
+import { customElement, state } from 'lit/decorators.js'
+
+import { SESSION_EXPIRED_PARAM, SESSION_EXPIRED_TOAST } from '../constants.ts'
+import {
+    redirectToIntendedOrDefault,
+    addUserSession,
+    type AuthSettledEvent,
+} from '../index.ts'
+import { detectCurrentOrigin } from '../listeners.ts'
+import { setLocationHref } from '../navigation.ts'
+import '../index.ts'
+import { PAGE_HELP } from '../page-help.ts'
+import { createUserClient } from '../rpc-client.ts'
+import { stateManager } from '../state-manager.ts'
+import { showToast } from '../utils.ts'
 
 const PKCE_CODE_VERIFIER_LENGTH = 64
 
@@ -74,6 +81,15 @@ export class LoginUI extends BaseElement {
     @state()
     accessor connectingMessage = 'Connecting...'
 
+    // The form stays hidden until it is known that the user isn't logged in
+    // already. Otherwise it shows up briefly before the redirect to the wallet.
+    @state()
+    private accessor showForm = false
+
+    private handleAuthSettled(e: AuthSettledEvent) {
+        this.showForm = e.detail.verdict !== 'redirecting'
+    }
+
     private async loadNetworks() {
         const currentOrigin = await detectCurrentOrigin()
         const userClient = await createUserClient(
@@ -92,8 +108,19 @@ export class LoginUI extends BaseElement {
         return response.idps
     }
 
+    private showSessionExpiredToastIfNeeded() {
+        const url = new URL(window.location.href)
+        if (!url.searchParams.has(SESSION_EXPIRED_PARAM)) return
+
+        const { title, message, type } = SESSION_EXPIRED_TOAST
+        showToast(title, message, type)
+        url.searchParams.delete(SESSION_EXPIRED_PARAM)
+        window.history.replaceState({}, '', url.toString())
+    }
+
     async connectedCallback() {
         super.connectedCallback()
+        this.showSessionExpiredToastIfNeeded()
         try {
             // Connecting needs both, so fetch them together and publish them update once both are resolved
 
@@ -203,6 +230,12 @@ export class LoginUI extends BaseElement {
                         `oauth-pkce-${statePayload.stateId}`,
                         verifier
                     )
+                    // The callback takes the network from here: unlike the
+                    // localStorage, no other tab or auth check clears it
+                    sessionStorage.setItem(
+                        `oauth-network-${statePayload.stateId}`,
+                        selectedNetwork.id
+                    )
 
                     const params = new URLSearchParams({
                         response_type: 'code',
@@ -276,12 +309,22 @@ export class LoginUI extends BaseElement {
             ></wg-loading-state>`
         }
 
+        if (!this.showForm) {
+            return html`
+                <user-ui-auth-redirect
+                    @auth-settled=${this.handleAuthSettled}
+                ></user-ui-auth-redirect>
+                <wg-loading-state .text=${'Loading...'}></wg-loading-state>
+            `
+        }
+
         return html`
             <wg-login-form
                 .networks=${this.networks}
                 .idps=${this.idps}
                 .loading=${this.loading}
                 .connecting=${this.connecting}
+                .help=${PAGE_HELP.login}
                 @login-connect=${this.handleConnect}
             ></wg-login-form>
         `

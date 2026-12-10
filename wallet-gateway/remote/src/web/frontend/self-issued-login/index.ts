@@ -1,8 +1,12 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { css, html, nothing } from 'lit'
-import { customElement, state } from 'lit/decorators.js'
+import {
+    type KeysList,
+    SIGN_MESSAGE_CAPABLE_SIGNING_PROVIDERS,
+    SigningProvider,
+} from '@canton-network/core-signing-lib'
+import { jwtExpiresAt } from '@canton-network/core-wallet-auth'
 import {
     BaseElement,
     chevronLeftIcon,
@@ -14,21 +18,20 @@ import {
 } from '@canton-network/core-wallet-ui-components'
 import type {
     SignSelfIssuedAccessTokenResult,
+    SigningProviders,
     Wallet,
 } from '@canton-network/core-wallet-user-rpc-client'
-import {
-    type KeysList,
-    SIGN_MESSAGE_CAPABLE_SIGNING_PROVIDERS,
-    SigningProvider,
-} from '@canton-network/core-signing-lib'
-import { jwtExpiresAt } from '@canton-network/core-wallet-auth'
-import { createUserClient } from '../rpc-client.js'
-import { showToast } from '../utils.js'
-import { stateManager } from '../state-manager.js'
-import { detectCurrentOrigin } from '../listeners.js'
-import { redirectToIntendedOrDefault, shareUserSession } from '../index.js'
-import { LOGIN_PAGE_REDIRECT } from '../constants.js'
-import { setLocationHref } from '../navigation.js'
+import { css, html, nothing } from 'lit'
+import { customElement, state } from 'lit/decorators.js'
+
+import { LOGIN_PAGE_REDIRECT } from '../constants.ts'
+import { redirectToIntendedOrDefault, shareUserSession } from '../index.ts'
+import { detectCurrentOrigin } from '../listeners.ts'
+import { setLocationHref } from '../navigation.ts'
+import { PAGE_HELP } from '../page-help.ts'
+import { createUserClient } from '../rpc-client.ts'
+import { stateManager } from '../state-manager.ts'
+import { showToast } from '../utils.ts'
 
 import '@canton-network/core-wallet-ui-components'
 
@@ -56,7 +59,7 @@ export class UserUiSelfIssuedLogin extends BaseElement {
     @state() private accessor selectedSigningProvider = ''
     @state() private accessor publicKeys: KeysList = []
     @state() private accessor publicKeysLoading = false
-    @state() private accessor signingProviders: string[] = []
+    @state() private accessor signingProviders: SigningProviders = []
     @state() private accessor signingProvidersLoading = false
 
     private origin: string | undefined
@@ -88,14 +91,6 @@ export class UserUiSelfIssuedLogin extends BaseElement {
                 border-radius: 12px;
                 padding: var(--wg-space-5);
                 box-shadow: 0 8px 24px rgb(0 0 0 / 8%);
-            }
-
-            .page-header {
-                display: flex;
-                align-items: center;
-                justify-content: space-between;
-                margin-bottom: var(--wg-space-4);
-                gap: var(--wg-space-3);
             }
         `,
     ]
@@ -144,9 +139,9 @@ export class UserUiSelfIssuedLogin extends BaseElement {
             const { signingProviders } = await client.request({
                 method: 'listSigningProviders',
             })
-            this.signingProviders = signingProviders.filter((providerId) =>
+            this.signingProviders = signingProviders.filter((provider) =>
                 SIGN_MESSAGE_CAPABLE_SIGNING_PROVIDERS.includes(
-                    providerId as SigningProvider
+                    provider.id as SigningProvider
                 )
             )
         } catch (error) {
@@ -634,14 +629,14 @@ export class UserUiSelfIssuedLogin extends BaseElement {
 
         return html`
             <section class="onboarding-card">
-                <div class="page-header">
-                    <h1 class="h4 fw-semibold mb-0">
-                        ${
-                            selectingExistingParty
-                                ? 'Select authentication party'
-                                : 'Create authentication party'
-                        }
-                    </h1>
+                <wg-page-header
+                    heading=${
+                        selectingExistingParty
+                            ? 'Select authentication party'
+                            : 'Create authentication party'
+                    }
+                    .help=${PAGE_HELP.selfIssuedLogin}
+                >
                     ${
                         this.sessionLoaded
                             ? html`
@@ -658,7 +653,7 @@ export class UserUiSelfIssuedLogin extends BaseElement {
                               `
                             : nothing
                     }
-                </div>
+                </wg-page-header>
                 <p class="text-body-secondary mb-4">
                     ${
                         selectingExistingParty

@@ -3,14 +3,15 @@
 
 import type { WalletPickerEntry } from '@canton-network/core-types'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { makeWalletPickerEntry } from '../components/__tests__/fixtures.js'
-import { popup } from './popup.js'
+
+import { makeWalletPickerEntry } from '../components/__tests__/fixtures.ts'
+import { popup } from './popup.ts'
 import {
     notifyWalletPickerConnected,
     notifyWalletPickerError,
     pickWallet,
     waitForWalletPickerRetrySelection,
-} from './wallet-picker.js'
+} from './wallet-picker.ts'
 
 const ENTRIES_KEY = 'splice_wallet_picker_entries'
 
@@ -170,13 +171,19 @@ describe('windows/wallet-picker', () => {
 
     it('notifyWalletPickerError posts error status', () => {
         const { mockWin } = startPick()
-        notifyWalletPickerError('Something went wrong')
+        notifyWalletPickerError({
+            message: 'Something went wrong',
+            hint: 'Try again',
+            docsUrl: 'https://docs.example/help',
+        })
 
         expect(mockWin.postMessage).toHaveBeenCalledWith(
             {
                 messageType: 'SPLICE_WALLET_PICKER_CONNECT_STATUS',
                 status: 'error',
                 message: 'Something went wrong',
+                hint: 'Try again',
+                docsUrl: 'https://docs.example/help',
             },
             window.location.origin
         )

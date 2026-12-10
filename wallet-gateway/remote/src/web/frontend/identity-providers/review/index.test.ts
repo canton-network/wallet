@@ -1,20 +1,23 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { fixture, waitUntil } from '@open-wc/testing-helpers'
-import { html } from 'lit'
 import {
     IdpFormCancelEvent,
     IdpFormDeleteEvent,
     IdpFormSaveEvent,
+    type WgPageHeader,
 } from '@canton-network/core-wallet-ui-components'
+import { fixture, waitUntil } from '@open-wc/testing-helpers'
+import { html } from 'lit'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
 import {
     createMockUserClient,
     makeIdp,
+    makeNetwork,
     mockIdpsPageFlow,
     mockRequest,
-} from '../../__tests__/test-helpers.js'
+} from '../../__tests__/test-helpers.ts'
 
 const { mockCreateUserClient, handleErrorToast, setLocationHref } = vi.hoisted(
     () => ({
@@ -24,12 +27,12 @@ const { mockCreateUserClient, handleErrorToast, setLocationHref } = vi.hoisted(
     })
 )
 
-vi.mock('../../index.js', () => ({}))
-vi.mock('../../navigation.js', () => ({ setLocationHref }))
-vi.mock('../../rpc-client.js', () => ({
+vi.mock('../../index.ts', () => ({}))
+vi.mock('../../navigation.ts', () => ({ setLocationHref }))
+vi.mock('../../rpc-client.ts', () => ({
     createUserClient: mockCreateUserClient,
 }))
-vi.mock('../../state-manager.js', () => ({
+vi.mock('../../state-manager.ts', () => ({
     stateManager: {
         accessToken: { get: () => 'test-token' },
         currentOrigin: { get: vi.fn(), set: vi.fn(), clear: vi.fn() },
@@ -43,8 +46,8 @@ vi.mock('@canton-network/core-wallet-ui-components', async (importOriginal) => {
     return { ...actual, handleErrorToast }
 })
 
-import './index.js'
-import type { UserUiReviewIdp } from './index.js'
+import './index.ts'
+import type { UserUiReviewIdp } from './index.ts'
 
 const idp = makeIdp({ id: 'idp-review' })
 
@@ -60,10 +63,6 @@ describe('UserUiReviewIdp', () => {
         mockCreateUserClient.mockResolvedValue(createMockUserClient())
         mockIdpsPageFlow([idp])
         history.replaceState({}, '', '?id=idp-review')
-        vi.stubGlobal(
-            'confirm',
-            vi.fn(() => true)
-        )
         el = await fixture<UserUiReviewIdp>(componentFixture)
     })
 
@@ -76,9 +75,10 @@ describe('UserUiReviewIdp', () => {
     it('loads and renders the review form for the idp in the URL', async () => {
         await waitUntil(() => el.idp?.id === 'idp-review')
 
-        expect(el.shadowRoot?.querySelector('h1')?.textContent).toBe(
-            'Review Identity Provider'
-        )
+        expect(
+            el.shadowRoot?.querySelector<WgPageHeader>('wg-page-header')
+                ?.heading
+        ).toBe('Edit identity provider')
         expect(el.shadowRoot?.querySelector('idp-form')).not.toBeNull()
     })
 
@@ -98,7 +98,7 @@ describe('UserUiReviewIdp', () => {
         )
     })
 
-    it('calls removeIdp when delete is confirmed', async () => {
+    it('calls removeIdp when the form confirms the delete', async () => {
         await waitUntil(() => el.idp !== null)
 
         el.shadowRoot
@@ -208,19 +208,6 @@ describe('UserUiReviewIdp', () => {
         expect(handleErrorToast).toHaveBeenCalled()
     })
 
-    it('does not delete when confirmation is declined', async () => {
-        await waitUntil(() => el.idp !== null)
-        vi.mocked(confirm).mockReturnValue(false)
-
-        el.shadowRoot
-            ?.querySelector('idp-form')
-            ?.dispatchEvent(new IdpFormDeleteEvent(idp))
-
-        expect(
-            mockRequest.mock.calls.some((c) => c[0]?.method === 'removeIdp')
-        ).toBe(false)
-    })
-
     it('calls handleErrorToast when delete fails', async () => {
         await waitUntil(() => el.idp !== null)
 
@@ -241,5 +228,44 @@ describe('UserUiReviewIdp', () => {
         await waitUntil(() => handleErrorToast.mock.calls.length > 0)
 
         expect(handleErrorToast).toHaveBeenCalled()
+    })
+
+    it('blocks deleting an identity provider that networks use', async () => {
+        mockIdpsPageFlow([makeIdp({ id: 'idp-in-use' })], {
+            networks: [
+                makeNetwork({
+                    id: 'main',
+                    name: 'Main Net',
+                    identityProviderId: 'idp-in-use',
+                }),
+                makeNetwork({
+                    id: 'admin-override',
+                    name: 'Admin Override Net',
+                    identityProviderId: 'other-idp',
+                    adminAuth: {
+                        method: 'client_credentials',
+                        identityProviderId: 'idp-in-use',
+                        audience: 'audience',
+                        scope: 'scope',
+                        clientId: 'admin',
+                        clientSecret: '',
+                    },
+                }),
+                makeNetwork({
+                    id: 'other',
+                    name: 'Other Net',
+                    identityProviderId: 'other-idp',
+                }),
+            ],
+        })
+        history.replaceState({}, '', '?id=idp-in-use')
+
+        el = await fixture<UserUiReviewIdp>(componentFixture)
+
+        await waitUntil(() => el.shadowRoot?.querySelector('idp-form'))
+        const form = el.shadowRoot!.querySelector('idp-form') as unknown as {
+            usedByNetworks: string[]
+        }
+        expect(form.usedByNetworks).toEqual(['Main Net', 'Admin Override Net'])
     })
 })

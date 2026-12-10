@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, expect, it, vi } from 'vitest'
-import { stopRegistry } from '.'
-import { mock } from './__tests__/mocks'
+
+import { mock } from './__tests__/mocks.ts'
+import { stopRegistry } from './index.ts'
 
 const mocks = vi.hoisted(() => {
     const use = vi.fn().mockReturnThis()
@@ -24,7 +25,7 @@ const mocks = vi.hoisted(() => {
         listen,
     }))
 
-    const vetDar = vi.fn()
+    const upload = vi.fn()
 
     return {
         use,
@@ -33,12 +34,12 @@ const mocks = vi.hoisted(() => {
         listen,
         json,
         expressFactory,
-        vetDar,
+        upload,
     }
 })
 
-vi.mock('./common/state', async () => {
-    const { mock: importedMock } = await import('./__tests__/mocks')
+vi.mock('./common/state.ts', async () => {
+    const { mock: importedMock } = await import('./__tests__/mocks.ts')
 
     return importedMock.state
 })
@@ -51,36 +52,37 @@ vi.mock('express', () => {
     }
 })
 
-vi.mock('./api/metadata/index.js', () => ({
+vi.mock('./api/metadata/index.ts', () => ({
     default: 'metadataRouter',
 }))
 
-vi.mock('./api/transfer-instruction/index.js', () => ({
+vi.mock('./api/transfer-instruction/index.ts', () => ({
     default: 'transferInstructionRouter',
 }))
 
-vi.mock('./api/allocation/index.js', () => ({
+vi.mock('./api/allocation/index.ts', () => ({
     default: 'allocationRouter',
 }))
 
-vi.mock('./api/allocation-instruction/index.js', () => ({
+vi.mock('./api/allocation-instruction/index.ts', () => ({
     default: 'allocationInstructionRouter',
 }))
 
-vi.mock('./api/utilities/index.js', () => ({
+vi.mock('./api/utilities/index.ts', () => ({
     default: 'utilitiesRouter',
 }))
 
 vi.mock('@canton-network/core-splice-codegen', () => ({
     TestToken: {
+        DAR: { packageId: 'test-token' },
         utils: {
-            vetDar: mocks.vetDar,
+            readDar: () => new Uint8Array(),
         },
     },
 }))
 
-vi.mock('./common/defaultSdk', () => ({
-    default: {},
+vi.mock('./common/defaultSdk.ts', () => ({
+    default: { ledger: { dar: { upload: mocks.upload } } },
 }))
 
 describe('entry file', () => {
@@ -91,7 +93,7 @@ describe('entry file', () => {
     })
 
     it('should initialize the app and start listening', async () => {
-        const { startRegistry } = await import('.')
+        const { startRegistry } = await import('./index.ts')
 
         const port = await startRegistry({
             port: 1111,
@@ -107,11 +109,11 @@ describe('entry file', () => {
         expect(mocks.use).toHaveBeenCalledTimes(8)
         expect(mocks.listen).toHaveBeenCalledOnce()
         expect(mocks.listen).toHaveBeenCalledWith(5634, expect.any(Function))
-        expect(mocks.vetDar).not.toHaveBeenCalled()
+        expect(mocks.upload).not.toHaveBeenCalled()
     })
 
     it('should return and store the port assigned by the server', async () => {
-        const { startRegistry } = await import('.')
+        const { startRegistry } = await import('./index.ts')
         mocks.address.mockReturnValueOnce({
             address: '::',
             family: 'IPv6',
@@ -125,7 +127,7 @@ describe('entry file', () => {
     })
 
     it('should properly close the server', async () => {
-        const { startRegistry, stopRegistry } = await import('.')
+        const { startRegistry, stopRegistry } = await import('./index.ts')
 
         await startRegistry()
 
@@ -138,7 +140,7 @@ describe('entry file', () => {
     })
 
     it('should pass empty config when no config is provided', async () => {
-        const { startRegistry } = await import('.')
+        const { startRegistry } = await import('./index.ts')
 
         await startRegistry()
 
@@ -146,7 +148,7 @@ describe('entry file', () => {
     })
 
     it('should setup middleware in correct order', async () => {
-        const { startRegistry } = await import('.')
+        const { startRegistry } = await import('./index.ts')
 
         await startRegistry()
 

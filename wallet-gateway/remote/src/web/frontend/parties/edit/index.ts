@@ -1,8 +1,7 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { html } from 'lit'
-import { customElement, state } from 'lit/decorators.js'
+import { SigningProvider } from '@canton-network/core-signing-lib'
 import {
     type WalletEditEvent,
     handleErrorToast,
@@ -12,14 +11,17 @@ import {
     PARTY_STATUS_PARAM,
     WALLET_STATUS_CODE,
 } from '@canton-network/core-wallet-ui-components/logic'
-import { createUserClient } from '../../rpc-client'
-import { setLocationHref } from '../../navigation.js'
-import { stateManager } from '../../state-manager'
-import '../../index'
 import type { Wallet } from '@canton-network/core-wallet-user-rpc-client'
-import { detectCurrentOrigin } from '../../listeners.js'
-import { UserUiAddOrEditParty } from '../common.js'
-import { SigningProvider } from '@canton-network/core-signing-lib'
+import { html } from 'lit'
+import { customElement, state } from 'lit/decorators.js'
+
+import { detectCurrentOrigin } from '../../listeners.ts'
+import { setLocationHref } from '../../navigation.ts'
+import '../../index.ts'
+import { PAGE_HELP } from '../../page-help.ts'
+import { createUserClient } from '../../rpc-client.ts'
+import { stateManager } from '../../state-manager.ts'
+import { UserUiAddOrEditParty } from '../common.ts'
 
 @customElement('user-ui-edit-party')
 export class UserUiEditParty extends UserUiAddOrEditParty {
@@ -29,6 +31,7 @@ export class UserUiEditParty extends UserUiAddOrEditParty {
     @state() accessor selectedPublicKey = ''
 
     protected readonly pageTitle = 'Edit party'
+    protected readonly help = PAGE_HELP.editParty
     protected readonly showToast = true
 
     private get partyId() {

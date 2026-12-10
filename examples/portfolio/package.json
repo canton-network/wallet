@@ -1,28 +1,42 @@
 {
     "name": "@canton-network/example-portfolio",
-    "version": "1.15.0",
+    "version": "1.17.0",
+    "homepage": "https://github.com/canton-network/wallet/tree/main/examples/portfolio#readme",
+    "bugs": {
+        "url": "https://github.com/canton-network/wallet/issues"
+    },
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/canton-network/wallet.git",
+        "directory": "examples/portfolio"
+    },
+    "files": [
+        "dist/**"
+    ],
     "type": "module",
+    "publishConfig": {
+        "access": "public"
+    },
     "scripts": {
         "dev": "vite",
-        "build": "tsc -b && vite build",
-        "e2e": "nx playwright:e2e --ui",
-        "preview": "vite preview",
-        "otc-trade": "tsx ./scripts/otc-trade.ts"
+        "build": "vite build",
+        "preview": "vite preview"
     },
     "dependencies": {
-        "@canton-network/core-ledger-client-types": "workspace:",
         "@canton-network/core-provider-ledger": "workspace:",
         "@canton-network/core-token-standard": "workspace:",
-        "@canton-network/core-token-standard-v2": "workspace:",
         "@canton-network/core-token-standard-service": "workspace:",
+        "@canton-network/core-token-standard-v2": "workspace:",
         "@canton-network/core-tx-parser": "workspace:",
         "@canton-network/core-types": "workspace:",
         "@canton-network/core-wallet-auth": "workspace:",
+        "@canton-network/core-wallet-ui-components": "workspace:",
         "@canton-network/dapp-sdk": "workspace:^",
         "@canton-network/wallet-sdk": "workspace:^",
         "@emotion/react": "catalog:",
         "@emotion/styled": "catalog:",
         "@fontsource/inter": "catalog:",
+        "@logtape/logtape": "catalog:",
         "@mui/icons-material": "catalog:",
         "@mui/material": "catalog:",
         "@mui/system": "catalog:",
@@ -44,33 +58,16 @@
         "zod": "catalog:"
     },
     "devDependencies": {
-        "@canton-network/core-wallet-test-utils": "workspace:",
-        "@inquirer/prompts": "catalog:",
-        "@playwright/test": "catalog:",
         "@tanstack/devtools-vite": "catalog:",
         "@tanstack/router-plugin": "catalog:",
         "@types/node": "catalog:",
         "@types/react": "catalog:",
         "@types/react-dom": "catalog:",
         "@vitejs/plugin-react": "catalog:",
-        "nx": "catalog:",
-        "tsx": "catalog:",
+        "@vitest/browser-playwright": "catalog:",
+        "@vitest/coverage-v8": "catalog:",
         "typescript": "catalog:",
-        "vite": "catalog:"
-    },
-    "files": [
-        "dist/**"
-    ],
-    "publishConfig": {
-        "access": "public"
-    },
-    "repository": {
-        "type": "git",
-        "url": "git+https://github.com/canton-network/wallet.git",
-        "directory": "examples/portfolio"
-    },
-    "homepage": "https://github.com/canton-network/wallet/tree/main/examples/portfolio#readme",
-    "bugs": {
-        "url": "https://github.com/canton-network/wallet/issues"
+        "vite": "catalog:",
+        "vitest": "catalog:"
     }
 }

@@ -1,23 +1,24 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { fixture, waitUntil } from '@open-wc/testing-helpers'
-import { html } from 'lit'
+import { rpcErrors } from '@canton-network/core-rpc-errors'
 import { WalletEvent } from '@canton-network/core-types'
 import {
     CopyDappApiUrlEvent,
     LogoutEvent,
     type AllowedRoute,
 } from '@canton-network/core-wallet-ui-components'
+import { fixture, waitUntil } from '@open-wc/testing-helpers'
+import { html } from 'lit'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { createMockUserClient, mockRequest } from './__tests__/test-helpers.ts'
 import {
     DEFAULT_PAGE_REDIRECT,
     LOGIN_PAGE_REDIRECT,
     NOT_FOUND_PAGE_REDIRECT,
     TOKEN_EXPIRATION_TIMEOUT_LIMIT_MS,
-} from './constants.js'
-import { createMockUserClient, mockRequest } from './__tests__/test-helpers.js'
-import { rpcErrors } from '@canton-network/core-rpc-errors'
+} from './constants.ts'
 
 const authState = vi.hoisted(() => ({
     accessToken: undefined as string | undefined,
@@ -29,6 +30,7 @@ const authState = vi.hoisted(() => ({
 const {
     mockCreateUserClient,
     mockAttemptRemoveSession,
+    mockMarkSessionVerified,
     setLocationHref,
     getCurrentRoute,
     isAllowedRoute,
@@ -37,6 +39,7 @@ const {
 } = vi.hoisted(() => ({
     mockCreateUserClient: vi.fn(),
     mockAttemptRemoveSession: vi.fn().mockResolvedValue(undefined),
+    mockMarkSessionVerified: vi.fn(),
     setLocationHref: vi.fn(),
     getCurrentRoute: vi.fn(),
     isAllowedRoute: vi.fn(),
@@ -60,13 +63,18 @@ vi.mock('@canton-network/core-wallet-ui-components', async (importOriginal) => {
     }
 })
 
-vi.mock('./navigation.js', () => ({ setLocationHref }))
-vi.mock('./rpc-client.js', () => ({
+vi.mock('./navigation.ts', () => ({ setLocationHref }))
+vi.mock('./rpc-client.ts', () => ({
     createUserClient: mockCreateUserClient,
+    createUserClientWithoutAutoLogout: mockCreateUserClient,
     attemptRemoveSession: mockAttemptRemoveSession,
+    markSessionVerified: mockMarkSessionVerified,
 }))
-vi.mock('./utils.js', () => ({ showToast, fetchDappApiUrl }))
-vi.mock('./state-manager.js', () => ({
+vi.mock('./utils.ts', () => ({
+    showToast,
+    fetchDappApiUrl,
+}))
+vi.mock('./state-manager.ts', () => ({
     stateManager: {
         accessToken: {
             get: async () => await Promise.resolve(authState.accessToken),
@@ -121,13 +129,15 @@ vi.mock('./state-manager.js', () => ({
 
 import '@canton-network/core-wallet-ui-components'
 import {
+    type AuthSettledEvent,
+    type AuthVerdict,
     type UserApp,
     type UserUI,
     type UserUIAuthRedirect,
     addUserSession,
     redirectToIntendedOrDefault,
     shareConnection,
-} from './index.js'
+} from './index.ts'
 
 function setPath(pathname: string) {
     history.replaceState({}, '', pathname)
@@ -281,7 +291,7 @@ describe('UserApp', () => {
             const layout = el.shadowRoot?.querySelector(
                 'app-layout'
             ) as HTMLElement & { networkConnected: boolean }
-            return layout?.networkConnected === true
+            return layout?.networkConnected
         })
 
         const layout = el.shadowRoot?.querySelector(
@@ -306,7 +316,7 @@ describe('UserApp', () => {
             const layout = el.shadowRoot?.querySelector(
                 'app-layout'
             ) as HTMLElement & { isAdmin: boolean }
-            return layout?.isAdmin === true
+            return layout?.isAdmin
         })
     })
 
@@ -352,7 +362,7 @@ describe('UserApp', () => {
         )
         expect(showToast).toHaveBeenCalledWith(
             'Copied',
-            'Dapp API URL copied to clipboard.',
+            'dApp API URL copied to clipboard.',
             'success'
         )
     })
@@ -420,19 +430,7 @@ describe('UserApp', () => {
     })
 
     it('clears auth state and redirects to login after logout', async () => {
-        mockRequest.mockImplementation(async ({ method }) => {
-            if (method === 'listSessions') {
-                return {
-                    sessions: [
-                        { id: 'session-1', network: { id: 'network1' } },
-                    ],
-                }
-            }
-            if (method === 'removeSession') {
-                return undefined
-            }
-            return undefined
-        })
+        mockAttemptRemoveSession.mockClear()
         el = await fixture<UserApp>(componentFixture)
         setLocationHref.mockClear()
 
@@ -440,16 +438,15 @@ describe('UserApp', () => {
             ?.querySelector('app-layout')
             ?.dispatchEvent(new LogoutEvent())
 
-        await waitUntil(() =>
-            mockRequest.mock.calls.some(
-                (call) => call[0]?.method === 'removeSession'
-            )
-        )
+        await waitUntil(() => setLocationHref.mock.calls.length > 0)
 
-        expect(mockRequest).toHaveBeenCalledWith(
-            expect.objectContaining({ method: 'removeSession' })
-        )
+        // Not through createUserClient, whose 401 handling would announce an
+        // expired session
+        expect(mockAttemptRemoveSession).toHaveBeenCalledWith('access-token')
         expect(authState.accessToken).toBeUndefined()
+        expect(setLocationHref).not.toHaveBeenCalledWith(
+            expect.stringContaining('sessionExpired')
+        )
         expect(setLocationHref).toHaveBeenCalledWith(
             expect.stringContaining(LOGIN_PAGE_REDIRECT)
         )
@@ -559,6 +556,28 @@ describe('UserUIAuthRedirect', () => {
         expect(setLocationHref).not.toHaveBeenCalled()
     })
 
+    it('sends the user to login when the gateway no longer knows their session', async () => {
+        mockMarkSessionVerified.mockClear()
+        setValidAuth()
+        mockSessionList('')
+        setPath('/parties')
+
+        await fixture<UserUIAuthRedirect>(
+            html`<user-ui-auth-redirect></user-ui-auth-redirect>`
+        )
+        await waitUntil(() => setLocationHref.mock.calls.length > 0)
+
+        expect(mockAttemptRemoveSession).toHaveBeenCalled()
+        expect(setLocationHref).toHaveBeenCalledWith(
+            expect.stringContaining(LOGIN_PAGE_REDIRECT)
+        )
+        // Only an open page that logs the user out announces it
+        expect(setLocationHref).not.toHaveBeenCalledWith(
+            expect.stringContaining('sessionExpired')
+        )
+        expect(mockMarkSessionVerified).not.toHaveBeenCalled()
+    })
+
     it.each(['/login', '/parties'])(
         'keeps the session on %s when the gateway cannot verify the token',
         async (path) => {
@@ -570,12 +589,19 @@ describe('UserUIAuthRedirect', () => {
                 })
             )
             setPath(path)
+            const verdicts: AuthVerdict[] = []
+            const onSettled = (e: Event) =>
+                verdicts.push((e as AuthSettledEvent).detail.verdict)
+            document.addEventListener('auth-settled', onSettled)
 
             await fixture<UserUIAuthRedirect>(
                 html`<user-ui-auth-redirect></user-ui-auth-redirect>`
             )
-            await waitUntil(() => document.querySelector('custom-toast'))
+            await waitUntil(() => verdicts.length > 0)
+            document.removeEventListener('auth-settled', onSettled)
 
+            expect(verdicts).toEqual(['unavailable'])
+            expect(document.querySelector('custom-toast')).not.toBeNull()
             expect(authState.accessToken).toBe('access-token')
             expect(mockAttemptRemoveSession).not.toHaveBeenCalled()
             expect(setLocationHref).not.toHaveBeenCalled()
@@ -595,6 +621,10 @@ describe('UserUIAuthRedirect', () => {
         expect(mockAttemptRemoveSession).toHaveBeenCalled()
         expect(setLocationHref).toHaveBeenCalledWith(
             expect.stringContaining(LOGIN_PAGE_REDIRECT)
+        )
+        // Opening a page with an old token isn't worth a toast
+        expect(setLocationHref).not.toHaveBeenCalledWith(
+            expect.stringContaining('sessionExpired')
         )
     })
 
@@ -650,6 +680,8 @@ describe('UserUIAuthRedirect', () => {
             html`<user-ui-auth-redirect></user-ui-auth-redirect>`
         )
         await authSettled
+        // From now on a 401 means the session ended while the page was open
+        expect(mockMarkSessionVerified).toHaveBeenCalled()
 
         vi.setSystemTime(
             new Date(now.getTime() + 3 * TOKEN_EXPIRATION_TIMEOUT_LIMIT_MS)
@@ -659,6 +691,10 @@ describe('UserUIAuthRedirect', () => {
         expect(mockAttemptRemoveSession).toHaveBeenCalledOnce()
         expect(setLocationHref).toHaveBeenCalledWith(
             expect.stringContaining(LOGIN_PAGE_REDIRECT)
+        )
+        // The login page tells the user why they have to log in again
+        expect(setLocationHref).toHaveBeenCalledWith(
+            expect.stringContaining('?sessionExpired')
         )
     })
 

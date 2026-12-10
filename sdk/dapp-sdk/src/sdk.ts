@@ -10,18 +10,13 @@
  * (e.g. `sdk.connect()`, `sdk.status()`).
  */
 
+import type { LedgerApiResultFor } from '@canton-network/core-ledger-client-types'
 import {
-    DiscoveryClient,
-    type ProviderAdapter,
-    type WalletPickerEntry,
-    type WalletPickerFn,
-} from '@canton-network/core-wallet-discovery'
-import {
-    notifyWalletPickerConnected,
-    notifyWalletPickerError,
-    pickWallet,
-    waitForWalletPickerRetrySelection,
-} from '@canton-network/core-wallet-ui-components'
+    errorCodes,
+    providerErrors,
+    rpcErrors,
+    toJsonRpcError,
+} from '@canton-network/core-rpc-errors'
 import type {
     EventListener,
     Provider,
@@ -41,19 +36,33 @@ import type {
     SignMessageParams,
     SignMessageResult,
 } from '@canton-network/core-wallet-dapp-rpc-client'
-import { providerErrors } from '@canton-network/core-rpc-errors'
-import { DappClient } from './client'
-import { ExtensionAdapter } from './adapter/extension-adapter'
+import {
+    DiscoveryClient,
+    type ActiveSession,
+    type ProviderAdapter,
+    type WalletPickerEntry,
+    type WalletPickerFn,
+} from '@canton-network/core-wallet-discovery'
+import {
+    notifyWalletPickerConnected,
+    notifyWalletPickerError,
+    pickWallet,
+    waitForWalletPickerRetrySelection,
+} from '@canton-network/core-wallet-ui-components'
+
+import { ExtensionAdapter } from './adapter/extension-adapter.ts'
 import {
     RemoteAdapter,
     type RemoteAdapterConfig,
-} from './adapter/remote-adapter'
-import * as storage from './storage'
-import { clearAllLocalState } from './util'
+} from './adapter/remote-adapter.ts'
+import { requestAnnouncedProviders } from './announce-discovery.ts'
+import { CANTON_LOGO_PNG } from './assets.ts'
+import { DappClient, type DappLedgerApiCallParams } from './client.ts'
+import { toWalletPickerError } from './connection-error.ts'
 import defaultGatewayList from './gateways.json'
+import * as storage from './storage.ts'
+import { clearAllLocalState } from './util.ts'
 import defaultExtensionsList from './wallets.json'
-import { CANTON_LOGO_PNG } from './assets'
-import { requestAnnouncedProviders } from './announce-discovery'
 
 export interface DappSDKConnectOptions<
     TDefaultAdapter extends ProviderAdapter = ProviderAdapter,
@@ -61,7 +70,37 @@ export interface DappSDKConnectOptions<
     defaultAdapters?: TDefaultAdapter[]
     additionalAdapters?: ProviderAdapter[] | undefined
     enableSuggestedWallets?: boolean
+    /**
+     * Connects to the one adapter given in `defaultAdapters` without showing
+     * the wallet picker. There are no default gateways, suggested wallets or
+     * announced extensions, and a failed connect rejects instead of offering
+     * a retry.
+     */
+    skipPicker?: boolean
 }
+
+type SdkEvents = {
+    statusChanged: StatusEvent
+    accountsChanged: AccountsChangedEvent
+    connected: StatusEvent
+    txChanged: TxChangedEvent
+    messageSignature: MessageSignatureEvent
+}
+
+type SdkEvent = keyof SdkEvents
+
+/** A connected session and the client the SDK uses for it. */
+interface Connection {
+    client: DappClient
+    session: ActiveSession
+    stopForwarding: () => void
+}
+
+const isUnauthorized = (error: unknown): boolean =>
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    error.code === errorCodes.provider.unauthorized
 
 function defaultTrue(b: boolean | undefined): boolean {
     return b === undefined ? true : b
@@ -70,6 +109,22 @@ function defaultTrue(b: boolean | undefined): boolean {
 function normalizeConnectOptions(
     options: DappSDKConnectOptions
 ): DappSDKConnectOptions {
+    if (options.skipPicker) {
+        if (
+            options.defaultAdapters?.length !== 1 ||
+            options.additionalAdapters?.length
+        ) {
+            throw rpcErrors.invalidParams({
+                message:
+                    'skipPicker needs exactly one adapter in defaultAdapters and no additionalAdapters',
+            })
+        }
+        return {
+            defaultAdapters: options.defaultAdapters,
+            enableSuggestedWallets: false,
+            skipPicker: true,
+        }
+    }
     return {
         defaultAdapters:
             options.defaultAdapters === undefined
@@ -88,7 +143,17 @@ export class DappSDK {
     private readonly RECENT_GATEWAYS_KEY = 'splice_wallet_picker_recent'
     private readonly walletPicker: WalletPickerFn
     private discovery: DiscoveryClient | null = null
-    private client: DappClient | null = null
+    private connection: Connection | null = null
+    // The dApp's listeners stay registered across sessions
+    private readonly listeners: {
+        [E in SdkEvent]: Set<EventListener<SdkEvents[E]>>
+    } = {
+        statusChanged: new Set(),
+        accountsChanged: new Set(),
+        connected: new Set(),
+        txChanged: new Set(),
+        messageSignature: new Set(),
+    }
     private initPromise: Promise<unknown> | null = null
     private dynamicAdapterIds = new Set<string>()
     private configuredAdapters: DappSDKConnectOptions | undefined
@@ -160,22 +225,16 @@ export class DappSDK {
         }
 
         // Extensions can announce after initial create().
-        await this.registerAnnouncedAdapters(this.discovery)
+        if (!config?.skipPicker) {
+            await this.registerAnnouncedAdapters(this.discovery)
+        }
 
         await this.discovery.restorePersistedSessionIfNeeded()
 
-        if (!this.client) {
+        if (!this.connection) {
             const session = this.discovery.getActiveSession()
             if (session) {
-                const providerType = session.adapter.getInfo().type
-                const target =
-                    session.adapter instanceof ExtensionAdapter
-                        ? session.adapter.target
-                        : undefined
-                this.client = new DappClient(session.provider, {
-                    providerType,
-                    target,
-                })
+                this.startSession(session)
             }
         }
 
@@ -241,52 +300,150 @@ export class DappSDK {
         }
     }
 
-    private getHttpStatusCode(error: unknown): number | undefined {
-        const asNumber = (value: unknown): number | undefined =>
-            typeof value === 'number' ? value : undefined
+    /**
+     * Starts using a connected session. Its events reach the dApp's listeners
+     * until the session ends.
+     */
+    private startSession(session: ActiveSession): DappClient {
+        this.dropConnection()
 
-        if (typeof error !== 'object' || error === null) return undefined
+        const client = new DappClient(session.provider, {
+            providerType: session.adapter.getInfo().type,
+            target:
+                session.adapter instanceof ExtensionAdapter
+                    ? session.adapter.target
+                    : undefined,
+        })
 
-        const obj = error as Record<string, unknown>
-        const response = obj.response as Record<string, unknown> | undefined
-        const cause = obj.cause as Record<string, unknown> | undefined
+        // listeners has a key for every event, as its type requires
+        const events = Object.keys(this.listeners) as SdkEvent[]
+        const stops = events.map((event) => {
+            const forward = (...args: unknown[]) => {
+                const status = args[0] as StatusEvent
+                if (
+                    event === 'statusChanged' &&
+                    !status.connection.isConnected
+                ) {
+                    this.endSession(client, status)
+                } else {
+                    this.emit(event, args as SdkEvents[SdkEvent][])
+                }
+            }
+            session.provider.on(event, forward)
+            return () => session.provider.removeListener(event, forward)
+        })
 
-        return (
-            asNumber(obj.status) ??
-            asNumber(obj.statusCode) ??
-            asNumber(response?.status) ??
-            asNumber(cause?.status) ??
-            asNumber(cause?.statusCode)
-        )
+        this.connection = {
+            client,
+            session,
+            stopForwarding: () => stops.forEach((stop) => stop()),
+        }
+        return client
     }
 
-    private formatConnectionErrorMessage(error: unknown): string {
-        const fallbackMessage = 'Failed to connect wallet'
-        const baseMessage =
-            error instanceof Error && error.message.trim().length > 0
-                ? error.message
-                : fallbackMessage
+    /** Stops using the session without telling the dApp. */
+    private dropConnection(): Connection | null {
+        const connection = this.connection
+        connection?.stopForwarding()
+        this.connection = null
+        return connection
+    }
 
-        const statusCode = this.getHttpStatusCode(error)
-        if (!statusCode) return baseMessage
+    /**
+     * Ends the client's session and tells the dApp once, whether the wallet,
+     * a rejected request or disconnect() ended it.
+     */
+    private endSession(client: DappClient, ended: StatusEvent | string): void {
+        if (this.connection?.client !== client) return
+        const { session } = this.dropConnection()!
 
-        const lowerMessage = baseMessage.toLowerCase()
-        if (
-            lowerMessage.includes(`http ${statusCode}`) ||
-            lowerMessage.includes(`status ${statusCode}`)
-        ) {
-            return baseMessage
+        clearAllLocalState({ closePopup: true })
+        this.discovery?.endSession(session)
+
+        const info = session.adapter.getInfo()
+        const status: StatusEvent =
+            typeof ended === 'string'
+                ? {
+                      provider: {
+                          id: session.providerId,
+                          providerType: info.type,
+                          ...(info.url ? { url: info.url } : {}),
+                      },
+                      connection: {
+                          isConnected: false,
+                          isNetworkConnected: false,
+                          reason: ended,
+                      },
+                  }
+                : ended
+        this.emit('statusChanged', [status])
+    }
+
+    private emit<E extends SdkEvent>(event: E, args: SdkEvents[E][]): void {
+        // A copy, so a listener that adds itself again runs only once
+        for (const listener of Array.from(this.listeners[event])) {
+            // A throwing dApp listener must not hide the request's error
+            // or keep the other listeners from running
+            try {
+                listener(...args)
+            } catch (error) {
+                console.error(`Error in a ${event} listener`, error)
+            }
         }
+    }
 
-        return `${baseMessage} (HTTP ${statusCode})`
+    private addListener<E extends SdkEvent>(
+        event: E,
+        listener: EventListener<SdkEvents[E]>
+    ): void {
+        this.listeners[event].add(listener)
+    }
+
+    private removeListener<E extends SdkEvent>(
+        event: E,
+        listener: EventListener<SdkEvents[E]>
+    ): void {
+        this.listeners[event].delete(listener)
     }
 
     private requireClient(): DappClient {
-        if (!this.client)
+        if (!this.connection)
             throw providerErrors.unauthorized(
                 'Not connected — call connect() first'
             )
-        return this.client
+        return this.connection.client
+    }
+
+    /**
+     * Sends a request to the wallet. A 4100 can mean the wallet no longer
+     * accepts the session, e.g. because its access token expired, and then
+     * the session ends. A wallet may also use it for a single method it
+     * doesn't allow, so the session ends only if the wallet confirms it.
+     */
+    private async request<T>(
+        send: (client: DappClient) => Promise<T>
+    ): Promise<T> {
+        const client = this.requireClient()
+        try {
+            return await send(client)
+        } catch (error) {
+            if (
+                isUnauthorized(error) &&
+                !(await this.isSessionAccepted(client))
+            ) {
+                this.endSession(client, 'Session ended by the wallet')
+            }
+            throw error
+        }
+    }
+
+    /** Whether the wallet still accepts the session, unless it says it doesn't. */
+    private async isSessionAccepted(client: DappClient): Promise<boolean> {
+        try {
+            return (await client.status()).connection.isConnected
+        } catch (error) {
+            return !isUnauthorized(error)
+        }
     }
 
     /**
@@ -370,6 +527,12 @@ export class DappSDK {
         }
 
         const discovery = this.discovery!
+        const [onlyAdapter] = this.configuredAdapters?.skipPicker
+            ? (this.configuredAdapters.defaultAdapters ?? [])
+            : []
+        if (onlyAdapter) {
+            return await this.connectWithoutPicker(discovery, onlyAdapter)
+        }
         await this.registerAnnouncedAdapters(discovery)
 
         clearAllLocalState()
@@ -422,51 +585,23 @@ export class DappSDK {
                 }
 
                 try {
-                    // creates provider based on the adapter
-                    // provider stores (and reads from storage) the session token and the access token
-                    await discovery.connect(targetId)
-
-                    const session = discovery.getActiveSession()
-                    if (!session) {
-                        throw new Error(
-                            'Connection succeeded but no active session'
-                        )
-                    }
-
-                    const info = session.adapter.getInfo()
-
-                    this.client = new DappClient(session.provider, {
-                        providerType: info.type,
-                        target:
-                            session.adapter instanceof ExtensionAdapter
-                                ? session.adapter.target
-                                : undefined,
-                    })
-                    const s = await this.client.status()
-
-                    if (s.connection.isConnected) {
-                        if (info.type === 'remote' && info.url) {
-                            storage.setKernelDiscovery({
-                                walletType: 'remote',
-                                url: info.url,
-                            })
-                            this.saveRecentGateway(info.name, info.url)
-                        } else if (info.type === 'browser') {
-                            storage.setKernelDiscovery({
-                                walletType: 'extension',
-                                providerId: info.providerId,
-                            })
-                        }
-                    }
-
-                    notifyWalletPickerConnected(info.reuseGlobalWalletPopup)
+                    const connection = await this.connectTo(discovery, targetId)
+                    notifyWalletPickerConnected(
+                        discovery.getActiveSession()?.adapter.getInfo()
+                            .reuseGlobalWalletPopup
+                    )
                     cleanup()
-                    resolve(s.connection)
+                    resolve(connection)
                 } catch (error) {
-                    const message = this.formatConnectionErrorMessage(error)
-                    notifyWalletPickerError(message)
+                    notifyWalletPickerError(
+                        toWalletPickerError(
+                            error,
+                            picked,
+                            window.location.origin
+                        )
+                    )
 
-                    this.client = null
+                    this.dropConnection()
 
                     try {
                         const retrySelection =
@@ -492,25 +627,81 @@ export class DappSDK {
         })
     }
 
-    async disconnect(): Promise<null> {
-        // This may result in double call to dapp-api with method `disconnect` and double event `statusChanged`
-        if (this.client) {
-            await this.client.disconnect()
-            this.client = null
+    /** Connects to the single adapter `skipPicker` was configured with. */
+    private async connectWithoutPicker(
+        discovery: DiscoveryClient,
+        adapter: ProviderAdapter
+    ): Promise<ConnectResult> {
+        clearAllLocalState()
+        try {
+            return await this.connectTo(discovery, adapter.providerId)
+        } catch (error) {
+            this.dropConnection()
+            throw toJsonRpcError(error)
         }
-        if (this.discovery) {
-            try {
-                await this.discovery.disconnect()
-            } catch {
-                // already cleaned up via DappClient.disconnect()
+    }
+
+    /** Connects to a registered adapter and remembers it for the next load. */
+    private async connectTo(
+        discovery: DiscoveryClient,
+        targetId: string
+    ): Promise<ConnectResult> {
+        // creates provider based on the adapter
+        // provider stores (and reads from storage) the session token and the access token
+        await discovery.connect(targetId)
+
+        const session = discovery.getActiveSession()
+        if (!session) {
+            throw new Error('Connection succeeded but no active session')
+        }
+
+        const info = session.adapter.getInfo()
+
+        const client = this.startSession(session)
+        const s = await client.status()
+
+        if (s.connection.isConnected) {
+            if (info.type === 'remote' && info.url) {
+                storage.setKernelDiscovery({
+                    walletType: 'remote',
+                    url: info.url,
+                })
+                this.saveRecentGateway(info.name, info.url)
+            } else if (info.type === 'browser') {
+                storage.setKernelDiscovery({
+                    walletType: 'extension',
+                    providerId: info.providerId,
+                })
             }
+        }
+
+        return s.connection
+    }
+
+    async disconnect(): Promise<null> {
+        // A wallet can refuse to disconnect (the extension does while locked).
+        // The refusal reaches the caller, but the dApp must forget the
+        // session, or the next page load restores it without the picker.
+        const connection = this.connection
+        if (connection) {
+            // Not DappClient.disconnect(): it clears the stored session even
+            // if another one connected while the request was pending.
+            try {
+                await connection.session.provider.request({
+                    method: 'disconnect',
+                })
+            } finally {
+                this.endSession(connection.client, 'Disconnected')
+            }
+        } else {
+            await this.discovery?.disconnect()
         }
         return null
     }
 
     async isConnected(): Promise<ConnectResult> {
-        if (this.client) {
-            return this.client.isConnected()
+        if (this.connection) {
+            return this.request((client) => client.isConnected())
         }
         return {
             isConnected: false,
@@ -523,100 +714,115 @@ export class DappSDK {
     async status(): Promise<StatusEvent> {
         // Same cold-start as connect: restore session (if any) so requireClient() works.
         await this.init()
-        return this.requireClient().status()
+        return this.request((client) => client.status())
     }
 
     async listAccounts(): Promise<ListAccountsResult> {
-        return this.requireClient().listAccounts()
+        return this.request((client) => client.listAccounts())
     }
 
     async prepareExecute(params: PrepareExecuteParams): Promise<null> {
-        return this.requireClient().prepareExecute(params)
+        return this.request((client) => client.prepareExecute(params))
     }
 
     /**
-     * @throws `JsonRpcError` with `userRejectedRequest` or `transactionRejected` if the
-     * transaction is declined or fails, and `resourceUnavailable` if no outcome arrives in time.
+     * @throws `JsonRpcError` with the CIP-103 code reported by the wallet if the transaction
+     * fails, e.g. `userRejectedRequest` if the user declines it or `transactionRejected` if it
+     * is rejected (also used when the wallet reports no code), and `resourceUnavailable` if no
+     * outcome arrives in time.
      */
     async prepareExecuteAndWait(
         params: PrepareExecuteParams
     ): Promise<PrepareExecuteAndWaitResult> {
-        return this.requireClient().prepareExecuteAndWait(params)
+        return this.request((client) => client.prepareExecuteAndWait(params))
     }
 
     /**
-     * @throws `JsonRpcError` with `userRejectedRequest` or `transactionRejected` if signing
-     * is declined or fails, and `resourceUnavailable` if no signature arrives in time.
+     * @throws `JsonRpcError` with the CIP-103 code reported by the wallet if signing fails,
+     * e.g. `userRejectedRequest` if the user declines it or `transactionRejected` if it is
+     * rejected (also used when the wallet reports no code), and `resourceUnavailable` if no
+     * signature arrives in time.
      */
     async signMessage(params: SignMessageParams): Promise<SignMessageResult> {
-        return this.requireClient().signMessage(params)
+        return this.request((client) => client.signMessage(params))
     }
 
+    /** See {@link DappClient.ledgerApi}. */
+    async ledgerApi<const P extends DappLedgerApiCallParams>(
+        params: P
+    ): Promise<LedgerApiResultFor<P>>
+    /**
+     * @deprecated Untyped, and also accepts malformed calls to known
+     * endpoints. Call a known endpoint with literal `resource` and
+     * `requestMethod` instead, so its params and result are typed.
+     */
+    async ledgerApi(params: LedgerApiParams): Promise<LedgerApiResult>
     async ledgerApi(params: LedgerApiParams): Promise<LedgerApiResult> {
-        return this.requireClient().ledgerApi(params)
+        // oxlint-disable-next-line typescript/no-deprecated -- forwards either overload
+        return this.request((client) => client.ledgerApi(params))
     }
 
     async open(): Promise<void> {
-        return this.requireClient().open()
+        return this.request((client) => client.open())
     }
 
+    /**
+     * Listeners can be added before connecting and stay registered across
+     * sessions. Add them before `connect()` to also get the events the wallet
+     * sends while connecting.
+     */
     async onStatusChanged(listener: EventListener<StatusEvent>): Promise<void> {
-        this.requireClient().onStatusChanged(listener)
+        this.addListener('statusChanged', listener)
     }
 
     async onAccountsChanged(
         listener: EventListener<AccountsChangedEvent>
     ): Promise<void> {
-        this.requireClient().onAccountsChanged(listener)
+        this.addListener('accountsChanged', listener)
     }
 
     async onConnected(listener: EventListener<StatusEvent>): Promise<void> {
-        this.requireClient().onConnected(listener)
+        this.addListener('connected', listener)
     }
 
     async onTxChanged(listener: EventListener<TxChangedEvent>): Promise<void> {
-        this.requireClient().onTxChanged(listener)
+        this.addListener('txChanged', listener)
     }
 
     async onMessageSignature(
         listener: EventListener<MessageSignatureEvent>
     ): Promise<void> {
-        this.requireClient().onMessageSignature(listener)
+        this.addListener('messageSignature', listener)
     }
 
     async removeOnStatusChanged(
         listener: EventListener<StatusEvent>
     ): Promise<void> {
-        if (!this.client) return
-        this.client.removeOnStatusChanged(listener)
+        this.removeListener('statusChanged', listener)
     }
 
     async removeOnAccountsChanged(
         listener: EventListener<AccountsChangedEvent>
     ): Promise<void> {
-        if (!this.client) return
-        this.client.removeOnAccountsChanged(listener)
+        this.removeListener('accountsChanged', listener)
     }
 
     async removeOnConnected(
         listener: EventListener<StatusEvent>
     ): Promise<void> {
-        if (!this.client) return
-        this.client.removeOnConnected(listener)
+        this.removeListener('connected', listener)
     }
 
     async removeOnTxChanged(
         listener: EventListener<TxChangedEvent>
     ): Promise<void> {
-        if (!this.client) return
-        this.client.removeOnTxChanged(listener)
+        this.removeListener('txChanged', listener)
     }
 
     async removeOnMessageSignature(
         listener: EventListener<MessageSignatureEvent>
     ): Promise<void> {
-        if (!this.client) return
-        this.client.removeOnMessageSignature(listener)
+        this.removeListener('messageSignature', listener)
     }
 }
 
@@ -659,8 +865,20 @@ export const prepareExecuteAndWait = (
     params: PrepareExecuteParams
 ): Promise<PrepareExecuteAndWaitResult> => sdk.prepareExecuteAndWait(params)
 
-export const ledgerApi = (params: LedgerApiParams): Promise<LedgerApiResult> =>
-    sdk.ledgerApi(params)
+/** See {@link DappClient.ledgerApi}. */
+export function ledgerApi<const P extends DappLedgerApiCallParams>(
+    params: P
+): Promise<LedgerApiResultFor<P>>
+/**
+ * @deprecated Untyped, and also accepts malformed calls to known
+ * endpoints. Call a known endpoint with literal `resource` and
+ * `requestMethod` instead, so its params and result are typed.
+ */
+export function ledgerApi(params: LedgerApiParams): Promise<LedgerApiResult>
+export function ledgerApi(params: LedgerApiParams): Promise<LedgerApiResult> {
+    // oxlint-disable-next-line typescript/no-deprecated -- forwards either overload
+    return sdk.ledgerApi(params)
+}
 
 export const open = (): Promise<void> => sdk.open()
 

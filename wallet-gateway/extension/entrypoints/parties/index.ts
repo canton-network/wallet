@@ -1,12 +1,7 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { css, html } from 'lit'
-import { customElement, state } from 'lit/decorators.js'
-
-import type UserApiClient from '@canton-network/core-wallet-user-rpc-client'
-import type { Wallet } from '@canton-network/core-wallet-user-rpc-client'
-
+import { WalletType } from '@canton-network/core-types'
 import {
     BaseElement,
     type WalletSetPrimaryEvent,
@@ -22,17 +17,21 @@ import {
     syncWallets,
     walletSyncResultToast,
 } from '@canton-network/core-wallet-ui-components/logic'
+import type UserApiClient from '@canton-network/core-wallet-user-rpc-client'
+import type { Wallet } from '@canton-network/core-wallet-user-rpc-client'
+import { css, html } from 'lit'
+import { customElement, state } from 'lit/decorators.js'
 
-import { createUserClient } from '@/utils/legacy-frontend/rpc-client'
-import { setLocationHref } from '@/utils/legacy-frontend/navigation.js'
-
-import { stateManager } from '@/utils/legacy-frontend/state-manager'
-import { showToast } from '@/utils/legacy-frontend/utils'
-import { detectCurrentOrigin } from '@/utils/legacy-frontend/listeners.js'
-import { toRelHref } from '@/utils/legacy-frontend/routing'
+import { detectCurrentOrigin } from '@/utils/legacy-frontend/listeners.ts'
+import { setLocationHref } from '@/utils/legacy-frontend/navigation.ts'
+import { toRelHref } from '@/utils/legacy-frontend/routing.ts'
+import { createUserClient } from '@/utils/legacy-frontend/rpc-client.ts'
+import { stateManager } from '@/utils/legacy-frontend/state-manager.ts'
+import { showToast } from '@/utils/legacy-frontend/utils.ts'
 
 import '@canton-network/core-wallet-ui-components'
-import '@/utils/legacy-frontend'
+
+import '@/utils/legacy-frontend/index.ts'
 
 @customElement('user-ui-parties')
 export class UserUiParties extends BaseElement {
@@ -87,7 +86,6 @@ export class UserUiParties extends BaseElement {
         return html`
             <wg-page-header heading="Parties">
                 <wg-wallets-sync
-                    slot="title-suffix"
                     ?syncNeeded=${this.syncNeeded}
                     ?syncing=${this.syncing}
                     @wallets-sync=${this._onWalletsSync}
@@ -105,6 +103,7 @@ export class UserUiParties extends BaseElement {
 
             <wg-wallet-list
                 .wallets=${this.wallets}
+                .walletType=${WalletType.Extension}
                 ?loading=${this.loading}
                 @wallet-allocate=${this._onAllocateParty}
                 @wallet-set-primary=${this._onSetPrimary}

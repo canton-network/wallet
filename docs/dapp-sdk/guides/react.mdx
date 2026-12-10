@@ -1,0 +1,246 @@
+---
+title: 'Use the dApp SDK in React'
+description: 'Connect a wallet, read accounts, submit transactions, and follow events with React hooks.'
+---
+
+`@canton-network/dapp-sdk-react` wraps the dApp SDK in a React provider and hooks. Each hook calls one or more SDK methods, so you don't call the SDK or remove listeners yourself.
+
+The package needs React 19 or later. It runs only in the browser. Its build starts with `'use client'`, so frameworks with React Server Components, such as Next.js, load it on the client.
+
+## Install the package
+
+Install the package together with the dApp SDK:
+
+```shell
+npm install @canton-network/dapp-sdk-react @canton-network/dapp-sdk
+```
+
+## Add the provider
+
+Wrap your app in `DappProvider`. On mount, it calls `init()` and restores the session of an earlier visit.
+
+```tsx
+import { WalletConnectAdapter } from '@canton-network/dapp-sdk'
+import { DappProvider } from '@canton-network/dapp-sdk-react'
+
+const walletConnect = WalletConnectAdapter.create({ projectId: '<project-id>' })
+
+export function Root() {
+    return (
+        <DappProvider options={{ additionalAdapters: [walletConnect] }}>
+            <App />
+        </DappProvider>
+    )
+}
+```
+
+`options` takes the same options as `init()`. The provider reads them once, on mount.
+
+By default, the provider uses the `dappSDK` singleton, which the module-level functions such as `connect()` also use. To use your own instance, pass it as `sdk`:
+
+```tsx
+import { DappSDK } from '@canton-network/dapp-sdk'
+
+const sdk = new DappSDK()
+
+<DappProvider sdk={sdk}>
+    <App />
+</DappProvider>
+```
+
+## Connect and disconnect
+
+`useConnection()` returns the connection state and the functions that change it.
+
+```tsx
+import { useConnection } from '@canton-network/dapp-sdk-react'
+
+function ConnectButton() {
+    const { isInitialized, isConnected, error, connect, disconnect } =
+        useConnection()
+
+    if (!isInitialized) return <p>Loading…</p>
+
+    return (
+        <>
+            {isConnected ? (
+                <button onClick={() => void disconnect()}>Disconnect</button>
+            ) : (
+                <button onClick={() => void connect()}>Connect</button>
+            )}
+            {error && <p role="alert">{error.message}</p>}
+        </>
+    )
+}
+```
+
+`connect()` opens the wallet picker. `connect()`, `disconnect()` and `open()` don't reject. If one of them fails, `error` holds the error.
+
+`status` is the status the wallet last reported. For example, `status.session?.accessToken` changes when the wallet issues a new access token.
+
+## Read the accounts
+
+`useAccounts()` returns the accounts of the connected session. The list updates when the wallet sends `accountsChanged`, and it is empty while no session is connected.
+
+```tsx
+import { useAccounts } from '@canton-network/dapp-sdk-react'
+
+function PrimaryParty() {
+    const { primaryAccount } = useAccounts()
+    return <p>{primaryAccount?.partyId ?? 'No primary account'}</p>
+}
+```
+
+To list the accounts again, call `refresh()`.
+
+## Submit a transaction
+
+`usePrepareExecuteAndWait()` asks the wallet to sign and submit commands, and resolves once the transaction executes.
+
+```tsx
+import { usePrepareExecuteAndWait } from '@canton-network/dapp-sdk-react'
+
+function PingButton() {
+    const { mutate, isPending, data, error } = usePrepareExecuteAndWait()
+
+    const ping = () =>
+        mutate({
+            commands: [
+                {
+                    CreateCommand: {
+                        templateId: '<your-package>:<Module>:<Template>',
+                        createArguments: {
+                            // template fields
+                        },
+                    },
+                },
+            ],
+        })
+
+    return (
+        <>
+            <button onClick={ping} disabled={isPending}>
+                Submit
+            </button>
+            {data && <p>Update ID: {data.tx.payload.updateId}</p>}
+            {error && <p role="alert">{error.message}</p>}
+        </>
+    )
+}
+```
+
+Each action hook returns the same fields:
+
+| Field         | Description                                                   |
+| ------------- | ------------------------------------------------------------- |
+| `mutate`      | Runs the call. If it fails, only `error` holds the error.     |
+| `mutateAsync` | Runs the call, and resolves or rejects with its result.       |
+| `data`        | The result of the last run, if it succeeded.                  |
+| `error`       | The error of the last run, if it failed.                      |
+| `isPending`   | `true` while a run is in progress.                            |
+| `reset`       | Clears `data` and `error`, and ignores a run in progress.     |
+
+Only the last run changes the state. A run that a later run replaced doesn't change `data` or `error` when it settles.
+
+To submit without waiting for the transaction to execute, use `usePrepareExecute()`. It resolves once the wallet accepts the request. To follow the transaction after that, use `useTxChanged()`.
+
+## Handle a rejected request
+
+`mutateAsync` rejects with the wallet's `JsonRpcError`. Check its `code` to tell a declined request from a failed one:
+
+```tsx
+import { errorCodes } from '@canton-network/dapp-sdk'
+import { useSignMessage } from '@canton-network/dapp-sdk-react'
+
+function SignIn() {
+    const { mutateAsync } = useSignMessage()
+
+    const signIn = async () => {
+        try {
+            const { signature } = await mutateAsync({
+                message: 'Sign in to Example dApp',
+            })
+            // Send the signature to your backend
+        } catch (error) {
+            if (
+                (error as { code?: number }).code ===
+                errorCodes.provider.userRejectedRequest
+            ) {
+                return
+            }
+            throw error
+        }
+    }
+
+    return <button onClick={() => void signIn()}>Sign in</button>
+}
+```
+
+## Query the ledger
+
+`useLedgerApi()` calls the Ledger API through the wallet. `mutateAsync` types its result by the endpoint, as `ledgerApi()` does:
+
+```tsx
+import { useLedgerApi } from '@canton-network/dapp-sdk-react'
+
+function LedgerVersion() {
+    const { mutateAsync } = useLedgerApi()
+
+    const showVersion = async () => {
+        const { version } = await mutateAsync({
+            requestMethod: 'get',
+            resource: '/v2/version',
+        })
+        console.log(version)
+    }
+
+    return <button onClick={() => void showVersion()}>Show version</button>
+}
+```
+
+`data` has the type `unknown`, because one hook can call many endpoints. To get a typed result, use the value that `mutateAsync` resolves with.
+
+## Follow events
+
+The event hooks call your listener on every event, and remove it when the component unmounts. Each hook follows one SDK event:
+
+| Hook                    | SDK event          |
+| ----------------------- | ------------------ |
+| `useStatusChanged()`    | `statusChanged`    |
+| `useAccountsChanged()`  | `accountsChanged`  |
+| `useConnected()`        | `connected`        |
+| `useTxChanged()`        | `txChanged`        |
+| `useMessageSignature()` | `messageSignature` |
+
+```tsx
+import { useTxChanged } from '@canton-network/dapp-sdk-react'
+
+function TxLog() {
+    useTxChanged((tx) => {
+        if (tx.status === 'failed') {
+            // Show the failure to the user
+        }
+    })
+    return null
+}
+```
+
+The hooks always call the latest listener. An inline function doesn't add a new listener on each render.
+
+## Call other SDK methods
+
+`useDappSdk()` returns the SDK instance of the provider. Use it for methods that have no hook, such as `getConnectedProvider()`:
+
+```tsx
+import { useDappSdk } from '@canton-network/dapp-sdk-react'
+
+function useProvider() {
+    return useDappSdk().getConnectedProvider()
+}
+```
+
+## Next steps
+
+- [Handle events](handle-events.mdx) lists the events and their payloads.
+- [Parties & transactions](parties-and-transactions.mdx) explains commands and the Ledger API.
+- [Errors](../reference/errors.mdx) lists the error codes that a wallet can return.

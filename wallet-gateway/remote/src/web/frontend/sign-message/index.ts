@@ -1,21 +1,23 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { html, nothing } from 'lit'
-import { customElement, state } from 'lit/decorators.js'
 import {
     BaseElement,
     handleErrorToast,
     toRelHref,
 } from '@canton-network/core-wallet-ui-components'
-import { createUserClient } from '../rpc-client'
-import { setLocationHref } from '../navigation.js'
-import { stateManager } from '../state-manager'
-import '../index'
-import { ACTIVITIES_PAGE_REDIRECT } from '../constants'
-import { showToast } from '../utils'
 import type { GetSignMessageStatusResult } from '@canton-network/core-wallet-user-rpc-client'
-import { detectCurrentOrigin } from '../listeners.js'
+import { html, nothing } from 'lit'
+import { customElement, state } from 'lit/decorators.js'
+
+import { ACTIVITIES_PAGE_REDIRECT } from '../constants.ts'
+import { detectCurrentOrigin } from '../listeners.ts'
+import { setLocationHref } from '../navigation.ts'
+import '../index.ts'
+import { PAGE_HELP } from '../page-help.ts'
+import { createUserClient } from '../rpc-client.ts'
+import { stateManager } from '../state-manager.ts'
+import { showToast } from '../utils.ts'
 
 const POLL_INTERVAL_MS = 3000
 
@@ -276,6 +278,7 @@ export class UserUiSignMessage extends BaseElement {
                     : nothing
             }
             <wg-message-detail
+                .help=${PAGE_HELP.signMessage}
                 .messageId=${this.messageId}
                 .message=${this.message}
                 .status=${this.status}

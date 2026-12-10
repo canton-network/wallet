@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import type { WrappedCommand } from '@canton-network/core-ledger-client-types'
-import type { vetDarFactory } from './common'
+
+import type { readDarFactory } from './common.ts'
 
 export type SpliceWrappedCommand = WrappedCommand<
     'CreateCommand' | 'ExerciseCommand'
@@ -25,7 +26,7 @@ export interface SpliceCodegen<
 > {
     DAR: DARType
     utils: {
-        vetDar: ReturnType<typeof vetDarFactory>
+        readDar: ReturnType<typeof readDarFactory>
     }
     commands: Commands
 }

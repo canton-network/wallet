@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { grpcError } from './__tests__/test-utils.ts'
 import {
     asGrpcError,
     asJsCantonError,
@@ -9,9 +11,8 @@ import {
     defaultRetryableOptions,
     isJsCantonError,
     retryable,
-} from './ledger-api-utils.js'
-import type { LedgerClient } from './ledger-client.js'
-import { grpcError } from './__tests__/test-utils.js'
+} from './ledger-api-utils.ts'
+import type { LedgerClient } from './ledger-client.ts'
 
 const cantonError = { code: 'NOT_FOUND', cause: 'missing', errorCategory: 1 }
 
@@ -66,11 +67,15 @@ describe('ledger-api-utils', () => {
                 return 'ok'
             })
 
-            const result = retryable(fn, {
-                retries: 2,
-                delayMs: 1000,
-                cantonErrorKeys: ['SEQUENCER_REQUEST_FAILED'],
-            })
+            const result = retryable(
+                fn,
+                {
+                    retries: 2,
+                    delayMs: 1000,
+                    cantonErrorKeys: ['SEQUENCER_REQUEST_FAILED'],
+                },
+                'GET /test'
+            )
             await vi.advanceTimersByTimeAsync(1000)
 
             await expect(result).resolves.toBe('ok')
@@ -83,7 +88,7 @@ describe('ledger-api-utils', () => {
             })
 
             await expect(
-                retryable(fn, defaultRetryableOptions)
+                retryable(fn, defaultRetryableOptions, 'GET /test')
             ).rejects.toMatchObject({ message: 'INVALID_ARGUMENT' })
         })
     })

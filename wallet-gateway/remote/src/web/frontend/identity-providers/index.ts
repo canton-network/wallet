@@ -1,9 +1,6 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { css, html } from 'lit'
-import { customElement, state } from 'lit/decorators.js'
-
 import {
     BaseElement,
     type IdpCardReviewEvent,
@@ -11,19 +8,23 @@ import {
     handleErrorToast,
     toRelPath,
 } from '@canton-network/core-wallet-ui-components'
-
 import type { Idp } from '@canton-network/core-wallet-user-rpc-client'
+import { css, html } from 'lit'
+import { customElement, state } from 'lit/decorators.js'
 
-import { createUserClient } from '../rpc-client'
-import { setLocationHref } from '../navigation.js'
-import '../index'
-import { stateManager } from '../state-manager'
-import { detectCurrentOrigin } from '../listeners.js'
+import { detectCurrentOrigin } from '../listeners.ts'
+import { setLocationHref } from '../navigation.ts'
+import { PAGE_HELP } from '../page-help.ts'
+import '../index.ts'
+import { createUserClient } from '../rpc-client.ts'
+import { stateManager } from '../state-manager.ts'
+import { showChangeToast } from '../utils.ts'
 
 @customElement('user-ui-identity-providers')
 export class UserUiIdentityProviders extends BaseElement {
     @state() accessor idps: Idp[] = []
     @state() accessor isAdmin = false
+    @state() accessor configManagedIds: string[] = []
     @state() accessor currentPage = 1
 
     private readonly pageSize = 4
@@ -35,14 +36,6 @@ export class UserUiIdentityProviders extends BaseElement {
                 display: block;
                 max-width: 900px;
                 margin: 0 auto;
-            }
-
-            .page-header {
-                display: flex;
-                justify-content: space-between;
-                align-items: center;
-                gap: var(--wg-space-3);
-                margin-bottom: var(--wg-space-4);
             }
 
             .idp-list {
@@ -70,6 +63,7 @@ export class UserUiIdentityProviders extends BaseElement {
 
     async connectedCallback(): Promise<void> {
         super.connectedCallback()
+        showChangeToast('Identity provider')
         await this.loadData()
     }
 
@@ -87,6 +81,7 @@ export class UserUiIdentityProviders extends BaseElement {
             ])
 
             this.idps = idpsResult.idps
+            this.configManagedIds = idpsResult.configManagedIds ?? []
             this.isAdmin = userResult.isAdmin
 
             const maxPage = Math.max(
@@ -113,9 +108,10 @@ export class UserUiIdentityProviders extends BaseElement {
 
     protected render() {
         return html`
-            <div class="page-header">
-                <h1 class="h4 fw-semibold mb-0">Identity Providers</h1>
-
+            <wg-page-header
+                heading="Identity Providers"
+                .help=${PAGE_HELP.identityProviders}
+            >
                 ${
                     this.isAdmin
                         ? html`
@@ -133,7 +129,7 @@ export class UserUiIdentityProviders extends BaseElement {
                           `
                         : ''
                 }
-            </div>
+            </wg-page-header>
 
             ${
                 this.idps.length === 0
@@ -146,7 +142,15 @@ export class UserUiIdentityProviders extends BaseElement {
                                   (idp) => html`
                                       <idp-card
                                           .idp=${idp}
-                                          .readonly=${!this.isAdmin}
+                                          .readonly=${
+                                              !this.isAdmin ||
+                                              this.configManagedIds.includes(
+                                                  idp.id
+                                              )
+                                          }
+                                          .configManaged=${this.configManagedIds.includes(
+                                              idp.id
+                                          )}
                                           @idp-review=${this._onReview}
                                       ></idp-card>
                                   `

@@ -1,10 +1,11 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import type { RpcTypes as DappSyncRpc } from '@canton-network/core-wallet-dapp-rpc-client'
-import type { Provider } from '@canton-network/core-splice-provider'
 import type { LedgerTypes } from '@canton-network/core-ledger-client-types'
+import type { Provider } from '@canton-network/core-splice-provider'
+import type { RpcTypes as DappSyncRpc } from '@canton-network/core-wallet-dapp-rpc-client'
 
+export type { DappSyncRpc }
 export type DappLedgerRpc = DappSyncRpc & LedgerTypes
 
 declare global {
@@ -14,5 +15,5 @@ declare global {
     }
 }
 
-export * from './DappSyncProvider'
-export * from './DappAsyncProvider'
+export * from './DappSyncProvider.ts'
+export * from './DappAsyncProvider.ts'

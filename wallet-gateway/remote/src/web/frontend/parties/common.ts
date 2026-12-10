@@ -1,32 +1,35 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { css, html, type TemplateResult } from 'lit'
-import { state } from 'lit/decorators.js'
-import {
-    BaseElement,
-    handleErrorToast,
-    type SigningProviderChangeEvent,
-    toRelHref,
-} from '@canton-network/core-wallet-ui-components'
-import { sortKeysByName } from '@canton-network/core-wallet-ui-components/logic'
 import {
     type KeysList,
     SigningProvider,
 } from '@canton-network/core-signing-lib'
-import { setLocationHref } from '../navigation.js'
+import {
+    BaseElement,
+    handleErrorToast,
+    type PageHelp,
+    type SigningProviderChangeEvent,
+    toRelHref,
+} from '@canton-network/core-wallet-ui-components'
+import { sortKeysByName } from '@canton-network/core-wallet-ui-components/logic'
 import type {
     SigningProviderId,
     SigningProviders,
 } from '@canton-network/core-wallet-user-rpc-client'
-import { detectCurrentOrigin } from '../listeners.js'
-import { createUserClient } from '../rpc-client.js'
-import { stateManager } from '../state-manager.js'
-import { showToast } from '../utils.js'
+import { css, html, type TemplateResult } from 'lit'
+import { state } from 'lit/decorators.js'
+
+import { detectCurrentOrigin } from '../listeners.ts'
+import { setLocationHref } from '../navigation.ts'
+import { createUserClient } from '../rpc-client.ts'
+import { stateManager } from '../state-manager.ts'
+import { showToast } from '../utils.ts'
 
 export abstract class UserUiAddOrEditParty extends BaseElement {
     protected abstract get form(): TemplateResult
     protected abstract pageTitle: string
+    protected abstract readonly help: PageHelp
     protected abstract get showToast(): boolean
 
     @state() protected accessor submitting = false
@@ -119,7 +122,7 @@ export abstract class UserUiAddOrEditParty extends BaseElement {
 
     protected render() {
         return html`
-            <wg-page-header heading=${this.pageTitle}>
+            <wg-page-header heading=${this.pageTitle} .help=${this.help}>
                 <wg-back-link @click=${this.navigateBack}></wg-back-link>
             </wg-page-header>
 

@@ -4,7 +4,8 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { findByShadowRole } from 'shadow-dom-testing-library'
 import { expect } from 'storybook/test'
-import { PageHeader } from './PageHeader'
+
+import { PageHeader } from './PageHeader.ts'
 
 const meta = {
     title: 'PageHeader',
@@ -27,9 +28,7 @@ export const Default: Story = {
 export const WithActions: Story = {
     render: (args) => (
         <PageHeader {...args}>
-            <button type="button" slot="title-suffix">
-                Refresh
-            </button>
+            <button type="button">Refresh</button>
             <button type="button">New</button>
         </PageHeader>
     ),

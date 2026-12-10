@@ -1,20 +1,22 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { fixture, waitUntil } from '@open-wc/testing-helpers'
-import { html } from 'lit'
 import { PartyLevelRight } from '@canton-network/core-wallet-store'
 import {
     TransactionApproveEvent,
     TransactionDeleteEvent,
+    type WgTransactionDetail,
 } from '@canton-network/core-wallet-ui-components'
+import { fixture, waitUntil } from '@open-wc/testing-helpers'
+import { html } from 'lit'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
 import {
     createMockUserClient,
     makeTransaction,
     makeWallet,
     mockRequest,
-} from '../__tests__/test-helpers.js'
+} from '../__tests__/test-helpers.ts'
 
 const {
     mockCreateUserClient,
@@ -32,13 +34,13 @@ const {
     detectCurrentOrigin: vi.fn().mockResolvedValue('http://localhost'),
 }))
 
-vi.mock('../index.js', () => ({}))
-vi.mock('../navigation.js', () => ({ setLocationHref }))
-vi.mock('../listeners.js', () => ({ detectCurrentOrigin }))
-vi.mock('../rpc-client.js', () => ({
+vi.mock('../index.ts', () => ({}))
+vi.mock('../navigation.ts', () => ({ setLocationHref }))
+vi.mock('../listeners.ts', () => ({ detectCurrentOrigin }))
+vi.mock('../rpc-client.ts', () => ({
     createUserClient: mockCreateUserClient,
 }))
-vi.mock('../state-manager.js', () => ({
+vi.mock('../state-manager.ts', () => ({
     stateManager: {
         accessToken: { get: () => 'test-token' },
         currentOrigin: {
@@ -48,7 +50,7 @@ vi.mock('../state-manager.js', () => ({
         },
     },
 }))
-vi.mock('../utils.js', () => ({ showToast }))
+vi.mock('../utils.ts', () => ({ showToast }))
 vi.mock('@canton-network/core-tx-visualizer', () => ({
     parsePreparedTransaction,
 }))
@@ -63,8 +65,9 @@ vi.mock('@canton-network/core-wallet-ui-components', async (importOriginal) => {
     }
 })
 
-import './index.js'
-import type { ApproveUi } from './index.js'
+import { PAGE_HELP } from '../page-help.ts'
+import './index.ts'
+import type { ApproveUi } from './index.ts'
 
 const POLL_INTERVAL_MS = 3000
 
@@ -257,7 +260,7 @@ describe('UserUiApprove', () => {
                 })
             )
             el = await fixture<ApproveUi>(componentFixture)
-            await waitUntil(() => el.canSubmit === false)
+            await waitUntil(() => !el.canSubmit)
         })
 
         it('shows read-only warning when primary wallet cannot submit', () => {
@@ -404,6 +407,17 @@ describe('UserUiApprove', () => {
                 (call) => call[0]?.method === 'getTransaction'
             )
         ).toHaveLength(transactionLoadsBeforeRemoval)
+    })
+
+    it('explains the page and links to the docs', async () => {
+        mockApproveState()
+        el = await fixture<ApproveUi>(componentFixture)
+        await waitUntil(() => el.commandId === 'cmd-1')
+
+        const detail = el.shadowRoot!.querySelector<WgTransactionDetail>(
+            'wg-transaction-detail'
+        )!
+        expect(detail.help).toBe(PAGE_HELP.approve)
     })
 
     it('does not delete when reject confirmation is cancelled', async () => {

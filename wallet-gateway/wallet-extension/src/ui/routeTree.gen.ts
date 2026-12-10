@@ -13,10 +13,22 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as UnlockedRouteImport } from './routes/_unlocked'
 import { Route as OnboardingRouteImport } from './routes/onboarding'
 import { Route as UnlockRouteImport } from './routes/unlock'
+import { Route as UnlockedConnectedRouteImport } from './routes/_unlocked/_connected'
+import { Route as UnlockedApproveSiteRouteImport } from './routes/_unlocked/approve-site'
 import { Route as OnboardingIndexRouteImport } from './routes/onboarding/index'
 import { Route as OnboardingPasswordRouteImport } from './routes/onboarding/password'
-import { Route as UnlockedPartiesIndexRouteImport } from './routes/_unlocked/parties/index'
-import { Route as UnlockedPartiesAddRouteImport } from './routes/_unlocked/parties/add'
+import { Route as UnlockedConnectedApproveTransactionRouteImport } from './routes/_unlocked/_connected/approve-transaction'
+import { Route as UnlockedConnectIndexRouteImport } from './routes/_unlocked/connect/index'
+import { Route as UnlockedConnectedAllocationsIndexRouteImport } from './routes/_unlocked/_connected/allocations/index'
+import { Route as UnlockedConnectedAssetsIndexRouteImport } from './routes/_unlocked/_connected/assets/index'
+import { Route as UnlockedConnectedAssetsSendRouteImport } from './routes/_unlocked/_connected/assets/send'
+import { Route as UnlockedConnectedHistoryIndexRouteImport } from './routes/_unlocked/_connected/history/index'
+import { Route as UnlockedConnectedPartiesIndexRouteImport } from './routes/_unlocked/_connected/parties/index'
+import { Route as UnlockedConnectedPartiesAddRouteImport } from './routes/_unlocked/_connected/parties/add'
+import { Route as UnlockedConnectedRegistriesIndexRouteImport } from './routes/_unlocked/_connected/registries/index'
+import { Route as UnlockedConnectedSettingsIndexRouteImport } from './routes/_unlocked/_connected/settings/index'
+import { Route as UnlockedConnectedTransfersIndexRouteImport } from './routes/_unlocked/_connected/transfers/index'
+import { Route as UnlockedConnectedTransfersIncomingRouteImport } from './routes/_unlocked/_connected/transfers/incoming'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -37,6 +49,15 @@ const UnlockRoute = UnlockRouteImport.update({
   path: '/unlock',
   getParentRoute: () => rootRouteImport,
 } as any)
+const UnlockedConnectedRoute = UnlockedConnectedRouteImport.update({
+  id: '/_connected',
+  getParentRoute: () => UnlockedRoute,
+} as any)
+const UnlockedApproveSiteRoute = UnlockedApproveSiteRouteImport.update({
+  id: '/approve-site',
+  path: '/approve-site',
+  getParentRoute: () => UnlockedRoute,
+} as any)
 const OnboardingIndexRoute = OnboardingIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -47,33 +68,116 @@ const OnboardingPasswordRoute = OnboardingPasswordRouteImport.update({
   path: '/password',
   getParentRoute: () => OnboardingRoute,
 } as any)
-const UnlockedPartiesIndexRoute = UnlockedPartiesIndexRouteImport.update({
-  id: '/parties/',
-  path: '/parties/',
+const UnlockedConnectedApproveTransactionRoute =
+  UnlockedConnectedApproveTransactionRouteImport.update({
+    id: '/approve-transaction',
+    path: '/approve-transaction',
+    getParentRoute: () => UnlockedConnectedRoute,
+  } as any)
+const UnlockedConnectIndexRoute = UnlockedConnectIndexRouteImport.update({
+  id: '/connect/',
+  path: '/connect/',
   getParentRoute: () => UnlockedRoute,
 } as any)
-const UnlockedPartiesAddRoute = UnlockedPartiesAddRouteImport.update({
-  id: '/parties/add',
-  path: '/parties/add',
-  getParentRoute: () => UnlockedRoute,
-} as any)
+const UnlockedConnectedAllocationsIndexRoute =
+  UnlockedConnectedAllocationsIndexRouteImport.update({
+    id: '/allocations/',
+    path: '/allocations/',
+    getParentRoute: () => UnlockedConnectedRoute,
+  } as any)
+const UnlockedConnectedAssetsIndexRoute =
+  UnlockedConnectedAssetsIndexRouteImport.update({
+    id: '/assets/',
+    path: '/assets/',
+    getParentRoute: () => UnlockedConnectedRoute,
+  } as any)
+const UnlockedConnectedAssetsSendRoute =
+  UnlockedConnectedAssetsSendRouteImport.update({
+    id: '/assets/send',
+    path: '/assets/send',
+    getParentRoute: () => UnlockedConnectedRoute,
+  } as any)
+const UnlockedConnectedHistoryIndexRoute =
+  UnlockedConnectedHistoryIndexRouteImport.update({
+    id: '/history/',
+    path: '/history/',
+    getParentRoute: () => UnlockedConnectedRoute,
+  } as any)
+const UnlockedConnectedPartiesIndexRoute =
+  UnlockedConnectedPartiesIndexRouteImport.update({
+    id: '/parties/',
+    path: '/parties/',
+    getParentRoute: () => UnlockedConnectedRoute,
+  } as any)
+const UnlockedConnectedPartiesAddRoute =
+  UnlockedConnectedPartiesAddRouteImport.update({
+    id: '/parties/add',
+    path: '/parties/add',
+    getParentRoute: () => UnlockedConnectedRoute,
+  } as any)
+const UnlockedConnectedRegistriesIndexRoute =
+  UnlockedConnectedRegistriesIndexRouteImport.update({
+    id: '/registries/',
+    path: '/registries/',
+    getParentRoute: () => UnlockedConnectedRoute,
+  } as any)
+const UnlockedConnectedSettingsIndexRoute =
+  UnlockedConnectedSettingsIndexRouteImport.update({
+    id: '/settings/',
+    path: '/settings/',
+    getParentRoute: () => UnlockedConnectedRoute,
+  } as any)
+const UnlockedConnectedTransfersIndexRoute =
+  UnlockedConnectedTransfersIndexRouteImport.update({
+    id: '/transfers/',
+    path: '/transfers/',
+    getParentRoute: () => UnlockedConnectedRoute,
+  } as any)
+const UnlockedConnectedTransfersIncomingRoute =
+  UnlockedConnectedTransfersIncomingRouteImport.update({
+    id: '/transfers/incoming',
+    path: '/transfers/incoming',
+    getParentRoute: () => UnlockedConnectedRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/onboarding': typeof OnboardingRouteWithChildren
   '/unlock': typeof UnlockRoute
+  '/approve-site': typeof UnlockedApproveSiteRoute
   '/onboarding/password': typeof OnboardingPasswordRoute
   '/onboarding/': typeof OnboardingIndexRoute
-  '/parties/add': typeof UnlockedPartiesAddRoute
-  '/parties/': typeof UnlockedPartiesIndexRoute
+  '/approve-transaction': typeof UnlockedConnectedApproveTransactionRoute
+  '/connect/': typeof UnlockedConnectIndexRoute
+  '/assets/send': typeof UnlockedConnectedAssetsSendRoute
+  '/parties/add': typeof UnlockedConnectedPartiesAddRoute
+  '/transfers/incoming': typeof UnlockedConnectedTransfersIncomingRoute
+  '/allocations/': typeof UnlockedConnectedAllocationsIndexRoute
+  '/assets/': typeof UnlockedConnectedAssetsIndexRoute
+  '/history/': typeof UnlockedConnectedHistoryIndexRoute
+  '/parties/': typeof UnlockedConnectedPartiesIndexRoute
+  '/registries/': typeof UnlockedConnectedRegistriesIndexRoute
+  '/settings/': typeof UnlockedConnectedSettingsIndexRoute
+  '/transfers/': typeof UnlockedConnectedTransfersIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/unlock': typeof UnlockRoute
+  '/approve-site': typeof UnlockedApproveSiteRoute
   '/onboarding/password': typeof OnboardingPasswordRoute
   '/onboarding': typeof OnboardingIndexRoute
-  '/parties/add': typeof UnlockedPartiesAddRoute
-  '/parties': typeof UnlockedPartiesIndexRoute
+  '/approve-transaction': typeof UnlockedConnectedApproveTransactionRoute
+  '/connect': typeof UnlockedConnectIndexRoute
+  '/assets/send': typeof UnlockedConnectedAssetsSendRoute
+  '/parties/add': typeof UnlockedConnectedPartiesAddRoute
+  '/transfers/incoming': typeof UnlockedConnectedTransfersIncomingRoute
+  '/allocations': typeof UnlockedConnectedAllocationsIndexRoute
+  '/assets': typeof UnlockedConnectedAssetsIndexRoute
+  '/history': typeof UnlockedConnectedHistoryIndexRoute
+  '/parties': typeof UnlockedConnectedPartiesIndexRoute
+  '/registries': typeof UnlockedConnectedRegistriesIndexRoute
+  '/settings': typeof UnlockedConnectedSettingsIndexRoute
+  '/transfers': typeof UnlockedConnectedTransfersIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -81,10 +185,22 @@ export interface FileRoutesById {
   '/_unlocked': typeof UnlockedRouteWithChildren
   '/onboarding': typeof OnboardingRouteWithChildren
   '/unlock': typeof UnlockRoute
+  '/_unlocked/_connected': typeof UnlockedConnectedRouteWithChildren
+  '/_unlocked/approve-site': typeof UnlockedApproveSiteRoute
   '/onboarding/password': typeof OnboardingPasswordRoute
   '/onboarding/': typeof OnboardingIndexRoute
-  '/_unlocked/parties/add': typeof UnlockedPartiesAddRoute
-  '/_unlocked/parties/': typeof UnlockedPartiesIndexRoute
+  '/_unlocked/_connected/approve-transaction': typeof UnlockedConnectedApproveTransactionRoute
+  '/_unlocked/connect/': typeof UnlockedConnectIndexRoute
+  '/_unlocked/_connected/assets/send': typeof UnlockedConnectedAssetsSendRoute
+  '/_unlocked/_connected/parties/add': typeof UnlockedConnectedPartiesAddRoute
+  '/_unlocked/_connected/transfers/incoming': typeof UnlockedConnectedTransfersIncomingRoute
+  '/_unlocked/_connected/allocations/': typeof UnlockedConnectedAllocationsIndexRoute
+  '/_unlocked/_connected/assets/': typeof UnlockedConnectedAssetsIndexRoute
+  '/_unlocked/_connected/history/': typeof UnlockedConnectedHistoryIndexRoute
+  '/_unlocked/_connected/parties/': typeof UnlockedConnectedPartiesIndexRoute
+  '/_unlocked/_connected/registries/': typeof UnlockedConnectedRegistriesIndexRoute
+  '/_unlocked/_connected/settings/': typeof UnlockedConnectedSettingsIndexRoute
+  '/_unlocked/_connected/transfers/': typeof UnlockedConnectedTransfersIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -92,28 +208,62 @@ export interface FileRouteTypes {
     | '/'
     | '/onboarding'
     | '/unlock'
+    | '/approve-site'
     | '/onboarding/password'
     | '/onboarding/'
+    | '/approve-transaction'
+    | '/connect/'
+    | '/assets/send'
     | '/parties/add'
+    | '/transfers/incoming'
+    | '/allocations/'
+    | '/assets/'
+    | '/history/'
     | '/parties/'
+    | '/registries/'
+    | '/settings/'
+    | '/transfers/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/unlock'
+    | '/approve-site'
     | '/onboarding/password'
     | '/onboarding'
+    | '/approve-transaction'
+    | '/connect'
+    | '/assets/send'
     | '/parties/add'
+    | '/transfers/incoming'
+    | '/allocations'
+    | '/assets'
+    | '/history'
     | '/parties'
+    | '/registries'
+    | '/settings'
+    | '/transfers'
   id:
     | '__root__'
     | '/'
     | '/_unlocked'
     | '/onboarding'
     | '/unlock'
+    | '/_unlocked/_connected'
+    | '/_unlocked/approve-site'
     | '/onboarding/password'
     | '/onboarding/'
-    | '/_unlocked/parties/add'
-    | '/_unlocked/parties/'
+    | '/_unlocked/_connected/approve-transaction'
+    | '/_unlocked/connect/'
+    | '/_unlocked/_connected/assets/send'
+    | '/_unlocked/_connected/parties/add'
+    | '/_unlocked/_connected/transfers/incoming'
+    | '/_unlocked/_connected/allocations/'
+    | '/_unlocked/_connected/assets/'
+    | '/_unlocked/_connected/history/'
+    | '/_unlocked/_connected/parties/'
+    | '/_unlocked/_connected/registries/'
+    | '/_unlocked/_connected/settings/'
+    | '/_unlocked/_connected/transfers/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -153,6 +303,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof UnlockRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_unlocked/_connected': {
+      id: '/_unlocked/_connected'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof UnlockedConnectedRouteImport
+      parentRoute: typeof UnlockedRoute
+    }
+    '/_unlocked/approve-site': {
+      id: '/_unlocked/approve-site'
+      path: '/approve-site'
+      fullPath: '/approve-site'
+      preLoaderRoute: typeof UnlockedApproveSiteRouteImport
+      parentRoute: typeof UnlockedRoute
+    }
     '/onboarding/': {
       id: '/onboarding/'
       path: '/'
@@ -167,31 +331,137 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OnboardingPasswordRouteImport
       parentRoute: typeof OnboardingRoute
     }
-    '/_unlocked/parties/': {
-      id: '/_unlocked/parties/'
-      path: '/parties'
-      fullPath: '/parties/'
-      preLoaderRoute: typeof UnlockedPartiesIndexRouteImport
+    '/_unlocked/_connected/approve-transaction': {
+      id: '/_unlocked/_connected/approve-transaction'
+      path: '/approve-transaction'
+      fullPath: '/approve-transaction'
+      preLoaderRoute: typeof UnlockedConnectedApproveTransactionRouteImport
+      parentRoute: typeof UnlockedConnectedRoute
+    }
+    '/_unlocked/connect/': {
+      id: '/_unlocked/connect/'
+      path: '/connect'
+      fullPath: '/connect/'
+      preLoaderRoute: typeof UnlockedConnectIndexRouteImport
       parentRoute: typeof UnlockedRoute
     }
-    '/_unlocked/parties/add': {
-      id: '/_unlocked/parties/add'
+    '/_unlocked/_connected/allocations/': {
+      id: '/_unlocked/_connected/allocations/'
+      path: '/allocations'
+      fullPath: '/allocations/'
+      preLoaderRoute: typeof UnlockedConnectedAllocationsIndexRouteImport
+      parentRoute: typeof UnlockedConnectedRoute
+    }
+    '/_unlocked/_connected/assets/': {
+      id: '/_unlocked/_connected/assets/'
+      path: '/assets'
+      fullPath: '/assets/'
+      preLoaderRoute: typeof UnlockedConnectedAssetsIndexRouteImport
+      parentRoute: typeof UnlockedConnectedRoute
+    }
+    '/_unlocked/_connected/assets/send': {
+      id: '/_unlocked/_connected/assets/send'
+      path: '/assets/send'
+      fullPath: '/assets/send'
+      preLoaderRoute: typeof UnlockedConnectedAssetsSendRouteImport
+      parentRoute: typeof UnlockedConnectedRoute
+    }
+    '/_unlocked/_connected/history/': {
+      id: '/_unlocked/_connected/history/'
+      path: '/history'
+      fullPath: '/history/'
+      preLoaderRoute: typeof UnlockedConnectedHistoryIndexRouteImport
+      parentRoute: typeof UnlockedConnectedRoute
+    }
+    '/_unlocked/_connected/parties/': {
+      id: '/_unlocked/_connected/parties/'
+      path: '/parties'
+      fullPath: '/parties/'
+      preLoaderRoute: typeof UnlockedConnectedPartiesIndexRouteImport
+      parentRoute: typeof UnlockedConnectedRoute
+    }
+    '/_unlocked/_connected/parties/add': {
+      id: '/_unlocked/_connected/parties/add'
       path: '/parties/add'
       fullPath: '/parties/add'
-      preLoaderRoute: typeof UnlockedPartiesAddRouteImport
-      parentRoute: typeof UnlockedRoute
+      preLoaderRoute: typeof UnlockedConnectedPartiesAddRouteImport
+      parentRoute: typeof UnlockedConnectedRoute
+    }
+    '/_unlocked/_connected/registries/': {
+      id: '/_unlocked/_connected/registries/'
+      path: '/registries'
+      fullPath: '/registries/'
+      preLoaderRoute: typeof UnlockedConnectedRegistriesIndexRouteImport
+      parentRoute: typeof UnlockedConnectedRoute
+    }
+    '/_unlocked/_connected/settings/': {
+      id: '/_unlocked/_connected/settings/'
+      path: '/settings'
+      fullPath: '/settings/'
+      preLoaderRoute: typeof UnlockedConnectedSettingsIndexRouteImport
+      parentRoute: typeof UnlockedConnectedRoute
+    }
+    '/_unlocked/_connected/transfers/': {
+      id: '/_unlocked/_connected/transfers/'
+      path: '/transfers'
+      fullPath: '/transfers/'
+      preLoaderRoute: typeof UnlockedConnectedTransfersIndexRouteImport
+      parentRoute: typeof UnlockedConnectedRoute
+    }
+    '/_unlocked/_connected/transfers/incoming': {
+      id: '/_unlocked/_connected/transfers/incoming'
+      path: '/transfers/incoming'
+      fullPath: '/transfers/incoming'
+      preLoaderRoute: typeof UnlockedConnectedTransfersIncomingRouteImport
+      parentRoute: typeof UnlockedConnectedRoute
     }
   }
 }
 
+interface UnlockedConnectedRouteChildren {
+  UnlockedConnectedApproveTransactionRoute: typeof UnlockedConnectedApproveTransactionRoute
+  UnlockedConnectedAssetsSendRoute: typeof UnlockedConnectedAssetsSendRoute
+  UnlockedConnectedPartiesAddRoute: typeof UnlockedConnectedPartiesAddRoute
+  UnlockedConnectedTransfersIncomingRoute: typeof UnlockedConnectedTransfersIncomingRoute
+  UnlockedConnectedAllocationsIndexRoute: typeof UnlockedConnectedAllocationsIndexRoute
+  UnlockedConnectedAssetsIndexRoute: typeof UnlockedConnectedAssetsIndexRoute
+  UnlockedConnectedHistoryIndexRoute: typeof UnlockedConnectedHistoryIndexRoute
+  UnlockedConnectedPartiesIndexRoute: typeof UnlockedConnectedPartiesIndexRoute
+  UnlockedConnectedRegistriesIndexRoute: typeof UnlockedConnectedRegistriesIndexRoute
+  UnlockedConnectedSettingsIndexRoute: typeof UnlockedConnectedSettingsIndexRoute
+  UnlockedConnectedTransfersIndexRoute: typeof UnlockedConnectedTransfersIndexRoute
+}
+
+const UnlockedConnectedRouteChildren: UnlockedConnectedRouteChildren = {
+  UnlockedConnectedApproveTransactionRoute:
+    UnlockedConnectedApproveTransactionRoute,
+  UnlockedConnectedAssetsSendRoute: UnlockedConnectedAssetsSendRoute,
+  UnlockedConnectedPartiesAddRoute: UnlockedConnectedPartiesAddRoute,
+  UnlockedConnectedTransfersIncomingRoute:
+    UnlockedConnectedTransfersIncomingRoute,
+  UnlockedConnectedAllocationsIndexRoute:
+    UnlockedConnectedAllocationsIndexRoute,
+  UnlockedConnectedAssetsIndexRoute: UnlockedConnectedAssetsIndexRoute,
+  UnlockedConnectedHistoryIndexRoute: UnlockedConnectedHistoryIndexRoute,
+  UnlockedConnectedPartiesIndexRoute: UnlockedConnectedPartiesIndexRoute,
+  UnlockedConnectedRegistriesIndexRoute: UnlockedConnectedRegistriesIndexRoute,
+  UnlockedConnectedSettingsIndexRoute: UnlockedConnectedSettingsIndexRoute,
+  UnlockedConnectedTransfersIndexRoute: UnlockedConnectedTransfersIndexRoute,
+}
+
+const UnlockedConnectedRouteWithChildren =
+  UnlockedConnectedRoute._addFileChildren(UnlockedConnectedRouteChildren)
+
 interface UnlockedRouteChildren {
-  UnlockedPartiesAddRoute: typeof UnlockedPartiesAddRoute
-  UnlockedPartiesIndexRoute: typeof UnlockedPartiesIndexRoute
+  UnlockedConnectedRoute: typeof UnlockedConnectedRouteWithChildren
+  UnlockedApproveSiteRoute: typeof UnlockedApproveSiteRoute
+  UnlockedConnectIndexRoute: typeof UnlockedConnectIndexRoute
 }
 
 const UnlockedRouteChildren: UnlockedRouteChildren = {
-  UnlockedPartiesAddRoute: UnlockedPartiesAddRoute,
-  UnlockedPartiesIndexRoute: UnlockedPartiesIndexRoute,
+  UnlockedConnectedRoute: UnlockedConnectedRouteWithChildren,
+  UnlockedApproveSiteRoute: UnlockedApproveSiteRoute,
+  UnlockedConnectIndexRoute: UnlockedConnectIndexRoute,
 }
 
 const UnlockedRouteWithChildren = UnlockedRoute._addFileChildren(

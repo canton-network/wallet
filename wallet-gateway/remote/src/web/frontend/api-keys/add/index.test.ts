@@ -1,14 +1,15 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fixture, waitUntil } from '@open-wc/testing-helpers'
 import { html } from 'lit'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
 import {
     createMockUserClient,
     mockApiKeysPageFlow,
     mockRequest,
-} from '../../__tests__/test-helpers.js'
+} from '../../__tests__/test-helpers.ts'
 
 const { mockCreateUserClient, handleErrorToast, setLocationHref } = vi.hoisted(
     () => ({
@@ -18,12 +19,12 @@ const { mockCreateUserClient, handleErrorToast, setLocationHref } = vi.hoisted(
     })
 )
 
-vi.mock('../../index.js', () => ({}))
-vi.mock('../../navigation.js', () => ({ setLocationHref }))
-vi.mock('../../rpc-client.js', () => ({
+vi.mock('../../index.ts', () => ({}))
+vi.mock('../../navigation.ts', () => ({ setLocationHref }))
+vi.mock('../../rpc-client.ts', () => ({
     createUserClient: mockCreateUserClient,
 }))
-vi.mock('../../state-manager.js', () => ({
+vi.mock('../../state-manager.ts', () => ({
     stateManager: {
         accessToken: { get: () => 'test-token' },
         currentOrigin: { get: vi.fn(), set: vi.fn(), clear: vi.fn() },
@@ -37,9 +38,13 @@ vi.mock('@canton-network/core-wallet-ui-components', async (importOriginal) => {
     return { ...actual, handleErrorToast }
 })
 
-import './index.js'
-import type { UserUiAddApiKey } from './index.js'
-import { ApiKeyGenerateEvent } from '@canton-network/core-wallet-ui-components'
+import './index.ts'
+import {
+    ApiKeyGenerateEvent,
+    type WgPageHeader,
+} from '@canton-network/core-wallet-ui-components'
+
+import type { UserUiAddApiKey } from './index.ts'
 
 describe('UserUiAddApiKey', () => {
     let el: UserUiAddApiKey
@@ -61,9 +66,10 @@ describe('UserUiAddApiKey', () => {
     })
 
     it('renders the add-api-key form', () => {
-        expect(el.shadowRoot?.querySelector('h1')?.textContent).toBe(
-            'Generate new API Key'
-        )
+        expect(
+            el.shadowRoot?.querySelector<WgPageHeader>('wg-page-header')
+                ?.heading
+        ).toBe('Generate API key')
         expect(el.shadowRoot?.querySelector('api-key-form')).not.toBeNull()
     })
 
@@ -84,8 +90,8 @@ describe('UserUiAddApiKey', () => {
 
     it('navigates back when Back is clicked', () => {
         const backBtn = el.shadowRoot?.querySelector(
-            '.page-header button'
-        ) as HTMLButtonElement
+            'wg-back-link'
+        ) as HTMLElement
         backBtn.click()
 
         expect(setLocationHref).toHaveBeenCalledWith(

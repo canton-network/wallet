@@ -4,10 +4,11 @@
 import { fixture, html } from '@open-wc/testing-helpers'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { userEvent } from 'vitest/browser'
-import { makeWalletPickerEntry } from './__tests__/fixtures.js'
-import './wallet-picker.js'
-import { WalletPicker } from './wallet-picker.js'
-import { popup } from '../windows/popup.js'
+
+import { popup } from '../windows/popup.ts'
+import './wallet-picker.ts'
+import { makeWalletPickerEntry } from './__tests__/fixtures.ts'
+import { WalletPicker } from './wallet-picker.ts'
 
 const ENTRIES_KEY = 'splice_wallet_picker_entries'
 const RECENT_KEY = 'splice_wallet_picker_recent'
@@ -239,6 +240,39 @@ describe('WalletPicker', () => {
 
         expect(el.shadowRoot!.textContent).toContain('Connection Failed')
         expect(el.shadowRoot!.textContent).toContain('Connection refused')
+        expect(el.shadowRoot!.querySelector('.error-docs-link')).toBeNull()
+    })
+
+    it('shows the hint and a docs link the opener sends with the error', async () => {
+        setPickerEntries([makeWalletPickerEntry()])
+        const error = {
+            message: 'the message',
+            hint: 'the hint',
+            docsUrl: 'https://docs.example/troubleshooting',
+        }
+
+        const el = await fixture<WalletPicker>(
+            html`<swk-wallet-picker></swk-wallet-picker>`
+        )
+
+        window.dispatchEvent(
+            new MessageEvent('message', {
+                origin: window.location.origin,
+                data: {
+                    messageType: 'SPLICE_WALLET_PICKER_CONNECT_STATUS',
+                    status: 'error',
+                    ...error,
+                },
+            })
+        )
+
+        expect(el.shadowRoot!.textContent).toContain(error.message)
+        expect(el.shadowRoot!.textContent).toContain(error.hint)
+        const link =
+            el.shadowRoot!.querySelector<HTMLAnchorElement>('.error-docs-link')!
+        expect(link.href).toBe(error.docsUrl)
+        expect(link.target).toBe('_blank')
+        expect(link.rel).toBe('noopener')
     })
 
     it('returns to list view from error by Try Again button', async () => {

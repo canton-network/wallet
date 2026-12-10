@@ -1,16 +1,16 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { useMemo } from 'react'
-import { useQuery } from '@tanstack/react-query'
 import * as dappSdk from '@canton-network/dapp-sdk'
 import * as walletSdk from '@canton-network/wallet-sdk'
-import { useConnection } from '../contexts/ConnectionContext'
 import { usePortfolioConfig } from '@contexts/PortfolioConfigContext'
-import { queryKeys } from './query-keys'
-import { useReachableRegistryUrls } from './useRegistryUrls'
-import { WalletSDKUtilitiesPlugin } from '@lib/utilities-wallet-sdk-plugin'
 import { globalSynchronizer } from '@lib/synchronizer'
+import { useQuery } from '@tanstack/react-query'
+import { useMemo } from 'react'
+
+import { useConnection } from '../contexts/ConnectionContext.tsx'
+import { queryKeys } from './query-keys.ts'
+import { useReachableRegistryUrls } from './useRegistryUrls.ts'
 
 const deriveScanApiUrl = (registryUrl: string): URL => {
     const url = new URL(registryUrl)
@@ -20,8 +20,7 @@ const deriveScanApiUrl = (registryUrl: string): URL => {
     return url
 }
 
-export type ReadyWalletSdk = walletSdk.SDKInterface<'amulet' | 'token'> &
-    walletSdk.RegisteredPlugins<[typeof WalletSDKUtilitiesPlugin]>
+export type ReadyWalletSdk = walletSdk.SDKInterface<'amulet' | 'token'>
 export type WalletSdk = ReadyWalletSdk | undefined
 
 export const useWalletSdk = (): {
@@ -51,7 +50,7 @@ export const useWalletSdk = (): {
         refetchInterval: false,
         refetchOnWindowFocus: false,
         retry: false,
-        queryFn: async () => {
+        queryFn: async (): Promise<ReadyWalletSdk> => {
             if (!sessionToken) {
                 throw new Error('Wallet session token is not available')
             }
@@ -62,8 +61,8 @@ export const useWalletSdk = (): {
             }
 
             const auth = { method: 'static' as const, token: sessionToken }
-            const sdk = await walletSdk.SDK.create({
-                ledgerProvider: provider as never,
+            return walletSdk.SDK.create({
+                ledgerProvider: provider,
                 synchronizerId: globalSynchronizer,
                 amulet: {
                     validatorUrl: amulet.validatorUrl,
@@ -79,8 +78,6 @@ export const useWalletSdk = (): {
                     registryAuth: 'none',
                 },
             })
-
-            return sdk.registerPlugins([WalletSDKUtilitiesPlugin])
         },
     })
 

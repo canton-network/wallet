@@ -1,4 +1,10 @@
-import { useMemo, type ReactNode } from 'react'
+import { PrimaryBadge } from '@components/dashboard/primary-badge'
+import { CountBadge } from '@components/ui/count-badge'
+import { PillButton } from '@components/ui/PillButton'
+import { useConnection } from '@contexts/ConnectionContext'
+import { PortfolioTokenProvider } from '@contexts/PortfolioTokenProvider'
+import { useAccounts } from '@hooks/useAccounts'
+import { useOffers } from '@hooks/useOffers'
 import AccountBalanceWalletIcon from '@mui/icons-material/AccountBalanceWallet'
 import DashboardIcon from '@mui/icons-material/Dashboard'
 import HelpOutlineOutlinedIcon from '@mui/icons-material/HelpOutlineOutlined'
@@ -22,13 +28,7 @@ import {
     useMatchRoute,
     type LinkComponentProps,
 } from '@tanstack/react-router'
-import type { RegisteredRouter } from '@tanstack/router-core'
-import { PrimaryBadge } from '@components/dashboard/primary-badge'
-import { CountBadge } from '@components/ui/count-badge'
-import { PillButton } from '@components/ui/PillButton'
-import { useConnection } from '@contexts/ConnectionContext'
-import { useAccounts } from '@hooks/useAccounts'
-import { useOffers } from '@hooks/useOffers'
+import { useMemo, type ReactNode } from 'react'
 
 const SIDEBAR_WIDTH = (theme: Theme) =>
     `clamp(${theme.spacing(25)}, 18vw, ${theme.spacing(35)})`
@@ -38,6 +38,15 @@ export const Route = createFileRoute('/dashboard')({
 })
 
 function RouteComponent() {
+    // The sidebar's offer count reads the token context too.
+    return (
+        <PortfolioTokenProvider>
+            <DashboardLayout />
+        </PortfolioTokenProvider>
+    )
+}
+
+function DashboardLayout() {
     const accounts = useAccounts()
     const { initialized, status, open, disconnect } = useConnection()
     const pathname = useLocation({ select: (location) => location.pathname })
@@ -235,7 +244,7 @@ type SidebarLinkProps = {
     children: ReactNode
     endAdornment?: ReactNode
     tooltip?: string
-} & LinkComponentProps<'a', RegisteredRouter>
+} & LinkComponentProps
 
 function SidebarLink({
     active,

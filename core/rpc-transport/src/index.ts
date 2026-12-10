@@ -2,6 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {
+    providerErrors,
+    rpcErrors,
+    toJsonRpcError,
+} from '@canton-network/core-rpc-errors'
+import {
     type RequestPayload,
     type ResponsePayload,
     type JsonRpcRequest,
@@ -12,11 +17,6 @@ import {
     ErrorResponse,
     type JsonRpcResponse,
 } from '@canton-network/core-types'
-import {
-    providerErrors,
-    rpcErrors,
-    toJsonRpcError,
-} from '@canton-network/core-rpc-errors'
 
 export const jsonRpcRequest = (
     id: string | number | null,
@@ -164,6 +164,12 @@ export class WindowTransport implements RpcTransport {
     }
 }
 
+/** `data` of the error HttpTransport throws for an HTTP error response without a JSON-RPC error body */
+export interface HttpErrorData {
+    status: number
+    body: string
+}
+
 export class HttpTransport implements RpcTransport {
     constructor(
         private url: URL,
@@ -186,7 +192,7 @@ export class HttpTransport implements RpcTransport {
 
         const details = {
             message: response.statusText || `HTTP ${response.status}`,
-            data: body,
+            data: { status: response.status, body } satisfies HttpErrorData,
         }
         switch (response.status) {
             case 400:
@@ -230,7 +236,12 @@ export class HttpTransport implements RpcTransport {
             },
             body: JSON.stringify(request),
         }).catch((error: unknown) => {
-            throw toJsonRpcError(error)
+            // No response (offline, connection refused, CORS), like a 502 or 504.
+            // fetch rejects with a TypeError, which a JSON-RPC error body can't carry.
+            throw rpcErrors.resourceUnavailable({
+                message: toJsonRpcError(error).message,
+                data: { cause: error },
+            })
         })
 
         if (!response.ok) {

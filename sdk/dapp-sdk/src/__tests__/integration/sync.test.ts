@@ -1,28 +1,23 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import {
+    isSpliceMessageEvent,
+    WalletEvent,
+    type SpliceMessage,
+} from '@canton-network/core-types'
 import type {
-    RpcTypes as DappRpcTypes,
-    LedgerApiParams,
     PrepareExecuteParams,
     SignMessageParams,
     StatusEvent,
     TxChangedEvent,
     Wallet,
 } from '@canton-network/core-wallet-dapp-rpc-client'
-import type {
-    AbstractProvider,
-    Provider,
-} from '@canton-network/core-splice-provider'
-import {
-    isSpliceMessageEvent,
-    WalletEvent,
-    type SpliceMessage,
-} from '@canton-network/core-types'
 import { popup } from '@canton-network/core-wallet-ui-components'
-import { DappSDK } from '../../sdk'
-import * as storage from '../../storage'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+
+import { DappSDK } from '../../sdk.ts'
+import * as storage from '../../storage.ts'
 import {
     extensionConnectResult,
     extensionPrepareExecuteAndWaitResult,
@@ -31,31 +26,9 @@ import {
     MOCK_EXTENSION_PROVIDER_ID,
     MOCK_EXTENSION_TARGET,
     startMockExtension,
-} from './mock-extension/mock-extension'
+} from './mock-extension/mock-extension.ts'
 
 type ListenerFn = (...args: unknown[]) => void
-
-function listenerCount(
-    provider: Provider<DappRpcTypes>,
-    event: string
-): number {
-    return (
-        (provider as unknown as AbstractProvider<DappRpcTypes>).listeners[event]
-            ?.length ?? 0
-    )
-}
-
-function hasListener(
-    provider: Provider<DappRpcTypes>,
-    event: string,
-    fn: ListenerFn
-): boolean {
-    return (
-        (provider as unknown as AbstractProvider<DappRpcTypes>).listeners[
-            event
-        ]?.includes(fn) ?? false
-    )
-}
 
 type SpliceRequestMsg = Extract<
     SpliceMessage,
@@ -395,25 +368,6 @@ describe('dApp SDK - sync', () => {
         ]
 
         it.each(eventListenerCases)(
-            '$title: delegates to provider.on($eventKey, listener) and records the handler',
-            async ({ eventKey, subscribe }) => {
-                const sdk = await createIntegrationSdk()
-                await sdk.connect()
-                const provider = sdk.getConnectedProvider()!
-                const onSpy = vi.spyOn(provider, 'on')
-
-                const handler = vi.fn()
-                await subscribe(sdk, handler)
-
-                expect(onSpy).toHaveBeenCalledWith(eventKey, handler)
-                expect(hasListener(provider, eventKey, handler)).toBe(true)
-                expect(listenerCount(provider, eventKey)).toBeGreaterThan(0)
-
-                await sdk.disconnect()
-            }
-        )
-
-        it.each(eventListenerCases)(
             '$title: runs the callback when the event is emitted on the provider',
             async ({ eventKey, subscribe, buildEmitArg }) => {
                 const sdk = await createIntegrationSdk()
@@ -440,14 +394,10 @@ describe('dApp SDK - sync', () => {
                 const sdk = await createIntegrationSdk()
                 await sdk.connect()
                 const provider = sdk.getConnectedProvider()!
-                const removeSpy = vi.spyOn(provider, 'removeListener')
 
                 const handler = vi.fn()
                 await subscribe(sdk, handler)
                 await unsubscribe(sdk, handler)
-
-                expect(removeSpy).toHaveBeenCalledWith(eventKey, handler)
-                expect(hasListener(provider, eventKey, handler)).toBe(false)
 
                 provider.emit(eventKey, buildEmitArg())
                 expect(handler).not.toHaveBeenCalled()
@@ -522,10 +472,10 @@ describe('dApp SDK - sync', () => {
     })
 
     describe('ledgerApi', () => {
-        const params: LedgerApiParams = {
+        const params = {
             requestMethod: 'get',
-            resource: '/parties',
-        }
+            resource: '/v2/parties',
+        } as const
 
         it('delegates to provider.request', async () => {
             const sdk = await createIntegrationSdk()

@@ -2,16 +2,24 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import type { SynchronizerSelector } from '@canton-network/wallet-sdk'
-import { localNetGlobalSynchronizer } from '@canton-network/core-wallet-test-utils/localnet'
+
+const GLOBAL_SYNCHRONIZER_ALIASES = ['global', 'global-domain']
 
 /**
  * `synchronizerId` selector for `SDK.create`. The SDK refuses to guess when the
  * participant is connected to several synchronizers (LocalNet also runs an
  * app-synchronizer), and this dApp always trades on the global one.
- *
- * The implementation is shared with the docs scripts and the E2E tests; it lives
- * in the private `core-wallet-test-utils` package so this LocalNet-only helper
- * never ends up in the published SDK.
  */
-export const globalSynchronizer: SynchronizerSelector =
-    localNetGlobalSynchronizer
+export const globalSynchronizer: SynchronizerSelector = (synchronizers) => {
+    const match = synchronizers.find((s) =>
+        GLOBAL_SYNCHRONIZER_ALIASES.includes(s.synchronizerAlias)
+    )
+    if (!match) {
+        throw new Error(
+            `No synchronizer with alias ${GLOBAL_SYNCHRONIZER_ALIASES.join('/')} among: ${synchronizers
+                .map((s) => s.synchronizerAlias)
+                .join(', ')}`
+        )
+    }
+    return match.synchronizerId
+}

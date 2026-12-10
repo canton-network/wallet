@@ -1,19 +1,21 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { fixture, waitUntil } from '@open-wc/testing-helpers'
-import { html } from 'lit'
 import {
     LoginConnectEvent,
+    type WgInfoTip,
     type WgLoginForm,
 } from '@canton-network/core-wallet-ui-components'
+import { fixture, waitUntil } from '@open-wc/testing-helpers'
+import { html } from 'lit'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
 import {
     createMockUserClient,
     makeIdp,
     makePublicNetwork,
     mockRequest,
-} from '../__tests__/test-helpers.js'
+} from '../__tests__/test-helpers.ts'
 
 const {
     mockCreateUserClient,
@@ -26,6 +28,7 @@ const {
     mockNetworkIdGet,
     mockOnboardingSessionIdSet,
     setLocationHref,
+    showToast,
 } = vi.hoisted(() => ({
     mockCreateUserClient: vi.fn(),
     handleErrorToast: vi.fn(),
@@ -37,6 +40,7 @@ const {
     mockNetworkIdGet: vi.fn(() => 'net-1'),
     mockOnboardingSessionIdSet: vi.fn(),
     setLocationHref: vi.fn(),
+    showToast: vi.fn(),
 }))
 
 const defaultAccessToken =
@@ -48,15 +52,15 @@ const defaultAccessToken =
     ) +
     '.signature'
 
-vi.mock('../index.js', () => ({
+vi.mock('../index.ts', () => ({
     redirectToIntendedOrDefault: mockRedirectToIntendedOrDefault,
     addUserSession: mockAddUserSession,
 }))
-vi.mock('../navigation.js', () => ({ setLocationHref }))
-vi.mock('../rpc-client.js', () => ({
+vi.mock('../navigation.ts', () => ({ setLocationHref }))
+vi.mock('../rpc-client.ts', () => ({
     createUserClient: mockCreateUserClient,
 }))
-vi.mock('../state-manager.js', () => ({
+vi.mock('../state-manager.ts', () => ({
     stateManager: {
         accessToken: {
             get: () => undefined,
@@ -68,6 +72,7 @@ vi.mock('../state-manager.js', () => ({
         currentOrigin: { get: vi.fn(), set: vi.fn(), clear: vi.fn() },
     },
 }))
+vi.mock('../utils.ts', () => ({ showToast }))
 vi.mock('@canton-network/core-wallet-ui-components', async (importOriginal) => {
     const actual =
         await importOriginal<
@@ -76,8 +81,11 @@ vi.mock('@canton-network/core-wallet-ui-components', async (importOriginal) => {
     return { ...actual, handleErrorToast }
 })
 
-import './login.js'
-import type { LoginUI } from './login.js'
+import { SESSION_EXPIRED_TOAST } from '../constants.ts'
+import './login.ts'
+import type { AuthVerdict } from '../index.ts'
+import { PAGE_HELP } from '../page-help.ts'
+import type { LoginUI } from './login.ts'
 
 const selfSignedNetwork = makePublicNetwork({
     id: 'net-1',
@@ -120,6 +128,16 @@ function dispatchConnect(
                 username
             )
         )
+}
+
+// Stands in for <user-ui-auth-redirect>, which is mocked away with ../index.js
+async function settleAuth(el: LoginUI, verdict: AuthVerdict) {
+    el.shadowRoot
+        ?.querySelector('user-ui-auth-redirect')
+        ?.dispatchEvent(
+            new CustomEvent('auth-settled', { detail: { verdict } })
+        )
+    await el.updateComplete
 }
 
 function getLoginForm(el: LoginUI): WgLoginForm | null {
@@ -180,6 +198,7 @@ describe('LoginUI', () => {
             return undefined
         })
         el = await fixture<LoginUI>(componentFixture)
+        await settleAuth(el, 'show-page')
     })
 
     afterEach(() => {
@@ -191,11 +210,69 @@ describe('LoginUI', () => {
         vi.useRealTimers()
     })
 
+    it('says why when an open page logged the user out', async () => {
+        showToast.mockClear()
+        history.replaceState({}, '', '/login?sessionExpired')
+
+        await fixture<LoginUI>(html`<user-ui-login></user-ui-login>`)
+
+        expect(showToast).toHaveBeenCalledWith(
+            SESSION_EXPIRED_TOAST.title,
+            SESSION_EXPIRED_TOAST.message,
+            SESSION_EXPIRED_TOAST.type
+        )
+        // Not again after a reload
+        expect(window.location.search).toBe('')
+    })
+
+    it('shows no toast without a reason', async () => {
+        showToast.mockClear()
+        history.replaceState({}, '', '/login')
+
+        await fixture<LoginUI>(html`<user-ui-login></user-ui-login>`)
+
+        expect(showToast).not.toHaveBeenCalled()
+    })
+
+    it('hides the login form until the user is known not to be logged in', async () => {
+        const pending = await fixture<LoginUI>(componentFixture)
+        expect(getLoginForm(pending)).toBeNull()
+
+        await settleAuth(pending, 'redirecting')
+        expect(getLoginForm(pending)).toBeNull()
+        expect(
+            pending.shadowRoot?.querySelector('wg-loading-state')
+        ).not.toBeNull()
+
+        await settleAuth(pending, 'show-page')
+        expect(getLoginForm(pending)).not.toBeNull()
+    })
+
+    it('shows the login form when the session could not be verified', async () => {
+        const pending = await fixture<LoginUI>(componentFixture)
+
+        await settleAuth(pending, 'unavailable')
+
+        expect(getLoginForm(pending)).not.toBeNull()
+    })
+
     it('renders the login form with loaded networks and idps', async () => {
         await waitUntil(() => el.networks.length === 1)
 
         expect(el.shadowRoot?.querySelector('wg-login-form')).not.toBeNull()
         expect(el.idps).toHaveLength(1)
+    })
+
+    it('explains the page in an info icon linking to the login docs', async () => {
+        const getInfoTip = () =>
+            getLoginForm(el)?.shadowRoot?.querySelector<WgInfoTip>(
+                'h3 wg-info-tip'
+            )
+        await waitUntil(getInfoTip, 'info icon rendered')
+        const infoTip = getInfoTip()
+
+        expect(infoTip?.text).toBe(PAGE_HELP.login.info)
+        expect(infoTip?.docsUrl).toBe(PAGE_HELP.login.docsUrl)
     })
 
     it('redirects after self-signed connect succeeds', async () => {
@@ -434,6 +511,12 @@ describe('LoginUI', () => {
         expect(redirectUrl).toContain('response_type=code')
         expect(redirectUrl).toContain('client_id=oauth-client-id')
         expect(redirectUrl).toContain('code_challenge_method=S256')
+        const state = JSON.parse(
+            atob(new URL(redirectUrl).searchParams.get('state')!)
+        )
+        expect(sessionStorage.getItem(`oauth-network-${state.stateId}`)).toBe(
+            'net-oauth'
+        )
         expect(mockRedirectToIntendedOrDefault).not.toHaveBeenCalled()
     })
 })

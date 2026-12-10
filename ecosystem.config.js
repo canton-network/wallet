@@ -23,33 +23,8 @@ export const apps = [
         env_development: sharedEnvDevelopment,
     },
     {
-        name: 'example-porfolio',
+        name: 'example-portfolio',
         script: 'pnpm --filter @canton-network/example-portfolio dev',
-        env_development: sharedEnvDevelopment,
-    },
-    {
-        name: 'wallet-sdk',
-        script: 'pnpm --filter @canton-network/wallet-sdk dev',
-        env_development: sharedEnvDevelopment,
-    },
-    {
-        name: 'dapp-sdk',
-        script: 'pnpm --filter @canton-network/dapp-sdk dev',
-        env_development: sharedEnvDevelopment,
-    },
-    {
-        name: 'core-ledger-client',
-        script: 'pnpm --filter @canton-network/core-ledger-client dev',
-        env_development: sharedEnvDevelopment,
-    },
-    {
-        name: 'core-splice-provider',
-        script: 'pnpm --filter @canton-network/core-splice-provider dev',
-        env_development: sharedEnvDevelopment,
-    },
-    {
-        name: 'core-wallet-auth',
-        script: 'pnpm --filter @canton-network/core-wallet-auth dev',
         env_development: sharedEnvDevelopment,
     },
     {
@@ -62,7 +37,6 @@ export const apps = [
         script: 'pnpm --filter @canton-network/core-wallet-ui-components dev',
         env_development: sharedEnvDevelopment,
     },
-
     {
         name: 'core-wallet-services',
         script: 'pnpm --filter @canton-network/core-wallet-services dev',

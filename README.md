@@ -79,6 +79,7 @@ Shared libraries used by the Wallet Gateway, SDKs, and signing providers:
 | `core-signing-fireblocks`     | [`core/signing-fireblocks`](core/signing-fireblocks)         | Fireblocks signing driver integration                                   |
 | `core-signing-blockdaemon`    | [`core/signing-blockdaemon`](core/signing-blockdaemon)       | Blockdaemon signing driver integration                                  |
 | `core-signing-securosys`      | [`core/signing-securosys`](core/signing-securosys)           | Securosys TSB signing driver integration                                |
+| `core-signing-dsrv`           | [`core/signing-dsrv`](core/signing-dsrv)                     | DSRV signing API driver integration                                     |
 | **RPC & Transport**           |                                                              |                                                                         |
 | `core-types`                  | [`core/types`](core/types)                                   | Shared types and transport-agnostic parsers                             |
 | `core-rpc-transport`          | [`core/rpc-transport`](core/rpc-transport)                   | RPC transport implementations                                           |
@@ -120,7 +121,7 @@ Shared libraries used by the Wallet Gateway, SDKs, and signing providers:
 
 ### Prerequisites
 
-- Node.js 24+ (see `.nvmrc` for exact version)
+- Node.js 26+ (see `.nvmrc` for exact version)
 - pnpm (version specified in `package.json#packageManager`)
 - A running Canton participant node (or use the included local setup)
 

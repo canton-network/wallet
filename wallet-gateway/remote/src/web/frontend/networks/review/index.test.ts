@@ -1,10 +1,14 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+    NetworkEditCancelEvent,
+    type WgPageHeader,
+} from '@canton-network/core-wallet-ui-components'
 import { fixture, waitUntil } from '@open-wc/testing-helpers'
 import { html } from 'lit'
-import { NetworkEditCancelEvent } from '@canton-network/core-wallet-ui-components'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
 import {
     createMockUserClient,
     makeNetwork,
@@ -13,7 +17,7 @@ import {
     networkDeleteEvent,
     networkEditSaveEvent,
     networkEditSaveEventFrom,
-} from '../../__tests__/test-helpers.js'
+} from '../../__tests__/test-helpers.ts'
 
 const { mockCreateUserClient, handleErrorToast, setLocationHref } = vi.hoisted(
     () => ({
@@ -23,12 +27,12 @@ const { mockCreateUserClient, handleErrorToast, setLocationHref } = vi.hoisted(
     })
 )
 
-vi.mock('../../index.js', () => ({}))
-vi.mock('../../navigation.js', () => ({ setLocationHref }))
-vi.mock('../../rpc-client.js', () => ({
+vi.mock('../../index.ts', () => ({}))
+vi.mock('../../navigation.ts', () => ({ setLocationHref }))
+vi.mock('../../rpc-client.ts', () => ({
     createUserClient: mockCreateUserClient,
 }))
-vi.mock('../../state-manager.js', () => ({
+vi.mock('../../state-manager.ts', () => ({
     stateManager: {
         accessToken: { get: () => 'test-token' },
         currentOrigin: { get: vi.fn(), set: vi.fn(), clear: vi.fn() },
@@ -42,8 +46,8 @@ vi.mock('@canton-network/core-wallet-ui-components', async (importOriginal) => {
     return { ...actual, handleErrorToast }
 })
 
-import './index.js'
-import type { UserUiReviewNetwork } from './index.js'
+import './index.ts'
+import type { UserUiReviewNetwork } from './index.ts'
 
 describe('UserUiReviewNetwork', () => {
     let el: UserUiReviewNetwork
@@ -57,10 +61,6 @@ describe('UserUiReviewNetwork', () => {
         mockCreateUserClient.mockResolvedValue(createMockUserClient())
         mockReviewNetworkFlow({ id: 'net-review', name: 'Review Net' })
         history.replaceState({}, '', '?id=net-review')
-        vi.stubGlobal(
-            'confirm',
-            vi.fn(() => true)
-        )
         el = await fixture<UserUiReviewNetwork>(componentFixture)
     })
 
@@ -73,9 +73,10 @@ describe('UserUiReviewNetwork', () => {
     it('loads and renders the review form for the network in the URL', async () => {
         await waitUntil(() => el.network?.id === 'net-review')
 
-        expect(el.shadowRoot?.querySelector('h1')?.textContent).toBe(
-            'Review network'
-        )
+        expect(
+            el.shadowRoot?.querySelector<WgPageHeader>('wg-page-header')
+                ?.heading
+        ).toBe('Edit network')
         expect(el.shadowRoot?.querySelector('network-form')).not.toBeNull()
     })
 
@@ -124,7 +125,7 @@ describe('UserUiReviewNetwork', () => {
         )
     })
 
-    it('calls removeNetwork when delete is confirmed', async () => {
+    it('calls removeNetwork when the form asks to delete', async () => {
         await waitUntil(() => el.network !== null)
 
         el.shadowRoot
@@ -231,21 +232,6 @@ describe('UserUiReviewNetwork', () => {
         expect(handleErrorToast).toHaveBeenCalled()
     })
 
-    it('does not delete when confirmation is declined', async () => {
-        await waitUntil(() => el.network !== null)
-        vi.mocked(confirm).mockReturnValue(false)
-
-        el.shadowRoot
-            ?.querySelector('network-form')
-            ?.dispatchEvent(
-                networkDeleteEvent({ id: 'net-review', name: 'Review Net' })
-            )
-
-        expect(
-            mockRequest.mock.calls.some((c) => c[0]?.method === 'removeNetwork')
-        ).toBe(false)
-    })
-
     it('calls handleErrorToast when delete fails', async () => {
         await waitUntil(() => el.network !== null)
 
@@ -310,5 +296,21 @@ describe('UserUiReviewNetwork', () => {
                 }),
             },
         })
+    })
+
+    it('confirms on the list page that the network was deleted', async () => {
+        await waitUntil(() => el.network !== null)
+
+        el.shadowRoot
+            ?.querySelector('network-form')
+            ?.dispatchEvent(
+                networkDeleteEvent({ id: 'net-review', name: 'Review Net' })
+            )
+
+        await waitUntil(() => setLocationHref.mock.calls.length > 0)
+
+        expect(setLocationHref).toHaveBeenCalledWith(
+            expect.stringContaining('?status=deleted')
+        )
     })
 })

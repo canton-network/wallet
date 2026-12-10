@@ -1,7 +1,7 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { TxHashingError } from './errors.js'
+import { TxHashingError } from './errors.ts'
 
 /** Joins byte arrays; a number stands for one byte. */
 export function concat(...parts: (Uint8Array | number)[]): Uint8Array {
@@ -35,6 +35,16 @@ export async function sha256(
         new Uint8Array(bytes)
     )
     return new Uint8Array(digest)
+}
+
+export function toBase64(bytes: Uint8Array): string {
+    return btoa(String.fromCharCode(...bytes))
+}
+
+export function toHex(bytes: Uint8Array): string {
+    let hex = ''
+    for (const byte of bytes) hex += byte.toString(16).padStart(2, '0')
+    return hex
 }
 
 const BASE64_ALPHABET =

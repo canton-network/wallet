@@ -1,16 +1,17 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { useState, type ComponentProps } from 'react'
-import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { Key } from '@canton-network/core-wallet-user-rpc-client'
+import type { Meta, StoryObj } from '@storybook/react-vite'
+import { useState, type ComponentProps } from 'react'
 import {
     findByShadowRole,
     findByShadowText,
     queryByShadowRole,
 } from 'shadow-dom-testing-library'
 import { expect, fn, waitFor } from 'storybook/test'
-import { WalletEditForm } from './WalletEditForm'
+
+import { WalletEditForm } from './WalletEditForm.tsx'
 
 const keys: Key[] = [
     { id: 'key1', name: 'Key 1', publicKey: 'pk1' },
@@ -22,7 +23,10 @@ const meta = {
     component: WalletEditForm,
     args: {
         partyId: 'alice::1220abcd',
-        signingProviders: ['participant', 'fireblocks'],
+        signingProviders: [
+            { id: 'participant', label: 'Participant Node' },
+            { id: 'fireblocks', label: 'Fireblocks' },
+        ],
         publicKeys: keys,
         onWalletEdit: fn(),
         onSigningProviderChange: fn(),
@@ -34,10 +38,10 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 const findSigningProvider = (canvasElement: HTMLElement) =>
-    findByShadowRole(canvasElement, 'combobox', { name: /^Signing Provider/ })
+    findByShadowRole(canvasElement, 'combobox', { name: /^Signing provider/ })
 
 const findPublicKey = (canvasElement: HTMLElement) =>
-    findByShadowRole(canvasElement, 'combobox', { name: /^Public Key/ })
+    findByShadowRole(canvasElement, 'combobox', { name: /^Public key/ })
 
 export const Default: Story = {
     play: async ({ args, canvasElement, userEvent }) => {
@@ -58,7 +62,7 @@ export const Default: Story = {
         // The signing providers passed in are offered
         await expect(
             await findByShadowRole(canvasElement, 'option', {
-                name: 'participant',
+                name: 'Participant Node',
             })
         ).toBeEnabled()
         await userEvent.selectOptions(
@@ -159,12 +163,12 @@ export const DisabledSigningProvider: Story = {
         // Listed but not selectable, and a wallet on it can't be submitted as is
         await expect(
             await findByShadowRole(canvasElement, 'option', {
-                name: 'participant',
+                name: 'Participant Node',
             })
         ).toBeDisabled()
         await expect(
             await findByShadowRole(canvasElement, 'option', {
-                name: 'fireblocks',
+                name: 'Fireblocks',
             })
         ).toBeEnabled()
         await expect(
@@ -270,7 +274,10 @@ const LoadingContainer = ({
             </button>
             <WalletEditForm
                 partyId="alice::1220abcd"
-                signingProviders={['participant', 'fireblocks']}
+                signingProviders={[
+                    { id: 'participant', label: 'Participant Node' },
+                    { id: 'fireblocks', label: 'Fireblocks' },
+                ]}
                 publicKeys={keys}
                 selectedSigningProvider={wallet?.provider ?? ''}
                 selectedPublicKey={wallet?.key ?? ''}
