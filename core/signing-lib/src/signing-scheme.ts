@@ -350,7 +350,7 @@ export const signingScheme = (algorithm: SigningAlgorithm): SigningScheme => {
  * except the raw key of an Ed25519 SPKI key, to keep the fingerprints of keys from
  * before it stored them as SPKI (`getDataForFingerprint` in `Signing.scala`).
  */
-export const fingerprint = (publicKey: string): Promise<string> => {
+export const fingerprint = async (publicKey: string): Promise<string> => {
     const key = base64ToBytes(publicKey)
     return fingerprintPublicKey(
         isSpki(ed25519, key)
