@@ -883,6 +883,9 @@ importers:
       '@canton-network/core-ledger-proto':
         specifier: 'workspace:'
         version: link:../ledger-proto
+      '@canton-network/core-signing-scheme':
+        specifier: 'workspace:'
+        version: link:../signing-scheme
       '@canton-network/core-types':
         specifier: 'workspace:'
         version: link:../types

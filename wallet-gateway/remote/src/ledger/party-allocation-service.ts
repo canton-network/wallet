@@ -122,7 +122,7 @@ export class PartyAllocationService {
     /**
      * Returns Canton's fingerprint of a public key, which also names the
      * namespace of a party the key owns.
-     * @param publicKey The public key of the user (in base64 format).
+     * @param publicKey The public key of the user (base64, SPKI or raw Ed25519).
      */
     createFingerprintFromKey(publicKey: string): Promise<string> {
         return fingerprint(publicKey)
