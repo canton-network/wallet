@@ -883,6 +883,9 @@ importers:
       '@canton-network/core-ledger-proto':
         specifier: 'workspace:'
         version: link:../ledger-proto
+      '@canton-network/core-signing-lib':
+        specifier: 'workspace:'
+        version: link:../signing-lib
       '@canton-network/core-types':
         specifier: 'workspace:'
         version: link:../types
@@ -1871,6 +1874,9 @@ importers:
       '@canton-network/core-rpc-errors':
         specifier: 'workspace:'
         version: link:../rpc-errors
+      '@canton-network/core-signing-lib':
+        specifier: 'workspace:'
+        version: link:../signing-lib
       '@logtape/logtape':
         specifier: 'catalog:'
         version: 2.4.3

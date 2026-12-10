@@ -1,12 +1,11 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { createHash } from 'node:crypto'
-
 import {
     type GenerateTransactionResponse,
     LedgerClient,
 } from '@canton-network/core-ledger-client'
+import { fingerprint } from '@canton-network/core-signing-lib'
 import type { AccessTokenProvider } from '@canton-network/core-wallet-auth'
 
 export type AllocatedParty = {
@@ -122,19 +121,10 @@ export class PartyAllocationService {
 
     /**
      * Create fingerprint
-     * @param publicKey The public key of the user (in base64 format).
+     * @param publicKey The public key of the user (in base64 format, raw or SPKI).
      */
-    createFingerprintFromKey(publicKey: string): string {
-        // Hash purpose codes can be looked up in the Canton codebase:
-        //  https://github.com/DACH-NY/canton/blob/62e9ccd3f1743d2c9422d863cfc2ca800405c71b/community/base/src/main/scala/com/digitalasset/canton/crypto/HashPurpose.scala#L52
-        const hashPurpose = 12 // For `PublicKeyFingerprint`
-        const keyBytes = Buffer.from(publicKey, 'base64')
-        const hashInput = Buffer.alloc(4 + keyBytes.length)
-        hashInput.writeUInt32BE(hashPurpose, 0)
-        Buffer.from(keyBytes).copy(hashInput, 4)
-        const hash = createHash('sha256').update(hashInput).digest()
-        const multiprefix = Buffer.from([0x12, 0x20])
-        return Buffer.concat([multiprefix, hash]).toString('hex')
+    async createFingerprintFromKey(publicKey: string): Promise<string> {
+        return fingerprint(publicKey)
     }
 
     /**
@@ -290,7 +280,7 @@ export class PartyAllocationService {
     ): Promise<AllocatedParty> {
         const synchronizerId =
             this.synchronizerId ?? (await this.ledgerClient.getSynchronizerId())
-        const namespace = this.createFingerprintFromKey(publicKey)
+        const namespace = await this.createFingerprintFromKey(publicKey)
 
         const transactions = await this.generateTopologyTransactions(
             hint,

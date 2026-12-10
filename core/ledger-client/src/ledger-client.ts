@@ -9,6 +9,11 @@ import {
     LedgerGetRoutes,
     LedgerPostRoutes,
 } from '@canton-network/core-ledger-client-types'
+import {
+    type SigningAlgorithm,
+    signingAlgorithmOf,
+    toSpkiPublicKey,
+} from '@canton-network/core-signing-lib'
 import type { PartyId } from '@canton-network/core-types'
 import type { AccessTokenProvider } from '@canton-network/core-wallet-auth'
 import { getLogger } from '@logtape/logtape'
@@ -22,6 +27,11 @@ import {
 } from './ledger-api-utils.ts'
 
 export const supportedVersions = supportedLedgerApiVersions
+
+const SIGNING_KEY_SPECS: Record<SigningAlgorithm, string> = {
+    ed25519: 'SIGNING_KEY_SPEC_EC_CURVE25519',
+    'ml-dsa-65': 'SIGNING_KEY_SPEC_ML_DSA_65',
+}
 
 export type SupportedVersions = LedgerApiVersion
 
@@ -520,9 +530,9 @@ export class LedgerClient {
             synchronizer: synchronizerId,
             partyHint,
             publicKey: {
-                format: 'CRYPTO_KEY_FORMAT_RAW',
-                keyData: publicKey,
-                keySpec: 'SIGNING_KEY_SPEC_EC_CURVE25519',
+                format: 'CRYPTO_KEY_FORMAT_DER_X509_SUBJECT_PUBLIC_KEY_INFO',
+                keyData: toSpkiPublicKey(publicKey),
+                keySpec: SIGNING_KEY_SPECS[signingAlgorithmOf(publicKey)],
             },
             localParticipantObservationOnly,
             confirmationThreshold,
