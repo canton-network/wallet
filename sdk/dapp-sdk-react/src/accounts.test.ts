@@ -12,6 +12,12 @@ describe('normalizeAccounts', () => {
         expect(normalizeAccounts([alice, bob])).toEqual([alice, bob])
     })
 
+    it('drops array entries without a partyId', () => {
+        expect(
+            normalizeAccounts([alice, null, { partyId: 1 }, 'bob', bob])
+        ).toEqual([alice, bob])
+    })
+
     it('wraps a single wallet', () => {
         expect(normalizeAccounts(alice)).toEqual([alice])
     })

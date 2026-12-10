@@ -27,6 +27,7 @@ export const bob: Wallet = {
     primary: false,
     partyId: 'bob::1220',
     hint: 'bob',
+    publicKey: 'bob-key',
 }
 
 export const connectedStatus: StatusEvent = {
