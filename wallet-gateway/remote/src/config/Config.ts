@@ -325,6 +325,13 @@ const hashingSchemeSchema = z
     })
     .optional()
 
+export const clearSigningConfigSchema = z.object({
+    descriptorsPath: z.string().optional().meta({
+        description:
+            'A folder of clear-signing descriptor files (.json, subfolders included), read once when the gateway starts. A relative path is relative to the working directory. A file that is not a valid, signed descriptor stops the gateway from starting. When omitted, no descriptors are loaded.',
+    }),
+})
+
 // Includes secrets for networks as env vars, rather than defined explicitly
 export const rawConfigSchema = z.object({
     kernel: kernelInfoSchema,
@@ -337,6 +344,7 @@ export const rawConfigSchema = z.object({
     networks: configNetworksSchema,
     bootstrap: bootstrapFromEnv,
     hashingScheme: hashingSchemeSchema,
+    clearSigning: clearSigningConfigSchema.optional(),
 })
 
 export const configSchema = z.object({
@@ -350,6 +358,7 @@ export const configSchema = z.object({
     networks: z.array(networkSchema),
     bootstrap: bootstrapConfigSchema,
     hashingScheme: hashingSchemeSchema,
+    clearSigning: clearSigningConfigSchema.optional(),
 })
 
 export type KernelInfo = z.infer<typeof kernelInfoSchema>

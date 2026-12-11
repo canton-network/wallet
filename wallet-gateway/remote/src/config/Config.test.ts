@@ -16,6 +16,9 @@ test('config from json file', async () => {
     const resp = ConfigUtils.loadConfigFile('../test/config.json').config
     expect(resp.networks[0].name).toBe('Local (OAuth IDP)')
     expect(resp.networks[0].ledgerApi.baseUrl).toBe('http://127.0.0.1:5003')
+    expect(resp.clearSigning?.descriptorsPath).toBe(
+        '../../core/clear-signing/examples/descriptors'
+    )
     expect(resp.networks[0].auth.method).toBe('authorization_code')
     if (resp.networks[0].auth.method === 'authorization_code') {
         expect(resp.networks[0].auth.clientId).toBe('operator')
