@@ -72,6 +72,6 @@ export const unsupported = (): Pick<
         throw new Error('Function changeSigningProvider not implemented.')
     },
     listClearSigningDescriptors: async () => {
-        throw new Error('Function listClearSigningDescriptors not implemented.')
+        throw rpcErrors.methodNotSupported()
     },
 })
