@@ -1,0 +1,79 @@
+{
+    "$schema": "https://raw.githubusercontent.com/canton-network/wallet/main/api-specs/clear-signing/0.1.0/canton-clear-signing.schema.json",
+    "context": {
+        "preparedTransaction": {
+            "template": {
+                "packageId": "c5203dee918350373a993328e345872113bd5f8c8f0f51967014d813e583ae66",
+                "moduleName": "Splice.AmuletRules",
+                "entityName": "ExternalPartySetupProposal"
+            }
+        }
+    },
+    "metadata": {
+        "version": "1.0.0",
+        "publisher": "Blockdaemon",
+        "name": "External party setup proposal"
+    },
+    "display": {
+        "formats": {
+            "exercises": [
+                {
+                    "choice": "ExternalPartySetupProposal_Accept",
+                    "intent": "Accept the external party setup",
+                    "interpolatedIntent": "Accept the setup of {@.contract.user} proposed by validator {@.contract.validator}, which creates a transfer preapproval that expires at {@.contract.preapprovalExpiresAt}",
+                    "fields": [
+                        {
+                            "path": "@.contract.user",
+                            "label": "Party",
+                            "format": "party"
+                        },
+                        {
+                            "path": "@.contract.validator",
+                            "label": "Validator",
+                            "format": "party"
+                        },
+                        {
+                            "path": "@.contract.dso",
+                            "label": "Amulet administrator",
+                            "format": "party"
+                        },
+                        {
+                            "path": "@.contract.preapprovalExpiresAt",
+                            "label": "Preapproval expires at",
+                            "format": "dateTime"
+                        }
+                    ]
+                },
+                {
+                    "choice": "ExternalPartySetupProposal_Reject",
+                    "intent": "Reject the external party setup",
+                    "interpolatedIntent": "Reject the setup of {@.contract.user} proposed by validator {@.contract.validator}: {#.reason}",
+                    "fields": [
+                        {
+                            "path": "@.contract.user",
+                            "label": "Party",
+                            "format": "party"
+                        },
+                        {
+                            "path": "@.contract.validator",
+                            "label": "Validator",
+                            "format": "party"
+                        },
+                        {
+                            "path": "#.reason",
+                            "label": "Reason",
+                            "format": "string"
+                        }
+                    ]
+                }
+            ]
+        }
+    },
+    "signatures": [
+        {
+            "scheme": "ed25519",
+            "signature": "bzdpubki8xdG+JhuUimLxtmBk4GTHXvPNhWetkCB9io7ff6laGf6Lg3tHDQXEpiUd1sTfFqX7kjOjcUNDijTDg==",
+            "publicKey": "V/A31yyGvlKLPcxUQJC6r7kAiFzO8WKeYGO8CYteR1M="
+        }
+    ]
+}

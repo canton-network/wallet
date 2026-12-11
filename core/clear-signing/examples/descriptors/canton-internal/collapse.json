@@ -1,0 +1,105 @@
+{
+    "$schema": "https://raw.githubusercontent.com/canton-network/wallet/main/api-specs/clear-signing/0.1.0/canton-clear-signing.schema.json",
+    "context": {
+        "preparedTransaction": {
+            "template": {
+                "packageId": "de2cc2f90eb523414ff54e899951dadd8789a4c07e0f71f6d6c9eaf57d412a54",
+                "moduleName": "Canton.Internal.Bong",
+                "entityName": "Collapse"
+            }
+        }
+    },
+    "metadata": {
+        "version": "1.0.0",
+        "publisher": "Blockdaemon",
+        "name": "Canton bong collapse (canton-builtin-admin-workflow-ping)"
+    },
+    "display": {
+        "formats": {
+            "create": {
+                "intent": "Collapse",
+                "interpolatedIntent": "Collapse bong {#.id} from {#.initiator} at path {#.path}",
+                "fields": [
+                    {
+                        "path": "#.id",
+                        "label": "Bong ID",
+                        "format": "string"
+                    },
+                    {
+                        "path": "#.initiator",
+                        "label": "Initiator",
+                        "format": "party"
+                    },
+                    {
+                        "path": "#.validators",
+                        "label": "Validators",
+                        "format": "raw"
+                    },
+                    {
+                        "path": "#.responders",
+                        "label": "Responders",
+                        "format": "raw"
+                    },
+                    {
+                        "path": "#.path",
+                        "label": "Path",
+                        "format": "string"
+                    },
+                    {
+                        "path": "#.timeout",
+                        "label": "Timeout",
+                        "format": "dateTime"
+                    }
+                ]
+            },
+            "exercises": [
+                {
+                    "choice": "ProcessCollapse",
+                    "intent": "Process collapse",
+                    "interpolatedIntent": "Process collapse {@.contract.id} path {@.contract.path} as {#.winner}",
+                    "fields": [
+                        {
+                            "path": "@.contract.id",
+                            "label": "Bong ID",
+                            "format": "string"
+                        },
+                        {
+                            "path": "@.contract.path",
+                            "label": "Path",
+                            "format": "string"
+                        },
+                        {
+                            "path": "#.winner",
+                            "label": "Winner",
+                            "format": "party"
+                        }
+                    ]
+                },
+                {
+                    "choice": "AbortCollapse",
+                    "intent": "Abort collapse",
+                    "interpolatedIntent": "Abort collapse {@.contract.id} as {#.anyone}",
+                    "fields": [
+                        {
+                            "path": "@.contract.id",
+                            "label": "Bong ID",
+                            "format": "string"
+                        },
+                        {
+                            "path": "#.anyone",
+                            "label": "Aborted by",
+                            "format": "party"
+                        }
+                    ]
+                }
+            ]
+        }
+    },
+    "signatures": [
+        {
+            "scheme": "ed25519",
+            "signature": "1wSUnCFifMHIMyIU3gxDmbpofpvj5nmc55OAim4LlRdfwqPPxY1qq6lNDd6ksNa8LTtymSx3YJ5bTlf6F/OrBw==",
+            "publicKey": "V/A31yyGvlKLPcxUQJC6r7kAiFzO8WKeYGO8CYteR1M="
+        }
+    ]
+}
