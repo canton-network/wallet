@@ -140,11 +140,25 @@ export async function described(
     tx: string,
     descriptors: readonly unknown[]
 ): Promise<ClearSigningResult> {
-    const signed = await Promise.all(descriptors.map(attest))
+    const signed = await Promise.all(descriptors.map(attestOnce))
     return clearSign({
         payload: await payloadOf(tx),
         descriptors: signed.map((value) => JSON.stringify(value)),
     })
+}
+
+// Tests describe many transactions with the same descriptors, such as every Splice fixture with
+// every Splice descriptor. Each descriptor object is signed once.
+const attested = new WeakMap<object, Promise<unknown>>()
+
+function attestOnce(json: unknown): Promise<unknown> {
+    if (typeof json !== 'object' || json === null) return attest(json)
+    let signed = attested.get(json)
+    if (!signed) {
+        signed = attest(json)
+        attested.set(json, signed)
+    }
+    return signed
 }
 
 async function attest(json: unknown): Promise<unknown> {
