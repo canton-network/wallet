@@ -295,6 +295,12 @@ export type Cursor = CursorAsString
 export type PublicKey = string
 /**
  *
+ * The signing payload kind the descriptor applies to, such as canton-prepared-transaction.
+ *
+ */
+export type Kind = string
+/**
+ *
  * Authentication method configured for this network
  *
  */
@@ -714,6 +720,29 @@ export type SigningProviders = SigningProvider[]
  *
  */
 export type Null = null
+/**
+ *
+ * What the descriptor is bound to, as the describer of its kind names it. For canton-prepared-transaction it is packageId:moduleName:entityName.
+ *
+ */
+export type BindingKey = string
+/**
+ *
+ * The descriptor JSON text, exactly as it was read.
+ *
+ */
+export type Descriptor = string
+export interface ClearSigningDescriptor {
+    kind: Kind
+    bindingKey: BindingKey
+    descriptor: Descriptor
+}
+/**
+ *
+ * The clear-signing descriptors.
+ *
+ */
+export type Descriptors = ClearSigningDescriptor[]
 export interface AddNetworkParams {
     network: Network
 }
@@ -840,6 +869,9 @@ export interface ChangeSigningProviderParams {
     signingProviderId: SigningProviderId
     partyId: PartyId
     publicKey: PublicKey
+}
+export interface ListClearSigningDescriptorsParams {
+    kind?: Kind
 }
 export interface ListNetworksResult {
     networks: Networks
@@ -991,6 +1023,9 @@ export interface ListSigningProvidersResult {
     signingProviders: SigningProviders
 }
 export type GetWalletResult = Wallet | Null
+export interface ListClearSigningDescriptorsResult {
+    descriptors: Descriptors
+}
 /**
  *
  * Generated! Represents an alias to any of the provided schemas
@@ -1091,6 +1126,9 @@ export type GetWallet = (params: GetWalletParams) => Promise<GetWalletResult>
 export type ChangeSigningProvider = (
     params: ChangeSigningProviderParams
 ) => Promise<Null>
+export type ListClearSigningDescriptors = (
+    params?: ListClearSigningDescriptorsParams
+) => Promise<ListClearSigningDescriptorsResult>
 /* oxlint-enable no-unused-vars */
 
 type Params<T> = T extends (...args: infer A) => any
@@ -1329,6 +1367,11 @@ export type RpcTypes = {
     changeSigningProvider: {
         params: Params<ChangeSigningProvider>
         result: Result<ChangeSigningProvider>
+    }
+
+    listClearSigningDescriptors: {
+        params: Params<ListClearSigningDescriptors>
+        result: Result<ListClearSigningDescriptors>
     }
 }
 

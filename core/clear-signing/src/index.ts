@@ -23,6 +23,7 @@ export {
     DescriptorError,
     parseDescriptor,
     parseDescriptorText,
+    SCHEMA_ID,
     type Descriptor,
 } from './describers/canton-prepared-transaction/descriptor.ts'
 export { parseJsonStrict, StrictJsonError } from './strict-json.ts'

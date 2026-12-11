@@ -2183,6 +2183,15 @@ npx @canton-network/wallet-gateway-remote@latest --config-schema
                 }
             },
             "required": ["version"]
+        },
+        "clearSigning": {
+            "type": "object",
+            "properties": {
+                "descriptorsPath": {
+                    "description": "A folder of clear-signing descriptor files (.json, subfolders included), read once when the gateway starts. A relative path is relative to the working directory. A file that is not a valid, signed descriptor stops the gateway from starting. When omitted, no descriptors are loaded.",
+                    "type": "string"
+                }
+            }
         }
     },
     "required": ["kernel", "store"]

@@ -3,6 +3,7 @@
 
 import { existsSync } from 'fs'
 
+import { defaultDescriberRegistry } from '@canton-network/core-clear-signing'
 import {
     StoreSql as SigningStoreSql,
     bootstrap as signingBootstrap,
@@ -30,6 +31,7 @@ import type { Config } from './config/Config.ts'
 import { ConfigUtils } from './config/ConfigUtils.ts'
 import { configManagedIds, deriveUrls } from './config/ConfigUtils.ts'
 import { dapp } from './dapp-api/server.ts'
+import { InMemoryDescriptorService } from './descriptors/descriptor-service.ts'
 import type { CliOptions } from './index.ts'
 import { apiKeyAuth } from './middleware/apiKeyAuth.ts'
 import { errorHandler } from './middleware/errorHandler.ts'
@@ -387,6 +389,16 @@ export async function initialize(opts: CliOptions, logger: Logger) {
         hashingSchemeVersion,
     })
 
+    // The descriptors are read once. A file that cannot be used stops the start.
+    const descriptorsPath = config.clearSigning?.descriptorsPath
+    const descriptorService = descriptorsPath
+        ? await InMemoryDescriptorService.fromFolder(
+              descriptorsPath,
+              defaultDescriberRegistry,
+              logger.child({ component: 'descriptor-service' })
+          )
+        : new InMemoryDescriptorService()
+
     // register user API handlers
     user({
         route: config.server.userPath,
@@ -401,6 +413,7 @@ export async function initialize(opts: CliOptions, logger: Logger) {
         adminUserId: config.server.admin,
         serverStatus: serverStatusService,
         configManaged: configManagedIds(config),
+        descriptorService,
     })
 
     const { userPath, dappPath } = config.server
