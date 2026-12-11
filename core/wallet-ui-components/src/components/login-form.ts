@@ -63,7 +63,7 @@ class WgLoginForm extends BaseElement {
 
     @property({ type: Boolean }) accessor displayTopBar = true
 
-    /** Shows the "Wallet Gateway" title above the form */
+    /** Shows the title above the form */
     @property({ type: Boolean }) accessor displayTitle = true
 
     /** Explains the page in an info icon next to the title, if set */
