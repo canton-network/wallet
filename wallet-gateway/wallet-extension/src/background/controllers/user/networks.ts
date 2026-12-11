@@ -146,8 +146,10 @@ export const networks = (
         removeNetwork: async ({ networkName: networkId }) => {
             const connected = await isConnectedTo(networkId)
             await (await getStore()).deleteNetwork(networkId)
-            await forgetNetworkSettings(networkId)
+            // Before the cleanup, so a failed cleanup can't leave the
+            // session on a deleted network.
             if (connected) await signOut()
+            await forgetNetworkSettings(networkId)
             return null
         },
         listNetworks: async () => {

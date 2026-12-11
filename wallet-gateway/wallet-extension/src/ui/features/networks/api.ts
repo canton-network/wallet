@@ -1,6 +1,7 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import { tokenQueryKeys } from '@canton-network/core-wallet-ui-components/react/token'
 import type { Idp, Network } from '@canton-network/core-wallet-user-rpc-client'
 import {
     queryOptions,
@@ -8,6 +9,7 @@ import {
     useQueryClient,
 } from '@tanstack/react-query'
 
+import { useConnectedSession } from '@/ui/features/sessions/api.ts'
 import { queryKeys } from '@/ui/lib/query/keys.ts'
 import { getUserClient } from '@/ui/lib/user-client.ts'
 
@@ -77,16 +79,26 @@ export const idpUsersQuery = (idpId: string) =>
     })
 
 function useSettingsMutation<T>(
-    mutationFn: (variables: T) => Promise<unknown>
+    mutationFn: (variables: T) => Promise<unknown>,
+    /** The network a change applies to, if any. */
+    networkOf?: (variables: T) => string
 ) {
     const queryClient = useQueryClient()
+    const connectedNetworkId = useConnectedSession()?.network.id
     return useMutation({
         mutationFn,
         // A change to the connected network can sign the user out, so the
         // sessions are read again too. Not awaited, so the page moves on once
         // the write is saved: after a sign-out the session list fails, and
         // its retry would hold the page back.
-        onSuccess: () => {
+        onSuccess: (_data, variables) => {
+            // The connected network's ledger may have changed, and some
+            // token data, such as the history, is never refetched.
+            const networkId = networkOf?.(variables)
+            if (networkId !== undefined && networkId === connectedNetworkId) {
+                queryClient.removeQueries({ queryKey: queryKeys.wallets.all })
+                queryClient.removeQueries({ queryKey: tokenQueryKeys.all })
+            }
             for (const queryKey of [
                 queryKeys.networks.all,
                 queryKeys.idps.all,
@@ -100,16 +112,23 @@ function useSettingsMutation<T>(
 
 /** Adds the network, or replaces the one with its ID. */
 export const useSaveNetwork = () =>
-    useSettingsMutation((network: Network) =>
-        getUserClient().request({ method: 'addNetwork', params: { network } })
+    useSettingsMutation(
+        (network: Network) =>
+            getUserClient().request({
+                method: 'addNetwork',
+                params: { network },
+            }),
+        (network) => network.id
     )
 
 export const useDeleteNetwork = () =>
-    useSettingsMutation((networkId: string) =>
-        getUserClient().request({
-            method: 'removeNetwork',
-            params: { networkName: networkId },
-        })
+    useSettingsMutation(
+        (networkId: string) =>
+            getUserClient().request({
+                method: 'removeNetwork',
+                params: { networkName: networkId },
+            }),
+        (networkId) => networkId
     )
 
 /** Adds the IdP, or replaces the one with its ID. */
