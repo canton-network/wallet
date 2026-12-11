@@ -1,0 +1,79 @@
+{
+    "name": "@canton-network/create",
+    "version": "1.0.0",
+    "description": "Starter templates",
+    "keywords": [
+        "create",
+        "dapp",
+        "starter",
+        "template",
+        "wallet"
+    ],
+    "homepage": "https://github.com/canton-network/wallet/tree/main/examples/templates#readme",
+    "bugs": {
+        "url": "https://github.com/canton-network/wallet/issues"
+    },
+    "license": "Apache-2.0",
+    "author": "Mateusz Piątkowski <mateusz.piatkowski@digitalasset.com>",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/canton-network/wallet.git",
+        "directory": "examples/templates"
+    },
+    "bin": "./dist/bin.js",
+    "files": [
+        "dist/**",
+        "src/templates/**",
+        "!src/templates/**/dist/**",
+        "!src/templates/**/node_modules/**"
+    ],
+    "type": "module",
+    "main": "./dist/index.js",
+    "types": "./dist/index.d.ts",
+    "exports": {
+        ".": {
+            "types": "./dist/index.d.ts",
+            "default": "./dist/index.js"
+        }
+    },
+    "publishConfig": {
+        "access": "public"
+    },
+    "scripts": {
+        "build": "tsdown --onSuccess \"tsc -p tsconfig.lib.json\"",
+        "dev": "NODE_ENV=development tsx --watch src/index.ts",
+        "clean": "rm -rf dist",
+        "flatpack": "pnpm pack --pack-destination \"$FLATPACK_OUTDIR\""
+    },
+    "dependencies": {
+        "@optique/clack": "catalog:",
+        "@optique/core": "catalog:",
+        "@optique/discover": "catalog:",
+        "@optique/man": "catalog:",
+        "@optique/run": "catalog:"
+    },
+    "devDependencies": {
+        "@optique/testing": "catalog:",
+        "@vitest/browser-playwright": "catalog:",
+        "@vitest/coverage-v8": "catalog:",
+        "playwright": "catalog:",
+        "tsdown": "catalog:",
+        "tsx": "catalog:",
+        "typescript": "catalog:",
+        "vitest": "catalog:"
+    },
+    "createConfig": {
+        "templates": [
+            {
+                "name": "dapp-react",
+                "description": "React dApp",
+                "template": "./src/templates/dapp/react"
+            },
+            {
+                "name": "dapp-vue",
+                "description": "Vue dApp",
+                "template": "./src/templates/dapp/vue"
+            }
+        ]
+    }
+}
