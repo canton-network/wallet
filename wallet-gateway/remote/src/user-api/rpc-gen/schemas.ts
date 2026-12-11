@@ -1166,4 +1166,18 @@ export const paramSchemas: Record<string, z.ZodType> = {
         },
         required: ['signingProviderId', 'partyId', 'publicKey'],
     }),
+    listClearSigningDescriptors: z
+        .fromJSONSchema({
+            title: 'ListClearSigningDescriptorsParams',
+            type: 'object',
+            additionalProperties: { type: 'null' },
+            properties: {
+                kind: {
+                    title: 'kind',
+                    type: 'string',
+                    description: 'Only the descriptors of this payload kind.',
+                },
+            },
+        })
+        .optional(),
 }

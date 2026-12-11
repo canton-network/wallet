@@ -1704,6 +1704,47 @@
                     "$ref": "#/components/schemas/Null"
                 }
             }
+        },
+        {
+            "name": "listClearSigningDescriptors",
+            "description": "Lists the clear-signing descriptors the gateway makes available, optionally only those of one payload kind.",
+            "params": [
+                {
+                    "name": "params",
+                    "required": false,
+                    "schema": {
+                        "title": "ListClearSigningDescriptorsParams",
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                            "kind": {
+                                "title": "kind",
+                                "type": "string",
+                                "description": "Only the descriptors of this payload kind."
+                            }
+                        }
+                    }
+                }
+            ],
+            "result": {
+                "name": "result",
+                "schema": {
+                    "title": "ListClearSigningDescriptorsResult",
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "descriptors": {
+                            "title": "descriptors",
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/components/schemas/ClearSigningDescriptor"
+                            },
+                            "description": "The clear-signing descriptors."
+                        }
+                    },
+                    "required": ["descriptors"]
+                }
+            }
         }
     ],
     "components": {
@@ -2661,6 +2702,29 @@
                     "firstSeenAt",
                     "lastSeenAt"
                 ]
+            },
+            "ClearSigningDescriptor": {
+                "title": "ClearSigningDescriptor",
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                    "kind": {
+                        "title": "kind",
+                        "type": "string",
+                        "description": "The signing payload kind the descriptor applies to, such as canton-prepared-transaction."
+                    },
+                    "bindingKey": {
+                        "title": "bindingKey",
+                        "type": "string",
+                        "description": "What the descriptor is bound to, as the describer of its kind names it. For canton-prepared-transaction it is packageId:moduleName:entityName."
+                    },
+                    "descriptor": {
+                        "title": "descriptor",
+                        "type": "string",
+                        "description": "The descriptor JSON text, exactly as it was read."
+                    }
+                },
+                "required": ["kind", "bindingKey", "descriptor"]
             }
         }
     }

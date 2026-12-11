@@ -48,6 +48,7 @@ import type { KernelInfo } from '../config/Config.ts'
 import type { ConfigManagedIds } from '../config/ConfigUtils.ts'
 import type { StatusEvent } from '../dapp-api/rpc-gen/typings.ts'
 import type { TxChangedFailedEvent } from '../dapp-api/rpc-gen/typings.ts'
+import type { DescriptorService } from '../descriptors/descriptor-service.ts'
 import { PartyAllocationService } from '../ledger/party-allocation-service.ts'
 import { WalletAllocationService } from '../ledger/wallet-allocation/wallet-allocation-service.ts'
 import { WalletSyncService } from '../ledger/wallet-sync-service.ts'
@@ -111,10 +112,14 @@ import type {
     GetTransactionStatusResult,
     GetSignMessageStatusParams,
     GetSignMessageStatusResult,
+    ListClearSigningDescriptorsParams,
+    ListClearSigningDescriptorsResult,
 } from './rpc-gen/typings.ts'
 import { assertTokenClaimsMatchNetwork } from './token-network-matching.ts'
 
 export interface UserControllerOptions {
+    /** Where the clear-signing descriptors come from. */
+    descriptorService: DescriptorService
     kernelInfo: KernelInfo
     userUrl: string
     store: Store
@@ -140,6 +145,7 @@ export const userController = ({
     adminUserId,
     serverStatus,
     configManaged,
+    descriptorService,
 }: UserControllerOptions) => {
     const logger = _logger.child({ component: 'user-controller' })
     const provider = {
@@ -1467,6 +1473,11 @@ export const userController = ({
         removeApiKey: async (params: RemoveApiKeyParams): Promise<Null> => {
             await store.removeApiKey(params.id)
             return null
+        },
+        listClearSigningDescriptors: async (
+            params?: ListClearSigningDescriptorsParams
+        ): Promise<ListClearSigningDescriptorsResult> => {
+            return { descriptors: await descriptorService.list(params?.kind) }
         },
         listSigningProviders:
             async (): Promise<ListSigningProvidersResult> => ({
