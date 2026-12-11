@@ -11,7 +11,7 @@ import { setLocationHref } from '@/utils/legacy-frontend/navigation.js'
 
 import '@canton-network/core-wallet-ui-components'
 import { stateManager } from '@/utils/legacy-frontend/state-manager'
-import { WalletEvent } from '@canton-network/core-types'
+import { type SpliceMessage, WalletEvent } from '@canton-network/core-types'
 import {
     DEFAULT_PAGE_REDIRECT,
     NOT_FOUND_PAGE_REDIRECT,
@@ -131,7 +131,7 @@ export class UserApp extends LitElement {
         if (window.opener && !window.opener.closed) {
             childOriginManager.postMessage({
                 type: WalletEvent.SPLICE_WALLET_LOGOUT,
-            })
+            } satisfies SpliceMessage)
             // close the gateway UI automatically if we are within a popup
             window.close()
         } else {

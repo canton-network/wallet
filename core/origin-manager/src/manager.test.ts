@@ -233,9 +233,15 @@ describe('manager', () => {
 
     describe('ChildWindowOriginManager', () => {
         let childWindowManager: ChildWindowOriginManager
+        const logger = { ...console, info: vi.fn(), warn: vi.fn() }
+        const authSuccessMessage = {
+            type: WalletEvent.SPLICE_WALLET_IDP_AUTH_SUCCESS,
+            token: 'token-abc',
+            sessionId: 'session-xyz',
+        }
 
         beforeEach(() => {
-            childWindowManager = new ChildWindowOriginManager()
+            childWindowManager = new ChildWindowOriginManager({ logger })
         })
 
         afterEach(() => {
@@ -246,12 +252,27 @@ describe('manager', () => {
             expect(eventListenerSpy).toHaveBeenCalledTimes(1)
         })
 
-        it('should remove event listener', () => {
+        it('should remove the listener and discard queued messages and their timeout', () => {
             const removeEventSpy = vi.spyOn(window, 'removeEventListener')
 
+            childWindowManager.postMessage(authSuccessMessage)
             childWindowManager.removeListener()
 
             expect(removeEventSpy).toHaveBeenCalledOnce()
+
+            window.dispatchEvent(
+                new MessageEvent('message', {
+                    data: {
+                        type: WalletEvent.SPLICE_WALLET_BROADCAST_ORIGIN,
+                        origin: exampleOrigin,
+                    },
+                    origin: exampleOrigin,
+                })
+            )
+            vi.advanceTimersByTime(10_000)
+
+            expect(postMessage).not.toHaveBeenCalled()
+            expect(logger.warn).not.toHaveBeenCalled()
         })
 
         it("should return false when asking for origin where a handshake wasn't established with", () => {
@@ -301,12 +322,106 @@ describe('manager', () => {
             )
         })
 
-        it('should not send postMessage when origin is not allowed', () => {
-            const testMessage = { test: 'data' }
-
-            childWindowManager.postMessage(testMessage)
+        it('should deliver queued message snapshots in order once the handshake completes', () => {
+            const nextMessage = { test: 'next message' }
+            childWindowManager.postMessage(authSuccessMessage)
+            childWindowManager.postMessage(nextMessage)
+            nextMessage.test = 'changed after sending'
 
             expect(postMessage).not.toHaveBeenCalled()
+
+            const handshake = () =>
+                window.dispatchEvent(
+                    new MessageEvent('message', {
+                        data: {
+                            type: WalletEvent.SPLICE_WALLET_BROADCAST_ORIGIN,
+                            origin: exampleOrigin,
+                        },
+                        origin: exampleOrigin,
+                    })
+                )
+
+            handshake()
+
+            expect(postMessage.mock.calls).toEqual([
+                [
+                    {
+                        type: WalletEvent.SPLICE_WALLET_BROADCAST_ORIGIN_ACK,
+                        origin: window.location.origin,
+                    },
+                    exampleOrigin,
+                ],
+                [authSuccessMessage, exampleOrigin],
+                [{ test: 'next message' }, exampleOrigin],
+            ])
+
+            handshake()
+            vi.advanceTimersByTime(10_000)
+
+            expect(postMessage).toHaveBeenCalledTimes(3)
+            expect(logger.warn).not.toHaveBeenCalled()
+        })
+
+        it('should not deliver queued messages on an invalid handshake', () => {
+            childWindowManager.postMessage(authSuccessMessage)
+
+            window.dispatchEvent(
+                new MessageEvent('message', {
+                    data: {
+                        type: WalletEvent.SPLICE_WALLET_BROADCAST_ORIGIN,
+                        origin: exampleOrigin,
+                    },
+                    origin: falseOrigin,
+                })
+            )
+
+            expect(postMessage).not.toHaveBeenCalled()
+        })
+
+        it('should expire queued messages without replaying them on a late handshake', () => {
+            childWindowManager.postMessage(authSuccessMessage)
+            vi.advanceTimersByTime(9_999)
+
+            expect(logger.warn).not.toHaveBeenCalled()
+
+            vi.advanceTimersByTime(1)
+
+            expect(logger.warn).toHaveBeenCalledExactlyOnceWith(
+                'Timed out waiting for the parent handshake; discarding queued messages.'
+            )
+
+            const nextMessage = { test: 'next message' }
+            childWindowManager.postMessage(nextMessage)
+            window.dispatchEvent(
+                new MessageEvent('message', {
+                    data: {
+                        type: WalletEvent.SPLICE_WALLET_BROADCAST_ORIGIN,
+                        origin: exampleOrigin,
+                    },
+                    origin: exampleOrigin,
+                })
+            )
+
+            expect(postMessage).toHaveBeenCalledTimes(2)
+            expect(postMessage).toHaveBeenLastCalledWith(
+                nextMessage,
+                exampleOrigin
+            )
+        })
+
+        it('should send immediately to origins restored from session storage', () => {
+            childWindowManager.removeListener()
+            sessionStorage.getItem.mockReturnValueOnce(
+                JSON.stringify([exampleOrigin])
+            )
+            childWindowManager = new ChildWindowOriginManager({ logger })
+
+            childWindowManager.postMessage(authSuccessMessage)
+
+            expect(postMessage).toHaveBeenCalledExactlyOnceWith(
+                authSuccessMessage,
+                exampleOrigin
+            )
         })
 
         it('should use provided parent window', () => {

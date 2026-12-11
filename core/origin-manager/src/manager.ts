@@ -4,6 +4,8 @@
 import { SpliceMessageHandshake, WalletEvent } from '@canton-network/core-types'
 import z from 'zod'
 
+const HANDSHAKE_TIMEOUT_MS = 10_000
+
 type OriginManagerConstructor = {
     readonly userHandshakeCallback?: (event: MessageEvent) => void
     /**
@@ -259,6 +261,8 @@ export class ChildWindowOriginManager extends OriginManager {
         WalletEvent.SPLICE_WALLET_BROADCAST_ORIGIN
 
     private parentWindow: Window
+    private readonly pendingMessages: unknown[] = []
+    private pendingMessageTimeout: ReturnType<typeof setTimeout> | undefined
 
     constructor(
         childOptions?: {
@@ -271,18 +275,29 @@ export class ChildWindowOriginManager extends OriginManager {
     }
 
     /**
-     * Replies to parent handshake messages and then removes the listener.
+     * Acknowledges the handshake before delivering any queued messages.
      */
     protected readonly classHandshakeCallback = (event: MessageEvent) => {
         this.handshake({
             window: this.parentWindow,
             origin: event.origin,
         })
+        const messages = this.pendingMessages.splice(0)
         this.removeListener()
+        messages.forEach((message) => this.postMessage(message, event.origin))
+    }
+
+    override removeListener() {
+        super.removeListener()
+        this.pendingMessages.length = 0
+        if (this.pendingMessageTimeout !== undefined) {
+            clearTimeout(this.pendingMessageTimeout)
+            this.pendingMessageTimeout = undefined
+        }
     }
 
     /**
-     * Sends a message to the parent window if it exists.
+     * Sends to the parent window, queuing originless messages until an origin is trusted.
      */
     public readonly postMessage = (
         message: unknown,
@@ -297,6 +312,19 @@ export class ChildWindowOriginManager extends OriginManager {
                     message,
                 }
             )
+            return
+        }
+        if (!origin && this.trustedOrigins.size === 0) {
+            this.pendingMessages.push(structuredClone(message))
+            if (this.pendingMessageTimeout === undefined) {
+                this.pendingMessageTimeout = setTimeout(() => {
+                    this.pendingMessages.length = 0
+                    this.pendingMessageTimeout = undefined
+                    this._logger.warn(
+                        'Timed out waiting for the parent handshake; discarding queued messages.'
+                    )
+                }, HANDSHAKE_TIMEOUT_MS)
+            }
             return
         }
         this.postMessageFactory({
