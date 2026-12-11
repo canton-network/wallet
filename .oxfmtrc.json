@@ -10,7 +10,7 @@
         "**/routeTree.gen.ts",
         "core/ledger-client-types/src/generated-clients",
         "docs/**/*.mdx",
-        "core/clear-signing/examples/descriptors/ping.json",
+        "core/clear-signing/examples/descriptors/canton-internal/ping.json",
         "core/clear-signing/examples/descriptors/invalid",
         "core/clear-signing/examples/descriptors/splice"
     ],

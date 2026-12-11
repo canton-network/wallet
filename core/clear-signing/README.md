@@ -10,14 +10,14 @@ A descriptor is one JSON document bound to one Daml template, by package ID, mod
 
 The descriptors live in [examples/descriptors](examples/descriptors). Each file binds to the template named here. A `create` entry is present when that create can itself be a root, including when the usual network path creates the same contract inside a choice.
 
-The built-in Ping and Bong templates:
+The built-in Ping and Bong templates, in [examples/descriptors/canton-internal](examples/descriptors/canton-internal):
 
-- [ping.json](examples/descriptors/ping.json) — `Canton.Internal.Ping:Ping`
-- [bong-proposal.json](examples/descriptors/bong-proposal.json) — `Canton.Internal.Bong:BongProposal`
-- [bong.json](examples/descriptors/bong.json) — `Canton.Internal.Bong:Bong`
-- [explode.json](examples/descriptors/explode.json) — `Canton.Internal.Bong:Explode`
-- [merge.json](examples/descriptors/merge.json) — `Canton.Internal.Bong:Merge`
-- [collapse.json](examples/descriptors/collapse.json) — `Canton.Internal.Bong:Collapse`
+- [ping.json](examples/descriptors/canton-internal/ping.json) — `Canton.Internal.Ping:Ping`
+- [bong-proposal.json](examples/descriptors/canton-internal/bong-proposal.json) — `Canton.Internal.Bong:BongProposal`
+- [bong.json](examples/descriptors/canton-internal/bong.json) — `Canton.Internal.Bong:Bong`
+- [explode.json](examples/descriptors/canton-internal/explode.json) — `Canton.Internal.Bong:Explode`
+- [merge.json](examples/descriptors/canton-internal/merge.json) — `Canton.Internal.Bong:Merge`
+- [collapse.json](examples/descriptors/canton-internal/collapse.json) — `Canton.Internal.Bong:Collapse`
 
 [examples/descriptors/splice](examples/descriptors/splice) holds the Splice descriptors. [src/describers/canton-prepared-transaction/splice-contracts.test.ts](src/describers/canton-prepared-transaction/splice-contracts.test.ts) describes every captured prepared transaction in `src/describers/canton-prepared-transaction/__tests__/fixtures/splice` with them.
 
@@ -63,7 +63,7 @@ Other Splice roots:
 
 ## The descriptor document
 
-A descriptor is one JSON object. [canton-clear-signing.schema.json](../clear-signing-lib/canton-clear-signing.schema.json), in `@canton-network/core-clear-signing-lib`, checks its structure, and [that package's README](../clear-signing-lib/README.md#the-meta-schema) is the specification. This section is the map of the document: what the top-level keys are, and what each one holds. [examples/descriptors/ping.json](examples/descriptors/ping.json) is a complete example.
+A descriptor is one JSON object. [canton-clear-signing.schema.json](../clear-signing-lib/canton-clear-signing.schema.json), in `@canton-network/core-clear-signing-lib`, checks its structure, and [that package's README](../clear-signing-lib/README.md#the-meta-schema) is the specification. This section is the map of the document: what the top-level keys are, and what each one holds. [examples/descriptors/canton-internal/ping.json](examples/descriptors/canton-internal/ping.json) is a complete example.
 
 A descriptor must be I-JSON (RFC 7493): no duplicate member names on any level, well-formed Unicode, and numbers an IEEE 754 double represents, so integers are limited to 53 bits. A processor must reject a descriptor that is not, and `clearSign` does. No Unicode normalization is mandated: a processor must not normalize, or decode and re-encode, in a way that changes code points.
 
@@ -308,7 +308,7 @@ pnpm exec tsx core/clear-signing/examples/allocation.ts
 pnpm exec tsx core/clear-signing/examples/showcase.ts
 ```
 
-[examples/ping.ts](examples/ping.ts) is one `Ping` create, described with [ping.json](examples/descriptors/ping.json). The sentence it requires is `intent` in that file:
+[examples/ping.ts](examples/ping.ts) is one `Ping` create, described with [ping.json](examples/descriptors/canton-internal/ping.json). The sentence it requires is `intent` in that file:
 
 > Ping "04d887dd-15b8-4954-8b79-a853811ce7cf" from v1-01-alice::1220ee2624190834dddf28f194685acee8f00cbde9ee0d211dae277f4d799884f289 to v1-01-alice::1220ee2624190834dddf28f194685acee8f00cbde9ee0d211dae277f4d799884f289
 

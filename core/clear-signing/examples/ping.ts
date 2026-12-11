@@ -16,7 +16,10 @@ import { builtinPingCreate } from '../src/describers/canton-prepared-transaction
 import { clearSign } from '../src/index.ts'
 
 const here = dirname(fileURLToPath(import.meta.url))
-const ping = readFileSync(resolve(here, 'descriptors/ping.json'), 'utf8')
+const ping = readFileSync(
+    resolve(here, 'descriptors/canton-internal/ping.json'),
+    'utf8'
+)
 
 /** Base64 prepared transaction, as `/v2/interactive-submission/prepare` returns it. */
 export const preparedTransaction = builtinPingCreate

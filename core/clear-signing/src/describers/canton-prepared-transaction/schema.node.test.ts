@@ -7,7 +7,7 @@ import addFormats from 'ajv-formats'
 import Ajv2020 from 'ajv/dist/2020.js'
 import { describe, expect, it } from 'vitest'
 
-import ping from '../../../examples/descriptors/ping.json'
+import ping from '../../../examples/descriptors/canton-internal/ping.json'
 import {
     ED25519_PUBLIC_KEY_PATTERN,
     ED25519_SIGNATURE_PATTERN,
@@ -29,10 +29,13 @@ import {
 } from './path.ts'
 
 const valid = {
-    ...import.meta.glob('../../../examples/descriptors/*.json', {
-        eager: true,
-        import: 'default',
-    }),
+    ...import.meta.glob(
+        '../../../examples/descriptors/canton-internal/*.json',
+        {
+            eager: true,
+            import: 'default',
+        }
+    ),
     ...import.meta.glob('../../../examples/descriptors/splice/*.json', {
         eager: true,
         import: 'default',
