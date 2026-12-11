@@ -27,6 +27,7 @@ import type {
     Transaction,
     ClaimsFor,
 } from '@canton-network/core-signing-lib'
+import { toRawPublicKey } from '@canton-network/core-signing-scheme'
 import _ from 'lodash'
 import { z } from 'zod'
 
@@ -80,6 +81,10 @@ function toHex(base64String?: string): string | undefined {
     return base64String && Buffer.from(base64String, 'base64').toString('hex')
 }
 
+/** Fireblocks' hex form of a public key given raw or SPKI */
+const toFireblocksPublicKey = (publicKey: string): string =>
+    toHex(toRawPublicKey(publicKey))
+
 export default class FireblocksSigningDriver implements SigningDriverInterface<'sub'> {
     private fireblocks: FireblocksHandler
     private config: FireblocksConfig
@@ -103,7 +108,9 @@ export default class FireblocksSigningDriver implements SigningDriverInterface<'
                 try {
                     const hexKeyIdentifier = params.keyIdentifier.publicKey
                         ? {
-                              publicKey: toHex(params.keyIdentifier.publicKey),
+                              publicKey: toFireblocksPublicKey(
+                                  params.keyIdentifier.publicKey
+                              ),
                           }
                         : params.keyIdentifier
 
@@ -155,7 +162,9 @@ export default class FireblocksSigningDriver implements SigningDriverInterface<'
                         params.message,
                         'utf8'
                     ).toString('hex')
-                    const publicKey = toHex(params.keyIdentifier.publicKey)
+                    const publicKey = toFireblocksPublicKey(
+                        params.keyIdentifier.publicKey
+                    )
                     const tx = await this.fireblocks.signTransaction(
                         sub,
                         messageHex,
@@ -213,8 +222,18 @@ export default class FireblocksSigningDriver implements SigningDriverInterface<'
             ): Promise<GetTransactionsResult> => {
                 const transactions: Transaction[] = []
                 if (params.publicKeys || params.txIds) {
+                    let publicKeys: Set<string>
+                    try {
+                        publicKeys = new Set(
+                            params.publicKeys?.map(toFireblocksPublicKey)
+                        )
+                    } catch (error) {
+                        return {
+                            error: 'bad_arguments',
+                            error_description: (error as Error).message,
+                        }
+                    }
                     const txIds = new Set(params.txIds)
-                    const publicKeys = new Set(params.publicKeys)
                     for await (const tx of this.fireblocks.getTransactions(
                         sub
                     )) {

@@ -39,6 +39,7 @@
     "dependencies": {
         "@bitgo/sdk-lib-mpc": "catalog:",
         "@canton-network/core-signing-lib": "workspace:",
+        "@canton-network/core-signing-scheme": "workspace:",
         "zod": "catalog:"
     },
     "devDependencies": {

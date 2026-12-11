@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import type { Key, SigningStatus } from '@canton-network/core-signing-lib'
+import { toRawPublicKey } from '@canton-network/core-signing-scheme'
 
 // Topology payloads are base64(JSON array). Transaction payloads are raw proto binary.
 function detectPayloadType(txBase64: string): string {
@@ -170,7 +171,9 @@ export class BitGoHandler {
     }
 
     getWalletId(publicKey: string | undefined): string | undefined {
-        return publicKey ? this.keyMap.get(publicKey) : undefined
+        return publicKey
+            ? this.keyMap.get(toRawPublicKey(publicKey))
+            : undefined
     }
 
     private initHdTree() {
@@ -299,11 +302,11 @@ export class BitGoHandler {
         }
         let keysRefreshed = false
         for (const publicKey of params.publicKeys ?? []) {
-            let walletId = this.keyMap.get(publicKey)
+            let walletId = this.getWalletId(publicKey)
             if (walletId === undefined && !keysRefreshed) {
                 await this.getKeys()
                 keysRefreshed = true
-                walletId = this.keyMap.get(publicKey)
+                walletId = this.getWalletId(publicKey)
             }
             if (!walletId) continue
             let prevId: string | undefined

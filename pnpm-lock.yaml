@@ -1184,6 +1184,9 @@ importers:
       '@canton-network/core-signing-lib':
         specifier: 'workspace:'
         version: link:../signing-lib
+      '@canton-network/core-signing-scheme':
+        specifier: 'workspace:'
+        version: link:../signing-scheme
       zod:
         specifier: 'catalog:'
         version: 4.6.7
@@ -1209,6 +1212,9 @@ importers:
       '@canton-network/core-signing-lib':
         specifier: 'workspace:'
         version: link:../signing-lib
+      '@canton-network/core-signing-scheme':
+        specifier: 'workspace:'
+        version: link:../signing-scheme
     devDependencies:
       '@types/node':
         specifier: 'catalog:'
@@ -1231,6 +1237,9 @@ importers:
       '@canton-network/core-signing-lib':
         specifier: 'workspace:'
         version: link:../signing-lib
+      '@canton-network/core-signing-scheme':
+        specifier: 'workspace:'
+        version: link:../signing-scheme
       '@dfns/sdk':
         specifier: 'catalog:'
         version: 0.8.38
@@ -1271,6 +1280,9 @@ importers:
       '@canton-network/core-signing-lib':
         specifier: 'workspace:'
         version: link:../signing-lib
+      '@canton-network/core-signing-scheme':
+        specifier: 'workspace:'
+        version: link:../signing-scheme
       '@logtape/logtape':
         specifier: 'catalog:'
         version: 2.4.3
@@ -1296,6 +1308,9 @@ importers:
       '@canton-network/core-signing-lib':
         specifier: 'workspace:'
         version: link:../signing-lib
+      '@canton-network/core-signing-scheme':
+        specifier: 'workspace:'
+        version: link:../signing-scheme
       '@fireblocks/ts-sdk':
         specifier: 'catalog:'
         version: 37.1.0(debug@4.4.3(supports-color@10.2.2))(supports-color@10.2.2)

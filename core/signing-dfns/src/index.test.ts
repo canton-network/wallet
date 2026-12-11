@@ -8,6 +8,7 @@ import {
     type Key,
     type Error as RpcError,
 } from '@canton-network/core-signing-lib'
+import { toSpkiPublicKey } from '@canton-network/core-signing-scheme'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 import type { DfnsKey, DfnsSignature } from './dfns.ts'
@@ -15,7 +16,8 @@ import DfnsSigningDriver, { type DfnsCredentials } from './index.ts'
 
 const TEST_KEY_ID = 'key-test-1'
 const TEST_KEY_NAME = 'canton-key'
-const TEST_PUBLIC_KEY = 'dGVzdC1wdWJsaWMta2V5'
+const TEST_PUBLIC_KEY = 'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8='
+const UNKNOWN_PUBLIC_KEY = 'Hx4dHBsaGRgXFhUUExIREA8ODQwLCgkIBwYFBAMCAQA='
 const TEST_TX_HASH = 'dGVzdC10eC1oYXNo'
 const TEST_SIG_ID = 'sig-test-1'
 const TEST_SIGNATURE = 'dGVzdC1zaWduYXR1cmU='
@@ -178,13 +180,25 @@ describe('DfnsSigningDriver', () => {
         const result = await controller.signTransaction({
             tx: 'ignored',
             txHash: TEST_TX_HASH,
-            keyIdentifier: { publicKey: 'unknown' },
+            keyIdentifier: { publicKey: UNKNOWN_PUBLIC_KEY },
         })
 
         expect(isRpcError(result)).toBe(true)
         if (isRpcError(result)) {
             expect(result.error).toBe('key_not_found')
         }
+    })
+
+    test('signTransaction returns signing_error for a value that is not a public key', async () => {
+        const controller = createTestDriver().controller()
+        const result = await controller.signTransaction({
+            tx: 'ignored',
+            txHash: TEST_TX_HASH,
+            keyIdentifier: { publicKey: 'not-a-key' },
+        })
+
+        expect(result).toMatchObject({ error: 'signing_error' })
+        expect(dfnsHandlerMock.findKeyByPublicKey).not.toHaveBeenCalled()
     })
 
     test('signTransaction returns key_not_found when key identifier is empty', async () => {
@@ -273,7 +287,7 @@ describe('DfnsSigningDriver', () => {
         const controller = createTestDriver().controller()
         const result = await controller.signMessage({
             message: 'hello',
-            keyIdentifier: { publicKey: 'unknown' },
+            keyIdentifier: { publicKey: UNKNOWN_PUBLIC_KEY },
         })
 
         expect(isRpcError(result)).toBe(true)
@@ -456,9 +470,39 @@ describe('DfnsSigningDriver', () => {
         expect(dfnsHandlerMock.listSignatures).toHaveBeenCalledWith(TEST_KEY_ID)
     })
 
+    test('signTransaction and getTransactions accept a public key in SPKI form', async () => {
+        const controller = createTestDriver().controller()
+        const spkiPublicKey = toSpkiPublicKey(TEST_PUBLIC_KEY)
+
+        await controller.signTransaction({
+            tx: 'ignored',
+            txHash: TEST_TX_HASH,
+            keyIdentifier: { publicKey: spkiPublicKey },
+        })
+        expect(dfnsHandlerMock.findKeyByPublicKey).toHaveBeenCalledWith(
+            TEST_PUBLIC_KEY
+        )
+
+        const result = await controller.getTransactions({
+            publicKeys: [spkiPublicKey],
+        })
+        assertNotRpcError(result)
+        expect(result.transactions).toHaveLength(2)
+    })
+
+    test('getTransactions returns fetch_error for a value that is not a public key', async () => {
+        const controller = createTestDriver().controller()
+        const result = await controller.getTransactions({
+            publicKeys: ['not-a-key'],
+        })
+
+        expect(result).toMatchObject({ error: 'fetch_error' })
+        expect(dfnsHandlerMock.listSignatures).not.toHaveBeenCalled()
+    })
+
     test('getTransactions skips keys that do not match publicKeys filter', async () => {
         dfnsHandlerMock.iterateKeys.mockImplementation(async function* () {
-            yield { ...TEST_KEY, id: 'key-2', publicKey: 'other-pk' }
+            yield { ...TEST_KEY, id: 'key-2', publicKey: UNKNOWN_PUBLIC_KEY }
             yield TEST_KEY
         })
         const controller = createTestDriver().controller()

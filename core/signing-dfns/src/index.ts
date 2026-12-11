@@ -26,6 +26,7 @@ import type {
     SetConfigurationResult,
     Transaction,
 } from '@canton-network/core-signing-lib'
+import { toRawPublicKey } from '@canton-network/core-signing-scheme'
 import _ from 'lodash'
 import { z } from 'zod'
 
@@ -91,7 +92,9 @@ export default class DfnsSigningDriver implements SigningDriverInterface {
         if (keyIdentifier.id) return keyIdentifier.id
         if (!keyIdentifier.publicKey) return undefined
 
-        const key = await this.dfns.findKeyByPublicKey(keyIdentifier.publicKey)
+        const key = await this.dfns.findKeyByPublicKey(
+            toRawPublicKey(keyIdentifier.publicKey)
+        )
         return key?.id
     }
 
@@ -168,7 +171,9 @@ export default class DfnsSigningDriver implements SigningDriverInterface {
 
                 try {
                     const txIds = new Set(params.txIds || [])
-                    const publicKeys = new Set(params.publicKeys || [])
+                    const publicKeys = new Set(
+                        params.publicKeys?.map(toRawPublicKey)
+                    )
                     const transactions: Transaction[] = []
 
                     for await (const key of this.dfns.iterateKeys()) {

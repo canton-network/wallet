@@ -26,6 +26,7 @@ import {
     type SubscribeTransactionsResult,
     type Transaction,
 } from '@canton-network/core-signing-lib'
+import { toRawPublicKey } from '@canton-network/core-signing-scheme'
 import { getLogger } from '@logtape/logtape'
 
 import {
@@ -176,7 +177,14 @@ export default class DsrvSigningDriver implements SigningDriverInterface<'sub'> 
                     const result = await this.client.signTransaction({
                         tx: params.tx,
                         txHash: params.txHash,
-                        keyIdentifier: params.keyIdentifier,
+                        keyIdentifier: params.keyIdentifier.publicKey
+                            ? {
+                                  ...params.keyIdentifier,
+                                  publicKey: toRawPublicKey(
+                                      params.keyIdentifier.publicKey
+                                  ),
+                              }
+                            : params.keyIdentifier,
                         ...(params.internalTxId !== undefined && {
                             internalTxId: params.internalTxId,
                         }),
@@ -225,7 +233,7 @@ export default class DsrvSigningDriver implements SigningDriverInterface<'sub'> 
                     const result = await this.client.getTransactions({
                         ...(params.txIds && { txIds: params.txIds }),
                         ...(params.publicKeys && {
-                            publicKeys: params.publicKeys,
+                            publicKeys: params.publicKeys.map(toRawPublicKey),
                         }),
                     })
                     return isApiError(result)

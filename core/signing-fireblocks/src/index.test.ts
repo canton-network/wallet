@@ -8,6 +8,7 @@ import {
     type Key,
     type Error as RpcError,
 } from '@canton-network/core-signing-lib'
+import { toSpkiPublicKey } from '@canton-network/core-signing-scheme'
 import { PublicKeyInformationAlgorithmEnum } from '@fireblocks/ts-sdk'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -26,6 +27,11 @@ const TEST_FIREBLOCKS_DERIVATION_PATH = [42, CC_COIN_TYPE, 4, 0, 0]
 const TEST_FIREBLOCKS_VAULT_ID = TEST_FIREBLOCKS_DERIVATION_PATH.join('-')
 const TEST_FIREBLOCKS_PUBLIC_KEY =
     '02fefbcc9aebc8a479f211167a9f564df53aefd603a8662d9449a98c1ead2eba'
+/** The key as the Wallet Gateway passes it, base64 */
+const TEST_GATEWAY_PUBLIC_KEY = Buffer.from(
+    TEST_FIREBLOCKS_PUBLIC_KEY,
+    'hex'
+).toString('base64')
 
 const TEST_KEY: Key = {
     id: TEST_FIREBLOCKS_VAULT_ID,
@@ -174,19 +180,16 @@ describe('FireblocksSigningDriver', () => {
 
         const result = await controller.signMessage({
             message,
-            keyIdentifier: { publicKey: TEST_KEY.publicKey },
+            keyIdentifier: { publicKey: TEST_GATEWAY_PUBLIC_KEY },
             internalTxId: 'msg-1',
         })
 
         throwWhenRpcError(result)
-        const hexPublicKey = Buffer.from(TEST_KEY.publicKey, 'base64').toString(
-            'hex'
-        )
         expect(fireblocksHandlerMock.signTransaction).toHaveBeenLastCalledWith(
             TEST_AUTH_CONTEXT.userId,
             Buffer.from(message, 'utf8').toString('hex'),
-            { publicKey: hexPublicKey },
-            `Signing message with public key ${hexPublicKey}`,
+            { publicKey: TEST_FIREBLOCKS_PUBLIC_KEY },
+            `Signing message with public key ${TEST_FIREBLOCKS_PUBLIC_KEY}`,
             'msg-1'
         )
         expect(result).toEqual({
@@ -216,7 +219,7 @@ describe('FireblocksSigningDriver', () => {
         fireblocksHandlerMock.signTransaction.mockClear()
         const result = await controller.signMessage({
             message: '',
-            keyIdentifier: { publicKey: TEST_KEY.publicKey },
+            keyIdentifier: { publicKey: TEST_GATEWAY_PUBLIC_KEY },
         })
 
         expect(result).toEqual({
@@ -235,7 +238,7 @@ describe('FireblocksSigningDriver', () => {
 
         const result = await controller.signMessage({
             message: 'hello',
-            keyIdentifier: { publicKey: TEST_KEY.publicKey },
+            keyIdentifier: { publicKey: TEST_GATEWAY_PUBLIC_KEY },
         })
 
         expect(result).toEqual({
@@ -253,13 +256,27 @@ describe('FireblocksSigningDriver', () => {
         const result = await controller.signTransaction({
             tx: TEST_TRANSACTION,
             txHash: TEST_TRANSACTION_HASH,
-            keyIdentifier: { publicKey: TEST_KEY.publicKey },
+            keyIdentifier: { publicKey: TEST_GATEWAY_PUBLIC_KEY },
         })
 
         expect(result).toEqual({
             error: 'signing_error',
             error_description: 'sign failed',
         })
+    })
+
+    it('signTransaction returns signing_error for a value that is not a public key', async () => {
+        const { controller } = await setupTest()
+        fireblocksHandlerMock.signTransaction.mockClear()
+
+        const result = await controller.signTransaction({
+            tx: TEST_TRANSACTION,
+            txHash: TEST_TRANSACTION_HASH,
+            keyIdentifier: { publicKey: 'not-a-key' },
+        })
+
+        expect(result).toMatchObject({ error: 'signing_error' })
+        expect(fireblocksHandlerMock.signTransaction).not.toHaveBeenCalled()
     })
 
     it('getTransaction returns transaction_not_found when missing', async () => {
@@ -342,6 +359,14 @@ describe('FireblocksSigningDriver', () => {
         })
     })
 
+    it('getTransactions returns bad_arguments for a value that is not a public key', async () => {
+        const { controller } = await setupTest()
+        const result = await controller.getTransactions({
+            publicKeys: ['not-a-key'],
+        })
+        expect(result).toMatchObject({ error: 'bad_arguments' })
+    })
+
     it('getTransactions returns fetch_error when listing fails', async () => {
         const { controller } = await setupTest()
         fireblocksHandlerMock.getPublicKeys.mockImplementationOnce(() => {
@@ -360,31 +385,33 @@ describe('FireblocksSigningDriver', () => {
         const tx = await controller.signTransaction({
             tx: TEST_TRANSACTION,
             txHash: TEST_TRANSACTION_HASH,
-            keyIdentifier: { publicKey: TEST_KEY.publicKey },
+            keyIdentifier: { publicKey: TEST_GATEWAY_PUBLIC_KEY },
         })
         throwWhenRpcError(tx)
         expect(tx.status).toBe('pending')
         expect(tx.signature).toBeUndefined()
-        const hexPublicKey = Buffer.from(TEST_KEY.publicKey, 'base64').toString(
-            'hex'
-        )
         expect(fireblocksHandlerMock.signTransaction).toHaveBeenLastCalledWith(
             TEST_AUTH_CONTEXT.userId,
             Buffer.from(TEST_TRANSACTION_HASH, 'base64').toString('hex'),
-            { publicKey: hexPublicKey },
-            `Signing transaction with public key ${hexPublicKey}`,
+            { publicKey: TEST_FIREBLOCKS_PUBLIC_KEY },
+            `Signing transaction with public key ${TEST_FIREBLOCKS_PUBLIC_KEY}`,
             undefined
         )
 
-        const transactionsByKey = await controller.getTransactions({
-            publicKeys: [TEST_KEY.publicKey],
-        })
-        throwWhenRpcError(transactionsByKey)
-        expect(
-            transactionsByKey.transactions?.find(
-                (t: Transaction) => t.txId === tx.txId
-            )
-        ).toBeDefined()
+        for (const publicKey of [
+            TEST_GATEWAY_PUBLIC_KEY,
+            toSpkiPublicKey(TEST_GATEWAY_PUBLIC_KEY),
+        ]) {
+            const transactionsByKey = await controller.getTransactions({
+                publicKeys: [publicKey],
+            })
+            throwWhenRpcError(transactionsByKey)
+            expect(
+                transactionsByKey.transactions?.find(
+                    (t: Transaction) => t.txId === tx.txId
+                )
+            ).toBeDefined()
+        }
 
         const transactionsById = await controller.getTransactions({
             txIds: [tx.txId],
@@ -398,6 +425,25 @@ describe('FireblocksSigningDriver', () => {
 
         const foundTx = await controller.getTransaction({ txId: tx.txId })
         throwWhenRpcError(foundTx)
+    })
+
+    it('signs with a key identifier in SPKI form', async () => {
+        const { controller } = await setupTest()
+        const tx = await controller.signTransaction({
+            tx: TEST_TRANSACTION,
+            txHash: TEST_TRANSACTION_HASH,
+            keyIdentifier: {
+                publicKey: toSpkiPublicKey(TEST_GATEWAY_PUBLIC_KEY),
+            },
+        })
+        throwWhenRpcError(tx)
+        expect(fireblocksHandlerMock.signTransaction).toHaveBeenLastCalledWith(
+            TEST_AUTH_CONTEXT.userId,
+            Buffer.from(TEST_TRANSACTION_HASH, 'base64').toString('hex'),
+            { publicKey: TEST_FIREBLOCKS_PUBLIC_KEY },
+            `Signing transaction with public key ${TEST_FIREBLOCKS_PUBLIC_KEY}`,
+            undefined
+        )
     })
 
     it('stops early when filtering only by txIds and all are found', async () => {
