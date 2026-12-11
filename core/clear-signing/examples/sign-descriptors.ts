@@ -15,7 +15,7 @@ import { signWithReferenceKey } from '../src/testing/reference-key.ts'
 
 const root = dirname(fileURLToPath(import.meta.url))
 const directories = [
-    join(root, 'descriptors'),
+    join(root, 'descriptors', 'canton-internal'),
     join(root, 'descriptors', 'splice'),
 ]
 
