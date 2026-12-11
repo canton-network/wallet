@@ -408,8 +408,8 @@
     "signatures": [
         {
             "scheme": "ed25519",
-            "signature": "DcqD2Q92V72RWqNdJTmH19+nuYYZmrZ/sW+IVG5cWD6p1nZDZnL+iRnGqLcezq50p0dtn0ZOPZAqVxe4CccXDw==",
-            "publicKey": "RF9nfV7c/KhUJc5wcmkWt6awyV2x8Ij/ueGQb1t9ZhQ="
+            "signature": "euI4MqyO+5lqeo5J2Ay/6mCssCUFNpxcucZr2edVRsdr5zb1tlu/hkUbhduPp/HwBhQ12LgJiSGz4jsM+27xDQ==",
+            "publicKey": "V/A31yyGvlKLPcxUQJC6r7kAiFzO8WKeYGO8CYteR1M="
         }
     ]
 }

@@ -173,8 +173,8 @@
     "signatures": [
         {
             "scheme": "ed25519",
-            "signature": "AbGGjNB6eIyDl5BWsXgCeYcTP2laGHy+uEHDxK/fw5bzGgmAKYQhsSv+W2wXdxZSvl90PxAL/O48dLXZT6j2AA==",
-            "publicKey": "RF9nfV7c/KhUJc5wcmkWt6awyV2x8Ij/ueGQb1t9ZhQ="
+            "signature": "CrZFapDzxmmSUYEQE1VTqUk13F+Hn+QXHxxUeG1XZ6U/Ymkb7EesOT//6p23nkwpd8gXyIiJdbyuy//jJzSEDQ==",
+            "publicKey": "V/A31yyGvlKLPcxUQJC6r7kAiFzO8WKeYGO8CYteR1M="
         }
     ]
 }

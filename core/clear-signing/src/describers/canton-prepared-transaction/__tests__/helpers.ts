@@ -4,6 +4,7 @@
 import {
     SigningPayloadKind,
     type ClearSigningResult,
+    type ClearSignRequest,
     type DescribedField,
     type HashingSchemeVersion as SchemeName,
     type OperationDescription,
@@ -21,9 +22,17 @@ import {
 import { computePreparedTransactionHash } from '@canton-network/core-tx-hashing'
 
 import { toBase64 } from '../../../bytes.ts'
-import { clearSign } from '../../../clear-sign.ts'
-import { signWithReferenceKey } from '../../../testing/reference-key.ts'
+import { clearSign as clearSignWith } from '../../../clear-sign.ts'
+import { createTestSigner } from '../../../testing/test-signer.ts'
 import { type Descriptor, parseDescriptor, SCHEMA_ID } from '../descriptor.ts'
+
+/** The key the tests sign with. It exists for this run only, and the repository holds no key. */
+export const signer = await createTestSigner()
+export const signWithTestKey = signer.sign
+
+/** `clearSign` over a registry that trusts only `signer`. */
+export const clearSign = (request: ClearSignRequest) =>
+    clearSignWith(request, signer.registry)
 
 /** Package of the templates in the core-tx-hashing vectors copied to fixtures/. */
 export const VECTOR_PACKAGE =
@@ -124,7 +133,7 @@ export function payloadClaiming(
 
 /**
  * Describes a transaction after hashing it, as the approve page does.
- * Each descriptor is signed with the reference key, so the tests exercise wording rather than the
+ * Each descriptor is signed with the test key, so the tests exercise wording rather than the
  * trust check. A signature already on the descriptor is replaced.
  */
 export async function described(
@@ -144,7 +153,7 @@ async function attest(json: unknown): Promise<unknown> {
     }
     const copy = { ...(json as Record<string, unknown>) }
     delete copy.signatures
-    return signWithReferenceKey(copy)
+    return signWithTestKey(copy)
 }
 
 /** True when every operation is `described` and no field has an `error`. */

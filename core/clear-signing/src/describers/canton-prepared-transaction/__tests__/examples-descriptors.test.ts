@@ -10,7 +10,7 @@ import {
     verifySignatures,
     type Descriptor,
 } from '../../../index.ts'
-import { REFERENCE_SIGNER, TRUSTED_KEYS } from '../../../trusted-keys.ts'
+import { TRUSTED_KEYS } from '../../../trusted-keys.ts'
 import { builtinPingCreate } from './fixtures/ping.ts'
 import allocateOnLocalNet from './fixtures/token-standard/amulet-v2-allocation-factory-allocate.json'
 import { payloadOf, intentText, isComplete, shown } from './helpers.ts'
@@ -54,7 +54,7 @@ const pingPackageId =
     'de2cc2f90eb523414ff54e899951dadd8789a4c07e0f71f6d6c9eaf57d412a54'
 
 describe('example descriptors', () => {
-    it('is signed by the reference key', async () => {
+    it('is signed by the examples key', async () => {
         for (const [name, text] of Object.entries(descriptorFiles)) {
             const verified = await verifySignatures(
                 parseJsonStrict(text),
@@ -62,7 +62,7 @@ describe('example descriptors', () => {
             )
             expect(verified, name).toEqual({
                 ok: true,
-                signers: [REFERENCE_SIGNER],
+                signers: ['examples'],
             })
         }
     })

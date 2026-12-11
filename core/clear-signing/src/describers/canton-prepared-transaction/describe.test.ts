@@ -10,9 +10,7 @@ import {
 import { describe, expect, it } from 'vitest'
 
 import pingJson from '../../../examples/descriptors/canton-internal/ping.json'
-import { clearSign } from '../../clear-sign.ts'
 import { signDescriptor } from '../../signature.ts'
-import { signWithReferenceKey } from '../../testing/reference-key.ts'
 import {
     adminWorkflowsPingCreate,
     builtinPingCreate,
@@ -25,6 +23,7 @@ import maps from './__tests__/fixtures/v2-maps.json'
 import variantEnum from './__tests__/fixtures/v2-variant-enum.json'
 import {
     choiceOf,
+    clearSign,
     described,
     encode,
     intentText,
@@ -33,6 +32,7 @@ import {
     isComplete,
     rootNodeType,
     shown,
+    signWithTestKey,
     OTHER,
     OWNER,
     VECTOR_PACKAGE,
@@ -46,7 +46,10 @@ import {
     type Descriptor,
 } from './descriptor.ts'
 import { decode } from './roots.ts'
-const ping = parseDescriptor(pingJson)
+// The example's signature is from the key of the examples, which these tests do not trust. They
+// sign with their own key.
+const { signatures: _exampleSignatures, ...unsignedPing } = pingJson
+const ping = parseDescriptor(unsignedPing)
 // The opening of a descriptor bound to the Ping template, for descriptor texts written by hand.
 const SCHEMA = JSON.stringify(SCHEMA_ID)
 const CONTEXT = JSON.stringify(ping.context)
@@ -957,7 +960,7 @@ describe('clearSign', () => {
 
     it('escapes a bidirectional character in an unverified reason', async () => {
         const rlo = String.fromCodePoint(0x202e)
-        const signed = await signWithReferenceKey(ping)
+        const signed = await signWithTestKey(ping)
         const signatures = signed.signatures
         if (!Array.isArray(signatures) || signatures.length === 0) {
             throw new Error('signed descriptor has no signatures')
@@ -1002,10 +1005,7 @@ describe('clearSign', () => {
         const other = `{"$schema":${SCHEMA},"context":${elsewhere},"context":${elsewhere}}`
         const result = await clearSign({
             payload: await payloadOf(builtinPingCreate),
-            descriptors: [
-                other,
-                JSON.stringify(await signWithReferenceKey(ping)),
-            ],
+            descriptors: [other, JSON.stringify(await signWithTestKey(ping))],
         })
         expect(isComplete(result)).toBe(true)
     })
@@ -1043,7 +1043,7 @@ describe('clearSign', () => {
             payload: await payloadOf(builtinPingCreate),
             descriptors: [
                 JSON.stringify(other),
-                JSON.stringify(await signWithReferenceKey(ping)),
+                JSON.stringify(await signWithTestKey(ping)),
             ],
         })
         expect(isComplete(result)).toBe(true)
@@ -1407,7 +1407,7 @@ describe('the $schema of a descriptor', () => {
             payload: await payloadOf(builtinPingCreate),
             descriptors: [
                 'not json',
-                JSON.stringify(await signWithReferenceKey(ping)),
+                JSON.stringify(await signWithTestKey(ping)),
             ],
         })
         expect(isComplete(result)).toBe(true)

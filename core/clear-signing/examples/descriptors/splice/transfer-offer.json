@@ -269,8 +269,8 @@
     "signatures": [
         {
             "scheme": "ed25519",
-            "signature": "tNILqeeHEbISmkgyWnZFpsZCiW4rfmyNJlVXkyjE2DJagJnd4UCqW5wzaj33mW0DXrGkr9YelrCx19U3Ezd6AA==",
-            "publicKey": "RF9nfV7c/KhUJc5wcmkWt6awyV2x8Ij/ueGQb1t9ZhQ="
+            "signature": "5+b92g6gfMa3CuF5WR9g9EY016HP4XSm+xnjxa4oiCUOzakoN/oX2hDch9sRWgR8V5xSRntcDgiuj3lGXswaAw==",
+            "publicKey": "V/A31yyGvlKLPcxUQJC6r7kAiFzO8WKeYGO8CYteR1M="
         }
     ]
 }

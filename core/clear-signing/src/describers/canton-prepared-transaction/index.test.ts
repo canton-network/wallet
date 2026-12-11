@@ -5,7 +5,7 @@ import { SigningPayloadKind } from '@canton-network/core-clear-signing-lib'
 import { describe, expect, it } from 'vitest'
 
 import ping from '../../../examples/descriptors/canton-internal/ping.json'
-import { signWithReferenceKey } from '../../testing/reference-key.ts'
+import { signWithTestKey } from './__tests__/helpers.ts'
 import { cantonPreparedTransactionDescriber as describer } from './index.ts'
 
 const bindingKey =
@@ -21,7 +21,7 @@ describe('the Canton prepared-transaction describer', () => {
     })
 
     it('accepts a valid descriptor whose signatures verify', async () => {
-        const text = JSON.stringify(await signWithReferenceKey(unsigned))
+        const text = JSON.stringify(await signWithTestKey(unsigned))
         await expect(describer.checkDescriptor(text)).resolves.toEqual({
             ok: true,
             binding: {
@@ -42,7 +42,7 @@ describe('the Canton prepared-transaction describer', () => {
     })
 
     it('rejects a descriptor the schema does not accept, and says so', async () => {
-        const invalid = await signWithReferenceKey({
+        const invalid = await signWithTestKey({
             ...unsigned,
             display: 'not a display',
         })
@@ -56,7 +56,7 @@ describe('the Canton prepared-transaction describer', () => {
     })
 
     it('rejects a descriptor whose signature does not verify', async () => {
-        const signed = await signWithReferenceKey(unsigned)
+        const signed = await signWithTestKey(unsigned)
         const tampered = {
             ...signed,
             metadata: { ...(signed.metadata as object), name: 'Another name' },

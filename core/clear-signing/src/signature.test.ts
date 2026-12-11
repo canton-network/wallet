@@ -3,6 +3,7 @@
 
 import { describe, expect, it } from 'vitest'
 
+import ping from '../examples/descriptors/canton-internal/ping.json'
 import { fromBase64, toBase64 } from './bytes.ts'
 import { canonicalize } from './canonical-json.ts'
 import {
@@ -10,10 +11,11 @@ import {
     signDescriptor,
     signingMessage,
     verifySignatures,
+    SIGNATURE_SCHEME,
     type DescriptorSignature,
+    type TrustedKey,
 } from './signature.ts'
-import { REFERENCE_PRIVATE_KEY } from './testing/reference-key.ts'
-import { REFERENCE_SIGNER, TRUSTED_KEYS } from './trusted-keys.ts'
+import { TRUSTED_KEYS } from './trusted-keys.ts'
 
 const descriptor = {
     $schema:
@@ -28,7 +30,7 @@ const descriptor = {
     display: { formats: { create: { intent: 'Create it' } } },
 }
 
-async function otherKey(): Promise<JsonWebKey> {
+async function newKey(): Promise<JsonWebKey> {
     const pair = await crypto.subtle.generateKey({ name: 'Ed25519' }, true, [
         'sign',
         'verify',
@@ -36,35 +38,44 @@ async function otherKey(): Promise<JsonWebKey> {
     return crypto.subtle.exportKey('jwk', pair.privateKey)
 }
 
+// A key made for this run. The repository holds no key that can sign a descriptor.
+const signerKey = await newKey()
+const trusted: TrustedKey[] = [
+    {
+        name: 'test',
+        scheme: SIGNATURE_SCHEME,
+        publicKey: ed25519PublicKey(signerKey),
+    },
+]
+
 function signaturesOf(json: Record<string, unknown>): DescriptorSignature[] {
     return json.signatures as DescriptorSignature[]
 }
 
 describe('descriptor signatures', () => {
-    it('trusts the reference public key in the shipped config', () => {
-        expect(TRUSTED_KEYS).toContainEqual({
-            name: REFERENCE_SIGNER,
-            scheme: 'ed25519',
-            publicKey: ed25519PublicKey(REFERENCE_PRIVATE_KEY),
+    it('trusts the key that signed the examples in the shipped config', async () => {
+        await expect(verifySignatures(ping, TRUSTED_KEYS)).resolves.toEqual({
+            ok: true,
+            signers: ['examples'],
         })
     })
 
-    it('verifies a signature from the reference key', async () => {
-        const signed = await signDescriptor(descriptor, REFERENCE_PRIVATE_KEY)
-        await expect(verifySignatures(signed, TRUSTED_KEYS)).resolves.toEqual({
+    it('verifies a signature from a trusted key', async () => {
+        const signed = await signDescriptor(descriptor, signerKey)
+        await expect(verifySignatures(signed, trusted)).resolves.toEqual({
             ok: true,
-            signers: [REFERENCE_SIGNER],
+            signers: ['test'],
         })
     })
 
     it('covers the canonical descriptor, including $comment, and not the signatures', async () => {
-        const signed = await signDescriptor(descriptor, REFERENCE_PRIVATE_KEY)
+        const signed = await signDescriptor(descriptor, signerKey)
         const commented = { ...descriptor, $comment: 'a different note' }
         const resigned = {
             ...commented,
             signatures: signaturesOf(signed),
         }
-        const verified = await verifySignatures(resigned, TRUSTED_KEYS)
+        const verified = await verifySignatures(resigned, trusted)
         expect(verified.ok).toBe(false)
 
         const withSignature = signingMessage(signed)
@@ -87,7 +98,7 @@ describe('descriptor signatures', () => {
     })
 
     it('rejects a tampered signature', async () => {
-        const signed = await signDescriptor(descriptor, REFERENCE_PRIVATE_KEY)
+        const signed = await signDescriptor(descriptor, signerKey)
         const [entry] = signaturesOf(signed)
         if (!entry) throw new Error('expected a signature')
         const bytes = Uint8Array.from(atob(entry.signature), (c) =>
@@ -98,7 +109,7 @@ describe('descriptor signatures', () => {
             ...signed,
             signatures: [{ ...entry, signature: toBase64(bytes) }],
         }
-        const verified = await verifySignatures(tampered, TRUSTED_KEYS)
+        const verified = await verifySignatures(tampered, trusted)
         expect(verified).toEqual({
             ok: false,
             problems: ['signatures[0]: signature does not verify'],
@@ -106,7 +117,7 @@ describe('descriptor signatures', () => {
     })
 
     it('rejects a signature whose S is not reduced (S + L)', async () => {
-        const signed = await signDescriptor(descriptor, REFERENCE_PRIVATE_KEY)
+        const signed = await signDescriptor(descriptor, signerKey)
         const [entry] = signaturesOf(signed)
         if (!entry) throw new Error('expected a signature')
         // The signature is R || S, S little-endian. S + L verifies under the same equation, so a
@@ -125,7 +136,7 @@ describe('descriptor signatures', () => {
                 ...signed,
                 signatures: [{ ...entry, signature: toBase64(bytes) }],
             },
-            TRUSTED_KEYS
+            trusted
         )
         expect(verified).toEqual({
             ok: false,
@@ -134,7 +145,7 @@ describe('descriptor signatures', () => {
     })
 
     it('rejects a signature or public key that is not canonical base64', async () => {
-        const signed = await signDescriptor(descriptor, REFERENCE_PRIVATE_KEY)
+        const signed = await signDescriptor(descriptor, signerKey)
         const [entry] = signaturesOf(signed)
         if (!entry) throw new Error('expected a signature')
         // The next character sets a padding bit: the same bytes to a lenient decoder, a second
@@ -149,7 +160,7 @@ describe('descriptor signatures', () => {
         ]) {
             const verified = await verifySignatures(
                 { ...signed, signatures: [changed] },
-                TRUSTED_KEYS
+                trusted
             )
             expect(verified).toEqual({
                 ok: false,
@@ -159,8 +170,8 @@ describe('descriptor signatures', () => {
     })
 
     it('rejects a key that is not trusted, and accepts it when no list is given', async () => {
-        const signed = await signDescriptor(descriptor, await otherKey())
-        const untrusted = await verifySignatures(signed, TRUSTED_KEYS)
+        const signed = await signDescriptor(descriptor, await newKey())
+        const untrusted = await verifySignatures(signed, trusted)
         expect(untrusted).toEqual({
             ok: false,
             problems: ['signatures[0]: public key is not trusted'],
@@ -175,9 +186,9 @@ describe('descriptor signatures', () => {
     })
 
     it('requires every signature to verify and every key to be trusted', async () => {
-        const signed = await signDescriptor(descriptor, REFERENCE_PRIVATE_KEY)
-        const foreign = await signDescriptor(signed, await otherKey())
-        const verified = await verifySignatures(foreign, TRUSTED_KEYS)
+        const signed = await signDescriptor(descriptor, signerKey)
+        const foreign = await signDescriptor(signed, await newKey())
+        const verified = await verifySignatures(foreign, trusted)
         expect(verified.ok).toBe(false)
         if (!verified.ok) {
             expect(verified.problems).toEqual([
@@ -195,7 +206,7 @@ describe('descriptor signatures', () => {
                 },
             ],
         }
-        const both = await verifySignatures(broken, TRUSTED_KEYS)
+        const both = await verifySignatures(broken, trusted)
         expect(both).toEqual({
             ok: false,
             problems: ['signatures[1]: signature does not verify'],
@@ -203,41 +214,37 @@ describe('descriptor signatures', () => {
     })
 
     it('accepts the same signatures in either order', async () => {
-        const first = await signDescriptor(descriptor, REFERENCE_PRIVATE_KEY)
-        const second = await signDescriptor(first, REFERENCE_PRIVATE_KEY)
+        const first = await signDescriptor(descriptor, signerKey)
+        const second = await signDescriptor(first, signerKey)
         const entries = signaturesOf(second)
         const swapped = { ...second, signatures: entries.toReversed() }
-        await expect(verifySignatures(swapped, TRUSTED_KEYS)).resolves.toEqual({
+        await expect(verifySignatures(swapped, trusted)).resolves.toEqual({
             ok: true,
-            signers: [REFERENCE_SIGNER, REFERENCE_SIGNER],
+            signers: ['test', 'test'],
         })
     })
 
     it('rejects a signature that sets hashAlgorithm', async () => {
-        const signed = await signDescriptor(descriptor, REFERENCE_PRIVATE_KEY)
+        const signed = await signDescriptor(descriptor, signerKey)
         const withHash = {
             ...signed,
             signatures: [
                 { ...signaturesOf(signed)[0], hashAlgorithm: 'sha-256' },
             ],
         }
-        await expect(verifySignatures(withHash, TRUSTED_KEYS)).resolves.toEqual(
-            {
-                ok: false,
-                problems: ['signatures[0]: hashAlgorithm is not supported'],
-            }
-        )
+        await expect(verifySignatures(withHash, trusted)).resolves.toEqual({
+            ok: false,
+            problems: ['signatures[0]: hashAlgorithm is not supported'],
+        })
     })
 
     it('rejects a descriptor with no signature', async () => {
-        await expect(
-            verifySignatures(descriptor, TRUSTED_KEYS)
-        ).resolves.toEqual({
+        await expect(verifySignatures(descriptor, trusted)).resolves.toEqual({
             ok: false,
             problems: ['descriptor has no signatures'],
         })
         await expect(
-            verifySignatures({ ...descriptor, signatures: [] }, TRUSTED_KEYS)
+            verifySignatures({ ...descriptor, signatures: [] }, trusted)
         ).resolves.toEqual({
             ok: false,
             problems: ['descriptor has no signatures'],
@@ -257,7 +264,7 @@ describe('descriptor signatures', () => {
                     },
                 ],
             },
-            TRUSTED_KEYS
+            trusted
         )
         expect(verified.ok).toBe(false)
         if (!verified.ok) {

@@ -57,8 +57,8 @@
     "signatures": [
         {
             "scheme": "ed25519",
-            "signature": "3BwX9AvUA+seKKVOEeTWXT6fC721Y0d5kBIlnveKse51CvDg8vTSza5gl/qlktwaOljNxyEiG6RiwKfkvINNCw==",
-            "publicKey": "RF9nfV7c/KhUJc5wcmkWt6awyV2x8Ij/ueGQb1t9ZhQ="
+            "signature": "5PWurQRn+ZP/jfBooGK+NTlrTIjhFcZNJq9TchSoP43TjkPAPnMmi+IVJnNBm9fkH6/UhHX42U8VrifCFDeyBA==",
+            "publicKey": "V/A31yyGvlKLPcxUQJC6r7kAiFzO8WKeYGO8CYteR1M="
         }
     ]
 }

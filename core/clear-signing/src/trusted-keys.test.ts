@@ -3,16 +3,11 @@
 
 import { describe, expect, it } from 'vitest'
 
-import { ed25519PublicKey } from './signature.ts'
-import { REFERENCE_PRIVATE_KEY } from './testing/reference-key.ts'
 import config from './trusted-keys.json'
 import {
     loadTrustedKeys,
-    REFERENCE_PUBLIC_KEY,
     TRUSTED_KEYS,
     TrustedKeysError,
-    TRUSTS_REFERENCE_KEY,
-    trustsReferenceKey,
 } from './trusted-keys.ts'
 
 const OTHER_KEY = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='
@@ -28,29 +23,8 @@ describe('trusted keys', () => {
         expect(TRUSTED_KEYS).toEqual(config.trustedKeys)
     })
 
-    it('fixes the reference public key to the published private key', () => {
-        expect(REFERENCE_PUBLIC_KEY).toBe(
-            ed25519PublicKey(REFERENCE_PRIVATE_KEY)
-        )
-    })
-
-    it('reports that the shipped config trusts the reference key', () => {
-        expect(TRUSTS_REFERENCE_KEY).toBe(true)
-    })
-
-    it('finds the reference key by its bytes, under any name', () => {
-        expect(
-            trustsReferenceKey(
-                loadTrustedKeys({
-                    trustedKeys: [key('renamed', REFERENCE_PUBLIC_KEY)],
-                })
-            )
-        ).toBe(true)
-        expect(
-            trustsReferenceKey(
-                loadTrustedKeys({ trustedKeys: [key('other', OTHER_KEY)] })
-            )
-        ).toBe(false)
+    it('trusts the key that signed the examples, and no other', () => {
+        expect(TRUSTED_KEYS.map((k) => k.name)).toEqual(['examples'])
     })
 
     it('freezes the keys', () => {
@@ -92,19 +66,13 @@ describe('trusted keys', () => {
         [
             'a repeated name',
             {
-                trustedKeys: [
-                    key('a', OTHER_KEY),
-                    key('a', REFERENCE_PUBLIC_KEY),
-                ],
+                trustedKeys: [key('a', OTHER_KEY), key('a', OTHER_KEY)],
             },
         ],
         [
             'a repeated key',
             {
-                trustedKeys: [
-                    key('a', REFERENCE_PUBLIC_KEY),
-                    key('b', REFERENCE_PUBLIC_KEY),
-                ],
+                trustedKeys: [key('a', OTHER_KEY), key('b', OTHER_KEY)],
             },
         ],
     ])('rejects a config with %s', (_name, json) => {

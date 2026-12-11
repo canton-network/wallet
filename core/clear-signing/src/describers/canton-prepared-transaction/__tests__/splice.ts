@@ -5,12 +5,12 @@
 // describe them with. Each fixture is a prepared transaction from a local Canton.
 
 import allocationMultileg from '../../../../examples/transactions/allocation-multileg.json'
-import { signWithReferenceKey } from '../../../testing/reference-key.ts'
 import {
     parseDescriptor,
     parseDescriptorText,
     type Descriptor,
 } from '../descriptor.ts'
+import { signWithTestKey } from './helpers.ts'
 
 interface Fixture {
     id: string
@@ -65,7 +65,7 @@ export async function rebind(
         },
     }
     delete copy.signatures
-    return parseDescriptor(await signWithReferenceKey(copy))
+    return parseDescriptor(await signWithTestKey(copy))
 }
 
 // The parties the fixtures were prepared with.

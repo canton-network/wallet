@@ -98,8 +98,8 @@
     "signatures": [
         {
             "scheme": "ed25519",
-            "signature": "g5a6hyWGeFpizJtId36M4y+SHouIp5efBA3NSwlgNkjYw93aOTVlk2KGCGt11tzYbXx87weSnMXWmxC1WEOCBA==",
-            "publicKey": "RF9nfV7c/KhUJc5wcmkWt6awyV2x8Ij/ueGQb1t9ZhQ="
+            "signature": "1wSUnCFifMHIMyIU3gxDmbpofpvj5nmc55OAim4LlRdfwqPPxY1qq6lNDd6ksNa8LTtymSx3YJ5bTlf6F/OrBw==",
+            "publicKey": "V/A31yyGvlKLPcxUQJC6r7kAiFzO8WKeYGO8CYteR1M="
         }
     ]
 }

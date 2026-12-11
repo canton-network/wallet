@@ -320,8 +320,8 @@
     "signatures": [
         {
             "scheme": "ed25519",
-            "signature": "tPmMzLqOVSHNux3ehjxzl+orUxbFUgIWC2qqxnRIpUOF+nm0q//Q6q+9ddKXK57U4jEY6lQZo7UtzjiVt5afCQ==",
-            "publicKey": "RF9nfV7c/KhUJc5wcmkWt6awyV2x8Ij/ueGQb1t9ZhQ="
+            "signature": "Y8Q/LGgJlJx6hAwbWjmbBdR6NFA41p5+waDOkxVRGSo3Vc3MRayyRgMJrtzxx3FfDkGpuRuQIPwBRJWN4FDYDw==",
+            "publicKey": "V/A31yyGvlKLPcxUQJC6r7kAiFzO8WKeYGO8CYteR1M="
         }
     ]
 }

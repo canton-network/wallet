@@ -171,8 +171,8 @@
     "signatures": [
         {
             "scheme": "ed25519",
-            "signature": "DsoHUScESyQ56KxRsI8WRNzIGiGkkpSzNHZPjYGXqNNiylqu9NzZK3s0eSWQ7431GGlYMa98Gx9cfmsrg+iJAw==",
-            "publicKey": "RF9nfV7c/KhUJc5wcmkWt6awyV2x8Ij/ueGQb1t9ZhQ="
+            "signature": "pvYWvlAEUooMlOBaqEs1tZx3KlFMGNffQ52TL/BjaHT2haTVRoyYBRXta1KiDlSOrCKhzur75eeWtlvsYswXDg==",
+            "publicKey": "V/A31yyGvlKLPcxUQJC6r7kAiFzO8WKeYGO8CYteR1M="
         }
     ]
 }

@@ -31,7 +31,7 @@ it from there.
 | [splice-contracts.test.ts](splice-contracts.test.ts)                                                                         | Splice templates with awkward shapes, and the exact sentence of every captured Splice transaction                                                  |
 | [token-standard.test.ts](token-standard.test.ts)                                                                             | the Amulet and Utility descriptors on every root a token holder submits, V1 and V2                                                                 |
 | [examples.node.test.ts](examples.node.test.ts)                                                                               | the example scripts, run as functions. Node only                                                                                                   |
-| [\_\_tests\_\_/examples-descriptors.test.ts](__tests__/examples-descriptors.test.ts)                                         | the example descriptors are signed by the reference key and describe their transactions                                                            |
+| [\_\_tests\_\_/examples-descriptors.test.ts](__tests__/examples-descriptors.test.ts)                                         | the example descriptors are signed by the `examples` key and describe their transactions                                                           |
 
 Tests named `*.node.test.ts` run in Node only. The others run in Node and in the browser.
 
@@ -39,7 +39,7 @@ Tests named `*.node.test.ts` run in Node only. The others run in Node and in the
 
 Test support, not tests.
 
-- [helpers.ts](__tests__/helpers.ts) builds payloads, runs `clearSign` and reads results.
+- [helpers.ts](__tests__/helpers.ts) builds payloads, runs `clearSign` and reads results. It makes the key the tests sign with, which exists for the run only, and a `clearSign` that trusts it.
 - [splice.ts](__tests__/splice.ts) loads the Splice fixtures and descriptors for the Splice tests.
 - [fixtures/ping.ts](__tests__/fixtures/ping.ts): Ping creates. The builtin one comes from the examples.
 
