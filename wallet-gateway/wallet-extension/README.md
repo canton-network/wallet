@@ -92,8 +92,8 @@ Saving asks for host access to the ledger API URL, or to the config URL of an OA
 
 | Network              | Ledger API              | Authentication                                     |
 | -------------------- | ----------------------- | -------------------------------------------------- |
-| `canton:local-oauth` | `http://127.0.0.1:5003` | Mock OAuth at `http://127.0.0.1:8889`              |
 | `canton:localnet`    | `http://localhost:2975` | `self_signed` with the development secret `unsafe` |
+| `canton:local-oauth` | `http://127.0.0.1:5003` | Mock OAuth at `http://127.0.0.1:8889`              |
 
 LocalNet has a default token registry at `http://scan.localhost:4000`. It is also the only network with [default Amulet settings](src/background/store/amulet.ts). The validator URL is `http://localhost:2000/api/validator`, and the scan URL is `http://scan.localhost:4000/api/scan`. The extension has no form for changing Amulet settings.
 

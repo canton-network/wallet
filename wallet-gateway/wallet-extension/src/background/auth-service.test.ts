@@ -93,7 +93,9 @@ describe('createAuthService', () => {
         const auth = service()
         await auth.connect(networkId)
 
-        const network = defaultConfig().networks[0]!
+        const network = defaultConfig().networks.find(
+            (n) => n.id === networkId
+        )!
         expect(network.auth.method).toBe('authorization_code')
         expect(signIn).toHaveBeenCalledWith({
             configUrl: 'http://127.0.0.1:8889/.well-known/openid-configuration',
@@ -150,7 +152,7 @@ describe('createAuthService', () => {
 
     it('rejects networks without the authorization code flow', async () => {
         const config = defaultConfig()
-        const network = config.networks[0]!
+        const network = config.networks.find((n) => n.id === networkId)!
         network.auth = network.adminAuth!
         const auth = service(config)
 

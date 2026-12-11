@@ -170,8 +170,8 @@ describe('createWalletStore', () => {
         const store = await createWalletStore(await createdVault()).get()
 
         expect((await store.listNetworks()).map(({ id }) => id)).toEqual([
-            NETWORK_ID,
             'canton:localnet',
+            NETWORK_ID,
         ])
         expect((await store.listIdps()).map(({ id }) => id)).toEqual([
             'idp-mock-oauth',
@@ -208,8 +208,8 @@ describe('createWalletStore', () => {
 
         expect(await reread.getIdp(idp.id)).toEqual(idp)
         expect((await reread.listNetworks()).map(({ id }) => id)).toEqual([
-            NETWORK_ID,
             'canton:localnet',
+            NETWORK_ID,
             'canton:new',
         ])
     })
