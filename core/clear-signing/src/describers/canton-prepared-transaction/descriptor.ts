@@ -3,6 +3,11 @@
 
 import { z } from 'zod'
 
+import {
+    ED25519_PUBLIC_KEY_PATTERN,
+    ED25519_SIGNATURE_PATTERN,
+} from '../../signature.ts'
+import { parseJsonStrict, StrictJsonError } from '../../strict-json.ts'
 import { ENUM_REF_PREFIX } from './format.ts'
 import { parseIntent } from './intent.ts'
 import {
@@ -13,11 +18,6 @@ import {
     SHARED_CONTAINER_FIELDS,
     type Path,
 } from './path.ts'
-import {
-    ED25519_PUBLIC_KEY_PATTERN,
-    ED25519_SIGNATURE_PATTERN,
-} from './signature.ts'
-import { parseJsonStrict, StrictJsonError } from './strict-json.ts'
 
 // The patterns are those of the meta-schema in core-clear-signing-lib. The conformance test runs
 // the schema and this parser on the same examples.

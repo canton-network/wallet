@@ -10,6 +10,7 @@ import { HashingSchemeVersion } from '@canton-network/core-ledger-proto'
 import { computePreparedTransactionHash } from '@canton-network/core-tx-hashing'
 import { describe, expect, it } from 'vitest'
 
+import { toBase64 } from '../../bytes.ts'
 import v1Allocate from './__tests__/fixtures/token-standard/amulet-v1-allocation-factory-allocate.json'
 import {
     described,
@@ -26,7 +27,6 @@ import {
     capturedIds,
     spliceDescriptors,
 } from './__tests__/splice.ts'
-import { toBase64 } from './bytes.ts'
 
 async function describeOne(
     preparedTransaction: string

@@ -36,7 +36,7 @@ const captures = Object.values(captureFiles)
 
 // The token descriptors: examples/descriptors/splice/amulet-*.json and utility-*.json.
 const tokenDescriptorFiles = import.meta.glob(
-    '../examples/descriptors/splice/{amulet,utility}-*.json',
+    '../../../examples/descriptors/splice/{amulet,utility}-*.json',
     { eager: true, import: 'default', query: '?raw' }
 ) as Record<string, string>
 const tokenDescriptors = Object.values(tokenDescriptorFiles).map((text) =>
