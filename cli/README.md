@@ -160,6 +160,7 @@ that default-exports a `defineCommand()` definition.
     ```ts
     import { merge, message, object, option, string } from '@optique/core'
     import { defineCommand } from '@optique/discover'
+
     import { logger, loggingParser } from '../../../logger'
 
     export default defineCommand({

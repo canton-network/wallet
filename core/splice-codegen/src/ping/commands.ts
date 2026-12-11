@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import type { PartyId } from '@canton-network/core-types'
-import { generateCommand } from '../common'
-import { packageId } from './dar'
+
+import { generateCommand } from '../common.ts'
+import { packageId } from './dar.ts'
 
 const commands = {
     create: {

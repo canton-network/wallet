@@ -4,12 +4,14 @@
 import { mkdtemp, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+
 import { object } from '@optique/core'
 import { captureProgramRun } from '@optique/testing/discover'
 import { parseArgs } from '@optique/testing/parser'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import commands from '.'
-import { dappDirectory, dappTemplate } from './parser'
+
+import commands from './index.ts'
+import { dappDirectory, dappTemplate } from './parser.ts'
 
 let cwd: string
 

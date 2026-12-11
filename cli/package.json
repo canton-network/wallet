@@ -6,11 +6,26 @@
         "cli",
         "wallet"
     ],
-    "author": "Mateusz Piątkowski <mateusz.piatkowski@digitalasset.com>",
+    "homepage": "https://github.com/canton-network/wallet/tree/main/cli#readme",
+    "bugs": {
+        "url": "https://github.com/canton-network/wallet/issues"
+    },
     "license": "Apache-2.0",
-    "sideEffects": false,
+    "author": "Mateusz Piątkowski <mateusz.piatkowski@digitalasset.com>",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/canton-network/wallet.git",
+        "directory": "cli"
+    },
     "bin": {
         "wallet": "./dist/wallet"
+    },
+    "files": [
+        "dist/**"
+    ],
+    "sideEffects": false,
+    "publishConfig": {
+        "access": "public"
     },
     "scripts": {
         "build": "tsdown --onSuccess \"tsc -p tsconfig.lib.json\"",
@@ -20,13 +35,13 @@
     },
     "dependencies": {
         "@canton-network/create": "workspace:^",
-        "@optique/core": "catalog:",
-        "@optique/run": "catalog:",
-        "@optique/man": "catalog:",
-        "@optique/logtape": "catalog:",
-        "@optique/discover": "catalog:",
-        "@optique/clack": "catalog:",
         "@logtape/logtape": "catalog:",
+        "@optique/clack": "catalog:",
+        "@optique/core": "catalog:",
+        "@optique/discover": "catalog:",
+        "@optique/logtape": "catalog:",
+        "@optique/man": "catalog:",
+        "@optique/run": "catalog:",
         "fs-extra": "catalog:"
     },
     "devDependencies": {
@@ -35,20 +50,5 @@
         "tsdown": "catalog:",
         "typescript": "catalog:",
         "vitest": "catalog:"
-    },
-    "files": [
-        "dist/**"
-    ],
-    "publishConfig": {
-        "access": "public"
-    },
-    "repository": {
-        "type": "git",
-        "url": "git+https://github.com/canton-network/wallet.git",
-        "directory": "cli"
-    },
-    "homepage": "https://github.com/canton-network/wallet/tree/main/cli#readme",
-    "bugs": {
-        "url": "https://github.com/canton-network/wallet/issues"
     }
 }

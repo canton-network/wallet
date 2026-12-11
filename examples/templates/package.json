@@ -1,31 +1,56 @@
 {
     "name": "@canton-network/create",
     "version": "1.0.0",
-    "type": "module",
     "description": "Starter templates",
+    "keywords": [
+        "create",
+        "dapp",
+        "starter",
+        "template",
+        "wallet"
+    ],
+    "homepage": "https://github.com/canton-network/wallet/tree/main/examples/templates#readme",
+    "bugs": {
+        "url": "https://github.com/canton-network/wallet/issues"
+    },
     "license": "Apache-2.0",
     "author": "Mateusz Piątkowski <mateusz.piatkowski@digitalasset.com>",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/canton-network/wallet.git",
+        "directory": "examples/templates"
+    },
+    "bin": "./dist/bin.js",
+    "files": [
+        "dist/**",
+        "src/templates/**",
+        "!src/templates/**/dist/**",
+        "!src/templates/**/node_modules/**"
+    ],
+    "type": "module",
     "main": "./dist/index.js",
     "types": "./dist/index.d.ts",
-    "bin": "./dist/bin.js",
-    "keywords": [
-        "wallet",
-        "dapp",
-        "create",
-        "template",
-        "starter"
-    ],
     "exports": {
         ".": {
             "types": "./dist/index.d.ts",
             "default": "./dist/index.js"
         }
     },
+    "publishConfig": {
+        "access": "public"
+    },
     "scripts": {
         "build": "tsdown --onSuccess \"tsc -p tsconfig.lib.json\"",
         "dev": "NODE_ENV=development tsx --watch src/index.ts",
         "clean": "rm -rf dist",
         "flatpack": "pnpm pack --pack-destination \"$FLATPACK_OUTDIR\""
+    },
+    "dependencies": {
+        "@optique/clack": "catalog:",
+        "@optique/core": "catalog:",
+        "@optique/discover": "catalog:",
+        "@optique/man": "catalog:",
+        "@optique/run": "catalog:"
     },
     "devDependencies": {
         "@optique/testing": "catalog:",
@@ -37,31 +62,6 @@
         "typescript": "catalog:",
         "vitest": "catalog:"
     },
-    "dependencies": {
-        "@optique/core": "catalog:",
-        "@optique/clack": "catalog:",
-        "@optique/discover": "catalog:",
-        "@optique/run": "catalog:",
-        "@optique/man": "catalog:"
-    },
-    "publishConfig": {
-        "access": "public"
-    },
-    "repository": {
-        "type": "git",
-        "url": "git+https://github.com/canton-network/wallet.git",
-        "directory": "examples/templates"
-    },
-    "homepage": "https://github.com/canton-network/wallet/tree/main/examples/templates#readme",
-    "bugs": {
-        "url": "https://github.com/canton-network/wallet/issues"
-    },
-    "files": [
-        "dist/**",
-        "src/templates/**",
-        "!src/templates/**/dist/**",
-        "!src/templates/**/node_modules/**"
-    ],
     "createConfig": {
         "templates": [
             {

@@ -1,15 +1,16 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { defineCommand } from '@optique/discover'
 import { object } from '@optique/core'
+import { defineCommand } from '@optique/discover'
+
 import {
     createDapp,
     dappDirectory,
     dappTemplateNames,
     dappTemplates,
     type DappTemplate,
-} from './parser'
+} from './parser.ts'
 
 function dappCommand(template: DappTemplate) {
     const name = `${dappTemplateNames[template]} dApp`

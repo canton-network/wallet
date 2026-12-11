@@ -8,6 +8,7 @@
         "jsx": "react-jsx",
         "moduleResolution": "bundler",
         "verbatimModuleSyntax": true,
+        "allowImportingTsExtensions": true,
         "noEmit": true,
         "strict": true,
         "noUnusedLocals": true,

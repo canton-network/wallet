@@ -4,11 +4,13 @@
 import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+
 import { reset } from '@logtape/logtape'
 import { captureProgramRun } from '@optique/testing/discover'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import commands from '../..'
-import { configureLogging } from '../../../logger'
+
+import { configureLogging } from '../../../logger.ts'
+import commands from '../../index.ts'
 
 let cwd: string
 

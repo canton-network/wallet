@@ -3,7 +3,8 @@
 
 import * as sdk from '@canton-network/dapp-sdk'
 import { useEffect, useState } from 'react'
-import { Card, Connected } from './components'
+
+import { Card, Connected } from './components.tsx'
 
 function errorMessage(error: unknown): string {
     if (typeof error === 'object' && error !== null && 'message' in error) {

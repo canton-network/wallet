@@ -2,9 +2,10 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { runProgram } from '@optique/discover'
-import commands from './cli'
 import { message } from '@optique/core'
+import { runProgram } from '@optique/discover'
+
+import commands from './cli/index.ts'
 
 await runProgram({
     commands,

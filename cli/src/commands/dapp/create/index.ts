@@ -9,7 +9,8 @@ import {
 } from '@canton-network/create'
 import { merge, message, object } from '@optique/core'
 import { defineCommand } from '@optique/discover'
-import { logger, loggingParser } from '../../../logger'
+
+import { logger, loggingParser } from '../../../logger.ts'
 
 export default defineCommand({
     path: ['dapp', 'create'],

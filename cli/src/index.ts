@@ -4,8 +4,9 @@
 
 import { message } from '@optique/core'
 import { runProgram } from '@optique/discover'
-import commands from './commands'
-import { configureLogging } from './logger'
+
+import commands from './commands/index.ts'
+import { configureLogging } from './logger.ts'
 
 await runProgram({
     commands,

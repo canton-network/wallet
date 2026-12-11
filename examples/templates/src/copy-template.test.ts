@@ -11,18 +11,18 @@ import {
 } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 const { findPackageJSONMock } = vi.hoisted(() => ({
     findPackageJSONMock: vi.fn(),
 }))
 
-vi.mock('node:module', async (importOriginal) => ({
-    ...(await importOriginal<typeof import('node:module')>()),
+vi.mock('node:module', () => ({
     findPackageJSON: findPackageJSONMock,
 }))
 
-import { copyTemplate } from './copy-template'
+import { copyTemplate } from './copy-template.ts'
 
 let root: string
 let packageDirectory: string

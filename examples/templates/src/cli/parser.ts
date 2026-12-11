@@ -4,7 +4,8 @@
 import { prompt } from '@optique/clack'
 import { argument, choice, message, option, text } from '@optique/core'
 import { path } from '@optique/run/valueparser'
-import { copyTemplate } from '../copy-template'
+
+import { copyTemplate } from '../copy-template.ts'
 
 export const dappTemplates = ['vue', 'react'] as const
 
