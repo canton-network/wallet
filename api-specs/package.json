@@ -4,7 +4,7 @@
     "private": true,
     "description": "Wallet Gateway API specifications",
     "license": "Apache-2.0",
-    "author": "Marc Juchli <marc.juchli@digitalasset.com>",
+    "author": "Digital Asset",
     "type": "module",
     "scripts": {
         "dapp-mock-server": "open-rpc-mock-server -d openrpc-dapp-api.json",

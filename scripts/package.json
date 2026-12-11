@@ -4,7 +4,7 @@
     "private": true,
     "description": "Various scripts for the Wallet Gateway Project.",
     "license": "Apache-2.0",
-    "author": "Phillip Olesen <phillip.olesen@digitalasset.com>",
+    "author": "Digital Asset",
     "type": "module",
     "scripts": {
         "clean": "tsc -b --clean"
