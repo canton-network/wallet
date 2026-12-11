@@ -24,6 +24,10 @@ By default, the service runs on port `3030`, but this can be overridden via the 
 - The dApp JSON-RPC API is exposed on `localhost:3030/api/v0/dapp`
 - The User JSON-RPC API is exposed on `localhost:3030/api/v0/user`
 
+## Approval
+
+A prepared transaction is shown on `/approve` before a person signs it. The page describes it with the clear-signing descriptors the gateway serves and submits the hash of the bytes it showed. Signing is refused unless the gateway recomputes that hash. The schema and the checks are in [@canton-network/core-clear-signing](../../core/clear-signing/README.md). The gateway reads the descriptors from the folder in `clearSigning.descriptorsPath` of its config when it starts, and `/descriptors` lists them. The approve page uses a descriptor only when its signatures are from a trusted key.
+
 ## Configuration
 
 A configuration file is required to start up the Gateway. Create an example config to edit as a starting point:
