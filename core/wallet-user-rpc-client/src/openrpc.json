@@ -1712,7 +1712,7 @@
         },
         {
             "name": "listClearSigningDescriptors",
-            "description": "Lists the clear-signing descriptors the gateway makes available, optionally only those of one payload kind.",
+            "description": "Lists the clear-signing descriptors available to the current user: those the gateway reads from its configured folder, and those the user uploaded, which replace a configured one of the same kind and binding key. Optionally only those of one payload kind.",
             "params": [
                 {
                     "name": "params",
@@ -1748,6 +1748,69 @@
                         }
                     },
                     "required": ["descriptors"]
+                }
+            }
+        },
+        {
+            "name": "setClearSigningDescriptor",
+            "description": "Stores a clear-signing descriptor for the current user. The descriptor is JSON text. It must name the schema of a supported payload kind, parse without duplicate member names, be valid against that schema, and carry at least one signature. Every signature must verify against the public key it contains. A descriptor for the same kind and binding key replaces the stored one.",
+            "params": [
+                {
+                    "name": "params",
+                    "required": true,
+                    "schema": {
+                        "title": "SetClearSigningDescriptorParams",
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                            "descriptor": {
+                                "title": "descriptor",
+                                "type": "string",
+                                "description": "The descriptor JSON text. It must parse without duplicate member names, be valid against the schema it names, and carry signatures that verify against the public keys they contain."
+                            }
+                        },
+                        "required": ["descriptor"]
+                    }
+                }
+            ],
+            "result": {
+                "name": "result",
+                "schema": {
+                    "$ref": "#/components/schemas/ClearSigningDescriptor"
+                }
+            }
+        },
+        {
+            "name": "removeClearSigningDescriptor",
+            "description": "Removes the current user's clear-signing descriptor for one kind and binding key.",
+            "params": [
+                {
+                    "name": "params",
+                    "required": true,
+                    "schema": {
+                        "title": "RemoveClearSigningDescriptorParams",
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                            "kind": {
+                                "title": "kind",
+                                "type": "string",
+                                "description": "The signing payload kind the descriptor applies to."
+                            },
+                            "bindingKey": {
+                                "title": "bindingKey",
+                                "type": "string",
+                                "description": "What the descriptor is bound to, as listed."
+                            }
+                        },
+                        "required": ["kind", "bindingKey"]
+                    }
+                }
+            ],
+            "result": {
+                "name": "result",
+                "schema": {
+                    "$ref": "#/components/schemas/Null"
                 }
             }
         }
@@ -2726,10 +2789,16 @@
                     "descriptor": {
                         "title": "descriptor",
                         "type": "string",
-                        "description": "The descriptor JSON text, exactly as it was read."
+                        "description": "The descriptor JSON text, exactly as it was read or uploaded."
+                    },
+                    "source": {
+                        "title": "source",
+                        "type": "string",
+                        "enum": ["config", "user"],
+                        "description": "Where the descriptor comes from: config for a descriptor the gateway read from its configured folder, user for one the current user uploaded. An uploaded descriptor replaces a configured one of the same kind and binding key."
                     }
                 },
-                "required": ["kind", "bindingKey", "descriptor"]
+                "required": ["kind", "bindingKey", "descriptor", "source"]
             }
         }
     }

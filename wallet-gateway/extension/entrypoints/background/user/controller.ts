@@ -613,5 +613,15 @@ export const userController = (
                 'Function listClearSigningDescriptors not implemented.'
             )
         },
+        setClearSigningDescriptor: async () => {
+            throw new Error(
+                'Function setClearSigningDescriptor not implemented.'
+            )
+        },
+        removeClearSigningDescriptor: async () => {
+            throw new Error(
+                'Function removeClearSigningDescriptor not implemented.'
+            )
+        },
     })
 }

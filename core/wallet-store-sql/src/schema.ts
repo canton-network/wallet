@@ -18,6 +18,7 @@ import {
     type MessageRaw,
     type MessageRawKind,
     type ApiKey,
+    type ClearSigningDescriptor,
 } from '@canton-network/core-wallet-store'
 
 interface MigrationTable {
@@ -142,6 +143,14 @@ interface ApiKeysTable {
     lastUsedAt: string | null
 }
 
+interface ClearSigningDescriptorTable {
+    userId: UserId
+    kind: string
+    bindingKey: string
+    descriptor: string
+    createdAt: string
+}
+
 export interface DB {
     migrations: MigrationTable
     idps: IdpTable
@@ -153,6 +162,7 @@ export interface DB {
     messagesRaw: MessageRawTable
     sessions: SessionTable
     apiKeys: ApiKeysTable
+    clearSigningDescriptors: ClearSigningDescriptorTable
 }
 
 export const toIdp = (table: IdpTable): Idp => {
@@ -497,6 +507,30 @@ export const fromApiKey = (table: ApiKeysTable): ApiKey => {
         networkId: table.networkId,
         createdAt: new Date(table.createdAt),
         lastUsedAt: table.lastUsedAt ? new Date(table.lastUsedAt) : undefined,
+    }
+}
+
+export const toClearSigningDescriptor = (
+    table: ClearSigningDescriptorTable
+): ClearSigningDescriptor => {
+    return {
+        kind: table.kind,
+        bindingKey: table.bindingKey,
+        descriptor: table.descriptor,
+    }
+}
+
+export const fromClearSigningDescriptor = (
+    record: ClearSigningDescriptor,
+    userId: UserId,
+    createdAt: string
+): ClearSigningDescriptorTable => {
+    return {
+        userId,
+        kind: record.kind,
+        bindingKey: record.bindingKey,
+        descriptor: record.descriptor,
+        createdAt,
     }
 }
 

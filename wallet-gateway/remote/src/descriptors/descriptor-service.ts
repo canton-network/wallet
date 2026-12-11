@@ -5,14 +5,17 @@ import { readdir, readFile } from 'node:fs/promises'
 import { join, relative } from 'node:path'
 
 import type { DescriberRegistry } from '@canton-network/core-clear-signing'
+import type { Store } from '@canton-network/core-wallet-store'
 import type { Logger } from 'pino'
 
 /** A clear-signing descriptor, with the kind of payload it applies to and what it is bound to. */
 export interface ServedDescriptor {
     kind: string
     bindingKey: string
-    /** The descriptor JSON text, exactly as it was read. */
+    /** The descriptor JSON text, exactly as it was read or uploaded. */
     descriptor: string
+    /** `config` for a descriptor read from the configured folder, `user` for one the user uploaded. */
+    source: 'config' | 'user'
 }
 
 /** Where the gateway's clear-signing descriptors come from. */
@@ -83,16 +86,18 @@ export class InMemoryDescriptorService implements DescriptorService {
                 kind,
                 bindingKey,
                 descriptor: text,
+                source: 'config',
             })
         }
         if (problems.length > 0) {
             throw new DescriptorLoadError(path, problems)
         }
         const descriptors = [...byBinding.values()].map(
-            ({ kind, bindingKey, descriptor }) => ({
+            ({ kind, bindingKey, descriptor, source }) => ({
                 kind,
                 bindingKey,
                 descriptor,
+                source,
             })
         )
         logger?.info(
@@ -108,6 +113,41 @@ export class InMemoryDescriptorService implements DescriptorService {
             .map((d) => ({ ...d }))
     }
 }
+
+/**
+ * The descriptors a user uploaded, over those another service lists. An uploaded descriptor
+ * replaces a listed one of the same kind and binding key, so `clearSign` never sees two for one
+ * template.
+ */
+export class StoreDescriptorService implements DescriptorService {
+    constructor(
+        private readonly base: DescriptorService,
+        private readonly store: Pick<Store, 'listClearSigningDescriptors'>
+    ) {}
+
+    async list(kind?: string): Promise<ServedDescriptor[]> {
+        const uploaded = await this.store.listClearSigningDescriptors(kind)
+        const replaced = new Set(uploaded.map(bindingOf))
+        const listed = (await this.base.list(kind)).filter(
+            (d) => !replaced.has(bindingOf(d))
+        )
+        return [
+            ...listed,
+            ...uploaded.map((d): ServedDescriptor => ({
+                ...d,
+                source: 'user',
+            })),
+        ]
+    }
+}
+
+const bindingOf = ({
+    kind,
+    bindingKey,
+}: {
+    kind: string
+    bindingKey: string
+}) => JSON.stringify([kind, bindingKey])
 
 /** The `.json` files under `path`, sorted, so the order of the list does not depend on the disk. */
 async function jsonFiles(path: string): Promise<string[]> {

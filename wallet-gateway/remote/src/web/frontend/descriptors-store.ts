@@ -15,7 +15,7 @@ async function userClient() {
     return createUserClient(token)
 }
 
-/** The descriptors the gateway makes available, of every kind. */
+/** The descriptors stored for the logged-in user, of every kind. A new user has none. */
 export async function listDescriptors(): Promise<StoredDescriptor[]> {
     const client = await userClient()
     const result = await client.request({
@@ -23,4 +23,27 @@ export async function listDescriptors(): Promise<StoredDescriptor[]> {
         params: {},
     })
     return result.descriptors
+}
+
+/**
+ * Stores a descriptor for the logged-in user. An earlier one of the same kind and binding key is
+ * replaced. `text` is sent unchanged.
+ */
+export async function addDescriptor(text: string): Promise<StoredDescriptor> {
+    const client = await userClient()
+    return client.request({
+        method: 'setClearSigningDescriptor',
+        params: { descriptor: text },
+    })
+}
+
+/** Removes the stored descriptor of this kind and binding key. */
+export async function removeDescriptor(
+    key: Pick<StoredDescriptor, 'kind' | 'bindingKey'>
+): Promise<void> {
+    const client = await userClient()
+    await client.request({
+        method: 'removeClearSigningDescriptor',
+        params: { kind: key.kind, bindingKey: key.bindingKey },
+    })
 }
