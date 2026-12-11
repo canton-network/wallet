@@ -404,8 +404,8 @@
     "signatures": [
         {
             "scheme": "ed25519",
-            "signature": "7s4GhJVlz0wfBzCHBIxnlqf07Ims2FFX5vLruoO94krnIsjwRTBOoxw50ugxPfZYLl7gfptBUHziVvWVjA+QAg==",
-            "publicKey": "RF9nfV7c/KhUJc5wcmkWt6awyV2x8Ij/ueGQb1t9ZhQ="
+            "signature": "MDuanR4D4frB0qPAkOEjd5clEZB5IX1/N6KyE2FSZrh0X26cqPLWTPvEiWdDwR1H9rAv4/apBheeBu4kyliwCg==",
+            "publicKey": "V/A31yyGvlKLPcxUQJC6r7kAiFzO8WKeYGO8CYteR1M="
         }
     ]
 }

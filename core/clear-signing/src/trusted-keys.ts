@@ -10,18 +10,8 @@ import {
     type TrustedKey,
 } from './signature.ts'
 // A static import: the bundler inlines the file, so the keys are part of the built module. Nothing is
-// fetched or read at runtime, and `clearSign` takes no keys from its caller.
+// fetched or read at runtime. A describer trusts these keys unless it is made with others.
 import config from './trusted-keys.json'
-
-/** The name the shipped config gives the reference key. */
-export const REFERENCE_SIGNER = 'reference'
-
-/**
- * The reference public key. Its private half is published under `testing/`, so anyone can sign
- * with it. It is fixed here only to detect that the config still trusts it.
- */
-export const REFERENCE_PUBLIC_KEY =
-    'RF9nfV7c/KhUJc5wcmkWt6awyV2x8Ij/ueGQb1t9ZhQ='
 
 export class TrustedKeysError extends Error {
     constructor(message: string) {
@@ -82,23 +72,11 @@ export function loadTrustedKeys(json: unknown): readonly TrustedKey[] {
     return Object.freeze(loaded)
 }
 
-/** True when `keys` contains the reference key, compared by key bytes, whatever its name. */
-export function trustsReferenceKey(keys: readonly TrustedKey[]): boolean {
-    const reference = toHex(decodeKey(REFERENCE_PUBLIC_KEY) ?? new Uint8Array())
-    return keys.some((key) => {
-        const bytes = decodeKey(key.publicKey)
-        return bytes !== undefined && toHex(bytes) === reference
-    })
-}
-
 /**
  * Public keys whose descriptor signatures `clearSign` accepts, from `trusted-keys.json`. Removing a key
  * there is how a signature from it stops being accepted. v1 has no expiry and no revocation record.
  */
 export const TRUSTED_KEYS: readonly TrustedKey[] = loadTrustedKeys(config)
-
-/** True while the config trusts the reference key. A gateway shows a warning then. */
-export const TRUSTS_REFERENCE_KEY: boolean = trustsReferenceKey(TRUSTED_KEYS)
 
 function decodeKey(publicKey: string): Uint8Array | undefined {
     if (!ED25519_PUBLIC_KEY_PATTERN.test(publicKey)) return undefined

@@ -167,8 +167,8 @@
     "signatures": [
         {
             "scheme": "ed25519",
-            "signature": "lyPDqMSB10rMnfoise1ahcVHBZ2ttP/5ug84qpgjKtKRgg+actmehp9Rvm+Q8L7yMEYaw2Gqiy/CPOOItClzDg==",
-            "publicKey": "RF9nfV7c/KhUJc5wcmkWt6awyV2x8Ij/ueGQb1t9ZhQ="
+            "signature": "STi6swVtUcpOKoSG9uVlm7XdoezlQpEzuvWIYBPOSWTxvse4vHcuFWCcrthT4jnqrnWtDnBO+f8+bBDEDuytAg==",
+            "publicKey": "V/A31yyGvlKLPcxUQJC6r7kAiFzO8WKeYGO8CYteR1M="
         }
     ]
 }

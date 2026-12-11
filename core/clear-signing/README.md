@@ -234,9 +234,9 @@ In this implementation, the trusted keys are in a config file, [src/trusted-keys
 {
     "trustedKeys": [
         {
-            "name": "reference",
+            "name": "examples",
             "scheme": "ed25519",
-            "publicKey": "RF9nfV7c/KhUJc5wcmkWt6awyV2x8Ij/ueGQb1t9ZhQ="
+            "publicKey": "V/A31yyGvlKLPcxUQJC6r7kAiFzO8WKeYGO8CYteR1M="
         }
     ]
 }
@@ -246,11 +246,11 @@ A deployment trusts the signer of a descriptor when the signer's public key is i
 
 The module is born with its keys:
 
-- [src/trusted-keys.ts](src/trusted-keys.ts) imports the file statically. The build inlines it into the module, and the gateway's build inlines the module into its pages. Nothing is fetched or read at runtime, and `clearSign` takes no keys from its caller. Changing the keys means rebuilding.
+- [src/trusted-keys.ts](src/trusted-keys.ts) imports the file statically. The build inlines it into the module, and the gateway's build inlines the module into its pages. Nothing is fetched or read at runtime. Changing the keys means rebuilding. A describer trusts `TRUSTED_KEYS` unless it is made with others: `createCantonPreparedTransactionDescriber({ trustedKeys })`, put in a registry with `createDescriberRegistry`, and passed to `clearSign` or `createClearSigner`.
 - The file is validated when the module loads. Each entry has a non-empty `name`, `scheme` `ed25519`, and a `publicKey` that is canonical base64 of 32 bytes. No name and no key appears twice, and no other field is allowed. Anything else throws `TrustedKeysError`, so the module, and the page or gateway that loads it, fails instead of running with a wrong trust set. An empty list is valid: then no descriptor verifies.
 - The loaded list is frozen and exported as `TRUSTED_KEYS`.
 
-This implementation ships with a fixed private key in [src/testing/reference-key.ts](src/testing/reference-key.ts), exported as `@canton-network/core-clear-signing/testing`, so the examples and the tests can sign. That private key is not a secret. The shipped config trusts its public key, named `reference`, so the examples verify. The reference public key is also fixed in the code, as `REFERENCE_PUBLIC_KEY`, for one purpose: `TRUSTS_REFERENCE_KEY` is true while the config contains that key, compared by key bytes under any name. While it is true, the remote gateway shows every user a warning on every page, and reports a `warning` notice to administrators at startup. The reference key must be removed from the config for a trustworthy deployment.
+The repository holds no key that can sign a descriptor. The shipped config trusts one public key, named `examples`. [examples/sign-descriptors.ts](examples/sign-descriptors.ts) made it: the script generates a key, signs every example descriptor with it, writes its public half to the config, and ends without saving the private half. So the examples verify, and nothing else can be signed with that key. A deployment that relies on descriptor wording replaces the list with its own keys. The tests sign with a key made for the run, `createTestSigner()` from `@canton-network/core-clear-signing/testing`, and describe with a registry that trusts only that key.
 
 `verifySignatures(json)` checks the embedded keys only. `verifySignatures(json, TRUSTED_KEYS)` is what `clearSign` calls. Storing a descriptor uses the first form, so a descriptor can be kept while the trusted keys change.
 
@@ -294,9 +294,9 @@ The package exports:
 - Canton prepared-transaction descriptors: `parseDescriptorText`, `parseDescriptor`, `DescriptorError`, and the type `Descriptor`, the parsed document;
 - strict JSON: `parseJsonStrict`, `StrictJsonError`, `canonicalize`, `CanonicalizeError`;
 - signatures: `signDescriptor`, `signingMessage`, `verifySignatures`, and the types `DescriptorSignature`, `SignatureVerification` and `TrustedKey`;
-- trusted keys: `TRUSTED_KEYS`, `TrustedKeysError`, `REFERENCE_SIGNER`, `REFERENCE_PUBLIC_KEY` and `TRUSTS_REFERENCE_KEY`.
+- trusted keys: `TRUSTED_KEYS` and `TrustedKeysError`.
 
-`@canton-network/core-clear-signing/testing` exports the reference private key and `signWithReferenceKey`.
+`@canton-network/core-clear-signing/testing` exports `createTestSigner`, which makes a key for the run and returns `sign`, the `trustedKeys` and a `registry` that trusts them.
 
 ### The examples
 
@@ -322,7 +322,7 @@ pnpm exec tsx core/clear-signing/examples/showcase.ts
 
 The three sentences are `intents` in that file, in root order.
 
-[examples/sign-descriptors.ts](examples/sign-descriptors.ts) signs every descriptor under [examples/descriptors](examples/descriptors) with the reference key. Run it after changing a descriptor's wording. A second run writes the same bytes.
+[examples/sign-descriptors.ts](examples/sign-descriptors.ts) signs every descriptor under [examples/descriptors](examples/descriptors) with a new key and trusts that key, as [Trusted keys](#trusted-keys) says. A descriptor cannot be changed by itself, because nothing can sign for the old key: change it, then run this. It signs all of them again, so every signature changes.
 
 ```bash
 pnpm exec tsx core/clear-signing/examples/sign-descriptors.ts

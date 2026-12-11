@@ -13,7 +13,11 @@ export {
     createDescriberRegistry,
     defaultDescriberRegistry,
 } from './describers/registry.ts'
-export { cantonPreparedTransactionDescriber } from './describers/canton-prepared-transaction/index.ts'
+export {
+    cantonPreparedTransactionDescriber,
+    createCantonPreparedTransactionDescriber,
+    type CantonPreparedTransactionDescriberOptions,
+} from './describers/canton-prepared-transaction/index.ts'
 export { ClearSignError } from './errors.ts'
 export {
     DescriptorError,
@@ -30,10 +34,4 @@ export {
     type SignatureVerification,
     type TrustedKey,
 } from './signature.ts'
-export {
-    REFERENCE_PUBLIC_KEY,
-    REFERENCE_SIGNER,
-    TRUSTED_KEYS,
-    TrustedKeysError,
-    TRUSTS_REFERENCE_KEY,
-} from './trusted-keys.ts'
+export { TRUSTED_KEYS, TrustedKeysError } from './trusted-keys.ts'

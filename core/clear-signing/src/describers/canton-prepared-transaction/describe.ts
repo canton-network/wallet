@@ -16,9 +16,8 @@ import type {
 } from '@canton-network/core-ledger-proto'
 
 import { ClearSignError } from '../../errors.ts'
-import { verifySignatures } from '../../signature.ts'
+import { verifySignatures, type TrustedKey } from '../../signature.ts'
 import { parseJsonStrict, StrictJsonError } from '../../strict-json.ts'
-import { TRUSTED_KEYS } from '../../trusted-keys.ts'
 import {
     DescriptorError,
     parseDescriptor,
@@ -66,8 +65,8 @@ export const MISMATCH_INTENT = 'The descriptor does not match this transaction.'
  *
  * A descriptor whose `$schema` is missing or is not {@link SCHEMA_ID} is ignored. A descriptor
  * binds to a root by package ID, module and entity. Descriptors that bind to no root are ignored. A
- * bound descriptor is used only when every signature on it verifies against {@link TRUSTED_KEYS},
- * the keys bundled from `trusted-keys.json`. Otherwise that root is `unverified` and its wording is
+ * bound descriptor is used only when every signature on it verifies against `trustedKeys`, which is
+ * `TRUSTED_KEYS`, the keys bundled from `trusted-keys.json`, unless the describer was made with others. Otherwise that root is `unverified` and its wording is
  * not shown. The description is only as trustworthy as its binding to what is signed, so the
  * transaction is described only when it hashes to `preparedTransactionHash` under
  * `hashingSchemeVersion`.
@@ -82,7 +81,8 @@ export async function describePreparedTransaction(
         SigningPayload,
         { kind: SigningPayloadKind.CantonPreparedTransaction }
     >,
-    descriptors: readonly string[]
+    descriptors: readonly string[],
+    trustedKeys: readonly TrustedKey[]
 ): Promise<ClearSigningResult> {
     const {
         preparedTransaction: tx,
@@ -100,7 +100,11 @@ export async function describePreparedTransaction(
     const prepared = decode(tx)
     const roots = rootNodes(prepared)
     const contracts = contractsOf(prepared)
-    const bindings = await bindDescriptors(descriptors, roots.map(nodeHeader))
+    const bindings = await bindDescriptors(
+        descriptors,
+        roots.map(nodeHeader),
+        trustedKeys
+    )
     const operations = roots.map((node) =>
         describeNode(node, contracts, bindings, prepared.metadata)
     )
@@ -118,7 +122,8 @@ type Binding =
 
 async function bindDescriptors(
     descriptors: readonly string[],
-    roots: readonly Header[]
+    roots: readonly Header[],
+    trustedKeys: readonly TrustedKey[]
 ): Promise<Map<string, Binding>> {
     const rootKeys = new Set(
         roots.flatMap(({ template }) =>
@@ -142,7 +147,12 @@ async function bindDescriptors(
             })
             continue
         }
-        setBinding(bindings, rootKeys, readTemplate(json), await bind(json))
+        setBinding(
+            bindings,
+            rootKeys,
+            readTemplate(json),
+            await bind(json, trustedKeys)
+        )
     }
     return bindings
 }
@@ -177,8 +187,11 @@ export function lenientJson(text: string): unknown {
 }
 
 /** Signatures first. An unsigned descriptor is `unverified` even when the rest would not parse. */
-async function bind(json: unknown): Promise<Binding> {
-    const verified = await verifySignatures(json, TRUSTED_KEYS)
+async function bind(
+    json: unknown,
+    trustedKeys: readonly TrustedKey[]
+): Promise<Binding> {
+    const verified = await verifySignatures(json, trustedKeys)
     if (!verified.ok) return { unverified: verified.problems }
     try {
         return { descriptor: parseDescriptor(json) }
