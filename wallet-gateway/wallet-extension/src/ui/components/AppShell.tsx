@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import LockOutlined from '@mui/icons-material/LockOutlined'
+import Logout from '@mui/icons-material/Logout'
 import MenuIcon from '@mui/icons-material/Menu'
 import Alert from '@mui/material/Alert'
 import AppBar from '@mui/material/AppBar'
@@ -15,10 +16,18 @@ import MenuItem, { type MenuItemProps } from '@mui/material/MenuItem'
 import Toolbar from '@mui/material/Toolbar'
 import Typography from '@mui/material/Typography'
 import { useQuery } from '@tanstack/react-query'
-import { createLink, useMatches, useRouter } from '@tanstack/react-router'
+import {
+    createLink,
+    useMatches,
+    useNavigate,
+    useRouter,
+} from '@tanstack/react-router'
 import { useState, type ReactNode } from 'react'
 
-import { connectionStatusQuery } from '@/ui/features/sessions/index.ts'
+import {
+    connectionStatusQuery,
+    useDisconnect,
+} from '@/ui/features/sessions/index.ts'
 import { useLockVault } from '@/ui/features/vault/index.ts'
 
 function AnchorMenuItem(props: MenuItemProps<'a'>) {
@@ -55,12 +64,11 @@ const APPROVAL_ROUTES = new Set<string>([
 ])
 
 /** Leaving an approval page would leave the dApp waiting, so those pages offer only Lock. */
-function useNavItems() {
+function useNavItems(connected: boolean) {
     const onApprovalPage = useMatches({
         select: (matches) =>
             matches.some((match) => APPROVAL_ROUTES.has(match.routeId)),
     })
-    const connected = useQuery(connectionStatusQuery()).data === 'connected'
     if (onApprovalPage) return []
     return connected
         ? [...CONNECTED_ITEMS, ...SETUP_ITEMS]
@@ -69,8 +77,11 @@ function useNavItems() {
 
 export function AppShell({ children }: { children: ReactNode }) {
     const router = useRouter()
+    const navigate = useNavigate()
     const lock = useLockVault()
-    const navItems = useNavItems()
+    const signOut = useDisconnect()
+    const connected = useQuery(connectionStatusQuery()).data === 'connected'
+    const navItems = useNavItems(connected)
     const [anchor, setAnchor] = useState<HTMLElement | null>(null)
     const close = () => setAnchor(null)
 
@@ -124,6 +135,23 @@ export function AppShell({ children }: { children: ReactNode }) {
                             )),
                             <Divider key="divider" />,
                         ]}
+                        {connected && (
+                            <MenuItem
+                                disabled={signOut.isPending}
+                                onClick={() => {
+                                    close()
+                                    signOut.mutate(undefined, {
+                                        onSuccess: () =>
+                                            void navigate({ to: '/connect' }),
+                                    })
+                                }}
+                            >
+                                <ListItemIcon>
+                                    <Logout fontSize="small" />
+                                </ListItemIcon>
+                                <ListItemText>Sign out</ListItemText>
+                            </MenuItem>
+                        )}
                         <MenuItem
                             disabled={lock.isPending}
                             // The guards then send this page to /unlock.
@@ -146,6 +174,11 @@ export function AppShell({ children }: { children: ReactNode }) {
                 {lock.isError && (
                     <Alert severity="error" sx={{ mb: 2 }}>
                         Couldn't lock the wallet. Try again.
+                    </Alert>
+                )}
+                {signOut.isError && (
+                    <Alert severity="error" sx={{ mb: 2 }}>
+                        Couldn't sign out. {signOut.error.message}
                     </Alert>
                 )}
                 {children}

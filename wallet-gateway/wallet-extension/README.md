@@ -73,7 +73,7 @@ The extension pages use `vault.getStatus`, `vault.create`, `vault.unlock`, and `
 
 ### Network authentication
 
-[`auth.connect`](src/background/auth-service.ts) signs in to the network's identity provider, saves the token in the vault, and creates a session for `EXTENSION_ORIGIN`. The extension pages do not receive the token. `auth.getStatus` reports a connection only when the token has not expired and the extension has a session for that token.
+[`auth.connect`](src/background/auth-service.ts) signs in to the network's identity provider, saves the token in the vault, and creates a session for `EXTENSION_ORIGIN`. The extension pages do not receive the token. `auth.getStatus` reports a connection only when the token has not expired and the extension has a session for that token. `auth.disconnect`, the **Sign out** menu item, removes that session and the token so the user can pick another network. Approved sites lose their connection too.
 
 - `authorization_code` uses [`browser.identity.launchWebAuthFlow`](src/background/oauth.ts) with PKCE. The identity provider must allow `browser.identity.getRedirectURL()` for the network's client. Chrome uses `https://<extension-id>.chromiumapp.org/`.
 - `self_signed` is for development ledgers that accept HS256 tokens. The background checks the supplied secret against `auth.clientSecret` and returns `InvalidCredentialsError` if the secrets differ. The token uses the supplied client ID as the user ID, or the configured client ID if none is supplied.

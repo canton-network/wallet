@@ -174,6 +174,14 @@ export function createAuthService({
             })
             log.info('Connected to {networkId}', { networkId })
         },
+
+        async disconnect(): Promise<void> {
+            await assertUnlocked()
+            // Queued behind any connect, so it can't be undone by one
+            // that finishes later.
+            await serialized(() => sessions(deps).removeSession())
+            log.info('Signed out')
+        },
     }
 }
 
@@ -202,5 +210,9 @@ export function registerAuthService(deps: AuthServiceDeps): void {
         assertTrusted(type, sender)
         const { networkId, ...credentials } = data
         await service.connect(networkId, credentials)
+    })
+    authMessenger.onMessage('auth.disconnect', async ({ type, sender }) => {
+        assertTrusted(type, sender)
+        await service.disconnect()
     })
 }

@@ -119,6 +119,18 @@ describe('createAuthService', () => {
         await expect(auth.getStatus()).resolves.toBe('connected')
     })
 
+    it('signs out, so another network can be picked', async () => {
+        const auth = service()
+        await auth.connect(networkId)
+
+        await auth.disconnect()
+
+        await expect(auth.getStatus()).resolves.toBe('disconnected')
+        await expect(authContext.load()).resolves.toBeUndefined()
+        await auth.connect('canton:localnet', { clientSecret: 'unsafe' })
+        await expect(auth.getStatus()).resolves.toBe('connected')
+    })
+
     it('is disconnected once the token has expired', async () => {
         const expired = jwt({ sub: 'user-1', exp: 1 })
         signIn.mockResolvedValue(expired)

@@ -37,6 +37,11 @@ export interface AuthProtocol {
      * the background.
      */
     'auth.connect'(data: ConnectRequest): void
+    /**
+     * Signs out: removes the extension's session and clears the auth
+     * context, which also disconnects the sites using that session.
+     */
+    'auth.disconnect'(): void
 }
 
 export const authMessenger = defineExtensionMessaging<AuthProtocol>()

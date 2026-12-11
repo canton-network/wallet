@@ -66,6 +66,27 @@ export function useConnectedSession(): Session | null {
 }
 
 /**
+ * Signs out, so the user can pick another network. Approved sites lose
+ * their connection too.
+ */
+export function useDisconnect() {
+    const queryClient = useQueryClient()
+    return useMutation({
+        mutationFn: () => authMessenger.sendMessage('auth.disconnect'),
+        onSuccess: () => {
+            queryClient.setQueryData<ConnectionStatus>(
+                queryKeys.sessions.status(),
+                'disconnected'
+            )
+            // Removed rather than reset: a refetch would fail signed out and
+            // keep retrying, which holds back the move to the Connect page.
+            queryClient.removeQueries({ queryKey: queryKeys.wallets.all })
+            queryClient.removeQueries({ queryKey: tokenQueryKeys.all })
+        },
+    })
+}
+
+/**
  * Signs in to the network's identity provider and connects the extension
  * pages to it. `clientId` and `clientSecret` are for `self_signed` networks.
  * The background keeps the token.
