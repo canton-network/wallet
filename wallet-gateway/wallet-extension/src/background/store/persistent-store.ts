@@ -10,6 +10,7 @@ import {
     type Store,
 } from '@canton-network/core-wallet-store'
 import type {
+    Memory,
     StoreInternal,
     StoreInternalConfig,
 } from '@canton-network/core-wallet-store-inmemory'
@@ -114,6 +115,7 @@ type ConfigWrites = Pick<
  */
 function configWrites(
     config: StoreInternalConfig,
+    memory: Memory,
     access: StoreAccess
 ): ConfigWrites {
     return {
@@ -138,6 +140,21 @@ function configWrites(
                 config.networks = config.networks.filter(
                     (network) => network.id !== networkId
                 )
+                // As in the remote's database, the network's parties and
+                // activity go too, so a later network with the same ID
+                // doesn't inherit them. Sessions stay, because signing out
+                // looks the session up to notify its sites.
+                for (const storage of memory.values()) {
+                    storage.wallets = storage.wallets.filter(
+                        (wallet) => wallet.networkId !== networkId
+                    )
+                    for (const [id, transaction] of storage.transactions) {
+                        if (transaction.networkId === networkId) {
+                            storage.transactions.delete(id)
+                        }
+                    }
+                    storage.userRightsByNetwork.delete(networkId)
+                }
             }),
         saveIdp: (idp: Idp) =>
             access.write(async () => {
@@ -167,10 +184,12 @@ function configWrites(
 export function persistent(
     store: StoreInternal,
     access: StoreAccess,
-    // The same object as `store`'s config, which the snapshot saves.
-    config: StoreInternalConfig
+    // The same objects as `store`'s config and memory, which the snapshot
+    // saves.
+    config: StoreInternalConfig,
+    memory: Memory
 ): WalletStore {
-    const writes = configWrites(config, access)
+    const writes = configWrites(config, memory, access)
     // The proxy adds what `StoreInternal` lacks, so the cast holds.
     return new Proxy(store, {
         get(target, prop, receiver) {
@@ -180,7 +199,8 @@ export function persistent(
                     return persistent(
                         target.withAuthContext(context),
                         access,
-                        config
+                        config,
+                        memory
                     )
                 }
             }

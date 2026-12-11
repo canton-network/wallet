@@ -82,7 +82,7 @@ The extension pages use `vault.getStatus`, `vault.create`, `vault.unlock`, and `
 
 The **Networks** and **Identity providers** pages work while the user is signed out. Whoever unlocks the vault can edit every entry. [`persistent-store.ts`](src/background/store/persistent-store.ts) writes these changes to the snapshot without a session, because `StoreInternal` requires one.
 
-Deleting the connected network signs the user out and removes its registries and Amulet settings. Changing the connected network's identity provider also signs the user out. Other edits keep the session. An identity provider that a network uses can't be deleted.
+Deleting a network also deletes its parties, transactions, registries, and Amulet settings. Deleting the connected network signs the user out. Changing the connected network's identity provider also signs the user out. Other edits keep the session. An identity provider that a network uses can't be deleted. The add pages refuse an ID that already exists, because saving replaces the entry with that ID.
 
 Saving asks for host access to the ledger API URL, or to the config URL of an OAuth identity provider. The request must run before any `await` in the submit handler, because Chrome only allows it during a user gesture.
 

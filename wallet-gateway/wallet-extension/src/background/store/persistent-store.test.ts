@@ -34,7 +34,7 @@ function setup() {
         write: vi.fn((change: () => Promise<unknown>) => change()),
     }
     // The cast is needed because vi.fn() loses write()'s type parameter.
-    const store = persistent(inner, access as StoreAccess, config)
+    const store = persistent(inner, access as StoreAccess, config, memory)
     return { memory, inner, access, store }
 }
 

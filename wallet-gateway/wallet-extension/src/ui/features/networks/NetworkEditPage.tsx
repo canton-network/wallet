@@ -22,6 +22,7 @@ import { accessErrorMessage } from './access-error.ts'
 import {
     idpsQuery,
     networkQuery,
+    networksQuery,
     useDeleteNetwork,
     useSaveNetwork,
 } from './api.ts'
@@ -39,14 +40,17 @@ const DOCS_URLS = {
 
 /** Adds a network, or edits the one with `networkId`. */
 export function NetworkEditPage({ networkId }: { networkId?: string }) {
+    const adding = networkId === undefined
     const idps = useQuery(idpsQuery())
     const network = useQuery({
         ...networkQuery(networkId ?? ''),
-        enabled: networkId !== undefined,
+        enabled: !adding,
     })
+    // A new network must not take an existing network's ID.
+    const networks = useQuery({ ...networksQuery(), enabled: adding })
     const heading = networkId === undefined ? 'Add network' : 'Edit network'
 
-    const error = idps.error ?? (networkId === undefined ? null : network.error)
+    const error = idps.error ?? (adding ? networks.error : network.error)
     if (error) {
         return (
             <Page heading={heading}>
@@ -58,7 +62,7 @@ export function NetworkEditPage({ networkId }: { networkId?: string }) {
     }
     const loading =
         idps.data === undefined ||
-        (networkId !== undefined && network.data === undefined)
+        (adding ? networks.data === undefined : network.data === undefined)
     return (
         <Page heading={heading}>
             {loading ? (
@@ -69,6 +73,7 @@ export function NetworkEditPage({ networkId }: { networkId?: string }) {
                     key={networkId ?? ''}
                     saved={network.data}
                     idps={idps.data}
+                    takenIds={networks.data?.map(({ id }) => id) ?? []}
                 />
             )}
         </Page>
@@ -99,17 +104,20 @@ function Page({
 function NetworkEditor({
     saved,
     idps,
+    takenIds,
 }: {
     /** The network to edit, or nothing to add one. */
     saved: Network | undefined
     idps: Idp[]
+    /** The IDs a new network can't use. */
+    takenIds: string[]
 }) {
     const navigate = useNavigate()
     const { showToast } = useToast()
     const session = useConnectedSession()
     const save = useSaveNetwork()
     const remove = useDeleteNetwork()
-    const [accessError, setAccessError] = useState<string>()
+    const [formError, setFormError] = useState<string>()
     // The form edits the network it's given in place, so it gets a copy.
     const [draft] = useState(() => saved && structuredClone(saved))
     const connected = saved !== undefined && session?.network.id === saved.id
@@ -118,7 +126,14 @@ function NetworkEditor({
 
     const onSave = (network: Network) => {
         if (save.isPending) return
-        setAccessError(undefined)
+        setFormError(undefined)
+        // Saving replaces a network with the same ID.
+        if (!saved && takenIds.includes(network.id)) {
+            setFormError(
+                `A network with the ID "${network.id}" already exists.`
+            )
+            return
+        }
         // The background signs the user out when the connected network
         // moves to another identity provider.
         const signsOut =
@@ -127,7 +142,7 @@ function NetworkEditor({
         requestHostAccess([network.ledgerApi]).then(
             (granted) => {
                 if (!granted) {
-                    setAccessError(accessErrorMessage('network'))
+                    setFormError(accessErrorMessage('network'))
                     return
                 }
                 save.mutate(network, {
@@ -144,7 +159,7 @@ function NetworkEditor({
                 })
             },
             (error: unknown) =>
-                setAccessError(accessErrorMessage('network', error))
+                setFormError(accessErrorMessage('network', error))
         )
     }
 
@@ -162,7 +177,7 @@ function NetworkEditor({
         })
     }
 
-    const error = accessError ?? (save.error ?? remove.error)?.message
+    const error = formError ?? (save.error ?? remove.error)?.message
 
     return (
         <>
@@ -178,8 +193,8 @@ function NetworkEditor({
                 docsUrls={DOCS_URLS}
                 deleteDescription={
                     connected
-                        ? "You're connected to this network, so deleting it also signs you out. You can't undo this."
-                        : "You can't undo this."
+                        ? "Deleting this network also deletes its parties and activity history, and signs you out because you're connected to it. You can't undo this."
+                        : "Deleting this network also deletes its parties and activity history. You can't undo this."
                 }
                 onNetworkEditSave={(event) => onSave(event.network)}
                 onNetworkEditCancel={goBack}

@@ -123,7 +123,8 @@ export function createWalletStore(
                     return result
                 },
             },
-            config
+            config,
+            memory
         )
     }
 

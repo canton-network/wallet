@@ -30,7 +30,7 @@ export function IdpEditPage({ idpId }: { idpId?: string }) {
     })
     const save = useSaveIdp()
     const remove = useDeleteIdp()
-    const [accessError, setAccessError] = useState<string>()
+    const [formError, setFormError] = useState<string>()
     const editing = idpId !== undefined
     const idp = editing
         ? idps.data?.find((candidate) => candidate.id === idpId)
@@ -40,12 +40,19 @@ export function IdpEditPage({ idpId }: { idpId?: string }) {
 
     const onSave = (saved: Idp) => {
         if (save.isPending) return
-        setAccessError(undefined)
+        setFormError(undefined)
+        // Saving replaces an identity provider with the same ID.
+        if (!editing && idps.data?.some(({ id }) => id === saved.id)) {
+            setFormError(
+                `An identity provider with the ID "${saved.id}" already exists.`
+            )
+            return
+        }
         // Before any await, so the prompt still counts as a user gesture.
         requestHostAccess(saved.type === 'oauth' ? [saved.configUrl] : []).then(
             (granted) => {
                 if (!granted) {
-                    setAccessError(accessErrorMessage('identity provider'))
+                    setFormError(accessErrorMessage('identity provider'))
                     return
                 }
                 save.mutate(saved, {
@@ -60,7 +67,7 @@ export function IdpEditPage({ idpId }: { idpId?: string }) {
                 })
             },
             (error: unknown) =>
-                setAccessError(accessErrorMessage('identity provider', error))
+                setFormError(accessErrorMessage('identity provider', error))
         )
     }
 
@@ -78,7 +85,7 @@ export function IdpEditPage({ idpId }: { idpId?: string }) {
         })
     }
 
-    const error = accessError ?? (save.error ?? remove.error)?.message
+    const error = formError ?? (save.error ?? remove.error)?.message
 
     return (
         <>
