@@ -1,11 +1,9 @@
 import type * as sdk from '@canton-network/dapp-sdk'
+import { useAccounts, useConnection } from '@canton-network/dapp-sdk-react'
 
-import { useAccounts } from '../hooks/useAccounts.ts'
-
-export function Accounts(props: { connectResult?: sdk.dappAPI.ConnectResult }) {
-    const accounts = useAccounts(props.connectResult)
-
-    const connected = props.connectResult?.isConnected ?? false
+export function Accounts() {
+    const { accounts } = useAccounts()
+    const { isConnected: connected } = useConnection()
 
     const getAccountColor = (account: sdk.dappAPI.Wallet) => {
         if (account.disabled) {
@@ -17,7 +15,7 @@ export function Accounts(props: { connectResult?: sdk.dappAPI.ConnectResult }) {
         return '#ff0'
     }
 
-    const sortedAccounts = accounts?.slice().sort((a, b) => {
+    const sortedAccounts = accounts.slice().sort((a, b) => {
         if (a.primary && !b.primary) return -1
         if (!a.primary && b.primary) return 1
 
@@ -31,14 +29,14 @@ export function Accounts(props: { connectResult?: sdk.dappAPI.ConnectResult }) {
         connected && (
             <div>
                 <h2>Accounts</h2>
-                <p>Total accounts: {sortedAccounts?.length ?? 0}</p>
+                <p>Total accounts: {sortedAccounts.length}</p>
                 <div className="terminal-display">
                     <div
                         className="terminal-item"
                         style={{ borderBottom: 'none' }}
                     >
                         <ul style={{ listStyle: 'none', padding: 0 }}>
-                            {sortedAccounts?.map((account) => (
+                            {sortedAccounts.map((account) => (
                                 <li
                                     key={account.partyId}
                                     style={{
