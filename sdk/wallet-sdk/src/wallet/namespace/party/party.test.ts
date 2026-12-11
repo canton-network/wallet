@@ -2,7 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import type { LedgerCommonSchemas } from '@canton-network/core-ledger-client-types'
-import { signTransactionHash } from '@canton-network/core-signing-lib'
+import {
+    createKeyPair,
+    signTransactionHash,
+    toSpkiPublicKey,
+} from '@canton-network/core-signing-lib'
 import { it, describe, beforeEach, vi, expect, onTestFinished } from 'vitest'
 
 import * as mock from '../../__tests__/mocks.ts'
@@ -28,6 +32,8 @@ vi.mock('@canton-network/core-provider-ledger', async (importOriginal) => {
         ),
     }
 })
+
+const publicKey = createKeyPair().publicKey
 
 vi.mock('@canton-network/core-signing-lib', async (importOriginal) => {
     const actual =
@@ -306,13 +312,10 @@ describe('Party namespace', () => {
                     multiHash: 'hash',
                 } satisfies LedgerCommonSchemas['GenerateExternalPartyTopologyResponse'])
 
-                const partyCreationService = party.external.create(
-                    'publicKey',
-                    {
-                        partyHint: 'partyHint',
-                        synchronizerId: 'syncId',
-                    }
-                )
+                const partyCreationService = party.external.create(publicKey, {
+                    partyHint: 'partyHint',
+                    synchronizerId: 'syncId',
+                })
 
                 expect(partyCreationService).toBeInstanceOf(
                     PreparedPartyCreationService
@@ -328,8 +331,8 @@ describe('Party namespace', () => {
                             synchronizer: 'syncId',
                             partyHint: 'partyHint',
                             publicKey: {
-                                format: 'CRYPTO_KEY_FORMAT_RAW',
-                                keyData: 'publicKey',
+                                format: 'CRYPTO_KEY_FORMAT_DER_X509_SUBJECT_PUBLIC_KEY_INFO',
+                                keyData: toSpkiPublicKey(publicKey),
                                 keySpec: 'SIGNING_KEY_SPEC_EC_CURVE25519',
                             },
                             localParticipantObservationOnly: false,
@@ -375,7 +378,7 @@ describe('Party namespace', () => {
                     })
                 })
 
-                party.external.create('publicKey', {
+                party.external.create(publicKey, {
                     observingParticipantEndpoints,
                     confirmingParticipantEndpoints,
                 })
@@ -796,7 +799,7 @@ describe('Party namespace', () => {
                         synchronizerId: 'synchronizer-a',
                         additionalSynchronizerIds: ['synchronizer-b'],
                     },
-                    'publicKey',
+                    publicKey,
                     'privateKey'
                 ).execute({ grantUserRights: false })
 

@@ -6,5 +6,5 @@ export default async function () {
         ledgerClientUrl: localNetStaticConfig.LOCALNET_APP_USER_LEDGER_URL,
         synchronizerId: global.LOCALNET_GLOBAL_SYNCHRONIZER,
     })
-    sdk.keys.generate()
+    await sdk.keys.generate({ algorithm: 'ed25519' })
 }

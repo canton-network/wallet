@@ -86,6 +86,19 @@ const isSpki = (algorithm: Algorithm, publicKey: Uint8Array) =>
         algorithm.spkiPrefix.length + algorithm.publicKeyLength &&
     algorithm.spkiPrefix.every((byte, i) => byte === publicKey[i])
 
+/**
+ * Returns the DER X.509 SubjectPublicKeyInfo (SPKI) form of a raw or SPKI public
+ * key of any supported algorithm, as base64. This is the format Canton expects for
+ * `CRYPTO_KEY_FORMAT_DER_X509_SUBJECT_PUBLIC_KEY_INFO`.
+ */
+export const toSpkiPublicKey = (publicKey: string): string => {
+    const algorithm = ALGORITHMS[signingAlgorithmOf(publicKey)]
+    const key = base64ToBytes(publicKey)
+    return isSpki(algorithm, key)
+        ? publicKey
+        : bytesToBase64(toSpki(algorithm, key))
+}
+
 /** Returns the raw public key of a public key in either format. */
 export const toRaw = (
     algorithm: Algorithm,

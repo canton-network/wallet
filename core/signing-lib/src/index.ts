@@ -22,6 +22,7 @@ export {
     signingScheme,
     type SigningAlgorithm,
     type SigningScheme,
+    toSpkiPublicKey,
 } from './signing-scheme.ts'
 
 export const CC_COIN_TYPE = 6767
