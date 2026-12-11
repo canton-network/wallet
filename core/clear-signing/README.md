@@ -69,7 +69,7 @@ A descriptor must be I-JSON (RFC 7493): no duplicate member names on any level, 
 
 The object has two keys that are not sections, `$schema` and `$comment`, and four sections: `context`, `metadata`, `display` and `signatures`.
 
-`$schema` is required. Its value is the `$id` of the schema file, `https://example.org/canton-clear-signing/0.1.0/schema.json`. `clearSign` reads it first, and ignores a descriptor whose `$schema` is missing or names another schema, such as the earlier `v1`: that descriptor binds to nothing, so it is not `invalid`. `parseDescriptor` and an upload to the gateway reject it.
+`$schema` is required. Its value is the `$id` of the schema file, `https://raw.githubusercontent.com/canton-network/wallet/main/api-specs/clear-signing/0.1.0/canton-clear-signing.schema.json`. `clearSign` reads it first, and ignores a descriptor whose `$schema` is missing or names another schema, such as the earlier `v1`: that descriptor binds to nothing, so it is not `invalid`. `parseDescriptor` and an upload to the gateway reject it.
 
 `$comment` is optional. It is a note for a person reading the file. `clearSign` ignores it.
 
@@ -344,7 +344,7 @@ A transaction with no `transaction` message, or with no roots, is refused by the
 
 `descriptors` is any number of JSON texts, valid or not. A text is parsed when it names a root. They are texts and not parsed documents because a descriptor is signed as text, and a duplicate member name is only visible there.
 
-`$schema` is read first, leniently. A text whose `$schema` is missing or is not `https://example.org/canton-clear-signing/0.1.0/schema.json`, or that cannot be read as JSON at all, is ignored: it does not bind, and it does not count towards `more than one descriptor`. A root it would have bound to is `undescribed`, so ignoring fails closed.
+`$schema` is read first, leniently. A text whose `$schema` is missing or is not `https://raw.githubusercontent.com/canton-network/wallet/main/api-specs/clear-signing/0.1.0/canton-clear-signing.schema.json`, or that cannot be read as JSON at all, is ignored: it does not bind, and it does not count towards `more than one descriptor`. A root it would have bound to is `undescribed`, so ignoring fails closed.
 
 Each remaining text is parsed strictly. A duplicate member name, a lone surrogate, or text that is not JSON leaves a bound root `invalid`. `reason` is that problem. `JSON.parse` is used only to find which root the bad text would have bound to. A text that cannot be read, or that names no root, is ignored.
 

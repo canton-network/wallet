@@ -1,6 +1,7 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import { schemaId } from '@canton-network/core-clear-signing-lib'
 import { z } from 'zod'
 
 import {
@@ -22,8 +23,7 @@ import {
 // The patterns are those of the meta-schema in core-clear-signing-lib. The conformance test runs
 // the schema and this parser on the same examples.
 /** The `$id` of the meta-schema this parser implements, as a descriptor names it in `$schema`. */
-export const SCHEMA_ID =
-    'https://example.org/canton-clear-signing/0.1.0/schema.json'
+export const SCHEMA_ID = schemaId('0.1.0')
 
 const NAME = '[A-Za-z_][A-Za-z0-9_]*'
 
