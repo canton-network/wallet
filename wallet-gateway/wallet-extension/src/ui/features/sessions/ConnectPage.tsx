@@ -12,6 +12,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 
 import { AuthErrorName } from '@/shared/auth-protocol.ts'
+import { ButtonLink } from '@/ui/components/ButtonLink.tsx'
 import { networksQuery, idpsQuery } from '@/ui/features/networks/index.ts'
 
 import { useConnect } from './api.ts'
@@ -60,6 +61,13 @@ export function ConnectPage() {
                 onLoginConnect={handleSubmit}
                 style={{ minHeight: '100%' }}
             />
+            <ButtonLink
+                to="/networks"
+                size="small"
+                sx={{ alignSelf: 'center' }}
+            >
+                Manage networks
+            </ButtonLink>
         </Stack>
     )
 }

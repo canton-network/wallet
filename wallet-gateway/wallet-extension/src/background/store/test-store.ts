@@ -2,7 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import type { AuthContext } from '@canton-network/core-wallet-auth'
-import { StoreInternal } from '@canton-network/core-wallet-store-inmemory'
+import {
+    type Memory,
+    StoreInternal,
+} from '@canton-network/core-wallet-store-inmemory'
 
 import { logger } from '@/shared/logger.ts'
 
@@ -11,18 +14,27 @@ import type { WalletStore } from './index.ts'
 import { persistent } from './persistent-store.ts'
 
 /**
- * For tests: an in-memory store with the default config, not kept in the
- * vault, scoped to `context` (if any). Its writes run one at a time, as in
+ * For tests: an in-memory store with `config`, not kept in the vault,
+ * scoped to `context` (if any). Its writes run one at a time, as in
  * the vault's store.
  */
-export function createTestWalletStore(context?: AuthContext): WalletStore {
+export function createTestWalletStore(
+    context?: AuthContext,
+    config = defaultConfig()
+): WalletStore {
     let writes: Promise<unknown> = Promise.resolve()
-    return persistent(new StoreInternal(defaultConfig(), logger, context), {
-        assertOpen() {},
-        write(change) {
-            const result = writes.then(change)
-            writes = result.catch(() => undefined)
-            return result
+    const memory: Memory = new Map()
+    return persistent(
+        new StoreInternal(config, logger, context, memory),
+        {
+            assertOpen() {},
+            write(change) {
+                const result = writes.then(change)
+                writes = result.catch(() => undefined)
+                return result
+            },
         },
-    })
+        config,
+        memory
+    )
 }

@@ -109,6 +109,7 @@ const amuletSettingsStore: AmuletStore = {
                   registryUrl: 'http://scan.localhost:4000',
               }
             : undefined,
+    forget: async () => {},
 }
 
 const allocationSpecification = (sender: string) => ({
@@ -209,6 +210,7 @@ describe('createTokenService', () => {
             add: vi.fn(async () => {}),
             remove: vi.fn(async () => {}),
             restoreDefaults: vi.fn(async () => {}),
+            forget: vi.fn(async () => {}),
         }
         // The registries' metadata, by base URL.
         registryInfo = {

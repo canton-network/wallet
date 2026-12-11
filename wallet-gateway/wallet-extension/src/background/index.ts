@@ -70,12 +70,18 @@ export function startBackground({
     // TODO(#2498/#2406): use the HD-wallet driver.
     const signingDriver = new InternalSigningDriver(createSigningStore(vault))
     const sitePorts = createSitePorts(vault, authContext)
+    const registries = createRegistryStore(vault)
+    const amuletSettings = createAmuletStore(vault)
     const deps = {
         getStore,
         authContext,
         signingDriver,
         notificationService,
         sitePorts,
+        forgetNetworkSettings: async (networkId: string) => {
+            await registries.forget(networkId)
+            await amuletSettings.forget(networkId)
+        },
     }
     const sites = createApprovedSiteStore(vault)
     const isCurrent = currentSessionCheck(getStore, authContext)
@@ -141,11 +147,11 @@ export function startBackground({
             createTokenService({
                 getStore: () => walletStore.get(),
                 authContext,
-                registries: createRegistryStore(vault),
+                registries,
                 createSdk: createTokenSdk,
                 submitter: transactionSubmitter(deps),
                 fetchHistoryPage,
-                amuletSettings: createAmuletStore(vault),
+                amuletSettings,
                 createAmuletSdk,
                 utilityPreapprovals,
             })

@@ -73,10 +73,18 @@ The extension pages use `vault.getStatus`, `vault.create`, `vault.unlock`, and `
 
 ### Network authentication
 
-[`auth.connect`](src/background/auth-service.ts) signs in to the network's identity provider, saves the token in the vault, and creates a session for `EXTENSION_ORIGIN`. The extension pages do not receive the token. `auth.getStatus` reports a connection only when the token has not expired and the extension has a session for that token.
+[`auth.connect`](src/background/auth-service.ts) signs in to the network's identity provider, saves the token in the vault, and creates a session for `EXTENSION_ORIGIN`. The extension pages do not receive the token. `auth.getStatus` reports a connection only when the token has not expired and the extension has a session for that token. `auth.disconnect`, the **Sign out** menu item, removes that session and the token so the user can pick another network. Approved sites lose their connection too.
 
 - `authorization_code` uses [`browser.identity.launchWebAuthFlow`](src/background/oauth.ts) with PKCE. The identity provider must allow `browser.identity.getRedirectURL()` for the network's client. Chrome uses `https://<extension-id>.chromiumapp.org/`.
 - `self_signed` is for development ledgers that accept HS256 tokens. The background checks the supplied secret against `auth.clientSecret` and returns `InvalidCredentialsError` if the secrets differ. The token uses the supplied client ID as the user ID, or the configured client ID if none is supplied.
+
+### Network settings
+
+The **Networks** and **Identity providers** pages work while the user is signed out. Whoever unlocks the vault can edit every entry. [`persistent-store.ts`](src/background/store/persistent-store.ts) writes these changes to the snapshot without a session, because `StoreInternal` requires one.
+
+Deleting a network also deletes its parties, transactions, registries, and Amulet settings. Deleting the connected network signs the user out. Changing the connected network's identity provider also signs the user out. Other edits keep the session. An identity provider that a network uses can't be deleted. The add pages refuse an ID that already exists, because saving replaces the entry with that ID.
+
+Saving asks for host access to the ledger API URL, or to the config URL of an OAuth identity provider. The request must run before any `await` in the submit handler, because Chrome only allows it during a user gesture.
 
 ### Local networks
 
@@ -84,8 +92,8 @@ The extension pages use `vault.getStatus`, `vault.create`, `vault.unlock`, and `
 
 | Network              | Ledger API              | Authentication                                     |
 | -------------------- | ----------------------- | -------------------------------------------------- |
-| `canton:local-oauth` | `http://127.0.0.1:5003` | Mock OAuth at `http://127.0.0.1:8889`              |
 | `canton:localnet`    | `http://localhost:2975` | `self_signed` with the development secret `unsafe` |
+| `canton:local-oauth` | `http://127.0.0.1:5003` | Mock OAuth at `http://127.0.0.1:8889`              |
 
 LocalNet has a default token registry at `http://scan.localhost:4000`. It is also the only network with [default Amulet settings](src/background/store/amulet.ts). The validator URL is `http://localhost:2000/api/validator`, and the scan URL is `http://scan.localhost:4000/api/scan`. The extension has no form for changing Amulet settings.
 

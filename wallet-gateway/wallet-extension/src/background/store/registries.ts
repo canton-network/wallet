@@ -28,6 +28,8 @@ export interface RegistryStore {
     remove(networkId: string, url: string): Promise<void>
     /** Adds the network's default registries it lacks, and keeps the others. */
     restoreDefaults(networkId: string): Promise<void>
+    /** Drops the network's list, for a deleted network. */
+    forget(networkId: string): Promise<void>
 }
 
 /** Keeps the registry URLs in the vault item `registries`. */
@@ -70,6 +72,13 @@ export function createRegistryStore(
         restoreDefaults(networkId) {
             return edit(networkId, (urls) =>
                 withUrls(urls, defaultRegistryUrls(networkId))
+            )
+        },
+        async forget(networkId) {
+            await item.update((all) =>
+                Object.fromEntries(
+                    Object.entries(all).filter(([id]) => id !== networkId)
+                )
             )
         },
     }

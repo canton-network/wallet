@@ -17,7 +17,6 @@ import {
 } from '@canton-network/core-wallet-services'
 import {
     PartyLevelRight,
-    type Store,
     type Transaction,
     type Wallet,
 } from '@canton-network/core-wallet-store'
@@ -35,7 +34,12 @@ import { fakeBrowser } from 'wxt/testing/fake-browser'
 import { fakeAuthContext } from '@/__tests__/fake-auth-context.ts'
 
 import type { SitePorts } from '../../notifications.ts'
-import { createWalletStore, loadAuthedStore } from '../../store/index.ts'
+import {
+    createWalletStore,
+    type ExtensionStore,
+    loadAuthedStore,
+    type WalletStore,
+} from '../../store/index.ts'
 import { createVaultSigningStore } from '../../store/signing-store.ts'
 import { createTestWalletStore } from '../../store/test-store.ts'
 import { createVault, type Vault, VaultLockedError } from '../../vault/index.ts'
@@ -75,6 +79,7 @@ describe('userController.addSession', () => {
                 signingDriver: {} as SigningDriverInterface,
                 notificationService: service,
                 sitePorts: { send: vi.fn() },
+                forgetNetworkSettings: vi.fn(),
             },
             noPrompts
         )
@@ -121,6 +126,69 @@ describe('userController.addSession', () => {
     })
 })
 
+describe('userController networks and IdPs', () => {
+    let store: WalletStore
+    let signedIn: ReturnType<typeof fakeAuthContext>
+    let forgetNetworkSettings: Mock<(networkId: string) => Promise<void>>
+    let controller: ReturnType<typeof userController>
+
+    beforeEach(async () => {
+        store = createTestWalletStore(authContext)
+        signedIn = fakeAuthContext(authContext)
+        forgetNetworkSettings = vi.fn(async () => {})
+        controller = userController(
+            {
+                getStore: async () => store,
+                authContext: signedIn,
+                signingDriver: {} as SigningDriverInterface,
+                notificationService: new NotificationService(),
+                sitePorts: { send: vi.fn() },
+                forgetNetworkSettings,
+            },
+            noPrompts
+        )
+        await controller.addSession({
+            origin: 'chrome-extension://id',
+            networkId,
+        })
+    })
+
+    it('signs out when the connected network is deleted', async () => {
+        await controller.removeNetwork({ networkName: networkId })
+
+        expect((await store.listNetworks()).map(({ id }) => id)).toEqual([
+            'canton:localnet',
+        ])
+        expect(forgetNetworkSettings).toHaveBeenCalledWith(networkId)
+        expect(await store.getSession(authContext.accessToken)).toBeUndefined()
+        expect(signedIn.clear).toHaveBeenCalledOnce()
+    })
+
+    it("signs out when the connected network's IdP changes, and not for other edits", async () => {
+        const { network } = await controller.getNetwork({ networkId })
+
+        await controller.addNetwork({
+            network: { ...network, name: 'Renamed' },
+        })
+        expect((await store.getNetwork(networkId)).name).toBe('Renamed')
+        expect(signedIn.clear).not.toHaveBeenCalled()
+
+        await controller.addNetwork({
+            network: { ...network, identityProviderId: 'idp-self-signed' },
+        })
+        expect(signedIn.clear).toHaveBeenCalledOnce()
+    })
+
+    it('refuses to delete an IdP that a network uses', async () => {
+        await expect(
+            controller.removeIdp({ identityProviderId: 'idp-mock-oauth' })
+        ).rejects.toThrow('used by Local (OAuth IDP)')
+        expect((await store.listIdps()).map(({ id }) => id)).toContain(
+            'idp-mock-oauth'
+        )
+    })
+})
+
 describe('userController transactions', () => {
     const keyPair = createKeyPair()
     // Base64 of a 32-byte hash, as signed by the wallet-kernel driver
@@ -154,7 +222,7 @@ describe('userController transactions', () => {
     }
 
     let service: NotificationService
-    let store: Store
+    let store: WalletStore
     let signingStore: SigningDriverStore
     let controller: ReturnType<typeof userController>
     let postWithRetry: ReturnType<typeof vi.spyOn>
@@ -201,6 +269,7 @@ describe('userController transactions', () => {
                 signingDriver: new InternalSigningDriver(signingStore),
                 notificationService: service,
                 sitePorts,
+                forgetNetworkSettings: vi.fn(),
             },
             { hasPrompt: (id) => prompted.has(id) }
         )
@@ -542,7 +611,7 @@ describe('userController wallets', () => {
         return async () => loadAuthedStore(await holder.get(), authContextStore)
     }
 
-    async function setup(getStore: () => Promise<Store>) {
+    async function setup(getStore: () => Promise<ExtensionStore>) {
         const controller = userController(
             {
                 getStore,
@@ -550,6 +619,7 @@ describe('userController wallets', () => {
                 signingDriver: new InternalSigningDriver(signingStore),
                 notificationService: service,
                 sitePorts: { send: vi.fn() },
+                forgetNetworkSettings: vi.fn(),
             },
             noPrompts
         )
