@@ -1186,4 +1186,37 @@ export const paramSchemas: Record<string, z.ZodType> = {
             },
         })
         .optional(),
+    setClearSigningDescriptor: z.fromJSONSchema({
+        title: 'SetClearSigningDescriptorParams',
+        type: 'object',
+        additionalProperties: { type: 'null' },
+        properties: {
+            descriptor: {
+                title: 'descriptor',
+                type: 'string',
+                description:
+                    'The descriptor JSON text. It must parse without duplicate member names, be valid against the schema it names, and carry signatures that verify against the public keys they contain.',
+            },
+        },
+        required: ['descriptor'],
+    }),
+    removeClearSigningDescriptor: z.fromJSONSchema({
+        title: 'RemoveClearSigningDescriptorParams',
+        type: 'object',
+        additionalProperties: { type: 'null' },
+        properties: {
+            kind: {
+                title: 'kind',
+                type: 'string',
+                description:
+                    'The signing payload kind the descriptor applies to.',
+            },
+            bindingKey: {
+                title: 'bindingKey',
+                type: 'string',
+                description: 'What the descriptor is bound to, as listed.',
+            },
+        },
+        required: ['kind', 'bindingKey'],
+    }),
 }

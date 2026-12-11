@@ -307,6 +307,18 @@ export type PublicKey = string
 export type Kind = string
 /**
  *
+ * The descriptor JSON text, exactly as it was read or uploaded.
+ *
+ */
+export type Descriptor = string
+/**
+ *
+ * What the descriptor is bound to, as the describer of its kind names it. For canton-prepared-transaction it is packageId:moduleName:entityName.
+ *
+ */
+export type BindingKey = string
+/**
+ *
  * Authentication method configured for this network
  *
  */
@@ -722,20 +734,15 @@ export type SigningProviders = SigningProvider[]
 export type Null = null
 /**
  *
- * What the descriptor is bound to, as the describer of its kind names it. For canton-prepared-transaction it is packageId:moduleName:entityName.
+ * Where the descriptor comes from: config for a descriptor the gateway read from its configured folder, user for one the current user uploaded. An uploaded descriptor replaces a configured one of the same kind and binding key.
  *
  */
-export type BindingKey = string
-/**
- *
- * The descriptor JSON text, exactly as it was read.
- *
- */
-export type Descriptor = string
+export type Source = 'config' | 'user'
 export interface ClearSigningDescriptor {
     kind: Kind
     bindingKey: BindingKey
     descriptor: Descriptor
+    source: Source
 }
 /**
  *
@@ -873,6 +880,13 @@ export interface ChangeSigningProviderParams {
 }
 export interface ListClearSigningDescriptorsParams {
     kind?: Kind
+}
+export interface SetClearSigningDescriptorParams {
+    descriptor: Descriptor
+}
+export interface RemoveClearSigningDescriptorParams {
+    kind: Kind
+    bindingKey: BindingKey
 }
 export interface ListNetworksResult {
     networks: Networks
@@ -1130,6 +1144,12 @@ export type ChangeSigningProvider = (
 export type ListClearSigningDescriptors = (
     params?: ListClearSigningDescriptorsParams
 ) => Promise<ListClearSigningDescriptorsResult>
+export type SetClearSigningDescriptor = (
+    params: SetClearSigningDescriptorParams
+) => Promise<ClearSigningDescriptor>
+export type RemoveClearSigningDescriptor = (
+    params: RemoveClearSigningDescriptorParams
+) => Promise<Null>
 /* oxlint-enable no-unused-vars */
 
 type Params<T> = T extends (...args: infer A) => any
@@ -1373,6 +1393,16 @@ export type RpcTypes = {
     listClearSigningDescriptors: {
         params: Params<ListClearSigningDescriptors>
         result: Result<ListClearSigningDescriptors>
+    }
+
+    setClearSigningDescriptor: {
+        params: Params<SetClearSigningDescriptor>
+        result: Result<SetClearSigningDescriptor>
+    }
+
+    removeClearSigningDescriptor: {
+        params: Params<RemoveClearSigningDescriptor>
+        result: Result<RemoveClearSigningDescriptor>
     }
 }
 

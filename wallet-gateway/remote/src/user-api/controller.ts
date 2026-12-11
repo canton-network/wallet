@@ -3,6 +3,10 @@
 
 import { randomBytes, createHash, timingSafeEqual } from 'crypto'
 
+import {
+    defaultDescriberRegistry,
+    type DescriberRegistry,
+} from '@canton-network/core-clear-signing'
 // Disabled unused vars rule to allow for future implementations
 /* oxlint-disable no-unused-vars */
 import { LedgerClient } from '@canton-network/core-ledger-client'
@@ -48,7 +52,10 @@ import type { KernelInfo } from '../config/Config.ts'
 import type { ConfigManagedIds } from '../config/ConfigUtils.ts'
 import type { StatusEvent } from '../dapp-api/rpc-gen/typings.ts'
 import type { TxChangedFailedEvent } from '../dapp-api/rpc-gen/typings.ts'
-import type { DescriptorService } from '../descriptors/descriptor-service.ts'
+import {
+    StoreDescriptorService,
+    type DescriptorService,
+} from '../descriptors/descriptor-service.ts'
 import { PartyAllocationService } from '../ledger/party-allocation-service.ts'
 import { WalletAllocationService } from '../ledger/wallet-allocation/wallet-allocation-service.ts'
 import { WalletSyncService } from '../ledger/wallet-sync-service.ts'
@@ -114,12 +121,17 @@ import type {
     GetSignMessageStatusResult,
     ListClearSigningDescriptorsParams,
     ListClearSigningDescriptorsResult,
+    SetClearSigningDescriptorParams,
+    ClearSigningDescriptor,
+    RemoveClearSigningDescriptorParams,
 } from './rpc-gen/typings.ts'
 import { assertTokenClaimsMatchNetwork } from './token-network-matching.ts'
 
 export interface UserControllerOptions {
-    /** Where the clear-signing descriptors come from. */
+    /** The descriptors the gateway reads from its configured folder. */
     descriptorService: DescriptorService
+    /** The describers whose descriptors can be uploaded. Defaults to the ones clear signing implements. */
+    describers?: DescriberRegistry
     kernelInfo: KernelInfo
     userUrl: string
     store: Store
@@ -146,6 +158,7 @@ export const userController = ({
     serverStatus,
     configManaged,
     descriptorService,
+    describers = defaultDescriberRegistry,
 }: UserControllerOptions) => {
     const logger = _logger.child({ component: 'user-controller' })
     const provider = {
@@ -1477,7 +1490,42 @@ export const userController = ({
         listClearSigningDescriptors: async (
             params?: ListClearSigningDescriptorsParams
         ): Promise<ListClearSigningDescriptorsResult> => {
-            return { descriptors: await descriptorService.list(params?.kind) }
+            // The user's uploads, over the descriptors of the gateway's folder.
+            const descriptors = new StoreDescriptorService(
+                descriptorService,
+                store
+            )
+            return { descriptors: await descriptors.list(params?.kind) }
+        },
+        setClearSigningDescriptor: async (
+            params: SetClearSigningDescriptorParams
+        ): Promise<ClearSigningDescriptor> => {
+            // The describer is found by the schema the descriptor names, and then checks it the way
+            // clearSign reads it: strict JSON, valid against its schema, signatures that verify.
+            const describer = describers.getDescriberForDescriptor(
+                params.descriptor
+            )
+            if (!describer) {
+                throw rpcErrors.invalidParams({
+                    message:
+                        'the descriptor does not name the schema of a supported payload kind',
+                })
+            }
+            const checked = await describer.checkDescriptor(params.descriptor)
+            if (!checked.ok) {
+                throw rpcErrors.invalidParams({
+                    message: checked.problems.join('; '),
+                })
+            }
+            const record = { ...checked.binding, descriptor: params.descriptor }
+            await store.setClearSigningDescriptor(record)
+            return { ...record, source: 'user' }
+        },
+        removeClearSigningDescriptor: async (
+            params: RemoveClearSigningDescriptorParams
+        ): Promise<Null> => {
+            await store.removeClearSigningDescriptor(params)
+            return null
         },
         listSigningProviders:
             async (): Promise<ListSigningProvidersResult> => ({

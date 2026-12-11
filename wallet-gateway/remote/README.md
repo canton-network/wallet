@@ -26,7 +26,7 @@ By default, the service runs on port `3030`, but this can be overridden via the 
 
 ## Approval
 
-A prepared transaction is shown on `/approve` before a person signs it. The page describes it with the clear-signing descriptors the gateway serves and submits the hash of the bytes it showed. Signing is refused unless the gateway recomputes that hash. The schema and the checks are in [@canton-network/core-clear-signing](../../core/clear-signing/README.md). The gateway reads the descriptors from the folder in `clearSigning.descriptorsPath` of its config when it starts, and `/descriptors` lists them. The approve page uses a descriptor only when its signatures are from a trusted key.
+A prepared transaction is shown on `/approve` before a person signs it. The page describes it with the clear-signing descriptors the gateway serves and submits the hash of the bytes it showed. Signing is refused unless the gateway recomputes that hash. The schema and the checks are in [@canton-network/core-clear-signing](../../core/clear-signing/README.md). The gateway reads the descriptors from the folder in `clearSigning.descriptorsPath` of its config when it starts, and `/descriptors` lists them. A user can upload more on `/descriptors`: an upload must carry signatures that verify against the public keys inside them, is stored for that user, and replaces a descriptor from the folder for the same kind and binding. The approve page uses a descriptor only when its signatures are from a trusted key.
 
 ## Configuration
 

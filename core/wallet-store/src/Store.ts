@@ -322,4 +322,29 @@ export interface Store {
     listApiKeys(): Promise<Array<ApiKey>>
     getApiKey(digest: string): Promise<ApiKey | undefined>
     removeApiKey(apiKeyId: string): Promise<void>
+
+    // Clear-signing descriptors. One row per kind and binding key, so the descriptors for several
+    // payload kinds share one list.
+    listClearSigningDescriptors(
+        kind?: string
+    ): Promise<Array<ClearSigningDescriptor>>
+    setClearSigningDescriptor(descriptor: ClearSigningDescriptor): Promise<void>
+    removeClearSigningDescriptor(key: ClearSigningDescriptorKey): Promise<void>
+}
+
+/**
+ * What a stored clear-signing descriptor is bound to: the payload kind it applies to, and the
+ * binding key its describer names. For `canton-prepared-transaction` that is
+ * `packageId:moduleName:entityName`, so the same module and entity can be stored again when the
+ * package id differs.
+ */
+export interface ClearSigningDescriptorKey {
+    kind: string
+    bindingKey: string
+}
+
+/** A clear-signing descriptor document stored for one kind and binding key. */
+export interface ClearSigningDescriptor extends ClearSigningDescriptorKey {
+    /** The descriptor JSON text, exactly as it was uploaded. */
+    descriptor: string
 }

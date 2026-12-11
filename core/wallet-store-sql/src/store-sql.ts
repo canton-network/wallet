@@ -31,6 +31,8 @@ import type {
     ApiKey,
     ListTransactionsOptions,
     WalletUniqueConstraint,
+    ClearSigningDescriptor,
+    ClearSigningDescriptorKey,
 } from '@canton-network/core-wallet-store'
 import {
     assertUniqueSelfIssuedAudience,
@@ -67,6 +69,8 @@ import {
     fromApiKey,
     toApiKey,
     toSession,
+    fromClearSigningDescriptor,
+    toClearSigningDescriptor,
 } from './schema.ts'
 
 export class StoreSql implements BaseStore, AuthAware<StoreSql> {
@@ -1306,6 +1310,57 @@ export class StoreSql implements BaseStore, AuthAware<StoreSql> {
                     eb('networkId', '=', network.id),
                 ])
             )
+            .execute()
+    }
+
+    async listClearSigningDescriptors(
+        kind?: string
+    ): Promise<ClearSigningDescriptor[]> {
+        const userId = this.assertConnected()
+        let query = this.db
+            .selectFrom('clearSigningDescriptors')
+            .selectAll()
+            .where('userId', '=', userId)
+        if (kind !== undefined) {
+            query = query.where('kind', '=', kind)
+        }
+        const rows = await query
+            .orderBy('kind', 'asc')
+            .orderBy('bindingKey', 'asc')
+            .execute()
+        return rows.map(toClearSigningDescriptor)
+    }
+
+    async setClearSigningDescriptor(
+        record: ClearSigningDescriptor
+    ): Promise<void> {
+        const userId = this.assertConnected()
+        const row = fromClearSigningDescriptor(
+            record,
+            userId,
+            new Date().toISOString()
+        )
+        await this.db
+            .insertInto('clearSigningDescriptors')
+            .values(row)
+            .onConflict((oc) =>
+                oc.columns(['userId', 'kind', 'bindingKey']).doUpdateSet({
+                    descriptor: row.descriptor,
+                    createdAt: row.createdAt,
+                })
+            )
+            .execute()
+    }
+
+    async removeClearSigningDescriptor(
+        key: ClearSigningDescriptorKey
+    ): Promise<void> {
+        const userId = this.assertConnected()
+        await this.db
+            .deleteFrom('clearSigningDescriptors')
+            .where('userId', '=', userId)
+            .where('kind', '=', key.kind)
+            .where('bindingKey', '=', key.bindingKey)
             .execute()
     }
 }

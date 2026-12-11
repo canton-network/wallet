@@ -50,6 +50,8 @@ import type { ListSigningProviderKeys } from './typings.ts'
 import type { GetWallet } from './typings.ts'
 import type { ChangeSigningProvider } from './typings.ts'
 import type { ListClearSigningDescriptors } from './typings.ts'
+import type { SetClearSigningDescriptor } from './typings.ts'
+import type { RemoveClearSigningDescriptor } from './typings.ts'
 
 export type Methods = {
     addNetwork: AddNetwork
@@ -99,6 +101,8 @@ export type Methods = {
     getWallet: GetWallet
     changeSigningProvider: ChangeSigningProvider
     listClearSigningDescriptors: ListClearSigningDescriptors
+    setClearSigningDescriptor: SetClearSigningDescriptor
+    removeClearSigningDescriptor: RemoveClearSigningDescriptor
 }
 
 function buildController(methods: Methods) {
@@ -152,6 +156,8 @@ function buildController(methods: Methods) {
         getWallet: methods.getWallet,
         changeSigningProvider: methods.changeSigningProvider,
         listClearSigningDescriptors: methods.listClearSigningDescriptors,
+        setClearSigningDescriptor: methods.setClearSigningDescriptor,
+        removeClearSigningDescriptor: methods.removeClearSigningDescriptor,
     }
 }
 
