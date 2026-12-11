@@ -14,8 +14,8 @@ import { fileURLToPath } from 'node:url'
 
 import { SigningPayloadKind } from '@canton-network/core-clear-signing-lib'
 
-import allocation from '../src/describers/canton-prepared-transaction/__tests__/fixtures/splice/allocation-factory-allocate-multileg.json'
 import { clearSign } from '../src/index.ts'
+import allocation from './transactions/allocation-multileg.json'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const externalPartyAmuletRules = readFileSync(

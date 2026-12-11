@@ -4,6 +4,7 @@
 // Captured Splice fixtures for splice-contracts.test.ts, and the reference descriptors those tests
 // describe them with. Each fixture is a prepared transaction from a local Canton.
 
+import allocationMultileg from '../../../../examples/transactions/allocation-multileg.json'
 import { signWithReferenceKey } from '../../../testing/reference-key.ts'
 import {
     parseDescriptor,
@@ -29,10 +30,13 @@ const descriptorFiles = import.meta.glob(
     { eager: true, import: 'default', query: '?raw' }
 ) as Record<string, string>
 
-export const capturedIds = Object.values(fixtureFiles).map((f) => f.id)
+// The two-leg allocation is also the input of examples/allocation.ts, so it lives with the examples.
+const fixtures: Fixture[] = [...Object.values(fixtureFiles), allocationMultileg]
+
+export const capturedIds = fixtures.map((f) => f.id)
 
 export function captured(id: string): Fixture {
-    const fixture = fixtureFiles[`./fixtures/splice/${id}.json`]
+    const fixture = fixtures.find((f) => f.id === id)
     if (!fixture) throw new Error(`no captured fixture '${id}'`)
     return fixture
 }

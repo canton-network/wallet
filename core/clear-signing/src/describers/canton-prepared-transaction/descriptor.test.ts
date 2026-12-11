@@ -28,13 +28,13 @@ const valid = {
 // `beyond-schema` holds descriptors the schema accepts and the parser rejects: the schema checks
 // only the root of a path, and cannot relate a placeholder to its field.
 const invalid = {
-    ...import.meta.glob('../../../examples/descriptors/invalid/*.json', {
+    ...import.meta.glob('./__tests__/fixtures/invalid-descriptors/*.json', {
         eager: true,
         import: 'default',
         query: '?raw',
     }),
     ...import.meta.glob(
-        '../../../examples/descriptors/invalid/beyond-schema/*.json',
+        './__tests__/fixtures/invalid-descriptors/beyond-schema/*.json',
         {
             eager: true,
             import: 'default',
