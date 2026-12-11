@@ -1,6 +1,13 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import {
+    createDescriberRegistry,
+    SCHEMA_ID,
+    type Describer,
+    type DescriberRegistry,
+} from '@canton-network/core-clear-signing'
+import { createTestSigner } from '@canton-network/core-clear-signing/testing'
 import { errorCodes } from '@canton-network/core-rpc-errors'
 import { SigningProvider } from '@canton-network/core-signing-lib'
 import type { AuthContext, Idp } from '@canton-network/core-wallet-auth'
@@ -28,11 +35,13 @@ import type { ConfigManagedIds } from '../config/ConfigUtils.ts'
 import {
     InMemoryDescriptorService,
     type DescriptorService,
+    type ServedDescriptor,
 } from '../descriptors/descriptor-service.ts'
 import { ServerNotices } from '../notices/server-notices.ts'
 import { ServerStatusService } from '../notices/server-status-service.ts'
 import { GATEWAY_VERSION } from '../version.ts'
 import { userController } from './controller.ts'
+import { paramSchemas } from './rpc-gen/schemas.ts'
 
 const ledgerMocks = vi.hoisted(() => ({
     get: vi.fn(),
@@ -290,6 +299,8 @@ async function createStore(
     return store
 }
 
+const signer = await createTestSigner()
+
 function createController(
     store: StoreInternal,
     notificationService: NotificationService,
@@ -302,7 +313,8 @@ function createController(
         idpIds: new Set(),
         networkIds: new Set(),
     },
-    descriptorService: DescriptorService = new InMemoryDescriptorService()
+    descriptorService: DescriptorService = new InMemoryDescriptorService(),
+    describers?: DescriberRegistry
 ) {
     return userController({
         kernelInfo,
@@ -317,6 +329,7 @@ function createController(
         serverStatus,
         configManaged,
         descriptorService,
+        describers,
     })
 }
 
@@ -1504,19 +1517,45 @@ describe('userController', () => {
     })
 
     describe('clear-signing descriptors', () => {
-        const served = [
-            {
-                kind: 'canton-prepared-transaction',
-                bindingKey: 'aa:Mod:A',
-                descriptor: '{"a":1}',
+        const PKG_1 = '11'.repeat(32)
+        const PKG_2 = '22'.repeat(32)
+        const KIND = 'canton-prepared-transaction'
+        const descriptor = (packageId: string, name: string) => ({
+            $schema: SCHEMA_ID,
+            context: {
+                preparedTransaction: {
+                    template: {
+                        packageId,
+                        moduleName: 'Mod',
+                        entityName: 'Ent',
+                    },
+                },
             },
+            metadata: { version: '1.0.0', publisher: 'test', name },
+            display: { formats: { create: { intent: 'Create it' } } },
+        })
+        const signed = async (packageId: string, name: string) =>
+            JSON.stringify(await signer.sign(descriptor(packageId, name)))
+        const record = (packageId: string, text: string) => ({
+            kind: KIND,
+            bindingKey: `${packageId}:Mod:Ent`,
+            descriptor: text,
+        })
+        const configured: ServedDescriptor[] = [
+            { ...record(PKG_1, '{"configured":1}'), source: 'config' },
             {
                 kind: 'eip712',
                 bindingKey: 'domain/Order',
-                descriptor: '{"b":2}',
+                descriptor: '{"configured":2}',
+                source: 'config',
             },
         ]
-        const controllerFor = async (descriptorService: DescriptorService) =>
+        const controllerFor = async (
+            descriptorService: DescriptorService = new InMemoryDescriptorService(
+                configured
+            ),
+            describers?: DescriberRegistry
+        ) =>
             createController(
                 await createStore(logger, auth),
                 notificationService,
@@ -1526,37 +1565,222 @@ describe('userController', () => {
                 undefined,
                 undefined,
                 undefined,
-                descriptorService
+                descriptorService,
+                describers
             )
 
-        it('lists the descriptors of the service', async () => {
-            const controller = await controllerFor(
-                new InMemoryDescriptorService(served)
-            )
+        it('keeps descriptor text through param validation', async () => {
+            const body = await signed(PKG_1, 'first')
+            expect(
+                paramSchemas.setClearSigningDescriptor.parse({
+                    descriptor: body,
+                })
+            ).toEqual({ descriptor: body })
+        })
+
+        it('lists the configured descriptors when the user uploaded none', async () => {
+            const controller = await controllerFor()
 
             await expect(
                 controller.listClearSigningDescriptors()
-            ).resolves.toEqual({ descriptors: served })
+            ).resolves.toEqual({ descriptors: configured })
+        })
+
+        it('stores an upload, which is listed after the configured descriptors', async () => {
+            const controller = await controllerFor()
+            const text = await signed(PKG_2, 'uploaded')
+
+            await expect(
+                controller.setClearSigningDescriptor({ descriptor: text })
+            ).resolves.toEqual({ ...record(PKG_2, text), source: 'user' })
+
+            expect(
+                (await controller.listClearSigningDescriptors()).descriptors
+            ).toEqual([
+                ...configured,
+                { ...record(PKG_2, text), source: 'user' },
+            ])
+        })
+
+        it('replaces an upload for the same kind and binding key', async () => {
+            const controller = await controllerFor(
+                new InMemoryDescriptorService()
+            )
+            await controller.setClearSigningDescriptor({
+                descriptor: await signed(PKG_1, 'first'),
+            })
+            const replaced = await signed(PKG_1, 'replaced')
+            await controller.setClearSigningDescriptor({ descriptor: replaced })
+
+            expect(
+                (await controller.listClearSigningDescriptors()).descriptors
+            ).toEqual([{ ...record(PKG_1, replaced), source: 'user' }])
+        })
+
+        it('lets an upload replace the configured descriptor, and brings it back when removed', async () => {
+            const controller = await controllerFor()
+            const text = await signed(PKG_1, 'mine')
+
+            await controller.setClearSigningDescriptor({ descriptor: text })
+            expect(
+                (await controller.listClearSigningDescriptors()).descriptors
+            ).toEqual([
+                configured[1],
+                { ...record(PKG_1, text), source: 'user' },
+            ])
+
+            await controller.removeClearSigningDescriptor({
+                kind: KIND,
+                bindingKey: `${PKG_1}:Mod:Ent`,
+            })
+            expect(
+                (await controller.listClearSigningDescriptors()).descriptors
+            ).toEqual(configured)
         })
 
         it('lists the descriptors of one kind', async () => {
-            const controller = await controllerFor(
-                new InMemoryDescriptorService(served)
-            )
+            const controller = await controllerFor()
+            const text = await signed(PKG_2, 'uploaded')
+            await controller.setClearSigningDescriptor({ descriptor: text })
 
-            await expect(
-                controller.listClearSigningDescriptors({ kind: 'eip712' })
-            ).resolves.toEqual({ descriptors: [served[1]] })
+            expect(
+                (await controller.listClearSigningDescriptors({ kind: KIND }))
+                    .descriptors
+            ).toEqual([
+                configured[0],
+                { ...record(PKG_2, text), source: 'user' },
+            ])
+            expect(
+                (
+                    await controller.listClearSigningDescriptors({
+                        kind: 'none',
+                    })
+                ).descriptors
+            ).toEqual([])
         })
 
-        it('lists nothing when no descriptors are configured', async () => {
+        it('keeps the uploads of one user from another', async () => {
+            const store = await createStore(logger, auth)
+            const other = await createStore(logger, {
+                userId: 'other-user',
+                accessToken: 'other-token',
+            })
+            const make = (s: StoreInternal) =>
+                createController(
+                    s,
+                    notificationService,
+                    logger,
+                    s === store
+                        ? auth
+                        : { userId: 'other-user', accessToken: 'other-token' },
+                    {},
+                    undefined,
+                    undefined,
+                    undefined,
+                    new InMemoryDescriptorService()
+                )
+            const text = await signed(PKG_1, 'mine')
+            await make(store).setClearSigningDescriptor({ descriptor: text })
+
+            expect(
+                (await make(other).listClearSigningDescriptors()).descriptors
+            ).toEqual([])
+        })
+
+        it.each([
+            [
+                'names no schema it supports',
+                () =>
+                    JSON.stringify({
+                        $schema: 'https://example.org/another-schema.json',
+                    }),
+                /supported payload kind/,
+            ],
+            [
+                'has no signature',
+                () => JSON.stringify(descriptor(PKG_1, 'unsigned')),
+                /no signatures/,
+            ],
+            [
+                'is not valid against its schema',
+                () =>
+                    JSON.stringify({
+                        $schema: SCHEMA_ID,
+                        metadata: { name: 'no template' },
+                    }),
+                /invalid clear-signing descriptor/,
+            ],
+            [
+                'repeats a member name',
+                () => `{"$schema":"${SCHEMA_ID}","context":{},"context":{}}`,
+                /duplicate key 'context'/,
+            ],
+        ])('rejects a descriptor that %s', async (_, text, message) => {
             const controller = await controllerFor(
                 new InMemoryDescriptorService()
             )
 
             await expect(
-                controller.listClearSigningDescriptors()
-            ).resolves.toEqual({ descriptors: [] })
+                controller.setClearSigningDescriptor({ descriptor: text() })
+            ).rejects.toMatchObject({ message: expect.stringMatching(message) })
+            expect(
+                (await controller.listClearSigningDescriptors()).descriptors
+            ).toEqual([])
+        })
+
+        it('rejects a signature that does not verify', async () => {
+            const controller = await controllerFor()
+            const body = await signer.sign(descriptor(PKG_1, 'first'))
+            const signatures = body.signatures as { signature: string }[]
+            signatures[0]!.signature = `${'A'.repeat(86)}==`
+
+            await expect(
+                controller.setClearSigningDescriptor({
+                    descriptor: JSON.stringify(body),
+                })
+            ).rejects.toMatchObject({
+                message: expect.stringMatching(/does not verify/),
+            })
+        })
+
+        it('stores a descriptor signed by a key that is not trusted', async () => {
+            const controller = await controllerFor(
+                new InMemoryDescriptorService()
+            )
+            const text = await signed(PKG_1, 'untrusted')
+
+            await controller.setClearSigningDescriptor({ descriptor: text })
+
+            expect(
+                (await controller.listClearSigningDescriptors()).descriptors
+            ).toEqual([{ ...record(PKG_1, text), source: 'user' }])
+        })
+
+        it('stores a descriptor under the kind and binding key of the describer registered for it', async () => {
+            const describer: Describer = {
+                kind: 'eip712',
+                describe: async () => ({ operations: [] }),
+                supportsDescriptor: (text) => text.startsWith('eip712:'),
+                checkDescriptor: async () => ({
+                    ok: true,
+                    binding: { kind: 'eip712', bindingKey: 'domain/Order' },
+                }),
+            }
+            const controller = await controllerFor(
+                new InMemoryDescriptorService(),
+                createDescriberRegistry([describer])
+            )
+
+            await expect(
+                controller.setClearSigningDescriptor({
+                    descriptor: 'eip712:{}',
+                })
+            ).resolves.toEqual({
+                kind: 'eip712',
+                bindingKey: 'domain/Order',
+                descriptor: 'eip712:{}',
+                source: 'user',
+            })
         })
     })
 

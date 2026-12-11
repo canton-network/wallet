@@ -15,6 +15,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
     DescriptorLoadError,
     InMemoryDescriptorService,
+    StoreDescriptorService,
+    type ServedDescriptor,
 } from './descriptor-service.ts'
 
 const signer = await createTestSigner()
@@ -73,11 +75,13 @@ describe('InMemoryDescriptorService', () => {
                 kind: 'canton-prepared-transaction',
                 bindingKey: `${PKG}:Mod:A`,
                 descriptor: a,
+                source: 'config',
             },
             {
                 kind: 'canton-prepared-transaction',
                 bindingKey: `${PKG}:Mod:B`,
                 descriptor: b,
+                source: 'config',
             },
         ])
     })
@@ -167,5 +171,83 @@ describe('InMemoryDescriptorService', () => {
         )
 
         expect((await service.list()).length).toBeGreaterThan(30)
+    })
+})
+
+describe('StoreDescriptorService', () => {
+    const configured = (
+        kind: string,
+        bindingKey: string
+    ): ServedDescriptor => ({
+        kind,
+        bindingKey,
+        descriptor: `configured ${bindingKey}`,
+        source: 'config',
+    })
+    const uploaded = (kind: string, bindingKey: string) => ({
+        kind,
+        bindingKey,
+        descriptor: `uploaded ${bindingKey}`,
+    })
+    const storeOf = (
+        ...records: ReturnType<typeof uploaded>[]
+    ): {
+        listClearSigningDescriptors: (
+            kind?: string
+        ) => Promise<ReturnType<typeof uploaded>[]>
+    } => ({
+        listClearSigningDescriptors: async (kind) =>
+            records.filter((r) => kind === undefined || r.kind === kind),
+    })
+
+    it('lists the configured descriptors, then the uploaded ones', async () => {
+        const service = new StoreDescriptorService(
+            new InMemoryDescriptorService([configured('k', 'a')]),
+            storeOf(uploaded('k', 'b'))
+        )
+
+        await expect(service.list()).resolves.toEqual([
+            configured('k', 'a'),
+            { ...uploaded('k', 'b'), source: 'user' },
+        ])
+    })
+
+    it('lets an uploaded descriptor replace the configured one of the same kind and binding key', async () => {
+        const service = new StoreDescriptorService(
+            new InMemoryDescriptorService([
+                configured('k', 'a'),
+                configured('k', 'b'),
+            ]),
+            storeOf(uploaded('k', 'a'))
+        )
+
+        await expect(service.list()).resolves.toEqual([
+            configured('k', 'b'),
+            { ...uploaded('k', 'a'), source: 'user' },
+        ])
+    })
+
+    it('keeps a configured descriptor of the same binding key under another kind', async () => {
+        const service = new StoreDescriptorService(
+            new InMemoryDescriptorService([configured('k1', 'a')]),
+            storeOf(uploaded('k2', 'a'))
+        )
+
+        await expect(service.list()).resolves.toHaveLength(2)
+    })
+
+    it('lists the descriptors of one kind', async () => {
+        const service = new StoreDescriptorService(
+            new InMemoryDescriptorService([
+                configured('k1', 'a'),
+                configured('k2', 'b'),
+            ]),
+            storeOf(uploaded('k1', 'c'), uploaded('k2', 'd'))
+        )
+
+        await expect(service.list('k2')).resolves.toEqual([
+            configured('k2', 'b'),
+            { ...uploaded('k2', 'd'), source: 'user' },
+        ])
     })
 })
