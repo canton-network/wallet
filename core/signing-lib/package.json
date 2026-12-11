@@ -38,8 +38,9 @@
         "clean": "rm -rf dist"
     },
     "dependencies": {
+        "@canton-network/core-types": "workspace:",
+        "@noble/post-quantum": "catalog:",
         "tweetnacl": "catalog:",
-        "tweetnacl-util": "catalog:",
         "zod": "catalog:"
     },
     "devDependencies": {

@@ -51,8 +51,7 @@
         "@logtape/logtape": "catalog:",
         "bip39": "catalog:",
         "decimal.js": "catalog:",
-        "pino": "catalog:",
-        "tweetnacl-util": "catalog:"
+        "pino": "catalog:"
     },
     "devDependencies": {
         "@canton-network/core-wallet-test-utils": "workspace:",
