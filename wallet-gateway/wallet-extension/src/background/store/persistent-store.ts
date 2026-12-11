@@ -2,11 +2,19 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { rpcErrors } from '@canton-network/core-rpc-errors'
-import type { AuthContext } from '@canton-network/core-wallet-auth'
-import type { Store } from '@canton-network/core-wallet-store'
-import type { StoreInternal } from '@canton-network/core-wallet-store-inmemory'
+import type { AuthContext, Idp } from '@canton-network/core-wallet-auth'
+import {
+    assertUniqueSelfIssuedAudience,
+    type Network,
+    referencedIdentityProviderIds,
+    type Store,
+} from '@canton-network/core-wallet-store'
+import type {
+    StoreInternal,
+    StoreInternalConfig,
+} from '@canton-network/core-wallet-store-inmemory'
 
-import type { WalletStore } from './index.ts'
+import type { ExtensionStore, WalletStore } from './index.ts'
 
 /**
  * The proxy saves a snapshot after each write and never after a read,
@@ -86,6 +94,71 @@ export interface StoreAccess {
     write<T>(change: () => Promise<T>): Promise<T>
 }
 
+/** Replaces the entry with `entry`'s ID, or adds `entry` at the end. */
+function upsert<T extends { id: string }>(entries: T[], entry: T): T[] {
+    return entries.some((e) => e.id === entry.id)
+        ? entries.map((e) => (e.id === entry.id ? entry : e))
+        : [...entries, entry]
+}
+
+type ConfigWrites = Pick<
+    ExtensionStore,
+    'saveNetwork' | 'deleteNetwork' | 'saveIdp' | 'deleteIdp'
+>
+
+/**
+ * The extension's writes to the networks and IdPs. They edit `config`,
+ * which is the store's own config object, so they skip `StoreInternal`'s
+ * check for a signed-in user. Each check runs in the same write as its
+ * change, so no other write can come in between.
+ */
+function configWrites(
+    config: StoreInternalConfig,
+    access: StoreAccess
+): ConfigWrites {
+    return {
+        saveNetwork: (network: Network) =>
+            access.write(async () => {
+                const idpIds = new Set(config.idps.map((idp) => idp.id))
+                const missing = [
+                    ...referencedIdentityProviderIds(network),
+                ].find((id) => !idpIds.has(id))
+                if (missing) {
+                    throw new Error(`Identity provider "${missing}" not found`)
+                }
+                assertUniqueSelfIssuedAudience(
+                    config.networks,
+                    network,
+                    network.id
+                )
+                config.networks = upsert(config.networks, network)
+            }),
+        deleteNetwork: (networkId: string) =>
+            access.write(async () => {
+                config.networks = config.networks.filter(
+                    (network) => network.id !== networkId
+                )
+            }),
+        saveIdp: (idp: Idp) =>
+            access.write(async () => {
+                config.idps = upsert(config.idps, idp)
+            }),
+        deleteIdp: (idpId: string) =>
+            access.write(async () => {
+                const users = config.networks.filter((network) =>
+                    referencedIdentityProviderIds(network).has(idpId)
+                )
+                if (users.length > 0) {
+                    const names = users.map((network) => network.name)
+                    throw new Error(
+                        `Identity provider "${idpId}" is used by ${names.join(', ')}`
+                    )
+                }
+                config.idps = config.idps.filter((idp) => idp.id !== idpId)
+            }),
+    }
+}
+
 /**
  * Wraps `store` so its writes go through `access.write()`, and its reads
  * and `withAuthContext()` fail once the store is closed. Also adds the
@@ -93,15 +166,22 @@ export interface StoreAccess {
  */
 export function persistent(
     store: StoreInternal,
-    access: StoreAccess
+    access: StoreAccess,
+    // The same object as `store`'s config, which the snapshot saves.
+    config: StoreInternalConfig
 ): WalletStore {
+    const writes = configWrites(config, access)
     // The proxy adds what `StoreInternal` lacks, so the cast holds.
     return new Proxy(store, {
         get(target, prop, receiver) {
             if (prop === 'withAuthContext') {
                 return (context?: AuthContext) => {
                     access.assertOpen()
-                    return persistent(target.withAuthContext(context), access)
+                    return persistent(
+                        target.withAuthContext(context),
+                        access,
+                        config
+                    )
                 }
             }
             if (prop === 'removePendingTransaction') {
@@ -112,6 +192,9 @@ export function persistent(
                         await target.removeTransaction(id)
                         return true
                     })
+            }
+            if (typeof prop === 'string' && Object.hasOwn(writes, prop)) {
+                return writes[prop as keyof ConfigWrites]
             }
             const value: unknown = Reflect.get(target, prop, receiver)
             const kind = Object.hasOwn(KIND, prop)

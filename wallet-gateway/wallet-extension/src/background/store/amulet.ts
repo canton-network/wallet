@@ -30,6 +30,8 @@ const DEFAULT_AMULET_SETTINGS: AmuletSettingsByNetwork = {
  */
 export interface AmuletStore {
     forNetwork(networkId: string): Promise<AmuletSettings | undefined>
+    /** Drops the network's settings, for a deleted network. */
+    forget(networkId: string): Promise<void>
 }
 
 /** Keeps the settings in the vault item `amulet`. */
@@ -42,6 +44,13 @@ export function createAmuletStore(
     return {
         async forNetwork(networkId) {
             return (await item.getValue())[networkId]
+        },
+        async forget(networkId) {
+            await item.update((all) =>
+                Object.fromEntries(
+                    Object.entries(all).filter(([id]) => id !== networkId)
+                )
+            )
         },
     }
 }

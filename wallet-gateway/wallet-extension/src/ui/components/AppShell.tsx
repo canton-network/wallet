@@ -14,9 +14,11 @@ import Menu from '@mui/material/Menu'
 import MenuItem, { type MenuItemProps } from '@mui/material/MenuItem'
 import Toolbar from '@mui/material/Toolbar'
 import Typography from '@mui/material/Typography'
+import { useQuery } from '@tanstack/react-query'
 import { createLink, useMatches, useRouter } from '@tanstack/react-router'
 import { useState, type ReactNode } from 'react'
 
+import { connectionStatusQuery } from '@/ui/features/sessions/index.ts'
 import { useLockVault } from '@/ui/features/vault/index.ts'
 
 function AnchorMenuItem(props: MenuItemProps<'a'>) {
@@ -25,7 +27,8 @@ function AnchorMenuItem(props: MenuItemProps<'a'>) {
 
 const MenuItemLink = createLink(AnchorMenuItem)
 
-const NAV_ITEMS = [
+/** The pages that need a session. */
+const CONNECTED_ITEMS = [
     { to: '/parties', label: 'Parties' },
     { to: '/assets', label: 'Assets' },
     { to: '/assets/send', label: 'Send' },
@@ -37,28 +40,37 @@ const NAV_ITEMS = [
     { to: '/settings', label: 'Settings' },
 ] as const
 
-/**
- * The pages besides Lock need a session, and leaving an approval page would
- * leave the dApp waiting, so those pages offer only Lock.
- */
-function useShowsNavigation(): boolean {
-    return useMatches({
+/** The pages that also work while signed out. */
+const SETUP_ITEMS = [
+    { to: '/networks', label: 'Networks' },
+    { to: '/idps', label: 'Identity providers' },
+] as const
+
+/** While signed out, the way back to the network picker. */
+const SIGNED_OUT_ITEMS = [{ to: '/connect', label: 'Connect' }] as const
+
+const APPROVAL_ROUTES = new Set<string>([
+    '/_unlocked/approve-site',
+    '/_unlocked/_connected/approve-transaction',
+])
+
+/** Leaving an approval page would leave the dApp waiting, so those pages offer only Lock. */
+function useNavItems() {
+    const onApprovalPage = useMatches({
         select: (matches) =>
-            matches.some(
-                (match) => match.routeId === '/_unlocked/_connected'
-            ) &&
-            !matches.some(
-                (match) =>
-                    match.routeId ===
-                    '/_unlocked/_connected/approve-transaction'
-            ),
+            matches.some((match) => APPROVAL_ROUTES.has(match.routeId)),
     })
+    const connected = useQuery(connectionStatusQuery()).data === 'connected'
+    if (onApprovalPage) return []
+    return connected
+        ? [...CONNECTED_ITEMS, ...SETUP_ITEMS]
+        : [...SIGNED_OUT_ITEMS, ...SETUP_ITEMS]
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
     const router = useRouter()
     const lock = useLockVault()
-    const showsNavigation = useShowsNavigation()
+    const navItems = useNavItems()
     const [anchor, setAnchor] = useState<HTMLElement | null>(null)
     const close = () => setAnchor(null)
 
@@ -98,8 +110,8 @@ export function AppShell({ children }: { children: ReactNode }) {
                             horizontal: 'right',
                         }}
                     >
-                        {showsNavigation && [
-                            ...NAV_ITEMS.map(({ to, label }) => (
+                        {navItems.length > 0 && [
+                            ...navItems.map(({ to, label }) => (
                                 <MenuItemLink
                                     key={to}
                                     to={to}

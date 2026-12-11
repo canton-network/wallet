@@ -179,6 +179,41 @@ describe('createWalletStore', () => {
         ])
     })
 
+    it('saves networks and IdPs while nobody is signed in', async () => {
+        const vault = await createdVault()
+        const store = await createWalletStore(vault).get()
+        const idp = {
+            id: 'idp-2',
+            type: 'self_signed',
+            issuer: 'issuer-2',
+        } as const
+        await store.saveIdp(idp)
+        await store.saveNetwork({
+            id: 'canton:new',
+            name: 'New',
+            description: 'A new network',
+            identityProviderId: idp.id,
+            ledgerApi: { baseUrl: 'http://localhost:1234' },
+            auth: {
+                method: 'self_signed',
+                issuer: 'self-signed',
+                audience: 'audience',
+                scope: 'scope',
+                clientId: 'client',
+                clientSecret: 'secret',
+            },
+        })
+
+        const reread = await createWalletStore(await startVault()).get()
+
+        expect(await reread.getIdp(idp.id)).toEqual(idp)
+        expect((await reread.listNetworks()).map(({ id }) => id)).toEqual([
+            NETWORK_ID,
+            'canton:localnet',
+            'canton:new',
+        ])
+    })
+
     it('refuses the store while locked and drops writes from before the lock', async () => {
         const vault = await createdVault()
         const holder = createWalletStore(vault)

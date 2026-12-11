@@ -4,19 +4,18 @@
 import type { SigningDriverInterface } from '@canton-network/core-signing-lib'
 import { NotificationService } from '@canton-network/core-wallet-services'
 import { hashAccessToken } from '@canton-network/core-wallet-store'
-import { StoreInternal } from '@canton-network/core-wallet-store-inmemory'
 import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest'
 
 import { inAnHour, jwt } from '@/__tests__/jwt.ts'
 import { AuthErrorName, EXTENSION_ORIGIN } from '@/shared/auth-protocol.ts'
-import { logger } from '@/shared/logger.ts'
 import { VaultErrorName, type VaultStatus } from '@/shared/vault-protocol.ts'
 
 import type { AuthContextStore, SignedInContext } from './auth-context.ts'
 import { createAuthService } from './auth-service.ts'
 import type { AuthorizationCodeParams } from './oauth.ts'
 import { defaultConfig } from './store/default-config.ts'
-import { loadAuthedStore } from './store/index.ts'
+import { loadAuthedStore, type WalletStore } from './store/index.ts'
+import { createTestWalletStore } from './store/test-store.ts'
 
 const networkId = 'canton:local-oauth'
 
@@ -43,12 +42,12 @@ function memoryAuthContext(initial?: SignedInContext) {
 describe('createAuthService', () => {
     let vaultStatus: VaultStatus
     let lockVault: () => void
-    let store: StoreInternal
+    let store: WalletStore
     let authContext: ReturnType<typeof memoryAuthContext>
     let signIn: Mock<(params: AuthorizationCodeParams) => Promise<string>>
 
     function service(config = defaultConfig()) {
-        store = new StoreInternal(config, logger)
+        store = createTestWalletStore(undefined, config)
         return createAuthService({
             vault: {
                 ready: Promise.resolve(),
@@ -74,6 +73,7 @@ describe('createAuthService', () => {
             signingDriver: {} as SigningDriverInterface,
             notificationService: new NotificationService(),
             sitePorts: { send: vi.fn() },
+            forgetNetworkSettings: vi.fn(),
         })
     }
 

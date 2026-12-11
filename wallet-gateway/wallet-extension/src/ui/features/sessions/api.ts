@@ -6,6 +6,7 @@ import type { Session } from '@canton-network/core-wallet-user-rpc-client'
 import {
     queryOptions,
     useMutation,
+    useQuery,
     useQueryClient,
 } from '@tanstack/react-query'
 
@@ -52,6 +53,17 @@ export function findCurrentSession(sessions: Session[]): Session | null {
 /** The extension's own session. Shares the list's cache entry and fetch. */
 export const currentSessionQuery = () =>
     queryOptions({ ...sessionsQuery(), select: findCurrentSession })
+
+/**
+ * The extension's own session, or `null` when it isn't connected. For pages
+ * outside the `_connected` guard.
+ */
+export function useConnectedSession(): Session | null {
+    const status = useQuery(connectionStatusQuery())
+    const connected = status.data === 'connected'
+    const session = useQuery({ ...currentSessionQuery(), enabled: connected })
+    return connected ? (session.data ?? null) : null
+}
 
 /**
  * Signs in to the network's identity provider and connects the extension

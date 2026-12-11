@@ -78,6 +78,14 @@ The extension pages use `vault.getStatus`, `vault.create`, `vault.unlock`, and `
 - `authorization_code` uses [`browser.identity.launchWebAuthFlow`](src/background/oauth.ts) with PKCE. The identity provider must allow `browser.identity.getRedirectURL()` for the network's client. Chrome uses `https://<extension-id>.chromiumapp.org/`.
 - `self_signed` is for development ledgers that accept HS256 tokens. The background checks the supplied secret against `auth.clientSecret` and returns `InvalidCredentialsError` if the secrets differ. The token uses the supplied client ID as the user ID, or the configured client ID if none is supplied.
 
+### Network settings
+
+The **Networks** and **Identity providers** pages work while the user is signed out. Whoever unlocks the vault can edit every entry. [`persistent-store.ts`](src/background/store/persistent-store.ts) writes these changes to the snapshot without a session, because `StoreInternal` requires one.
+
+Deleting the connected network signs the user out and removes its registries and Amulet settings. Changing the connected network's identity provider also signs the user out. Other edits keep the session. An identity provider that a network uses can't be deleted.
+
+Saving asks for host access to the ledger API URL, or to the config URL of an OAuth identity provider. The request must run before any `await` in the submit handler, because Chrome only allows it during a user gesture.
+
 ### Local networks
 
 [`default-config.ts`](src/background/store/default-config.ts) seeds the wallet store for a new vault. Changes to the file do not update snapshots in existing vaults.
