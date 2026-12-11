@@ -19,7 +19,7 @@ The built-in Ping and Bong templates:
 - [merge.json](examples/descriptors/merge.json) — `Canton.Internal.Bong:Merge`
 - [collapse.json](examples/descriptors/collapse.json) — `Canton.Internal.Bong:Collapse`
 
-[examples/descriptors/splice](examples/descriptors/splice) holds the Splice descriptors. [src/splice-contracts.test.ts](src/splice-contracts.test.ts) describes every captured prepared transaction in `src/__tests__/fixtures/splice` with them.
+[examples/descriptors/splice](examples/descriptors/splice) holds the Splice descriptors. [src/describers/canton-prepared-transaction/splice-contracts.test.ts](src/describers/canton-prepared-transaction/splice-contracts.test.ts) describes every captured prepared transaction in `src/describers/canton-prepared-transaction/__tests__/fixtures/splice` with them.
 
 Amulet:
 
@@ -169,7 +169,7 @@ JSON Schema cannot express the I-JSON rules above. [src/strict-json.ts](src/stri
 
 The format has no limit on length, size or nesting, as ERC-7730 has none. The parser and the canonicalizer recurse, so a document nested deeper than the JavaScript stack is reported as `nesting is too deep for this parser` instead of crashing. That is a limit of this implementation, not of the format.
 
-[src/descriptor.ts](src/descriptor.ts) rejects a document the schema rejects. It then rejects a document the schema accepts when one of these is true: a path does not follow the syntax under Paths (the schema checks only its root), a path is declared twice in one operation, a `{path}` placeholder does not equal the path of a field of that operation, a placeholder's path selects several values, an enum reference does not name a table in `metadata`, or two exercise entries share a choice and interface. A descriptor that fails and still names a root's template leaves that root `invalid`. The other roots are still described.
+[src/describers/canton-prepared-transaction/descriptor.ts](src/describers/canton-prepared-transaction/descriptor.ts) rejects a document the schema rejects. It then rejects a document the schema accepts when one of these is true: a path does not follow the syntax under Paths (the schema checks only its root), a path is declared twice in one operation, a `{path}` placeholder does not equal the path of a field of that operation, a placeholder's path selects several values, an enum reference does not name a table in `metadata`, or two exercise entries share a choice and interface. A descriptor that fails and still names a root's template leaves that root `invalid`. The other roots are still described.
 
 ### `signatures`
 
@@ -254,6 +254,18 @@ This implementation ships with a fixed private key in [src/testing/reference-key
 
 `verifySignatures(json)` checks the embedded keys only. `verifySignatures(json, TRUSTED_KEYS)` is what `clearSign` calls. Storing a descriptor uses the first form, so a descriptor can be kept while the trusted keys change.
 
+## Describers
+
+`clearSign` does not know what a Canton prepared transaction is. It reads `payload.kind` and asks a `DescriberRegistry` for the `Describer` of that kind, with `getDescriberByKind`. A describer owns everything specific to its kind: the descriptor schema, how a descriptor binds to a payload, how values are shown, and how the payload is bound to its hash. Each lives in its own folder under [src/describers](src/describers), and the Canton one is [src/describers/canton-prepared-transaction](src/describers/canton-prepared-transaction).
+
+A describer has three methods:
+
+- `describe(payload, descriptors)` describes a payload of its kind;
+- `supportsDescriptor(text)` is true when the text names the describer's descriptor schema;
+- `checkDescriptor(text)` returns the `{ kind, bindingKey }` a descriptor is stored and found under when it can be stored, or the problems when it cannot. For Canton, `bindingKey` is `packageId:moduleName:entityName`.
+
+`DescriberRegistry` is an interface, so a caller can supply its own: `createDescriberRegistry([...])` builds one from describers, `defaultDescriberRegistry` is the one `clearSign` and `clearSigner` use, and `createClearSigner(registry)` makes a `ClearSigner` over another. `getDescriberForDescriptor(text)` finds the describer a descriptor text names, which is how a descriptor is routed before its kind is known. What is shared by all describers stays at the top of `src`: signatures, trusted keys, strict JSON and canonical JSON.
+
 ## Usage
 
 ```typescript
@@ -278,7 +290,8 @@ The request is described under [Input](#input), the result under [Output](#outpu
 The package exports:
 
 - describing: `clearSign`, `clearSigner`, the `ClearSigner` that wraps it, and `ClearSignError`, the error `clearSign` rejects with;
-- descriptors: `parseDescriptorText`, `parseDescriptor`, `DescriptorError`, `readDescriptorTemplate`, and the type `Descriptor`, the parsed document;
+- describers: the interfaces `Describer`, `DescriberRegistry`, `DescriptorBinding` and `DescriptorCheck`, `createDescriberRegistry`, `defaultDescriberRegistry`, `createClearSigner`, and `cantonPreparedTransactionDescriber`;
+- Canton prepared-transaction descriptors: `parseDescriptorText`, `parseDescriptor`, `DescriptorError`, and the type `Descriptor`, the parsed document;
 - strict JSON: `parseJsonStrict`, `StrictJsonError`, `canonicalize`, `CanonicalizeError`;
 - signatures: `signDescriptor`, `signingMessage`, `verifySignatures`, and the types `DescriptorSignature`, `SignatureVerification` and `TrustedKey`;
 - trusted keys: `TRUSTED_KEYS`, `TrustedKeysError`, `REFERENCE_SIGNER`, `REFERENCE_PUBLIC_KEY` and `TRUSTS_REFERENCE_KEY`.
@@ -317,7 +330,7 @@ pnpm exec tsx core/clear-signing/examples/sign-descriptors.ts
 
 ## Input
 
-`clearSign({ payload, descriptors })`. `payload.kind` must be `SigningPayloadKind.CantonPreparedTransaction`. Any other kind is `UNSUPPORTED_PAYLOAD`, checked before anything else.
+`clearSign({ payload, descriptors }, registry?)`. `clearSign` hands the request to the describer its registry holds for `payload.kind`. The default registry has one describer, for `SigningPayloadKind.CantonPreparedTransaction`. A kind no describer supports is `UNSUPPORTED_PAYLOAD`, checked before anything else.
 
 ### The transaction
 
@@ -347,7 +360,7 @@ A second document for the same three strings replaces that binding. The root is 
 
 `payload.preparedTransactionHash` is the hash the user is asked to approve: base64 of the 32-byte digest. `payload.hashingSchemeVersion` is the scheme it was computed under, as prepare returns it: `HASHING_SCHEME_VERSION_V2`, `HASHING_SCHEME_VERSION_V3` or `HASHING_SCHEME_VERSION_V4`. Any other value is `UNSUPPORTED_PAYLOAD`, before the transaction is hashed.
 
-[src/hash.ts](src/hash.ts) hashes the bytes with `@canton-network/core-tx-hashing` under that scheme only. When the digest differs from `preparedTransactionHash`, `clearSign` rejects with `HASH_MISMATCH`. The message is `prepared transaction does not hash to '<preparedTransactionHash>' under <hashingSchemeVersion>`. The hash of the same transaction under another scheme does not match.
+[src/describers/canton-prepared-transaction/hash.ts](src/describers/canton-prepared-transaction/hash.ts) hashes the bytes with `@canton-network/core-tx-hashing` under that scheme only. When the digest differs from `preparedTransactionHash`, `clearSign` rejects with `HASH_MISMATCH`. The message is `prepared transaction does not hash to '<preparedTransactionHash>' under <hashingSchemeVersion>`. The hash of the same transaction under another scheme does not match.
 
 When the scheme refuses the transaction, `clearSign` rejects with `HASH_UNVERIFIABLE`. The hasher's own `TxHashingError` is the `cause`. A transaction with a contract key, for example, is refused by V2 with `cause` code `FIELD_NOT_COVERED_BY_SCHEME`.
 
@@ -424,7 +437,7 @@ The signing provider signs the hash of the prepared-transaction bytes. The sente
 
 The remote gateway's `/approve` page, [wallet-gateway/remote/src/web/frontend/approve/index.ts](../../wallet-gateway/remote/src/web/frontend/approve/index.ts), loads the stored prepared transaction and its stored hash, and the descriptor texts stored for the logged-in user. When the descriptor load throws, the list is empty. The page then calls `clearSign` with the stored bytes, that list, and the stored hash. The stored transaction does not record the scheme it was prepared with, so the page passes the first of V3 and V2 under which the bytes hash to the stored hash, or V3 when neither does, and `clearSign` then reports the mismatch. With an empty list, each create and each exercise comes back `undescribed`.
 
-An upload on `/descriptors` sends the file text unchanged. The gateway keeps it only when the text parses strictly, the document is valid against the schema, and every signature verifies against the public key it contains. The signatures are checked on the strictly parsed JSON, as `clearSign` checks them. Deleting a stored descriptor reads its template leniently (`readDescriptorTemplate`), so a row that a later version of the parser rejects can still be deleted. Its card shows the parse error and a Delete button.
+An upload on `/descriptors` sends the file text unchanged. The gateway keeps it only when the text parses strictly, the document is valid against the schema, and every signature verifies against the public key it contains. The signatures are checked on the strictly parsed JSON, as `clearSign` checks them. Deleting a stored descriptor uses the kind and binding key it was stored under, so a row that a later version of the parser rejects can still be deleted. Its card shows the parse error and a Delete button.
 
 "What you are signing" renders `operations`. Each operation shows its `intent` and its rows. When the description is not complete, the section warns "Parts of this transaction are not described. Review the transaction JSON before approving." Below the operations is a checkbox, "I have reviewed the raw transaction and want to approve it anyway". Approve is disabled until it is ticked. It is cleared whenever the description changes. The same page shows the decoded transaction.
 
@@ -459,15 +472,15 @@ The extension approval page, [wallet-gateway/extension/entrypoints/approve/index
 
 ## How it works
 
-[src/clear-sign.ts](src/clear-sign.ts) does the following, in order.
+[src/describers/canton-prepared-transaction/describe.ts](src/describers/canton-prepared-transaction/describe.ts) does the following, in order.
 
-1. **Check the payload** kind and hashing scheme, then **hash** the bytes, as Input describes. The implementation is [src/hash.ts](src/hash.ts).
-2. **Decode** the same bytes to a `PreparedTransaction`, in [src/roots.ts](src/roots.ts). What throws here is listed under [The transaction](#the-transaction).
+1. **Check the payload** kind and hashing scheme, then **hash** the bytes, as Input describes. The implementation is [src/describers/canton-prepared-transaction/hash.ts](src/describers/canton-prepared-transaction/hash.ts).
+2. **Decode** the same bytes to a `PreparedTransaction`, in [src/describers/canton-prepared-transaction/roots.ts](src/describers/canton-prepared-transaction/roots.ts). What throws here is listed under [The transaction](#the-transaction).
 3. **Read the roots**, `transaction.roots` in order. Roots that are not a create or an exercise are kept, as [`indescribable`](#indescribable) lists.
 4. **Index the contracts** an exercise can read. The index holds the v1 input contracts and every v1 create node in the transaction, root or child. A contract ID that occurs more than once is recorded and left out of the index. A later root can exercise a contract an earlier node created.
-5. **Bind** each root template to its descriptor, as [The descriptors](#the-descriptors) describes. Its signatures are checked as [Verification](#verification) describes, and then [src/descriptor.ts](src/descriptor.ts) checks the schema.
+5. **Bind** each root template to its descriptor, as [The descriptors](#the-descriptors) describes. Its signatures are checked as [Verification](#verification) describes, and then [src/describers/canton-prepared-transaction/descriptor.ts](src/describers/canton-prepared-transaction/descriptor.ts) checks the schema.
 6. **Select the entry.** A create uses `display.formats.create`. An exercise uses the `display.formats.exercises` entry, selected as the descriptor document describes.
-7. **Resolve** each field in [src/path.ts](src/path.ts) and **format** it in [src/format.ts](src/format.ts), using the paths and formats above. **Interpolate** the sentence in [src/intent.ts](src/intent.ts). When `interpolatedIntent` is absent, the sentence is `intent`, and the fields are still resolved.
+7. **Resolve** each field in [src/describers/canton-prepared-transaction/path.ts](src/describers/canton-prepared-transaction/path.ts) and **format** it in [src/describers/canton-prepared-transaction/format.ts](src/describers/canton-prepared-transaction/format.ts), using the paths and formats above. **Interpolate** the sentence in [src/describers/canton-prepared-transaction/intent.ts](src/describers/canton-prepared-transaction/intent.ts). When `interpolatedIntent` is absent, the sentence is `intent`, and the fields are still resolved.
 
 ### The exercised contract
 
@@ -483,4 +496,4 @@ A child node is a consequence of its root's choice, and the root's descriptor is
 
 A token-standard command names an interface. The root node carries the template of the contract it is exercised on, such as `ExternalPartyAmuletRules`, and carries the interface in `interface_id`. The descriptor binds to that template. The exercise entry names the interface, as the descriptor document describes.
 
-The root creates that [src/splice-contracts.test.ts](src/splice-contracts.test.ts) describes include a governance lock, its transfer and substitution proposals, a vote request, a balance update, a wallet transfer offer, a featured app right, a transfer preapproval, and the external-party amulet rules.
+The root creates that [src/describers/canton-prepared-transaction/splice-contracts.test.ts](src/describers/canton-prepared-transaction/splice-contracts.test.ts) describes include a governance lock, its transfer and substitution proposals, a vote request, a balance update, a wallet transfer offer, a featured app right, a transfer preapproval, and the external-party amulet rules.

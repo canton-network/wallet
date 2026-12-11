@@ -6,7 +6,13 @@ import addFormats from 'ajv-formats'
 import Ajv2020 from 'ajv/dist/2020.js'
 import { describe, expect, it } from 'vitest'
 
-import ping from '../examples/descriptors/ping.json'
+import ping from '../../../examples/descriptors/ping.json'
+import {
+    ED25519_PUBLIC_KEY_PATTERN,
+    ED25519_SIGNATURE_PATTERN,
+    SIGNATURE_SCHEME,
+} from '../../signature.ts'
+import { parseJsonStrict } from '../../strict-json.ts'
 import {
     CREATE_PATH_PATTERN,
     DISPLAY_TEXT,
@@ -20,32 +26,29 @@ import {
     EXERCISE_ONLY_CONTAINER_FIELDS,
     SHARED_CONTAINER_FIELDS,
 } from './path.ts'
-import {
-    ED25519_PUBLIC_KEY_PATTERN,
-    ED25519_SIGNATURE_PATTERN,
-    SIGNATURE_SCHEME,
-} from './signature.ts'
-import { parseJsonStrict } from './strict-json.ts'
 
 const valid = {
-    ...import.meta.glob('../examples/descriptors/*.json', {
+    ...import.meta.glob('../../../examples/descriptors/*.json', {
         eager: true,
         import: 'default',
     }),
-    ...import.meta.glob('../examples/descriptors/splice/*.json', {
+    ...import.meta.glob('../../../examples/descriptors/splice/*.json', {
         eager: true,
         import: 'default',
     }),
 } as Record<string, unknown>
-const invalid = import.meta.glob('../examples/descriptors/invalid/*.json', {
-    eager: true,
-    import: 'default',
-    query: '?raw',
-}) as Record<string, string>
+const invalid = import.meta.glob(
+    '../../../examples/descriptors/invalid/*.json',
+    {
+        eager: true,
+        import: 'default',
+        query: '?raw',
+    }
+) as Record<string, string>
 // The schema checks only the root of a path, and cannot relate a placeholder to its field, so it
 // accepts these. A processor must reject them.
 const beyondSchema = import.meta.glob(
-    '../examples/descriptors/invalid/beyond-schema/*.json',
+    '../../../examples/descriptors/invalid/beyond-schema/*.json',
     { eager: true, import: 'default' }
 ) as Record<string, unknown>
 

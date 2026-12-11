@@ -20,10 +20,10 @@ import {
 } from '@canton-network/core-ledger-proto'
 import { computePreparedTransactionHash } from '@canton-network/core-tx-hashing'
 
-import { toBase64 } from '../bytes.ts'
-import { clearSign } from '../clear-sign.ts'
+import { toBase64 } from '../../../bytes.ts'
+import { clearSign } from '../../../clear-sign.ts'
+import { signWithReferenceKey } from '../../../testing/reference-key.ts'
 import { type Descriptor, parseDescriptor, SCHEMA_ID } from '../descriptor.ts'
-import { signWithReferenceKey } from '../testing/reference-key.ts'
 
 /** Package of the templates in the core-tx-hashing vectors copied to fixtures/. */
 export const VECTOR_PACKAGE =

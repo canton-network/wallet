@@ -5,9 +5,9 @@ import { HashingSchemeVersion } from '@canton-network/core-ledger-proto'
 import { computePreparedTransactionHash } from '@canton-network/core-tx-hashing'
 import { describe, expect, it } from 'vitest'
 
+import { fromBase64, toBase64 } from '../../bytes.ts'
 import glLockCreate from './__tests__/fixtures/splice/gl-lock-create.json'
 import createAndExercise from './__tests__/fixtures/v2-create-and-exercise.json'
-import { fromBase64, toBase64 } from './bytes.ts'
 import { hashesTo, hashingScheme } from './hash.ts'
 
 function hexToBase64(hex: string): string {

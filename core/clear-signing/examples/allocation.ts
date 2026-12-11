@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url'
 
 import { SigningPayloadKind } from '@canton-network/core-clear-signing-lib'
 
-import allocation from '../src/__tests__/fixtures/splice/allocation-factory-allocate-multileg.json'
+import allocation from '../src/describers/canton-prepared-transaction/__tests__/fixtures/splice/allocation-factory-allocate-multileg.json'
 import { clearSign } from '../src/index.ts'
 
 const here = dirname(fileURLToPath(import.meta.url))

@@ -2,14 +2,25 @@
 // SPDX-License-Identifier: Apache-2.0
 
 export { canonicalize, CanonicalizeError } from './canonical-json.ts'
-export { clearSign, clearSigner, readDescriptorTemplate } from './clear-sign.ts'
+export { clearSign, clearSigner, createClearSigner } from './clear-sign.ts'
+export type {
+    Describer,
+    DescriberRegistry,
+    DescriptorBinding,
+    DescriptorCheck,
+} from './describers/describer.ts'
+export {
+    createDescriberRegistry,
+    defaultDescriberRegistry,
+} from './describers/registry.ts'
+export { cantonPreparedTransactionDescriber } from './describers/canton-prepared-transaction/index.ts'
 export { ClearSignError } from './errors.ts'
 export {
     DescriptorError,
     parseDescriptor,
     parseDescriptorText,
     type Descriptor,
-} from './descriptor.ts'
+} from './describers/canton-prepared-transaction/descriptor.ts'
 export { parseJsonStrict, StrictJsonError } from './strict-json.ts'
 export {
     signDescriptor,

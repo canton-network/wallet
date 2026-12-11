@@ -6,12 +6,12 @@ import { describe, expect, it } from 'vitest'
 import {
     describeAllocation,
     intent as allocationIntent,
-} from '../examples/allocation.ts'
-import { describePing, intent as pingIntent } from '../examples/ping.ts'
+} from '../../../examples/allocation.ts'
+import { describePing, intent as pingIntent } from '../../../examples/ping.ts'
 import {
     describeShowcase,
     intents as showcaseIntents,
-} from '../examples/showcase.ts'
+} from '../../../examples/showcase.ts'
 import { choiceOf, isComplete } from './__tests__/helpers.ts'
 
 describe('standalone examples', () => {

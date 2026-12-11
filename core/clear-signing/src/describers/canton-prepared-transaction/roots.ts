@@ -10,8 +10,8 @@ import {
     type Value,
 } from '@canton-network/core-ledger-proto'
 
-import { fromBase64 } from './bytes.ts'
-import { ClearSignError, causeMessage } from './errors.ts'
+import { fromBase64 } from '../../bytes.ts'
+import { ClearSignError, causeMessage } from '../../errors.ts'
 
 export type RootNode =
     | { nodeId: string; kind: 'create'; create: Create }

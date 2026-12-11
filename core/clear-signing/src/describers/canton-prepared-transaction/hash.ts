@@ -5,8 +5,8 @@ import type { HashingSchemeVersion as SchemeName } from '@canton-network/core-cl
 import { HashingSchemeVersion } from '@canton-network/core-ledger-proto'
 import { computePreparedTransactionHash } from '@canton-network/core-tx-hashing'
 
-import { toBase64 } from './bytes.ts'
-import { ClearSignError, causeMessage } from './errors.ts'
+import { toBase64 } from '../../bytes.ts'
+import { ClearSignError, causeMessage } from '../../errors.ts'
 
 type SupportedScheme =
     | HashingSchemeVersion.V2
