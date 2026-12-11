@@ -7,7 +7,7 @@
         "url": "https://github.com/canton-network/wallet/issues"
     },
     "license": "Apache-2.0",
-    "author": "Rukmini Basu <rukmini.base@digitalasset.com>",
+    "author": "Digital Asset",
     "repository": {
         "type": "git",
         "url": "git+https://github.com/canton-network/wallet.git",
