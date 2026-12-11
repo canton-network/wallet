@@ -1,5 +1,5 @@
 {
-    "$schema": "https://example.org/canton-clear-signing/0.1.0/schema.json",
+    "$schema": "https://raw.githubusercontent.com/canton-network/wallet/main/api-specs/clear-signing/0.1.0/canton-clear-signing.schema.json",
     "context": { "preparedTransaction": { "template": { "moduleName": "Canton.Internal.Ping", "entityName": "Ping" } } },
     "metadata": { "version": "1.0.0", "publisher": "<publisher>", "name": "Invalid example" },
     "display": { "formats": { "create": { "intent": "Ping", "fields": [ { "path": "#.id", "label": "Ping ID", "format": "string" } ] } } }

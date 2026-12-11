@@ -16,7 +16,8 @@ import { REFERENCE_PRIVATE_KEY } from './testing/reference-key.ts'
 import { REFERENCE_SIGNER, TRUSTED_KEYS } from './trusted-keys.ts'
 
 const descriptor = {
-    $schema: 'https://example.org/canton-clear-signing/0.1.0/schema.json',
+    $schema:
+        'https://raw.githubusercontent.com/canton-network/wallet/main/api-specs/clear-signing/0.1.0/canton-clear-signing.schema.json',
     $comment: 'a note',
     context: {
         preparedTransaction: {

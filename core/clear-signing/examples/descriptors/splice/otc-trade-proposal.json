@@ -1,5 +1,5 @@
 {
-    "$schema": "https://example.org/canton-clear-signing/0.1.0/schema.json",
+    "$schema": "https://raw.githubusercontent.com/canton-network/wallet/main/api-specs/clear-signing/0.1.0/canton-clear-signing.schema.json",
     "context": {
         "preparedTransaction": {
             "template": {
@@ -96,7 +96,7 @@
     "signatures": [
         {
             "scheme": "ed25519",
-            "signature": "KjgrJhE4KIQFfVPQIgkGCUtoLr5IYYXGJBw3NCwur1pmrKWN8Ebqe7thuD0cIsKS9hMZDUp/VeShf1eArxpqCA==",
+            "signature": "nGUSocq4EyG/3p6E46gNb+5o4+VYFUfDAlsnUqXLqMgYE+No31lKoez1QilGi1sy4+usfEvhA7ZLNYHEIPExAA==",
             "publicKey": "RF9nfV7c/KhUJc5wcmkWt6awyV2x8Ij/ueGQb1t9ZhQ="
         }
     ]

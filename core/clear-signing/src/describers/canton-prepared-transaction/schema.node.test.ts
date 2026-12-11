@@ -1,7 +1,8 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import schema from '@canton-network/core-clear-signing-lib/canton-clear-signing.schema.json'
+import { readFileSync } from 'node:fs'
+
 import addFormats from 'ajv-formats'
 import Ajv2020 from 'ajv/dist/2020.js'
 import { describe, expect, it } from 'vitest'
@@ -57,6 +58,17 @@ const ajv = new Ajv2020({
     strict: false,
 })
 addFormats(ajv)
+// The schema is a file of api-specs, which the package does not ship.
+const schema: Record<string, unknown> = JSON.parse(
+    readFileSync(
+        new URL(
+            '../../../../../api-specs/clear-signing/0.1.0/canton-clear-signing.schema.json',
+            import.meta.url
+        ),
+        'utf8'
+    )
+)
+
 const validate = ajv.compile(schema)
 
 function schemaPatterns(): { path: string; createPath: string } {
