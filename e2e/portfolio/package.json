@@ -3,7 +3,7 @@
     "version": "0.0.0",
     "private": true,
     "description": "Playwright e2e tests for the portfolio example dApp against LocalNet and the remote Wallet Gateway",
-    "author": "Pascal Honegger <pascal.honegger@digitalasset.com>",
+    "author": "Digital Asset",
     "type": "module",
     "scripts": {
         "e2e": "nx playwright:e2e --ui",
