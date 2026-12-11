@@ -55,6 +55,7 @@
         "script:release": "tsx ./scripts/src/release.ts",
         "script:retag": "tsx ./scripts/src/retag.ts",
         "script:flat-pack": "tsx ./scripts/src/flat-pack.ts",
+        "script:build:pages": "tsx ./scripts/src/build-pages.ts",
         "script:upgrade:splice": "tsx ./scripts/src/upgrade-splice.ts",
         "script:clear-blockdaemon-policies": "tsx ./scripts/src/clear-blockdaemon-policies.ts",
         "full:rebuild": "pnpm run clean:all && pnpm run generate:all && pnpm install && pnpm run build:all --skip-nx-cache",
