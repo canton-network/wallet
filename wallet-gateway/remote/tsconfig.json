@@ -31,6 +31,9 @@
             "path": "../../core/tx-visualizer"
         },
         {
+            "path": "../../core/clear-signing"
+        },
+        {
             "path": "../../core/signing-store-sql"
         },
         {

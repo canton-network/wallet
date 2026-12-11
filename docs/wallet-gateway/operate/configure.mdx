@@ -40,6 +40,7 @@ The configuration file has these top-level sections:
 | `signingStore` | no | Secondary database for keys when using internal signing. |
 | `signingProviders` | no       | signing providers configuration.                                             |
 | `hashingScheme`    | no       | Ledger hashing scheme version used to compute transaction hashes.            |
+| `clearSigning`     | no       | Where the clear-signing descriptors are read from.                           |
 
 A minimal configuration for a local setup looks like this:
 
@@ -225,6 +226,26 @@ downgraded to `HASHING_SCHEME_VERSION_V2` if a connected participant still requi
     }
 }
 ```
+
+## Clear signing
+
+The optional `clearSigning` section points the Wallet Gateway at a folder of
+clear-signing descriptors. Descriptors word what a user is asked to sign. The
+folder, including its subfolders, is read once when the Wallet Gateway starts, and every
+`.json` file in it must be a valid descriptor with signatures that verify. A file that is
+not stops the Wallet Gateway from starting, and the error names each such file. A relative
+path is relative to the working directory. Without this section no descriptors are loaded.
+
+```json
+{
+    "clearSigning": {
+        "descriptorsPath": "./descriptors"
+    }
+}
+```
+
+The loaded descriptors are listed by the user API. A descriptor is used for a transaction
+only when it is signed by a trusted key.
 
 ## Administration page
 

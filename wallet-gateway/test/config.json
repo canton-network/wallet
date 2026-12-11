@@ -24,6 +24,9 @@
             "database": "store.sqlite"
         }
     },
+    "clearSigning": {
+        "descriptorsPath": "../../core/clear-signing/examples/descriptors"
+    },
     "signingStore": {
         "connection": {
             "type": "sqlite",
