@@ -17,6 +17,7 @@ import {
     type Transaction,
     UserLevelRight,
     type Wallet,
+    type ClearSigningDescriptor,
 } from '@canton-network/core-wallet-store'
 import type { Kysely } from 'kysely'
 import { describe, expect, test, beforeEach, afterEach } from 'vitest'
@@ -1776,8 +1777,88 @@ implementations.forEach(([name, StoreImpl]) => {
                 store.setMessageRawStatus('missing-msg', 'failed')
             ).rejects.toThrow('MessageRaw not found')
         })
+
+        test('should store clear-signing descriptors per user, kind and binding key', async () => {
+            const store = new StoreImpl(db, authContextMock)
+            const first = clearSigningDescriptor('pkg-1:Mod:Ent', 'first')
+            const secondVersion = clearSigningDescriptor(
+                'pkg-2:Mod:Ent',
+                'second'
+            )
+            const replacement = clearSigningDescriptor(
+                'pkg-1:Mod:Ent',
+                'replaced'
+            )
+            const otherKind = clearSigningDescriptor(
+                'pkg-1:Mod:Ent',
+                'typed-data',
+                'eip712'
+            )
+
+            expect(await store.listClearSigningDescriptors()).toEqual([])
+
+            await store.setClearSigningDescriptor(first)
+            await store.setClearSigningDescriptor(secondVersion)
+            expect(await store.listClearSigningDescriptors()).toEqual([
+                first,
+                secondVersion,
+            ])
+
+            await store.setClearSigningDescriptor(replacement)
+            expect(await store.listClearSigningDescriptors()).toEqual([
+                replacement,
+                secondVersion,
+            ])
+
+            // The same binding key under another kind is another descriptor.
+            await store.setClearSigningDescriptor(otherKind)
+            expect(await store.listClearSigningDescriptors()).toEqual([
+                replacement,
+                secondVersion,
+                otherKind,
+            ])
+            expect(await store.listClearSigningDescriptors('eip712')).toEqual([
+                otherKind,
+            ])
+            expect(await store.listClearSigningDescriptors('none')).toEqual([])
+
+            await store.removeClearSigningDescriptor({
+                kind: 'canton-prepared-transaction',
+                bindingKey: 'pkg-1:Mod:Ent',
+            })
+            expect(await store.listClearSigningDescriptors()).toEqual([
+                secondVersion,
+                otherKind,
+            ])
+
+            const other = new StoreImpl(db, {
+                userId: 'other-user',
+                accessToken: 'other-token',
+            })
+            expect(await other.listClearSigningDescriptors()).toEqual([])
+            await other.removeClearSigningDescriptor({
+                kind: 'canton-prepared-transaction',
+                bindingKey: 'pkg-2:Mod:Ent',
+            })
+            expect(await store.listClearSigningDescriptors()).toEqual([
+                secondVersion,
+                otherKind,
+            ])
+        })
     })
 })
+
+function clearSigningDescriptor(
+    bindingKey: string,
+    name: string,
+    kind = 'canton-prepared-transaction'
+): ClearSigningDescriptor {
+    return {
+        kind,
+        bindingKey,
+        descriptor: JSON.stringify({ metadata: { name } }),
+    }
+}
 
 function sha256Hex(value: string): string {
     return createHash('sha256').update(value, 'utf8').digest('hex')
