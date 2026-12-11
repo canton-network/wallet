@@ -5,7 +5,7 @@ import { openWalletPicker } from '@canton-network/core-wallet-test-utils'
 import type { Locator, Page } from '@playwright/test'
 import { expect } from '../fixtures.js'
 
-const CONNECTED_GATEWAY_ID_PATTERN = /^(browser:ext:canton-wallet|remote-da)$/
+const CONNECTED_GATEWAY_ID_PATTERN = /^browser:ext:canton-wallet$/
 
 export class PingPage {
     constructor(private readonly page: Page) {}
