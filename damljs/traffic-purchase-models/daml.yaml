@@ -1,0 +1,14 @@
+sdk-version: 3.7.1
+build-options:
+    - -Wno-upgrade-interfaces
+name: traffic-purchase-models
+source: daml
+version: 1.0.0
+dependencies:
+    - daml-prim
+    - daml-stdlib
+data-dependencies:
+    - ../../.localnet/dars/splice-api-token-metadata-v1-current.dar
+    - ../../.localnet/dars/splice-api-token-holding-v1-current.dar
+    - ../../.localnet/dars/splice-api-token-transfer-instruction-v1-current.dar
+    - ../../.canton/devnet/dars/canton-api-traffic-credit-v1-1.0.0.dar

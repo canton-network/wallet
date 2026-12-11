@@ -60,6 +60,11 @@ jobs:
               with:
                   daml_release_version: ${{ steps.affected.outputs.daml_release_version }}
 
+            - uses: ./.github/actions/setup_canton/initial
+              with:
+                  network: devnet
+                  canton_version: ${{ fromJSON(steps.affected.outputs.versions).devnet.canton.version  }}
+
             # Daml codegen needs a few DARs from the localnet release. Without
             # them, generate:all downloads the whole release (~900 MB).
             - name: Restore localnet DARs
