@@ -12,8 +12,8 @@ import { fileURLToPath } from 'node:url'
 
 import { SigningPayloadKind } from '@canton-network/core-clear-signing-lib'
 
-import { builtinPingCreate } from '../src/describers/canton-prepared-transaction/__tests__/fixtures/ping.ts'
 import { clearSign } from '../src/index.ts'
+import { builtinPingCreate } from './transactions/ping.ts'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const ping = readFileSync(

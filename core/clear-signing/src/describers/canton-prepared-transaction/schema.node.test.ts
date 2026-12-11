@@ -42,7 +42,7 @@ const valid = {
     }),
 } as Record<string, unknown>
 const invalid = import.meta.glob(
-    '../../../examples/descriptors/invalid/*.json',
+    './__tests__/fixtures/invalid-descriptors/*.json',
     {
         eager: true,
         import: 'default',
@@ -52,7 +52,7 @@ const invalid = import.meta.glob(
 // The schema checks only the root of a path, and cannot relate a placeholder to its field, so it
 // accepts these. A processor must reject them.
 const beyondSchema = import.meta.glob(
-    '../../../examples/descriptors/invalid/beyond-schema/*.json',
+    './__tests__/fixtures/invalid-descriptors/beyond-schema/*.json',
     { eager: true, import: 'default' }
 ) as Record<string, unknown>
 

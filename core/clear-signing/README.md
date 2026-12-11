@@ -8,7 +8,7 @@ A descriptor is one JSON document bound to one Daml template, by package ID, mod
 
 ## Example descriptors
 
-The descriptors live in [examples/descriptors](examples/descriptors). Each file binds to the template named here. A `create` entry is present when that create can itself be a root, including when the usual network path creates the same contract inside a choice.
+The descriptors live in [examples/descriptors](examples/descriptors). [examples/README.md](examples/README.md) lists what is in `examples`. Each file binds to the template named here. A `create` entry is present when that create can itself be a root, including when the usual network path creates the same contract inside a choice.
 
 The built-in Ping and Bong templates, in [examples/descriptors/canton-internal](examples/descriptors/canton-internal):
 
@@ -59,11 +59,11 @@ Other Splice roots:
 - [otc-trade-proposal.json](examples/descriptors/splice/otc-trade-proposal.json) — `Splice.Testing.Apps.TradingApp:OTCTradeProposal`.
 - [batching-utility.json](examples/descriptors/splice/batching-utility.json) — `Splice.Util.Token.Wallet.BatchingUtilityV2:BatchingUtility`.
 
-[examples/descriptors/invalid](examples/descriptors/invalid) holds descriptors the schema rejects. The parser rejects each of them too. [examples/descriptors/invalid/beyond-schema](examples/descriptors/invalid/beyond-schema) holds descriptors the schema accepts and the parser rejects, because the schema checks only the root of a path and cannot relate a placeholder to its field. The file name is the rejection. The tests run every example through the schema and through the parser `clearSign` uses.
+Descriptors that must be rejected are test fixtures, not examples: [invalid-descriptors](src/describers/canton-prepared-transaction/__tests__/fixtures/invalid-descriptors) holds descriptors the schema rejects, and its `beyond-schema` directory holds descriptors the schema accepts and the parser rejects, because the schema checks only the root of a path and cannot relate a placeholder to its field. The parser rejects each of them. The file name is the defect. The tests run every one through the schema and through the parser `clearSign` uses. [examples/README.md](examples/README.md) says what the examples are, and [the describer's README](src/describers/canton-prepared-transaction/README.md) says what each test covers.
 
 ## The descriptor document
 
-A descriptor is one JSON object. [canton-clear-signing.schema.json](../clear-signing-lib/canton-clear-signing.schema.json), in `@canton-network/core-clear-signing-lib`, checks its structure, and [that package's README](../clear-signing-lib/README.md#the-meta-schema) is the specification. This section is the map of the document: what the top-level keys are, and what each one holds. [examples/descriptors/canton-internal/ping.json](examples/descriptors/canton-internal/ping.json) is a complete example.
+A descriptor is one JSON object. [canton-clear-signing.schema.json](../../api-specs/clear-signing/0.1.0/canton-clear-signing.schema.json), in `api-specs`, checks its structure, and [that package's README](../clear-signing-lib/README.md#the-meta-schema) is the specification. This section is the map of the document: what the top-level keys are, and what each one holds. [examples/descriptors/canton-internal/ping.json](examples/descriptors/canton-internal/ping.json) is a complete example.
 
 A descriptor must be I-JSON (RFC 7493): no duplicate member names on any level, well-formed Unicode, and numbers an IEEE 754 double represents, so integers are limited to 53 bits. A processor must reject a descriptor that is not, and `clearSign` does. No Unicode normalization is mandated: a processor must not normalize, or decode and re-encode, in a way that changes code points.
 

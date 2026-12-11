@@ -11,7 +11,7 @@
         "core/ledger-client-types/src/generated-clients",
         "docs/**/*.mdx",
         "core/clear-signing/examples/descriptors/canton-internal/ping.json",
-        "core/clear-signing/examples/descriptors/invalid",
+        "core/clear-signing/src/describers/canton-prepared-transaction/__tests__/fixtures/invalid-descriptors",
         "core/clear-signing/examples/descriptors/splice"
     ],
     "sortImports": true

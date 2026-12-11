@@ -16,8 +16,8 @@ import { fileURLToPath } from 'node:url'
 
 import { SigningPayloadKind } from '@canton-network/core-clear-signing-lib'
 
-import showcaseTransaction from '../src/describers/canton-prepared-transaction/__tests__/fixtures/showcase-transaction.json'
 import { clearSign } from '../src/index.ts'
+import showcaseTransaction from './transactions/showcase.json'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const externalPartyAmuletRules = readFileSync(

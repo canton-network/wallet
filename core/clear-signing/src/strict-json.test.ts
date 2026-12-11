@@ -5,11 +5,17 @@ import { describe, expect, it } from 'vitest'
 
 import { parseJsonStrict, StrictJsonError } from './strict-json.ts'
 
-const examples = import.meta.glob('../examples/descriptors/**/*.json', {
-    eager: true,
-    import: 'default',
-    query: '?raw',
-}) as Record<string, string>
+const examples = {
+    ...import.meta.glob('../examples/descriptors/**/*.json', {
+        eager: true,
+        import: 'default',
+        query: '?raw',
+    }),
+    ...import.meta.glob(
+        './describers/canton-prepared-transaction/__tests__/fixtures/invalid-descriptors/**/*.json',
+        { eager: true, import: 'default', query: '?raw' }
+    ),
+} as Record<string, string>
 
 describe('parseJsonStrict', () => {
     it.each(Object.entries(examples))(
