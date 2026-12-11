@@ -63,6 +63,9 @@ class WgLoginForm extends BaseElement {
 
     @property({ type: Boolean }) accessor displayTopBar = true
 
+    /** Shows the "Wallet Gateway" title above the form */
+    @property({ type: Boolean }) accessor displayTitle = true
+
     /** Explains the page in an info icon next to the title, if set */
     @property({ attribute: false }) accessor help: PageHelp | undefined
 
@@ -380,19 +383,23 @@ class WgLoginForm extends BaseElement {
                 }
 
                 <div class="content">
-                    <div class="title-row">
-                        <h3 class="h3 mb-0 fw-bold">
-                            Wallet Gateway
-                            ${
-                                this.help
-                                    ? html`<wg-info-tip
-                                          .text=${this.help.info}
-                                          .docsUrl=${this.help.docsUrl ?? ''}
-                                      ></wg-info-tip>`
-                                    : nothing
-                            }
-                        </h3>
-                    </div>
+                    ${
+                        this.displayTitle
+                            ? html`<div class="title-row">
+                                  <h3 class="h3 mb-0 fw-bold">
+                                      Wallet Gateway
+                                      ${
+                                          this.help
+                                              ? html`<wg-info-tip
+                                                    .text=${this.help.info}
+                                                    .docsUrl=${this.help.docsUrl ?? ''}
+                                                ></wg-info-tip>`
+                                              : nothing
+                                      }
+                                  </h3>
+                              </div>`
+                            : nothing
+                    }
 
                     <label
                         class="form-label fw-semibold text-body mt-3 mb-2"

@@ -54,6 +54,7 @@ export function ConnectPage() {
             )}
             <LoginForm
                 displayTopBar={false}
+                displayTitle={false}
                 networks={loginNetworks ?? []}
                 idps={idps.data ?? []}
                 loading={networks.isPending || idps.isPending}

@@ -147,6 +147,18 @@ export const Default: Story = {
     },
 }
 
+export const WithoutTitle: Story = {
+    args: { displayTitle: false },
+    play: async ({ canvasElement }) => {
+        await expect(await networkSelect(canvasElement)).toBeInTheDocument()
+        await expect(
+            queryByShadowRole(canvasElement, 'heading', {
+                name: 'Wallet Gateway',
+            })
+        ).not.toBeInTheDocument()
+    },
+}
+
 export const SelfSigned: Story = {
     play: async ({ args, canvasElement, userEvent }) => {
         await chooseNetwork(canvasElement, userEvent, 'Self-signed Network')
