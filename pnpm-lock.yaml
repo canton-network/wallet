@@ -2729,9 +2729,6 @@ importers:
       '@optique/discover':
         specifier: 'catalog:'
         version: 1.3.7
-      '@optique/man':
-        specifier: 'catalog:'
-        version: 1.3.7
       '@optique/run':
         specifier: 'catalog:'
         version: 1.3.7

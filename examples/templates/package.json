@@ -49,7 +49,6 @@
         "@optique/clack": "catalog:",
         "@optique/core": "catalog:",
         "@optique/discover": "catalog:",
-        "@optique/man": "catalog:",
         "@optique/run": "catalog:"
     },
     "devDependencies": {

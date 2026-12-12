@@ -6,8 +6,8 @@ import { spawnSync } from 'node:child_process'
 import { message } from '@optique/core'
 import { defineCommand } from '@optique/discover'
 
-import { findMan } from '../findMan.ts'
-import { logger, loggingParser } from '../logger.ts'
+import { findMan } from '../../findMan.ts'
+import { logger, loggingParser } from '../../logger.ts'
 
 export default defineCommand({
     path: ['man'],
