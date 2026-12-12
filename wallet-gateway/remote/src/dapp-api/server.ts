@@ -4,7 +4,6 @@
 import type { Server } from 'http'
 
 import type { AuthAware } from '@canton-network/core-wallet-auth'
-import { subscribeNotifications } from '@canton-network/core-wallet-services'
 import type { Store } from '@canton-network/core-wallet-store'
 import cors from 'cors'
 import type express from 'express'
@@ -14,7 +13,8 @@ import { jsonRpcHandler } from '../middleware/jsonRpcHandler.ts'
 import { dappController, type DappControllerOptions } from './controller.ts'
 import type { Methods } from './rpc-gen/index.ts'
 import { paramSchemas } from './rpc-gen/schemas.ts'
-import { SseNotificationSink } from './sse-sink.ts'
+import type { SseOptions } from './sse-sink.ts'
+import { SseStreams } from './sse-streams.ts'
 
 export interface DappApiOptions extends Omit<
     DappControllerOptions,
@@ -25,6 +25,7 @@ export interface DappApiOptions extends Omit<
     server: Server
     serverConfig: ServerConfig
     store: Store & AuthAware<Store>
+    sse?: SseOptions
 }
 
 export const dapp = ({
@@ -35,8 +36,11 @@ export const dapp = ({
     store,
     logger,
     notificationService,
+    sse,
     ...controllerOptions
 }: DappApiOptions) => {
+    const sseStreams = new SseStreams(notificationService, logger, sse)
+
     app.use(
         cors({
             origin: serverConfig.allowedOrigins,
@@ -71,16 +75,23 @@ export const dapp = ({
         res.setHeader('X-Accel-Buffering', 'no')
         res.flushHeaders?.()
 
-        const subscriber = { sessionId, userId: context.userId }
-        const unsubscribe = subscribeNotifications(
-            notificationService,
-            subscriber,
-            new SseNotificationSink(res, logger, subscriber)
+        // EventSource sends Last-Event-ID itself only on its own retries, so
+        // clients that open a new EventSource pass it as a query parameter.
+        const lastEventId =
+            req.get('Last-Event-ID') ??
+            (typeof req.query.lastEventId === 'string'
+                ? req.query.lastEventId
+                : undefined)
+
+        const detach = sseStreams.attach(
+            { sessionId, userId: context.userId },
+            res,
+            lastEventId
         )
 
         const cleanup = () => {
             logger.debug('SSE client disconnected')
-            unsubscribe()
+            detach()
         }
 
         req.on('close', cleanup)
