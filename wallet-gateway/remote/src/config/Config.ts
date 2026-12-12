@@ -86,6 +86,27 @@ export const serverConfigSchema = z.object({
             }),
         })
         .prefault({}),
+    sessionCleanup: z
+        .object({
+            enabled: z.boolean().default(true).meta({
+                description:
+                    'Whether to periodically delete expired sessions and abandoned self-issued login sessions. Defaults to true.',
+            }),
+            interval: z.number().int().positive().default(300000).meta({
+                description:
+                    'Interval in milliseconds between session cleanups. Defaults to 300000 (5 minutes).',
+            }),
+            partialSessionMaxAge: z
+                .number()
+                .int()
+                .positive()
+                .default(86400000)
+                .meta({
+                    description:
+                        'Time in milliseconds after which a self-issued login session that never received an access token is deleted. Defaults to 86400000 (24 hours).',
+                }),
+        })
+        .prefault({}),
 })
 
 const loggingConfigSchema = z

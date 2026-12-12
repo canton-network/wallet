@@ -44,6 +44,7 @@ const KIND = {
     getSelfIssuedLoginSession: 'read',
     removeSelfIssuedLoginSession: 'write',
     upgradeSelfIssuedLoginSession: 'write',
+    removeExpiredSessions: 'write',
 
     getIdp: 'read',
     listIdps: 'read',

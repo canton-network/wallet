@@ -33,6 +33,7 @@ import {
     assertUniqueSelfIssuedAudience,
     hashAccessToken,
     resolveSelfIssuedNetworkByAudiences,
+    sessionExpiry,
 } from '@canton-network/core-wallet-store'
 import type { CurrentNetworkWalletFilter } from '@canton-network/core-wallet-store'
 import type { Logger } from '@logtape/logtape'
@@ -338,10 +339,13 @@ export class StoreInternal implements Store, AuthAware<StoreInternal> {
                 }
             }
         }
+        const expiresAt = accessToken ? sessionExpiry(accessToken) : undefined
         storage.sessions.set(session.id, {
             ...rest,
             ...(tokenHash ? { accessTokenHash: tokenHash } : {}),
             userId,
+            createdAt: new Date(),
+            ...(expiresAt ? { expiresAt } : {}),
         })
         this.updateStorage(storage)
     }
@@ -389,14 +393,39 @@ export class StoreInternal implements Store, AuthAware<StoreInternal> {
                 storage.sessions.delete(id)
             }
         }
-        const upgraded = {
+        const expiresAt = sessionExpiry(accessToken)
+        const upgraded: Session = {
             ...selfIssuedLoginSession,
             accessTokenHash: tokenHash,
+            ...(expiresAt ? { expiresAt } : {}),
         }
         storage.sessions.set(sessionId, upgraded)
         storage.messageRaws.delete(signedMessageId)
         this.updateStorage(storage)
         return upgraded
+    }
+
+    async removeExpiredSessions(
+        now: Date,
+        partialCreatedBefore: Date
+    ): Promise<number> {
+        let removed = 0
+        for (const storage of this.userStorage.values()) {
+            for (const [id, session] of storage.sessions) {
+                const expired =
+                    session.expiresAt !== undefined &&
+                    session.expiresAt.getTime() <= now.getTime()
+                const abandoned =
+                    !session.accessTokenHash &&
+                    session.createdAt !== undefined &&
+                    session.createdAt.getTime() < partialCreatedBefore.getTime()
+                if (expired || abandoned) {
+                    storage.sessions.delete(id)
+                    removed++
+                }
+            }
+        }
+        return removed
     }
 
     // IDP methods

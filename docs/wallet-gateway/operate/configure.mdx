@@ -143,6 +143,31 @@ background worker that completes transactions once the provider approves:
   signers (Fireblocks, Blockdaemon, DFNS) while a transaction stays `pending`. See
   [Service account automations](../automation/service-account-automations.mdx).
 
+### Session cleanup
+
+`server.sessionCleanup` controls the background job that deletes sessions nobody can use anymore:
+sessions whose access token has expired, and self-issued login sessions that never received a token.
+
+```json
+{
+    "server": {
+        "sessionCleanup": {
+            "enabled": true,
+            "interval": 300000,
+            "partialSessionMaxAge": 86400000
+        }
+    }
+}
+```
+
+- `sessionCleanup.enabled` (optional, default `true`): turns the job on or off.
+- `sessionCleanup.interval` (optional, default `300000` ms): how often it runs.
+- `sessionCleanup.partialSessionMaxAge` (optional, default `86400000` ms): how long a self-issued
+  login may stay unfinished before its session is deleted and the user has to start again.
+
+Sessions whose token has no expiry, and sessions created before the gateway recorded expiry times,
+are left alone until the user logs out or logs in again.
+
 ## Store
 
 The `store` connection determines where the Wallet Gateway persists sessions, wallet
