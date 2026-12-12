@@ -17,18 +17,23 @@
         "url": "git+https://github.com/canton-network/wallet.git",
         "directory": "cli"
     },
+    "man": [
+        "./dist/man/wallet.1"
+    ],
     "bin": {
         "wallet": "./dist/wallet"
     },
     "files": [
         "dist/**"
     ],
+    "type": "module",
     "sideEffects": false,
     "publishConfig": {
         "access": "public"
     },
     "scripts": {
-        "build": "tsdown --onSuccess \"tsc -p tsconfig.lib.json\"",
+        "generate:man": "tsx ./src/scripts/generateMan.ts",
+        "build": "tsdown --onSuccess \"tsc -p tsconfig.lib.json\" && pnpm run generate:man",
         "dev": "tsdown --watch --onSuccess \"tsc -p tsconfig.lib.json\"",
         "flatpack": "pnpm pack --pack-destination \"$FLATPACK_OUTDIR\"",
         "clean": "rm -rf dist"
@@ -36,18 +41,16 @@
     "dependencies": {
         "@canton-network/create": "workspace:^",
         "@logtape/logtape": "catalog:",
-        "@optique/clack": "catalog:",
         "@optique/core": "catalog:",
         "@optique/discover": "catalog:",
         "@optique/logtape": "catalog:",
-        "@optique/man": "catalog:",
-        "@optique/run": "catalog:",
-        "fs-extra": "catalog:"
+        "@optique/man": "catalog:"
     },
     "devDependencies": {
         "@optique/testing": "catalog:",
         "@types/node": "catalog:",
         "tsdown": "catalog:",
+        "tsx": "catalog:",
         "typescript": "catalog:",
         "vitest": "catalog:"
     }

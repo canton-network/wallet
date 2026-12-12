@@ -21,6 +21,9 @@ This adds the `wallet` command to your `PATH`. Check that it works:
 wallet --help
 ```
 
+On Unix-like systems, a global npm install also installs the `wallet(1)` manual
+page. Run `man wallet` to read it.
+
 With pnpm, run `pnpm add -g @canton-network/wallet-cli` instead. If pnpm reports
 that no global bin directory is set, run `pnpm setup` once and open a new
 terminal.

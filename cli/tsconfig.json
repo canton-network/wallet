@@ -2,5 +2,12 @@
     "extends": "../tsconfig.base.json",
     "compilerOptions": {
         "types": ["node"]
-    }
+    },
+    "include": [
+        "src",
+        "*.ts",
+        "../tsdown.base.ts",
+        "../vitest.base.ts",
+        "./package.json"
+    ]
 }
