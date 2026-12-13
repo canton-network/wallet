@@ -52,6 +52,9 @@
             "path": "../../core/signing-dsrv"
         },
         {
+            "path": "../../core/signing-loop"
+        },
+        {
             "path": "../../core/signing-dfns"
         },
         {

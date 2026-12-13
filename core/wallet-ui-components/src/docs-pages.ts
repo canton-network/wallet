@@ -30,6 +30,7 @@ export const DOCS_PAGES = {
         'securosys',
         'bitgo',
         'dsrv',
+        'loop',
     ],
     'docs/wallet-gateway/use/approve-and-sign.mdx': ['sign-a-message'],
     'docs/wallet-gateway/use/party-management.mdx': [

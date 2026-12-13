@@ -1,0 +1,119 @@
+// Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
+import {
+    buildController,
+    type ClaimsFor,
+    type CreateKeyParams,
+    type CreateKeyResult,
+    type Error as SigningError,
+    type GetKeysResult,
+    type GetTransactionParams,
+    type GetTransactionResult,
+    PartyMode,
+    type SigningDriverInterface,
+    SigningProvider,
+    type SignTransactionParams,
+    type SignTransactionResult,
+    type SubscribeTransactionsResult,
+    type Transaction,
+} from '@canton-network/core-signing-lib'
+
+import { LoopClient, type LoopClientConfig, type LoopRequest } from './loop.ts'
+
+export type LoopConfig = LoopClientConfig
+
+const notSupported: SigningError = {
+    error: 'not_allowed',
+    error_description: 'Not supported by Loop',
+}
+
+const isError = (value: object): value is SigningError => 'error' in value
+
+// signed without a signature is reported as pending so the gateway asks again with getTransaction
+function toTransaction({
+    tx_id,
+    status,
+    public_key,
+    signature,
+}: LoopRequest): Transaction {
+    const delivered = status === 'signed' && !!signature
+    return {
+        txId: tx_id,
+        status: status === 'signed' && !delivered ? 'pending' : status,
+        ...(public_key !== undefined && { publicKey: public_key }),
+        ...(delivered && { signature }),
+    }
+}
+
+export default class LoopSigningDriver implements SigningDriverInterface<'sub'> {
+    private client: LoopClient
+
+    constructor(config: LoopConfig) {
+        this.client = new LoopClient(config)
+    }
+
+    public partyMode = PartyMode.EXTERNAL
+    public requiredClaims = ['sub'] as const
+    public signingProvider = SigningProvider.LOOP
+    public label = 'Loop'
+
+    public controller = ({ sub }: ClaimsFor<'sub'>) =>
+        buildController({
+            createKey: async ({
+                name,
+            }: CreateKeyParams): Promise<CreateKeyResult> => {
+                const key = await this.client.createKey(sub, name)
+                if (isError(key)) return key
+                return { id: key.id, name: key.name, publicKey: key.public_key }
+            },
+
+            getKeys: async (): Promise<GetKeysResult> => {
+                const keys = await this.client.getKeys(sub)
+                if (isError(keys)) return keys
+                return {
+                    keys: keys.map((key) => ({
+                        id: key.id,
+                        name: key.name,
+                        publicKey: key.public_key,
+                    })),
+                }
+            },
+
+            signTransaction: async ({
+                tx,
+                txHash,
+                keyIdentifier,
+            }: SignTransactionParams): Promise<SignTransactionResult> => {
+                if (!keyIdentifier.publicKey) {
+                    return {
+                        error: 'invalid_request',
+                        error_description: 'Missing public key',
+                    }
+                }
+                const request = await this.client.createRequest({
+                    subject: sub,
+                    public_key: keyIdentifier.publicKey,
+                    tx,
+                    tx_hash: txHash,
+                })
+                if (isError(request)) return request
+                return toTransaction(request)
+            },
+
+            getTransaction: async ({
+                txId,
+            }: GetTransactionParams): Promise<GetTransactionResult> => {
+                const request = await this.client.getRequest(sub, txId)
+                if (isError(request)) return request
+                return toTransaction(request)
+            },
+
+            signMessage: async () => notSupported,
+            getTransactions: async () => notSupported,
+            getConfiguration: async () => notSupported,
+            setConfiguration: async () => notSupported,
+            subscribeTransactions: async () =>
+                ({}) as SubscribeTransactionsResult,
+        })
+}

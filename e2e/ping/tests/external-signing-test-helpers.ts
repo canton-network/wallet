@@ -77,6 +77,33 @@ export async function setMockBlockdaemonTransactionState(
     })
 }
 
+export async function setMockLoopTransactionState(
+    txId: string,
+    status: 'signed' | 'rejected' | 'failed'
+): Promise<void> {
+    const apiUrl = mockApiUrl(process.env.LOOP_API_URL)
+    if (!apiUrl) {
+        return
+    }
+
+    await test.step(`tell the Loop mock to mark ${txId} as ${status}`, async () => {
+        const setResponse = await postToMock(
+            apiUrl,
+            '/_admin/setTransactionState',
+            { txId, status }
+        )
+
+        const updated = (await setResponse.json()) as {
+            tx_id: string
+            status: string
+        }
+        expect(
+            updated,
+            `the Loop mock should report ${txId} as ${status}`
+        ).toMatchObject({ tx_id: txId, status })
+    })
+}
+
 export async function setMockDfnsTransactionState(
     signatureId: string,
     status: 'Signed' | 'Rejected' | 'Failed',

@@ -139,6 +139,15 @@ test('blockdaemon caip2 accepts only supported networks', () => {
     ).toBe('canton:testnet')
 })
 
+test('loop in config requires a base URL', () => {
+    expect(() => signingProvidersConfigSchema.parse({ loop: {} })).toThrow()
+    expect(
+        signingProvidersConfigSchema.parse({
+            loop: { baseUrl: 'https://loop.example' },
+        }).loop
+    ).toEqual({ baseUrl: 'https://loop.example', apiKeyEnv: 'LOOP_API_KEY' })
+})
+
 test('dfns and securosys in config require non-secret settings', () => {
     expect(() => signingProvidersConfigSchema.parse({ dfns: {} })).toThrow()
     expect(() =>

@@ -13,6 +13,7 @@ import {
     SigningProvider,
     type SigningDriverInterface,
 } from '@canton-network/core-signing-lib'
+import LoopSigningProvider from '@canton-network/core-signing-loop'
 import { ParticipantSigningDriver } from '@canton-network/core-signing-participant'
 import SecurosysSigningProvider, {
     type TsbSignatureAlgorithm,
@@ -37,6 +38,7 @@ const securosysSchema =
     signingProvidersConfigSchema.shape.securosys.unwrap().shape
 const bitgoSchema = signingProvidersConfigSchema.shape.bitgo.unwrap().shape
 const dsrvSchema = signingProvidersConfigSchema.shape.dsrv.unwrap().shape
+const loopSchema = signingProvidersConfigSchema.shape.loop.unwrap().shape
 
 type ProviderSecrets = {
     fireblocksApiKey: string | undefined
@@ -51,6 +53,7 @@ type ProviderSecrets = {
     dfnsAuthToken: string | undefined
     bitgoAccessToken: string | undefined
     dsrvBearerToken: string | undefined
+    loopApiKey: string | undefined
 }
 
 type ProviderSettings = {
@@ -67,6 +70,7 @@ type ProviderSettings = {
     bitgoEnterpriseId: string | undefined
     bitgoCoin: string | undefined
     dsrvBaseUrl: string | undefined
+    loopBaseUrl: string | undefined
 }
 
 type ProviderSelection = {
@@ -78,6 +82,7 @@ type ProviderSelection = {
     dfns: boolean
     bitgo: boolean
     dsrv: boolean
+    loop: boolean
 }
 
 type UnavailableProvider =
@@ -88,6 +93,7 @@ type UnavailableProvider =
     | 'dfns'
     | 'bitgo'
     | 'dsrv'
+    | 'loop'
 
 // Why an enabled provider is unavailable, depending on whether providers are
 // configured in signingProviders (explicit) or not (legacy). Legacy mode
@@ -132,6 +138,11 @@ const UNAVAILABLE_PROVIDER_MESSAGES: Record<
             'DSRV is unavailable because signingProviders.dsrv.baseUrl is empty or the environment variable named by signingProviders.dsrv.bearerTokenEnv is not set. Set them, or remove signingProviders.dsrv.',
         legacy: 'DSRV is not registered because it is only configured through signingProviders.',
     },
+    loop: {
+        explicit:
+            'Loop is unavailable because signingProviders.loop.baseUrl is empty or the environment variable named by signingProviders.loop.apiKeyEnv is not set. Set them, or remove signingProviders.loop.',
+        legacy: 'Loop is not registered because LOOP_API_URL and LOOP_API_KEY are not set.',
+    },
 }
 
 function readLegacySecrets(): ProviderSecrets {
@@ -162,6 +173,7 @@ function readLegacySecrets(): ProviderSecrets {
         dfnsAuthToken: Env.get(dfnsSchema.authTokenEnv.parse(undefined)),
         bitgoAccessToken: Env.get(bitgoSchema.accessTokenEnv.parse(undefined)),
         dsrvBearerToken: undefined,
+        loopApiKey: Env.get(loopSchema.apiKeyEnv.parse(undefined)),
     }
 }
 
@@ -225,6 +237,9 @@ function readExplicitSecrets(
                 signingProviders.dsrv?.bearerTokenEnv
             )
         ),
+        loopApiKey: Env.get(
+            loopSchema.apiKeyEnv.parse(signingProviders.loop?.apiKeyEnv)
+        ),
     }
 }
 
@@ -251,6 +266,7 @@ function legacySettings(): ProviderSettings {
         bitgoEnterpriseId: Env.get('BITGO_ENTERPRISE_ID'),
         bitgoCoin: Env.get('BITGO_COIN'),
         dsrvBaseUrl: undefined,
+        loopBaseUrl: Env.get('LOOP_API_URL'),
     }
 }
 
@@ -281,6 +297,7 @@ function explicitSettings(
         bitgoEnterpriseId: signingProviders.bitgo?.enterpriseId,
         bitgoCoin: signingProviders.bitgo?.coin,
         dsrvBaseUrl: signingProviders.dsrv?.baseUrl,
+        loopBaseUrl: signingProviders.loop?.baseUrl,
     }
 }
 
@@ -448,6 +465,19 @@ function buildDrivers(
         }
     }
 
+    if (selected.loop) {
+        if (settings.loopBaseUrl && secrets.loopApiKey) {
+            register(
+                new LoopSigningProvider({
+                    baseUrl: settings.loopBaseUrl,
+                    apiKey: secrets.loopApiKey,
+                })
+            )
+        } else {
+            reportUnavailable('loop')
+        }
+    }
+
     return drivers
 }
 
@@ -480,6 +510,7 @@ export function registerSigningProviders(
                 bitgo: true,
                 // Not discovered from the environment, needs signingProviders.dsrv
                 dsrv: false,
+                loop: true,
             },
             legacySettings(),
             secrets,
@@ -500,6 +531,7 @@ export function registerSigningProviders(
             dfns: signingProviders.dfns !== undefined,
             bitgo: signingProviders.bitgo !== undefined,
             dsrv: signingProviders.dsrv !== undefined,
+            loop: signingProviders.loop !== undefined,
         },
         explicitSettings(signingProviders),
         secrets,

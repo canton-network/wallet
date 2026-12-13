@@ -182,6 +182,23 @@ Get the signing API base URL and a bearer token for your Wallet Gateway from DSR
 See [`@canton-network/core-signing-dsrv`](../../core/signing-dsrv/README.md)
 for the signing API the driver calls.
 
+### Loop
+
+Get the Loop API URL and a partner API key for your Wallet Gateway from Loop.
+
+**Gateway config:**
+
+- `signingProviders.loop` - include this object to enable
+- `signingProviders.loop.baseUrl` - required, the Loop API URL
+- `signingProviders.loop.apiKeyEnv` - optional name of the env var that holds the API key, defaults to `LOOP_API_KEY`
+
+**Environment variables:**
+
+- The variable named by `apiKeyEnv` (default above)
+
+See [`@canton-network/core-signing-loop`](../../core/signing-loop/README.md)
+for the Loop API the driver calls.
+
 ## Postgres connection
 
 To create a Postgres database you need to:

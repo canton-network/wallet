@@ -65,6 +65,7 @@ export type SigningProviderName =
     | 'fireblocks'
     | 'securosys'
     | 'bitgo'
+    | 'loop'
 
 export type ExternalSigningProvider = Exclude<
     SigningProviderName,

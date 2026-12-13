@@ -56,6 +56,7 @@ deprecated and will be removed.
 | [Securosys](#securosys)     | Securosys TSB (HSM-backed)            | Yes                                                |
 | [BitGo](#bitgo)             | BitGo (MPC)                           | Yes                                                |
 | [DSRV](#dsrv)               | DSRV (MPC)                            | Yes                                                |
+| [Loop](#loop)               | Loop wallet                           | Yes                                                |
 
 <Warning>
 
@@ -219,3 +220,25 @@ then set the following config fields and environment variables:
 | `DSRV_SIGNING_API_TOKEN` | yes      | Bearer token sent as `Authorization: Bearer` on every request. Override name with `bearerTokenEnv`. |
 
 The provider is not available in the legacy discovery mode.
+
+## Loop
+
+Signing with keys that stay in the user's Loop wallet. Each Wallet Gateway user links their
+account to Loop once and then approves every signature in Loop, so new wallets and transactions
+stay pending until the user signs or rejects them there. Get the API URL and a partner API key
+from Loop and see the
+[Loop signing documentation](https://github.com/canton-network/wallet/tree/main/core/signing-loop),
+then set the following config fields and environment variables:
+
+| Config field                      | Required | Description                                                             |
+| --------------------------------- | -------- | ----------------------------------------------------------------------- |
+| `signingProviders.loop`           | yes      | Include this object to opt in. Requires `baseUrl`.                      |
+| `signingProviders.loop.baseUrl`   | yes      | Loop API URL. Requests go to `{baseUrl}/api/v1/gateway-signer/*`.       |
+| `signingProviders.loop.apiKeyEnv` | no       | Name of the env var that holds the API key. Defaults to `LOOP_API_KEY`. |
+
+| Environment variable | Required | Description                                                                                       |
+| -------------------- | -------- | ------------------------------------------------------------------------------------------------- |
+| `LOOP_API_KEY`       | yes      | Partner API key sent as `Authorization: Bearer` on every request. Override name with `apiKeyEnv`. |
+
+In the legacy discovery mode the provider is registered when `LOOP_API_URL` and `LOOP_API_KEY`
+are set.

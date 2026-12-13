@@ -308,6 +308,18 @@ export const signingProvidersConfigSchema = z
                 description:
                     'Include this object to opt in DSRV. Requires baseUrl. The bearer token is read from the environment variable named by bearerTokenEnv and sent as Authorization: Bearer; it identifies the calling Wallet Gateway, not the user or the request. Not available in legacy discovery mode.',
             }),
+        loop: z
+            .object({
+                baseUrl: z.string().meta({
+                    description: 'Loop API URL.',
+                }),
+                apiKeyEnv: secretEnvName('LOOP_API_KEY', 'the Loop API key'),
+            })
+            .optional()
+            .meta({
+                description:
+                    'Include this object to opt in Loop. Requires baseUrl. The API key is read from the environment variable named by apiKeyEnv.',
+            }),
     })
     .meta({
         description:

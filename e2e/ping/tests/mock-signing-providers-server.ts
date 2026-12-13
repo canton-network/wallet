@@ -5,6 +5,7 @@ import {
     createBlockdaemonMockProvider,
     createDfnsMockProvider,
     createFireblocksMockProvider,
+    createLoopMockProvider,
     startSigningProviderMockServer,
     type SigningProviderMockRoute,
     type SigningProviderMockServer,
@@ -86,6 +87,20 @@ async function startFireblocksMockServer() {
     return server
 }
 
+async function startLoopMockServer() {
+    const loop = parseProviderUrl('LOOP_API_URL')
+
+    const server = await startSigningProviderMockServer({
+        host: loop.hostname,
+        port: loop.port,
+        logger: (message) => console.log(`[signing-mocks:loop] ${message}`),
+        routes: [...createHealthRoutes(), ...createLoopMockProvider()],
+    })
+
+    console.log(`[signing-mocks] loop listening on ${server.baseUrl}`)
+    return server
+}
+
 const mode = process.argv[2] ?? 'all'
 const servers: SigningProviderMockServer[] = []
 
@@ -98,9 +113,12 @@ if (mode === 'all' || mode === 'dfns') {
 if (mode === 'all' || mode === 'fireblocks') {
     servers.push(await startFireblocksMockServer())
 }
+if (mode === 'loop') {
+    servers.push(await startLoopMockServer())
+}
 if (servers.length === 0) {
     throw new Error(
-        `Unknown mock signing provider mode "${mode}". Expected all, blockdaemon, dfns, or fireblocks.`
+        `Unknown mock signing provider mode "${mode}". Expected all, blockdaemon, dfns, fireblocks, or loop.`
     )
 }
 
