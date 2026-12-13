@@ -80,7 +80,7 @@ In a terminal, the command asks for a template and a target directory. Pass
 both to skip the prompts, then start the dApp:
 
 ```bash
-wallet dapp create --template lit my-dapp
+wallet dapp create --template vue my-dapp
 cd my-dapp
 npm install
 npm run dev
@@ -91,13 +91,12 @@ npm run dev
 | `--template TEMPLATE` | Starter template (see below). Prompted for when omitted.                                     |
 | `DIRECTORY`           | A new or empty directory. Prompted for in a terminal; otherwise defaults to `my-canton-app`. |
 
-| Template | Starter                                             |
-| -------- | --------------------------------------------------- |
-| `lit`    | [Lit](https://lit.dev/) + [Vite](https://vite.dev/) |
-| `react`  | [React](https://react.dev/) + Vite                  |
-| `vue`    | [Vue](https://vuejs.org/) + Vite                    |
+| Template | Starter                            |
+| -------- | ---------------------------------- |
+| `react`  | [React](https://react.dev/) + Vite |
+| `vue`    | [Vue](https://vuejs.org/) + Vite   |
 
-Each starter connects to a Canton wallet with the dApp SDK and lists the
+Each starter connects to a Canton walet with the dApp SDK and lists the
 accounts the wallet shares.
 
 The command never overwrites files. If the directory is not empty, it logs an

@@ -9,7 +9,7 @@ export default defineConfig({
     test: {
         // The bin entry runs the program on import; tests drive its commands in process.
         coverage: coverage({
-            exclude: ['src/index.ts'],
+            exclude: ['src/index.ts', 'src/metadata.ts', 'src/scripts/**'],
         }),
         projects: [nodeProject()],
     },

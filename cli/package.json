@@ -21,7 +21,7 @@
         "./dist/man/wallet.1"
     ],
     "bin": {
-        "wallet": "./dist/wallet"
+        "wallet-cli": "./dist/wallet.js"
     },
     "files": [
         "dist/**"
