@@ -49,27 +49,21 @@ The app uses a simple configuration file, `config.json`. `amulet.validatorUrl` m
 
 ## Network defaults
 
-The example above is the file shape. DevNet, TestNet, and MainNet each have a config next to this page:
+[config.json](config.json) is one file for DevNet, TestNet, and MainNet. It has placeholder URLs and an empty registry list, so the defaults do not name Canton Coin or any other asset. Copy it to the `config.json` you mount, set both `validatorUrl` values to your Validator API, and set `amulet.registry` to the Scan URL for the network you use. `https://validator.example.invalid` does not resolve.
 
-- [config.devnet.json](config.devnet.json)
-- [config.testnet.json](config.testnet.json)
-- [config.mainnet.json](config.mainnet.json)
-
-Copy the file for your network to `config.json` and replace both `validatorUrl` values with your own Validator API. `https://validator.example.invalid` does not resolve. This repo does not publish a validator URL for these networks.
-
-`amulet.registry` is one Digital Asset Scan URL for Canton Coin. The other Scan URLs for that same DSO party are in [api-specs/assets.json](https://github.com/canton-network/wallet/blob/main/api-specs/assets.json). `token.registries` lists every other registry in that file, one entry per URL. When several instruments share a URL, `name` is the party hint.
+Add registries in Settings. The UI lists every configured registry, and you can remove any you do not need. This repo does not publish validator URLs or asset registries for these networks.
 
 ## Deployment
 
 ### Docker
 
-To start the UI with Docker, copy one of the network files to `config.json` in your chosen directory and set both `validatorUrl` values. Then, run the container:
+To start the UI with Docker, copy [config.json](config.json) into your chosen directory and set both `validatorUrl` values. Then, run the container:
 
 ```sh
 docker run --rm \
     -p 3333:8080 \
     -v "config.json:/usr/share/nginx/html/config.json:ro" \
-    ghcr.io/digital-asset/splice-portfolio/docker/splice-portfolio:v1.15.0
+    ghcr.io/digital-asset/splice-portfolio/docker/splice-portfolio:v1.17.0
 ```
 
 ### Helm
@@ -81,7 +75,7 @@ With Helm, the configuration can be set directly as Helm chart values:
 
 image:
     repo: ghcr.io/digital-asset/splice-portfolio/docker
-    tag: ''
+    tag: 'v1.17.0'
 
 config:
     amulet:
@@ -95,10 +89,10 @@ config:
               partyId: 'party-hint::fingerprint' # (optional)
 ```
 
-For DevNet, TestNet, or MainNet, use `amulet` and `token` from the matching config file instead of the localhost values.
+For DevNet, TestNet, or MainNet, start from [config.json](config.json) instead of the localhost values, then delete any registry you do not need in Settings.
 
 ```sh
-helm upgrade --install portfolio ghcr.io/digital-asset/splice-portfolio/helm/splice-portfolio:1.5.0 -f values.yaml
+helm upgrade --install portfolio ghcr.io/digital-asset/splice-portfolio/helm/splice-portfolio:1.17.0 -f values.yaml
 ```
 
 ## Use

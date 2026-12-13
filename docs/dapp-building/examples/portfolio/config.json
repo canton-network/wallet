@@ -1,0 +1,10 @@
+{
+    "amulet": {
+        "validatorUrl": "https://validator.example.invalid/api/validator",
+        "registry": "https://scan.example.invalid/registry/"
+    },
+    "token": {
+        "validatorUrl": "https://validator.example.invalid/api/validator",
+        "registries": []
+    }
+}

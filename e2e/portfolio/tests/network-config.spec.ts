@@ -12,12 +12,8 @@ const DOCS_DIR = path.resolve(
     '../../../docs/dapp-building/examples/portfolio'
 )
 
-const NETWORKS = ['devnet', 'testnet', 'mainnet'] as const
-
-const readNetworkConfig = (name: (typeof NETWORKS)[number]) =>
-    JSON.parse(
-        readFileSync(path.join(DOCS_DIR, `config.${name}.json`), 'utf8')
-    ) as unknown
+const readDefaultConfig = () =>
+    JSON.parse(readFileSync(path.join(DOCS_DIR, 'config.json'), 'utf8')) as unknown
 
 test('a missing config shows the load error', async ({ page }) => {
     await page.route('**/config.json', (route) =>
@@ -44,20 +40,18 @@ test('an empty config shows the load error', async ({ page }) => {
     )
 })
 
-for (const name of NETWORKS) {
-    test(`${name} config reaches the connect screen`, async ({ page }) => {
-        await page.route('**/config.json', (route) =>
-            route.fulfill({ json: readNetworkConfig(name) })
-        )
+test('the default config reaches the connect screen', async ({ page }) => {
+    await page.route('**/config.json', (route) =>
+        route.fulfill({ json: readDefaultConfig() })
+    )
 
-        await page.goto(BASE_URL)
+    await page.goto(BASE_URL)
 
-        await expect(
-            page.getByRole('heading', { name: 'Splice Portfolio' })
-        ).toBeVisible()
-        await expect(
-            page.getByRole('button', { name: 'Connect Wallet' })
-        ).toBeVisible()
-        await expect(page.getByRole('alert')).toHaveCount(0)
-    })
-}
+    await expect(
+        page.getByRole('heading', { name: 'Splice Portfolio' })
+    ).toBeVisible()
+    await expect(
+        page.getByRole('button', { name: 'Connect Wallet' })
+    ).toBeVisible()
+    await expect(page.getByRole('alert')).toHaveCount(0)
+})
