@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process'
 import { reset } from '@logtape/logtape'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { run } from '../../__test__/commands/run.ts'
+import { run } from '../../__tests__/commands/run.ts'
 import { findMan } from '../../findMan.ts'
 import { logger } from '../../logger.ts'
 import man from './index.ts'

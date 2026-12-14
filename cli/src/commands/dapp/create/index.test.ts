@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { reset } from '@logtape/logtape'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
-import { run } from '../../../__test__/commands/run.ts'
+import { run } from '../../../__tests__/commands/run.ts'
 import { configureLogging } from '../../../logger.ts'
 import commands from '../../index.ts'
 
