@@ -10,7 +10,7 @@ import {
     verifySignatures,
     type Descriptor,
 } from '../../../index.ts'
-import { TRUSTED_KEYS } from '../../../trusted-keys.ts'
+import { TRUSTED_KEYS } from '../../../signature/trusted-keys.ts'
 import { builtinPingCreate } from './fixtures/ping.ts'
 import allocateOnLocalNet from './fixtures/token-standard/amulet-v2-allocation-factory-allocate.json'
 import { payloadOf, intentText, isComplete, shown } from './helpers.ts'

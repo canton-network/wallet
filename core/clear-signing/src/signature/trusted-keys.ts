@@ -3,7 +3,7 @@
 
 import { z } from 'zod'
 
-import { fromBase64 } from './bytes.ts'
+import { fromBase64 } from '../bytes.ts'
 import {
     ED25519_PUBLIC_KEY_PATTERN,
     SIGNATURE_SCHEME,

@@ -13,7 +13,7 @@ import {
     ED25519_PUBLIC_KEY_PATTERN,
     ED25519_SIGNATURE_PATTERN,
     SIGNATURE_SCHEME,
-} from '../../signature.ts'
+} from '../../signature/signature.ts'
 import {
     CREATE_PATH_PATTERN,
     DISPLAY_TEXT,

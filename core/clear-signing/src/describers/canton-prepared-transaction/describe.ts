@@ -17,7 +17,7 @@ import type {
 
 import { ClearSignError } from '../../errors.ts'
 import { parseJsonStrict, StrictJsonError } from '../../json/strict-json.ts'
-import { verifySignatures, type TrustedKey } from '../../signature.ts'
+import { verifySignatures, type TrustedKey } from '../../signature/signature.ts'
 import {
     DescriptorError,
     parseDescriptor,

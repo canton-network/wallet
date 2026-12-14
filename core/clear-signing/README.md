@@ -6,6 +6,16 @@ This package implements `ClearSigner`, the interface of [@canton-network/core-cl
 
 A descriptor is one JSON document bound to one Daml template, by package ID, module and entity. It has a stable sentence, an optional sentence with placeholders, and typed fields. The format is the 0.1.0 Canton Clear Signing Descriptor, modelled on ERC-7730, and is described under [The descriptor document](#the-descriptor-document).
 
+## Layout
+
+- [src/clear-sign.ts](src/clear-sign.ts) is the entry point: `clearSign` finds the describer for a payload's kind and runs it.
+- [src/describers](src/describers) holds the `Describer` and `DescriberRegistry` interfaces and one folder per payload kind. [canton-prepared-transaction](src/describers/canton-prepared-transaction/README.md) describes a Canton prepared transaction, and a future kind such as EIP-712 gets a sibling folder.
+- [src/json](src/json) is the shared JSON layer: strict reading of descriptor text, and the RFC 8785 canonical form that is signed.
+- [src/signature](src/signature) signs and verifies descriptors with Ed25519 and holds the trusted keys they are checked against.
+- [src/testing](src/testing) is `@canton-network/core-clear-signing/testing`: a throwaway signing key and a registry that trusts it, for tests.
+- [src/bytes.ts](src/bytes.ts) and [src/errors.ts](src/errors.ts) are the canonical base64 helpers and the `ClearSignError` type.
+- [examples](examples) has runnable scripts, the signed example descriptors and the script that re-signs them. [examples/README.md](examples/README.md) lists them. Tests sit next to the code they test, with their fixtures in `__tests__`.
+
 ## Example descriptors
 
 The descriptors live in [examples/descriptors](examples/descriptors). [examples/README.md](examples/README.md) lists what is in `examples`. Each file binds to the template named here. A `create` entry is present when that create can itself be a root, including when the usual network path creates the same contract inside a choice.
@@ -228,7 +238,7 @@ A signature establishes that the holder of the key signed these bytes. It does n
 
 ### Trusted keys
 
-In this implementation, the trusted keys are in a config file, [src/trusted-keys.json](src/trusted-keys.json):
+In this implementation, the trusted keys are in a config file, [src/signature/trusted-keys.json](src/signature/trusted-keys.json):
 
 ```json
 {
@@ -246,7 +256,7 @@ A deployment trusts the signer of a descriptor when the signer's public key is i
 
 The module is born with its keys:
 
-- [src/trusted-keys.ts](src/trusted-keys.ts) imports the file statically. The build inlines it into the module, and the gateway's build inlines the module into its pages. Nothing is fetched or read at runtime. Changing the keys means rebuilding. A describer trusts `TRUSTED_KEYS` unless it is made with others: `createCantonPreparedTransactionDescriber({ trustedKeys })`, put in a registry with `createDescriberRegistry`, and passed to `clearSign` or `createClearSigner`.
+- [src/signature/trusted-keys.ts](src/signature/trusted-keys.ts) imports the file statically. The build inlines it into the module, and the gateway's build inlines the module into its pages. Nothing is fetched or read at runtime. Changing the keys means rebuilding. A describer trusts `TRUSTED_KEYS` unless it is made with others: `createCantonPreparedTransactionDescriber({ trustedKeys })`, put in a registry with `createDescriberRegistry`, and passed to `clearSign` or `createClearSigner`.
 - The file is validated when the module loads. Each entry has a non-empty `name`, `scheme` `ed25519`, and a `publicKey` that is canonical base64 of 32 bytes. No name and no key appears twice, and no other field is allowed. Anything else throws `TrustedKeysError`, so the module, and the page or gateway that loads it, fails instead of running with a wrong trust set. An empty list is valid: then no descriptor verifies.
 - The loaded list is frozen and exported as `TRUSTED_KEYS`.
 
@@ -264,7 +274,7 @@ A describer has three methods:
 - `supportsDescriptor(text)` is true when the text names the describer's descriptor schema;
 - `checkDescriptor(text)` returns the `{ kind, bindingKey }` a descriptor is stored and found under when it can be stored, or the problems when it cannot. For Canton, `bindingKey` is `packageId:moduleName:entityName`.
 
-`DescriberRegistry` is an interface, so a caller can supply its own: `createDescriberRegistry([...])` builds one from describers, `defaultDescriberRegistry` is the one `clearSign` and `clearSigner` use, and `createClearSigner(registry)` makes a `ClearSigner` over another. `getDescriberForDescriptor(text)` finds the describer a descriptor text names, which is how a descriptor is routed before its kind is known. What is shared by all describers stays at the top of `src`: signatures, trusted keys, and the `json/` folder with strict JSON and canonical JSON.
+`DescriberRegistry` is an interface, so a caller can supply its own: `createDescriberRegistry([...])` builds one from describers, `defaultDescriberRegistry` is the one `clearSign` and `clearSigner` use, and `createClearSigner(registry)` makes a `ClearSigner` over another. `getDescriberForDescriptor(text)` finds the describer a descriptor text names, which is how a descriptor is routed before its kind is known. What is shared by all describers stays outside `describers`: the `signature` and `json` folders, and the byte and error helpers.
 
 ## Usage
 

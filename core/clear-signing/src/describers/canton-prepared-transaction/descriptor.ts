@@ -8,7 +8,7 @@ import { parseJsonStrict, StrictJsonError } from '../../json/strict-json.ts'
 import {
     ED25519_PUBLIC_KEY_PATTERN,
     ED25519_SIGNATURE_PATTERN,
-} from '../../signature.ts'
+} from '../../signature/signature.ts'
 import { ENUM_REF_PREFIX } from './format.ts'
 import { parseIntent } from './intent.ts'
 import {

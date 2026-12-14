@@ -9,7 +9,7 @@ import {
     SIGNATURE_SCHEME,
     signDescriptor,
     type TrustedKey,
-} from '../signature.ts'
+} from '../signature/signature.ts'
 
 /** A signing key that exists only for the run that made it, and the trust that goes with it. */
 export interface TestSigner {

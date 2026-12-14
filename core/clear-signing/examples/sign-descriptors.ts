@@ -18,14 +18,20 @@ import {
     ed25519PublicKey,
     SIGNATURE_SCHEME,
     signDescriptor,
-} from '../src/signature.ts'
+} from '../src/signature/signature.ts'
 
 const root = dirname(fileURLToPath(import.meta.url))
 const directories = [
     join(root, 'descriptors', 'canton-internal'),
     join(root, 'descriptors', 'splice'),
 ]
-const trustedKeysFile = join(root, '..', 'src', 'trusted-keys.json')
+const trustedKeysFile = join(
+    root,
+    '..',
+    'src',
+    'signature',
+    'trusted-keys.json'
+)
 
 const pair = await crypto.subtle.generateKey({ name: 'Ed25519' }, true, [
     'sign',

@@ -33,5 +33,5 @@ export {
     type DescriptorSignature,
     type SignatureVerification,
     type TrustedKey,
-} from './signature.ts'
-export { TRUSTED_KEYS, TrustedKeysError } from './trusted-keys.ts'
+} from './signature/signature.ts'
+export { TRUSTED_KEYS, TrustedKeysError } from './signature/trusted-keys.ts'

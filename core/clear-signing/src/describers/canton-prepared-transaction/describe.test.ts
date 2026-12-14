@@ -10,7 +10,7 @@ import {
 import { describe, expect, it } from 'vitest'
 
 import pingJson from '../../../examples/descriptors/canton-internal/ping.json'
-import { signDescriptor } from '../../signature.ts'
+import { signDescriptor } from '../../signature/signature.ts'
 import {
     adminWorkflowsPingCreate,
     builtinPingCreate,

@@ -5,8 +5,8 @@ import { SigningPayloadKind } from '@canton-network/core-clear-signing-lib'
 
 import { ClearSignError } from '../../errors.ts'
 import { parseJsonStrict, StrictJsonError } from '../../json/strict-json.ts'
-import { verifySignatures, type TrustedKey } from '../../signature.ts'
-import { TRUSTED_KEYS } from '../../trusted-keys.ts'
+import { verifySignatures, type TrustedKey } from '../../signature/signature.ts'
+import { TRUSTED_KEYS } from '../../signature/trusted-keys.ts'
 import type { Describer } from '../describer.ts'
 import {
     describePreparedTransaction,
