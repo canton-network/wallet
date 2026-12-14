@@ -2143,6 +2143,9 @@ importers:
       '@canton-network/core-rpc-errors':
         specifier: 'workspace:'
         version: link:../rpc-errors
+      '@canton-network/core-signing-scheme':
+        specifier: 'workspace:'
+        version: link:../signing-scheme
       '@canton-network/core-types':
         specifier: 'workspace:'
         version: link:../types

@@ -15,7 +15,7 @@ import { persistent } from './persistent-store.ts'
 import {
     decodeSnapshot,
     encodeSnapshot,
-    type SnapshotV2,
+    type SnapshotV3,
     upgradeSnapshot,
 } from './snapshot.ts'
 
@@ -46,7 +46,7 @@ export function createWalletStore(
 ): WalletStoreHolder {
     // Never log the snapshot. It holds access tokens and client secrets.
     // Older builds may have stored an earlier version; see upgradeSnapshot.
-    const item = vault.defineItem<SnapshotV2 | null>('walletStore', {
+    const item = vault.defineItem<SnapshotV3 | null>('walletStore', {
         fallback: null,
     })
     let current: { instance: Instance; store: Promise<WalletStore> } | undefined
