@@ -3,13 +3,7 @@
     "compilerOptions": {
         "types": ["node"]
     },
-    "include": [
-        "src",
-        "*.ts",
-        "../tsdown.base.ts",
-        "../vitest.base.ts",
-        "./package.json"
-    ],
+    "include": ["src"],
     "references": [
         {
             "path": "../examples/templates"

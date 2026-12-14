@@ -5,6 +5,7 @@
         "noImplicitAny": true,
         "types": ["node"]
     },
+    "include": ["src"],
     "exclude": [
         "${configDir}/dist",
         "${configDir}/build",
