@@ -21,6 +21,7 @@
         "@canton-network/core-rpc-transport": "workspace:",
         "@canton-network/core-signing-internal": "workspace:",
         "@canton-network/core-signing-lib": "workspace:",
+        "@canton-network/core-signing-scheme": "workspace:",
         "@canton-network/core-signing-store-wxt": "workspace:",
         "@canton-network/core-tx-visualizer": "workspace:",
         "@canton-network/core-types": "workspace:",
@@ -37,7 +38,6 @@
         "pino": "catalog:"
     },
     "devDependencies": {
-        "@canton-network/core-signing-scheme": "workspace:",
         "@vitest/coverage-v8": "catalog:",
         "typescript": "catalog:",
         "vitest": "catalog:",

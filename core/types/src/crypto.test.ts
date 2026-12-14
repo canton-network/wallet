@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest'
 
-import { base64ToBytes, bytesToBase64, fingerprintPublicKey } from './index.ts'
+import { base64ToBytes, bytesToBase64 } from './index.ts'
 
 describe('base64ToBytes', () => {
     it('decodes standard Base64 and ignores whitespace', () => {
@@ -18,16 +18,6 @@ describe('base64ToBytes', () => {
             expect(() => base64ToBytes(value)).toThrow('Invalid Base64 value')
         }
     )
-})
-
-describe('fingerprintPublicKey', () => {
-    it('creates a Canton public-key fingerprint', async () => {
-        await expect(
-            fingerprintPublicKey('AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=')
-        ).resolves.toBe(
-            '122093aa96c5554371f0d1fd471ce282f3b590ab0758f35c124924c8e3715910bbe1'
-        )
-    })
 })
 
 describe('bytesToBase64', () => {

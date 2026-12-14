@@ -3,11 +3,10 @@
 
 import {
     createKeyPair,
+    fingerprint,
     type KeyPair,
     type PublicKey,
 } from '@canton-network/core-signing-scheme'
-
-import { base64ToBytes, bytesToHex } from '../utils/encoding.ts'
 
 export class KeysNamespace {
     /**
@@ -24,22 +23,6 @@ export class KeysNamespace {
      * @returns hex encoded fingerprint
      */
     public async fingerprint(publicKey: PublicKey) {
-        const hashPurpose = 12 // For `PublicKeyFingerprint`
-        const keyBytes = base64ToBytes(publicKey)
-        const hashInput = new Uint8Array(4 + keyBytes.length)
-        hashInput[0] = (hashPurpose >>> 24) & 0xff
-        hashInput[1] = (hashPurpose >>> 16) & 0xff
-        hashInput[2] = (hashPurpose >>> 8) & 0xff
-        hashInput[3] = hashPurpose & 0xff
-        hashInput.set(keyBytes, 4)
-
-        const hash = new Uint8Array(
-            await crypto.subtle.digest('SHA-256', hashInput)
-        )
-        const multiprefix = new Uint8Array([0x12, 0x20])
-        const result = new Uint8Array(multiprefix.length + hash.length)
-        result.set(multiprefix, 0)
-        result.set(hash, multiprefix.length)
-        return bytesToHex(result)
+        return fingerprint(publicKey)
     }
 }

@@ -1,11 +1,7 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import {
-    base64ToBytes,
-    bytesToBase64,
-    fingerprintPublicKey,
-} from '@canton-network/core-types'
+import { base64ToBytes, bytesToBase64 } from '@canton-network/core-types'
 import nacl from 'tweetnacl'
 
 export type PublicKey = string
@@ -47,6 +43,8 @@ export interface SigningScheme {
 }
 
 const SEED_LENGTH = 32
+const PUBLIC_KEY_FINGERPRINT_HASH_PURPOSE = 12
+const SHA_256_MULTIHASH_PREFIX = Uint8Array.from([0x12, 0x20])
 
 /** An implementation of an algorithm; public keys are raw. */
 interface Implementation {
@@ -365,11 +363,22 @@ export const signingScheme = (algorithm: SigningAlgorithm): SigningScheme => {
  */
 export const fingerprint = async (publicKey: string): Promise<string> => {
     const key = base64ToBytes(publicKey)
-    return fingerprintPublicKey(
-        isSpki(ed25519, key)
-            ? bytesToBase64(key.subarray(ed25519.spkiPrefix.length))
-            : publicKey
+    const data = isSpki(ed25519, key)
+        ? key.subarray(ed25519.spkiPrefix.length)
+        : key
+    // Hash purpose 12 (`PublicKeyFingerprint` in Canton's `HashPurpose.scala`), then the key
+    const hashInput = new Uint8Array(4 + data.length)
+    new DataView(hashInput.buffer).setUint32(
+        0,
+        PUBLIC_KEY_FINGERPRINT_HASH_PURPOSE
     )
+    hashInput.set(data, 4)
+    const hash = new Uint8Array(
+        await globalThis.crypto.subtle.digest('SHA-256', hashInput)
+    )
+    return Array.from(concat(SHA_256_MULTIHASH_PREFIX, hash), (byte) =>
+        byte.toString(16).padStart(2, '0')
+    ).join('')
 }
 
 /**
