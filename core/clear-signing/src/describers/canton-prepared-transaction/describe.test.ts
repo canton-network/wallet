@@ -9,7 +9,7 @@ import {
 } from '@canton-network/core-ledger-proto'
 import { describe, expect, it } from 'vitest'
 
-import pingJson from '../../../examples/descriptors/canton-internal/ping.json'
+import pingJson from '../../../descriptors/canton-internal/ping.json'
 import { signDescriptor } from '../../signature/signature.ts'
 import {
     adminWorkflowsPingCreate,

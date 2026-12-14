@@ -21,11 +21,14 @@ import showcaseTransaction from './transactions/showcase.json'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const externalPartyAmuletRules = readFileSync(
-    resolve(here, 'descriptors/splice/amulet-external-party-amulet-rules.json'),
+    resolve(
+        here,
+        '../descriptors/splice/amulet-external-party-amulet-rules.json'
+    ),
     'utf8'
 )
 const amuletAllocationV2 = readFileSync(
-    resolve(here, 'descriptors/splice/amulet-allocation-v2.json'),
+    resolve(here, '../descriptors/splice/amulet-allocation-v2.json'),
     'utf8'
 )
 

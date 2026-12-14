@@ -4,7 +4,7 @@
 import { SigningPayloadKind } from '@canton-network/core-clear-signing-lib'
 import { describe, expect, it } from 'vitest'
 
-import ping from '../../../examples/descriptors/canton-internal/ping.json'
+import ping from '../../../descriptors/canton-internal/ping.json'
 import { signWithTestKey } from './__tests__/helpers.ts'
 import { cantonPreparedTransactionDescriber as describer } from './index.ts'
 

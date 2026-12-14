@@ -17,7 +17,7 @@ import { builtinPingCreate } from './transactions/ping.ts'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const ping = readFileSync(
-    resolve(here, 'descriptors/canton-internal/ping.json'),
+    resolve(here, '../descriptors/canton-internal/ping.json'),
     'utf8'
 )
 

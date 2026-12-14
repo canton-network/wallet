@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest'
 
-import ping from '../../../examples/descriptors/canton-internal/ping.json'
+import ping from '../../../descriptors/canton-internal/ping.json'
 import {
     DescriptorError,
     parseDescriptor,
@@ -13,14 +13,11 @@ import {
 // The examples of the meta-schema in core-clear-signing-lib. The parser must agree with the schema on every one.
 // No type argument: see core/tx-hashing/src/__tests__/helpers/load-vectors.ts.
 const valid = {
-    ...import.meta.glob(
-        '../../../examples/descriptors/canton-internal/*.json',
-        {
-            eager: true,
-            import: 'default',
-        }
-    ),
-    ...import.meta.glob('../../../examples/descriptors/splice/*.json', {
+    ...import.meta.glob('../../../descriptors/canton-internal/*.json', {
+        eager: true,
+        import: 'default',
+    }),
+    ...import.meta.glob('../../../descriptors/splice/*.json', {
         eager: true,
         import: 'default',
     }),

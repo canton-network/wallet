@@ -4,9 +4,9 @@ The describer for `canton-prepared-transaction` payloads. It is registered in
 [../registry.ts](../registry.ts) and exposed as `cantonPreparedTransactionDescriber` in
 [index.ts](index.ts). For what it does, see the [package README](../../../README.md).
 
-Tests sit next to the code they test, as `*.test.ts`. Test-only data is in `__tests__`. Data that
-is also meant to be read and run is in [examples](../../../examples/README.md), and the tests use
-it from there.
+Tests sit next to the code they test, as `*.test.ts`. Test-only data is in `__tests__`. The
+signed descriptors are in [descriptors](../../../descriptors/README.md) and the scripts that use them
+are in [examples](../../../examples/README.md). The tests use both from there.
 
 ## Source
 

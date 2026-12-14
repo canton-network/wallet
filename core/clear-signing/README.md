@@ -14,66 +14,16 @@ A descriptor is one JSON document bound to one Daml template, by package ID, mod
 - [src/signature](src/signature) signs and verifies descriptors with Ed25519 and holds the trusted keys they are checked against.
 - [src/testing](src/testing) is `@canton-network/core-clear-signing/testing`: a throwaway signing key and a registry that trusts it, for tests.
 - [src/bytes.ts](src/bytes.ts) and [src/errors.ts](src/errors.ts) are the canonical base64 helpers and the `ClearSignError` type.
-- [examples](examples) has runnable scripts, the signed example descriptors and the script that re-signs them. [examples/README.md](examples/README.md) lists them. Tests sit next to the code they test, with their fixtures in `__tests__`.
+- [descriptors](descriptors) holds the signed descriptors, in two kinds, and [descriptors/README.md](descriptors/README.md) lists them. [scripts](scripts) has the script that re-signs them.
+- [examples](examples) has runnable scripts that describe fixed transactions. [examples/README.md](examples/README.md) lists them. Tests sit next to the code they test, with their fixtures in `__tests__`.
 
-## Example descriptors
+## Descriptors
 
-The descriptors live in [examples/descriptors](examples/descriptors). [examples/README.md](examples/README.md) lists what is in `examples`. Each file binds to the template named here. A `create` entry is present when that create can itself be a root, including when the usual network path creates the same contract inside a choice.
-
-The built-in Ping and Bong templates, in [examples/descriptors/canton-internal](examples/descriptors/canton-internal):
-
-- [ping.json](examples/descriptors/canton-internal/ping.json) — `Canton.Internal.Ping:Ping`
-- [bong-proposal.json](examples/descriptors/canton-internal/bong-proposal.json) — `Canton.Internal.Bong:BongProposal`
-- [bong.json](examples/descriptors/canton-internal/bong.json) — `Canton.Internal.Bong:Bong`
-- [explode.json](examples/descriptors/canton-internal/explode.json) — `Canton.Internal.Bong:Explode`
-- [merge.json](examples/descriptors/canton-internal/merge.json) — `Canton.Internal.Bong:Merge`
-- [collapse.json](examples/descriptors/canton-internal/collapse.json) — `Canton.Internal.Bong:Collapse`
-
-[examples/descriptors/splice](examples/descriptors/splice) holds the Splice descriptors. [src/describers/canton-prepared-transaction/splice-contracts.test.ts](src/describers/canton-prepared-transaction/splice-contracts.test.ts) describes every captured prepared transaction in `src/describers/canton-prepared-transaction/__tests__/fixtures/splice` with them.
-
-Amulet:
-
-- [amulet-external-party-amulet-rules.json](examples/descriptors/splice/amulet-external-party-amulet-rules.json) — `Splice.ExternalPartyAmuletRules:ExternalPartyAmuletRules`. The create of the rules, and the factory choices through `TransferFactory`, `AllocationFactory` and `SettlementFactory`.
-- [amulet-rules.json](examples/descriptors/splice/amulet-rules.json) — `Splice.AmuletRules:AmuletRules`, including the DevNet tap.
-- [amulet-allocation.json](examples/descriptors/splice/amulet-allocation.json) — `Splice.AmuletAllocation:AmuletAllocation`, the V1 allocation.
-- [amulet-allocation-v2.json](examples/descriptors/splice/amulet-allocation-v2.json) — `Splice.AmuletAllocationV2:AmuletAllocationV2`.
-- [amulet-transfer-instruction.json](examples/descriptors/splice/amulet-transfer-instruction.json) — `Splice.AmuletTransferInstruction:AmuletTransferInstruction`.
-- [amulet-transfer-preapproval.json](examples/descriptors/splice/amulet-transfer-preapproval.json) — `Splice.AmuletRules:TransferPreapproval`.
-- [amulet-transfer-preapproval-proposal.json](examples/descriptors/splice/amulet-transfer-preapproval-proposal.json) — `Splice.Wallet.TransferPreapproval:TransferPreapprovalProposal`.
-- [amulet-external-party-setup-proposal.json](examples/descriptors/splice/amulet-external-party-setup-proposal.json) — `Splice.AmuletRules:ExternalPartySetupProposal`.
-- [amulet-locked-amulet.json](examples/descriptors/splice/amulet-locked-amulet.json) — `Splice.Amulet:LockedAmulet`.
-
-Utility:
-
-- [utility-allocation-factory.json](examples/descriptors/splice/utility-allocation-factory.json) — `Utility.Registry.App.V0.Service.AllocationFactory:AllocationFactory`, and the factory choices exercised on it.
-- [utility-allocation-v2.json](examples/descriptors/splice/utility-allocation-v2.json) — `Utility.Registry.V0.Holding.AllocationV2:AllocationV2`.
-- [utility-dvp-leg-allocation.json](examples/descriptors/splice/utility-dvp-leg-allocation.json) — `Utility.Registry.V0.Holding.Allocation:DvpLegAllocation`.
-- [utility-transfer-offer.json](examples/descriptors/splice/utility-transfer-offer.json) — `Utility.Registry.App.V0.Model.Transfer:TransferOffer`.
-- [utility-transfer-preapproval.json](examples/descriptors/splice/utility-transfer-preapproval.json) — `Utility.Registry.App.V0.Model.TransferPreapproval:TransferPreapproval`.
-- [utility-mint-offer.json](examples/descriptors/splice/utility-mint-offer.json) — `Utility.Registry.App.V0.Model.Mint:MintOffer`.
-- [utility-mint-request.json](examples/descriptors/splice/utility-mint-request.json) — `Utility.Registry.App.V0.Model.Mint:MintRequest`.
-- [utility-burn-offer.json](examples/descriptors/splice/utility-burn-offer.json) — `Utility.Registry.App.V0.Model.Burn:BurnOffer`.
-- [utility-burn-request.json](examples/descriptors/splice/utility-burn-request.json) — `Utility.Registry.App.V0.Model.Burn:BurnRequest`.
-
-Other Splice roots:
-
-- [governance-lock.json](examples/descriptors/splice/governance-lock.json) — `Splice.GovernanceLock:GovernanceLock`.
-- [governance-lock-transfer.json](examples/descriptors/splice/governance-lock-transfer.json) — `Splice.GovernanceLock.Transfer:GovernanceLockTransfer`, and the transfer-instruction choices on it.
-- [governance-lock-substitution.json](examples/descriptors/splice/governance-lock-substitution.json) — `Splice.GovernanceLock.Substitution:GovernanceLockSubstitution`, and the transfer-instruction choices on it.
-- [vote-request.json](examples/descriptors/splice/vote-request.json) — `Splice.DsoRules:VoteRequest`.
-- [dso-rules.json](examples/descriptors/splice/dso-rules.json) — `Splice.DsoRules:DsoRules`.
-- [balance-update.json](examples/descriptors/splice/balance-update.json) — `Splice.Splitwell:BalanceUpdate`. One create entry covers both a transfer update and a netting update. The `update` variant is shown with `raw`.
-- [transfer-offer.json](examples/descriptors/splice/transfer-offer.json) — `Splice.Wallet.TransferOffer:TransferOffer`.
-- [featured-app-right.json](examples/descriptors/splice/featured-app-right.json) — `Splice.Amulet:FeaturedAppRight`.
-- [wallet-user-proxy.json](examples/descriptors/splice/wallet-user-proxy.json) — `Splice.Util.FeaturedApp.WalletUserProxy:WalletUserProxy`.
-- [otc-trade-proposal.json](examples/descriptors/splice/otc-trade-proposal.json) — `Splice.Testing.Apps.TradingApp:OTCTradeProposal`.
-- [batching-utility.json](examples/descriptors/splice/batching-utility.json) — `Splice.Util.Token.Wallet.BatchingUtilityV2:BatchingUtility`.
-
-Descriptors that must be rejected are test fixtures, not examples: [invalid-descriptors](src/describers/canton-prepared-transaction/__tests__/fixtures/invalid-descriptors) holds descriptors the schema rejects, and its `beyond-schema` directory holds descriptors the schema accepts and the parser rejects, because the schema checks only the root of a path and cannot relate a placeholder to its field. The parser rejects each of them. The file name is the defect. The tests run every one through the schema and through the parser `clearSign` uses. [examples/README.md](examples/README.md) says what the examples are, and [the describer's README](src/describers/canton-prepared-transaction/README.md) says what each test covers.
+The signed descriptors that ship with this package are in [descriptors](descriptors), listed in [descriptors/README.md](descriptors/README.md): the built-in Canton templates and the Splice templates.
 
 ## The descriptor document
 
-A descriptor is one JSON object. [canton-clear-signing.schema.json](../../api-specs/clear-signing/0.1.0/canton-clear-signing.schema.json), in `api-specs`, checks its structure, and [that package's README](../clear-signing-lib/README.md#the-meta-schema) is the specification. This section is the map of the document: what the top-level keys are, and what each one holds. [examples/descriptors/canton-internal/ping.json](examples/descriptors/canton-internal/ping.json) is a complete example.
+A descriptor is one JSON object. [canton-clear-signing.schema.json](../../api-specs/clear-signing/0.1.0/canton-clear-signing.schema.json), in `api-specs`, checks its structure, and [that package's README](../clear-signing-lib/README.md#the-meta-schema) is the specification. This section is the map of the document: what the top-level keys are, and what each one holds. [descriptors/canton-internal/ping.json](descriptors/canton-internal/ping.json) is a complete example.
 
 A descriptor must be I-JSON (RFC 7493): no duplicate member names on any level, well-formed Unicode, and numbers an IEEE 754 double represents, so integers are limited to 53 bits. A processor must reject a descriptor that is not, and `clearSign` does. The one leniency of this implementation: a member name repeated with an equal value is accepted, because no reader can read it two ways. No Unicode normalization is mandated: a processor must not normalize, or decode and re-encode, in a way that changes code points.
 
@@ -220,7 +170,7 @@ Formats depend on the algorithm in question.
 
 Keys and signatures are canonical base64, as described under [`signatures`](#signatures).
 
-`signDescriptor(json, privateKey)` signs with any Ed25519 private key, given as a JWK, and appends the entry. `signingMessage` returns the bytes that are signed. `signWithReferenceKey`, from `@canton-network/core-clear-signing/testing`, signs with the reference key. [examples/sign-descriptors.ts](examples/sign-descriptors.ts) uses it to sign every file in [examples/descriptors](examples/descriptors).
+`signDescriptor(json, privateKey)` signs with any Ed25519 private key, given as a JWK, and appends the entry. `signingMessage` returns the bytes that are signed. `signWithReferenceKey`, from `@canton-network/core-clear-signing/testing`, signs with the reference key. [scripts/sign-descriptors.ts](scripts/sign-descriptors.ts) uses it to sign every file in [descriptors](descriptors).
 
 ### Verification
 
@@ -260,7 +210,7 @@ The module is born with its keys:
 - The file is validated when the module loads. Each entry has a non-empty `name`, `scheme` `ed25519`, and a `publicKey` that is canonical base64 of 32 bytes. No name and no key appears twice, and no other field is allowed. Anything else throws `TrustedKeysError`, so the module, and the page or gateway that loads it, fails instead of running with a wrong trust set. An empty list is valid: then no descriptor verifies.
 - The loaded list is frozen and exported as `TRUSTED_KEYS`.
 
-The repository holds no key that can sign a descriptor. The shipped config trusts one public key, named `examples`. [examples/sign-descriptors.ts](examples/sign-descriptors.ts) made it: the script generates a key, signs every example descriptor with it, writes its public half to the config, and ends without saving the private half. So the examples verify, and nothing else can be signed with that key. A deployment that relies on descriptor wording replaces the list with its own keys. The tests sign with a key made for the run, `createTestSigner()` from `@canton-network/core-clear-signing/testing`, and describe with a registry that trusts only that key.
+The repository holds no key that can sign a descriptor. The shipped config trusts one public key, named `examples`. [scripts/sign-descriptors.ts](scripts/sign-descriptors.ts) made it: the script generates a key, signs every example descriptor with it, writes its public half to the config, and ends without saving the private half. So the examples verify, and nothing else can be signed with that key. A deployment that relies on descriptor wording replaces the list with its own keys. The tests sign with a key made for the run, `createTestSigner()` from `@canton-network/core-clear-signing/testing`, and describe with a registry that trusts only that key.
 
 `verifySignatures(json)` checks the embedded keys only. `verifySignatures(json, TRUSTED_KEYS)` is what `clearSign` calls. Storing a descriptor uses the first form, so a descriptor can be kept while the trusted keys change.
 
@@ -318,13 +268,13 @@ pnpm exec tsx core/clear-signing/examples/allocation.ts
 pnpm exec tsx core/clear-signing/examples/showcase.ts
 ```
 
-[examples/ping.ts](examples/ping.ts) is one `Ping` create, described with [ping.json](examples/descriptors/canton-internal/ping.json). The sentence it requires is `intent` in that file:
+[examples/ping.ts](examples/ping.ts) is one `Ping` create, described with [ping.json](descriptors/canton-internal/ping.json). The sentence it requires is `intent` in that file:
 
 > Ping "04d887dd-15b8-4954-8b79-a853811ce7cf" from v1-01-alice::1220ee2624190834dddf28f194685acee8f00cbde9ee0d211dae277f4d799884f289 to v1-01-alice::1220ee2624190834dddf28f194685acee8f00cbde9ee0d211dae277f4d799884f289
 
-[examples/allocation.ts](examples/allocation.ts) is one `AllocationFactory_Allocate`, exercised through the V2 allocation-factory interface on `ExternalPartyAmuletRules`. The capture and [amulet-external-party-amulet-rules.json](examples/descriptors/splice/amulet-external-party-amulet-rules.json) are both splice-amulet 0.1.25. The sentence is one settlement of two legs, and it is `intent` in that file.
+[examples/allocation.ts](examples/allocation.ts) is one `AllocationFactory_Allocate`, exercised through the V2 allocation-factory interface on `ExternalPartyAmuletRules`. The capture and [amulet-external-party-amulet-rules.json](descriptors/splice/amulet-external-party-amulet-rules.json) are both splice-amulet 0.1.25. The sentence is one settlement of two legs, and it is `intent` in that file.
 
-[examples/showcase.ts](examples/showcase.ts) is three roots in one transaction, described with that same factory descriptor and [amulet-allocation-v2.json](examples/descriptors/splice/amulet-allocation-v2.json):
+[examples/showcase.ts](examples/showcase.ts) is three roots in one transaction, described with that same factory descriptor and [amulet-allocation-v2.json](descriptors/splice/amulet-allocation-v2.json):
 
 1. A transfer through the factory on `ExternalPartyAmuletRules`.
 2. An allocation through the same factory. The allocation contract that choice creates is a child, so it has no sentence of its own.
@@ -332,10 +282,10 @@ pnpm exec tsx core/clear-signing/examples/showcase.ts
 
 The three sentences are `intents` in that file, in root order.
 
-[examples/sign-descriptors.ts](examples/sign-descriptors.ts) signs every descriptor under [examples/descriptors](examples/descriptors) with a new key and trusts that key, as [Trusted keys](#trusted-keys) says. A descriptor cannot be changed by itself, because nothing can sign for the old key: change it, then run this. It signs all of them again, so every signature changes.
+[scripts/sign-descriptors.ts](scripts/sign-descriptors.ts) signs every descriptor under [descriptors](descriptors) with a new key and trusts that key, as [Trusted keys](#trusted-keys) says. A descriptor cannot be changed by itself, because nothing can sign for the old key: change it, then run this. It signs all of them again, so every signature changes.
 
 ```bash
-pnpm exec tsx core/clear-signing/examples/sign-descriptors.ts
+pnpm exec tsx core/clear-signing/scripts/sign-descriptors.ts
 ```
 
 ## Input

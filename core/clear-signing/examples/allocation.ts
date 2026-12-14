@@ -19,7 +19,10 @@ import allocation from './transactions/allocation-multileg.json'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const externalPartyAmuletRules = readFileSync(
-    resolve(here, 'descriptors/splice/amulet-external-party-amulet-rules.json'),
+    resolve(
+        here,
+        '../descriptors/splice/amulet-external-party-amulet-rules.json'
+    ),
     'utf8'
 )
 

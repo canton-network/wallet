@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest'
 
-import ping from '../../examples/descriptors/canton-internal/ping.json'
+import ping from '../../descriptors/canton-internal/ping.json'
 import { fromBase64, toBase64 } from '../bytes.ts'
 import { canonicalize } from '../json/canonical-json.ts'
 import {

@@ -1,7 +1,7 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-// The reference Amulet and Utility descriptors (examples/descriptors/splice/amulet-*.json and
+// The reference Amulet and Utility descriptors (descriptors/splice/amulet-*.json and
 // utility-*.json) on every root a token holder submits through the token standard, V1 (CIP-56) and
 // V2 (CIP-112), and the holder choices around it. Each descriptor is bound to the template the
 // prepared transaction carries at its root: a factory choice is bound to the factory, and the
@@ -34,9 +34,9 @@ const captureFiles = import.meta.glob<Capture>(
 )
 const captures = Object.values(captureFiles)
 
-// The token descriptors: examples/descriptors/splice/amulet-*.json and utility-*.json.
+// The token descriptors: descriptors/splice/amulet-*.json and utility-*.json.
 const tokenDescriptorFiles = import.meta.glob(
-    '../../../examples/descriptors/splice/{amulet,utility}-*.json',
+    '../../../descriptors/splice/{amulet,utility}-*.json',
     { eager: true, import: 'default', query: '?raw' }
 ) as Record<string, string>
 const tokenDescriptors = Object.values(tokenDescriptorFiles).map((text) =>

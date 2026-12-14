@@ -26,7 +26,7 @@ const fixtureFiles = import.meta.glob<Fixture>('./fixtures/splice/*.json', {
     import: 'default',
 })
 const descriptorFiles = import.meta.glob(
-    '../../../../examples/descriptors/splice/*.json',
+    '../../../../descriptors/splice/*.json',
     { eager: true, import: 'default', query: '?raw' }
 ) as Record<string, string>
 

@@ -1,13 +1,13 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-// Signs every example descriptor with a new key, and trusts that key. The private key is made
+// Signs every bundled descriptor with a new key, and trusts that key. The private key is made
 // here and dropped when the script ends, so the repository holds no key that can sign a
 // descriptor. A descriptor can therefore not be changed by itself: change it, then run this
 // again, which signs all of them again and replaces the trusted key. Run it from the wallet
 // repository:
 //
-//   pnpm exec tsx core/clear-signing/examples/sign-descriptors.ts
+//   pnpm exec tsx core/clear-signing/scripts/sign-descriptors.ts
 
 import { readdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
@@ -22,8 +22,8 @@ import {
 
 const root = dirname(fileURLToPath(import.meta.url))
 const directories = [
-    join(root, 'descriptors', 'canton-internal'),
-    join(root, 'descriptors', 'splice'),
+    join(root, '..', 'descriptors', 'canton-internal'),
+    join(root, '..', 'descriptors', 'splice'),
 ]
 const trustedKeysFile = join(
     root,
@@ -62,7 +62,7 @@ for (const directory of directories) {
 
 const trusted = {
     $comment:
-        "Public keys whose descriptor signatures clearSign accepts. The file is bundled into the module at build time, so changing it means rebuilding. 'examples' signed the example descriptors, and its private half was dropped right after, so it cannot sign anything else. A deployment replaces this list with its own keys.",
+        "Public keys whose descriptor signatures clearSign accepts. The file is bundled into the module at build time, so changing it means rebuilding. 'examples' signed the bundled descriptors, and its private half was dropped right after, so it cannot sign anything else. A deployment replaces this list with its own keys.",
     trustedKeys: [
         {
             name: 'examples',

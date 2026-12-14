@@ -22,15 +22,12 @@ const AMULET_0_1_25 =
 // The example directory is what a user uploads. Every file is passed: descriptors for templates
 // the transaction does not use are ignored.
 const descriptorFiles = {
-    ...import.meta.glob(
-        '../../../../examples/descriptors/canton-internal/*.json',
-        {
-            eager: true,
-            import: 'default',
-            query: '?raw',
-        }
-    ),
-    ...import.meta.glob('../../../../examples/descriptors/splice/*.json', {
+    ...import.meta.glob('../../../../descriptors/canton-internal/*.json', {
+        eager: true,
+        import: 'default',
+        query: '?raw',
+    }),
+    ...import.meta.glob('../../../../descriptors/splice/*.json', {
         eager: true,
         import: 'default',
         query: '?raw',

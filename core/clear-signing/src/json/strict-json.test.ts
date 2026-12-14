@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { parseJsonStrict, StrictJsonError } from './strict-json.ts'
 
 const examples = {
-    ...import.meta.glob('../../examples/descriptors/**/*.json', {
+    ...import.meta.glob('../../descriptors/**/*.json', {
         eager: true,
         import: 'default',
         query: '?raw',
