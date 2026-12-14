@@ -14,6 +14,8 @@ import {
     signingProviderHint,
     signingProviderLabel,
 } from '../signing-providers.ts'
+import type { KeyChangeEvent } from './key-picker.ts'
+import './key-picker.ts'
 import { SigningProviderChangeEvent, WgWalletForm } from './wallet-form.ts'
 export { SigningProviderChangeEvent } from './wallet-form.ts'
 
@@ -92,10 +94,6 @@ class WgWalletCreateForm extends WgWalletForm {
 
     private onPartyHintInput = (event: InputEvent) => {
         this.partyHint = (event.target as HTMLInputElement).value
-    }
-
-    private onPublicKeyChange = (event: Event) => {
-        this.publicKeyValue = (event.target as HTMLSelectElement).value
     }
 
     private onPrimaryChange = (event: Event) => {
@@ -187,54 +185,22 @@ class WgWalletCreateForm extends WgWalletForm {
 
             ${
                 this.showPublicKeySelect
-                    ? html`
-                          <div class="field-group d-flex flex-column">
-                              <label
-                                  for="vault-name"
-                                  class="form-label field-label mb-0"
-                              >
-                                  Vault name
-                                  <span class="required">*</span>
-                              </label>
-                              <div class="select-wrap">
-                                  <select
-                                      .value=${this.publicKeyValue}
-                                      @change=${this.onPublicKeyChange}
-                                      ?disabled=${this.isLoading}
-                                      class="form-select field-control"
-                                      id="vault-name"
-                                      required
-                                  >
-                                      <option
-                                          disabled
-                                          .selected=${!this.publicKeyValue}
-                                          value=""
-                                      >
-                                          ${
-                                              this.isLoading
-                                                  ? 'Loading vaults...'
-                                                  : 'Select vault name'
-                                          }
-                                      </option>
-                                      ${this.publicKeys.map(
-                                          (key) =>
-                                              html`<option
-                                                  value=${key.id}
-                                                  .selected=${
-                                                      this.publicKeyValue ===
-                                                      key.id
-                                                  }
-                                              >
-                                                  ${key.name}
-                                              </option>`
-                                      )}
-                                  </select>
-                                  <span class="select-chevron"
-                                      >${chevronDownIcon}</span
-                                  >
-                              </div>
-                          </div>
-                      `
+                    ? html`<wg-key-picker
+                          .keys=${this.publicKeys}
+                          .value=${this.publicKeyValue}
+                          valueKey="id"
+                          fieldId="vault-name"
+                          label="Vault name"
+                          .placeholder=${
+                              this.isLoading
+                                  ? 'Loading vaults...'
+                                  : 'Select vault name'
+                          }
+                          ?disabled=${this.isLoading}
+                          @key-change=${(event: KeyChangeEvent) => {
+                              this.publicKeyValue = event.value
+                          }}
+                      ></wg-key-picker>`
                     : nothing
             }
             ${

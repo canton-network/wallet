@@ -1,6 +1,7 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import { fingerprint } from '@canton-network/core-signing-scheme'
 import type { Key } from '@canton-network/core-wallet-user-rpc-client'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState, type ComponentProps } from 'react'
@@ -11,11 +12,18 @@ import {
 } from 'shadow-dom-testing-library'
 import { expect, fn, waitFor } from 'storybook/test'
 
+import { fillField } from '../__tests__/fields.ts'
+import { mlDsaPublicKey, pickKey } from '../__tests__/keys.ts'
 import { WalletEditForm } from './WalletEditForm.tsx'
 
+// Ed25519 and ML-DSA-65 public keys, which have fingerprints
+const pk1 = 'MCowBQYDK2VwAyEAAYxKgatZnK/YPTxvl9OeoHV/oU/RpCj9rp4ezXBgp1Q='
+const pk2 = 'MCowBQYDK2VwAyEAan46HnzTG+NzcjtT9qecKXQUpqPgpvFzYkgHasT0uWk='
+
 const keys: Key[] = [
-    { id: 'key1', name: 'Key 1', publicKey: 'pk1' },
-    { id: 'key2', name: 'Key 2', publicKey: 'pk2' },
+    { id: 'key1', name: 'Key 1', publicKey: pk1 },
+    { id: 'key2', name: 'Key 2', publicKey: pk2 },
+    { id: 'key3', name: 'Key 3', publicKey: mlDsaPublicKey },
 ]
 
 const meta = {
@@ -74,18 +82,14 @@ export const Default: Story = {
             expect.objectContaining({ signingProviderId: 'fireblocks' })
         )
 
-        // Keys are listed with their public key
+        // Keys are listed by name
+        await userEvent.click(await findPublicKey(canvasElement))
         await expect(
-            await findByShadowRole(canvasElement, 'option', {
-                name: 'Key 1 (pk1)',
-            })
+            await findByShadowRole(canvasElement, 'option', { name: 'Key 2' })
         ).toBeInTheDocument()
-        await expect(
-            await findByShadowRole(canvasElement, 'option', {
-                name: 'Key 2 (pk2)',
-            })
-        ).toBeInTheDocument()
-        await userEvent.selectOptions(await findPublicKey(canvasElement), 'pk1')
+        await userEvent.click(
+            await findByShadowRole(canvasElement, 'option', { name: 'Key 1' })
+        )
         await userEvent.click(submit)
 
         await expect(args.onWalletEdit).toHaveBeenCalledOnce()
@@ -93,25 +97,25 @@ export const Default: Story = {
             expect.objectContaining({
                 partyId: 'alice::1220abcd',
                 signingProviderId: 'fireblocks',
-                publicKey: 'pk1',
+                publicKey: pk1,
             })
         )
     },
 }
 
 export const Prefilled: Story = {
-    args: { selectedSigningProvider: 'fireblocks', selectedPublicKey: 'pk2' },
+    args: { selectedSigningProvider: 'fireblocks', selectedPublicKey: pk2 },
     play: async ({ args, canvasElement, userEvent }) => {
         await expect(await findSigningProvider(canvasElement)).toHaveValue(
             'fireblocks'
         )
         const publicKey = await findPublicKey(canvasElement)
-        await expect(publicKey).toHaveValue('pk2')
+        await expect(publicKey).toHaveValue('Key 2')
 
         // The key can be changed, and back again
-        await userEvent.selectOptions(publicKey, 'pk1')
-        await expect(publicKey).toHaveValue('pk1')
-        await userEvent.selectOptions(publicKey, 'pk2')
+        await pickKey(userEvent, canvasElement, publicKey, 'Key 1')
+        await expect(publicKey).toHaveValue('Key 1')
+        await pickKey(userEvent, canvasElement, publicKey, 'Key 2')
 
         await userEvent.click(
             await findByShadowRole(canvasElement, 'button', { name: 'Edit' })
@@ -120,7 +124,7 @@ export const Prefilled: Story = {
         await expect(args.onWalletEdit).toHaveBeenCalledWith(
             expect.objectContaining({
                 signingProviderId: 'fireblocks',
-                publicKey: 'pk2',
+                publicKey: pk2,
             })
         )
         await expect(args.onSigningProviderChange).not.toHaveBeenCalled()
@@ -128,9 +132,9 @@ export const Prefilled: Story = {
 }
 
 export const ChangingSigningProviderClearsPublicKey: Story = {
-    args: { selectedSigningProvider: 'fireblocks', selectedPublicKey: 'pk1' },
+    args: { selectedSigningProvider: 'fireblocks', selectedPublicKey: pk1 },
     play: async ({ args, canvasElement, userEvent }) => {
-        await expect(await findPublicKey(canvasElement)).toHaveValue('pk1')
+        await expect(await findPublicKey(canvasElement)).toHaveValue('Key 1')
 
         // The key belongs to the previous signing provider
         await userEvent.selectOptions(
@@ -157,7 +161,7 @@ export const DisabledSigningProvider: Story = {
     args: {
         disabledSigningProviders: ['participant'],
         selectedSigningProvider: 'participant',
-        selectedPublicKey: 'pk1',
+        selectedPublicKey: pk1,
     },
     play: async ({ canvasElement }) => {
         // Listed but not selectable, and a wallet on it can't be submitted as is
@@ -171,12 +175,12 @@ export const DisabledSigningProvider: Story = {
                 name: 'Fireblocks',
             })
         ).toBeEnabled()
-        await expect(
-            await findByShadowRole(canvasElement, 'option', {
-                name: 'Select different signing provider',
-            })
-        ).toBeInTheDocument()
-        await expect(await findPublicKey(canvasElement)).toHaveValue('')
+        const publicKey = await findPublicKey(canvasElement)
+        await expect(publicKey).toHaveAttribute(
+            'placeholder',
+            'Select different signing provider'
+        )
+        await expect(publicKey).toHaveValue('')
         await expect(
             await findByShadowRole(canvasElement, 'button', { name: 'Edit' })
         ).toBeDisabled()
@@ -220,13 +224,10 @@ export const PublicKeysLoading: Story = {
         publicKeysLoading: true,
     },
     play: async ({ canvasElement }) => {
-        // The key select stays usable, but the form can't be submitted yet
-        await expect(await findPublicKey(canvasElement)).toBeEnabled()
-        await expect(
-            queryByShadowRole(canvasElement, 'option', {
-                name: 'Select public key',
-            })
-        ).not.toBeInTheDocument()
+        // The key picker stays usable, but the form can't be submitted yet
+        const publicKey = await findPublicKey(canvasElement)
+        await expect(publicKey).toBeEnabled()
+        await expect(publicKey).toHaveAttribute('placeholder', '')
         await expect(
             await findByShadowRole(canvasElement, 'button', { name: 'Edit' })
         ).toBeDisabled()
@@ -236,7 +237,7 @@ export const PublicKeysLoading: Story = {
 export const Submitting: Story = {
     args: {
         selectedSigningProvider: 'fireblocks',
-        selectedPublicKey: 'pk1',
+        selectedPublicKey: pk1,
         submitting: true,
     },
     play: async ({ canvasElement }) => {
@@ -266,9 +267,7 @@ const LoadingContainer = ({
         <>
             <button
                 type="button"
-                onClick={() =>
-                    setWallet({ provider: 'fireblocks', key: 'pk2' })
-                }
+                onClick={() => setWallet({ provider: 'fireblocks', key: pk2 })}
             >
                 Load wallet
             </button>
@@ -305,9 +304,9 @@ export const FollowsTheSelectionPassedIn: Story = {
             )
         )
         const publicKey = await findPublicKey(canvasElement)
-        await expect(publicKey).toHaveValue('pk2')
+        await expect(publicKey).toHaveValue('Key 2')
 
-        await userEvent.selectOptions(publicKey, 'pk1')
+        await pickKey(userEvent, canvasElement, publicKey, 'Key 1')
         await userEvent.click(
             await findByShadowRole(canvasElement, 'button', { name: 'Edit' })
         )
@@ -315,8 +314,174 @@ export const FollowsTheSelectionPassedIn: Story = {
         await expect(args.onWalletEdit).toHaveBeenCalledWith(
             expect.objectContaining({
                 signingProviderId: 'fireblocks',
-                publicKey: 'pk1',
+                publicKey: pk1,
             })
+        )
+    },
+}
+
+export const SearchingKeys: Story = {
+    args: { selectedSigningProvider: 'fireblocks' },
+    play: async ({ canvasElement, userEvent }) => {
+        const publicKey = await findPublicKey(canvasElement)
+
+        await fillField(userEvent, publicKey, 'key 2')
+        await expect(
+            queryByShadowRole(canvasElement, 'option', { name: 'Key 1' })
+        ).not.toBeInTheDocument()
+        await userEvent.click(
+            await findByShadowRole(canvasElement, 'option', { name: 'Key 2' })
+        )
+        await expect(publicKey).toHaveValue('Key 2')
+
+        // The public key and fingerprint of the selected key can be copied
+        await expect(
+            await findByShadowRole(canvasElement, 'button', {
+                name: /public key/i,
+            })
+        ).toBeInTheDocument()
+        await expect(
+            await findByShadowRole(canvasElement, 'button', {
+                name: /fingerprint/i,
+            })
+        ).toBeInTheDocument()
+
+        // A search that finds nothing says so
+        await fillField(userEvent, publicKey, 'no such key')
+        await expect(
+            await findByShadowText(canvasElement, 'No matching keys')
+        ).toBeInTheDocument()
+    },
+}
+
+export const EnteringAWholePublicKey: Story = {
+    args: { selectedSigningProvider: 'fireblocks' },
+    play: async ({ canvasElement, userEvent }) => {
+        const publicKey = await findPublicKey(canvasElement)
+
+        // As when pasted, the list narrows to the key it identifies
+        await fillField(userEvent, publicKey, pk2)
+        await expect(
+            queryByShadowRole(canvasElement, 'option', { name: 'Key 1' })
+        ).not.toBeInTheDocument()
+
+        await userEvent.keyboard('{Enter}')
+        await expect(publicKey).toHaveValue('Key 2')
+    },
+}
+
+export const EnteringAWholeFingerprint: Story = {
+    args: { selectedSigningProvider: 'fireblocks' },
+    play: async ({ canvasElement, userEvent }) => {
+        const publicKey = await findPublicKey(canvasElement)
+
+        await fillField(userEvent, publicKey, await fingerprint(pk1))
+        await expect(
+            queryByShadowRole(canvasElement, 'option', { name: 'Key 2' })
+        ).not.toBeInTheDocument()
+
+        await userEvent.keyboard('{Enter}')
+        await expect(publicKey).toHaveValue('Key 1')
+    },
+}
+
+export const PickingWithTheKeyboard: Story = {
+    args: { selectedSigningProvider: 'fireblocks' },
+    play: async ({ args, canvasElement, userEvent }) => {
+        const publicKey = await findPublicKey(canvasElement)
+        publicKey.focus()
+
+        await userEvent.keyboard('{ArrowDown}{ArrowDown}{Enter}')
+
+        await expect(publicKey).toHaveValue('Key 2')
+        // Enter picked the key rather than submitting the form
+        await expect(args.onWalletEdit).not.toHaveBeenCalled()
+    },
+}
+
+export const OpensAtTheSelectedKey: Story = {
+    args: { selectedSigningProvider: 'fireblocks', selectedPublicKey: pk2 },
+    play: async ({ canvasElement, userEvent }) => {
+        const publicKey = await findPublicKey(canvasElement)
+        publicKey.focus()
+
+        await userEvent.keyboard('{ArrowDown}{ArrowDown}{Enter}')
+
+        await expect(publicKey).toHaveValue('Key 3')
+    },
+}
+
+export const OpeningSelectsTheShownKeyName: Story = {
+    args: { selectedSigningProvider: 'fireblocks', selectedPublicKey: pk1 },
+    play: async ({ canvasElement, userEvent }) => {
+        const publicKey = (await findPublicKey(
+            canvasElement
+        )) as HTMLInputElement
+
+        await userEvent.click(publicKey)
+
+        // So that typing or pasting replaces it
+        await expect(publicKey.selectionStart).toBe(0)
+        await expect(publicKey.selectionEnd).toBe('Key 1'.length)
+    },
+}
+
+export const ClickingInASearchKeepsIt: Story = {
+    args: { selectedSigningProvider: 'fireblocks', selectedPublicKey: pk1 },
+    play: async ({ canvasElement, userEvent }) => {
+        const publicKey = await findPublicKey(canvasElement)
+        await fillField(userEvent, publicKey, 'key 2')
+
+        // As when placing the caret to edit the search
+        await userEvent.click(publicKey)
+
+        await expect(publicKey).toHaveValue('key 2')
+        await expect(
+            await findByShadowRole(canvasElement, 'option', { name: 'Key 2' })
+        ).toBeVisible()
+    },
+}
+
+export const OpensAboveNearTheBottom: Story = {
+    args: { selectedSigningProvider: 'fireblocks' },
+    // Room to scroll the picker to the bottom of the viewport, as it can be
+    // in a browser popup
+    decorators: (Story) => (
+        <>
+            <div style={{ height: '100vh' }} />
+            <Story />
+            <div style={{ height: '100vh' }} />
+        </>
+    ),
+    play: async ({ canvasElement, userEvent }) => {
+        const publicKey = await findPublicKey(canvasElement)
+        publicKey.scrollIntoView({ block: 'end' })
+
+        await userEvent.click(publicKey)
+
+        const list = await findByShadowRole(canvasElement, 'listbox')
+        const listBox = list.getBoundingClientRect()
+        await expect(listBox.bottom).toBeLessThanOrEqual(
+            publicKey.getBoundingClientRect().top
+        )
+        await expect(listBox.top).toBeGreaterThanOrEqual(0)
+    },
+}
+
+export const EscapeKeepsSelectedKey: Story = {
+    args: { selectedSigningProvider: 'fireblocks', selectedPublicKey: pk1 },
+    play: async ({ args, canvasElement, userEvent }) => {
+        const publicKey = await findPublicKey(canvasElement)
+
+        await fillField(userEvent, publicKey, 'key 2')
+        await userEvent.keyboard('{Escape}')
+
+        await expect(publicKey).toHaveValue('Key 1')
+        await userEvent.click(
+            await findByShadowRole(canvasElement, 'button', { name: 'Edit' })
+        )
+        await expect(args.onWalletEdit).toHaveBeenCalledWith(
+            expect.objectContaining({ publicKey: pk1 })
         )
     },
 }

@@ -6,7 +6,7 @@ import type {
     Key,
     SigningProviderId,
 } from '@canton-network/core-wallet-user-rpc-client'
-import { css, html, nothing } from 'lit'
+import { html } from 'lit'
 import { customElement, property } from 'lit/decorators.js'
 
 import { chevronDownIcon } from '../icons/index.ts'
@@ -14,6 +14,8 @@ import {
     signingProviderHint,
     signingProviderLabel,
 } from '../signing-providers.ts'
+import type { KeyChangeEvent } from './key-picker.ts'
+import './key-picker.ts'
 import { SigningProviderChangeEvent, WgWalletForm } from './wallet-form.ts'
 
 export class WalletEditEvent extends Event {
@@ -37,16 +39,6 @@ class WgWalletEditForm extends WgWalletForm {
     @property() accessor selectedPublicKey = ''
     @property() accessor selectedSigningProvider = ''
     @property({ type: Array }) accessor disabledSigningProviders: string[] = []
-
-    static styles = [
-        WgWalletForm.styles,
-        css`
-            .spinner {
-                left: 1em;
-                transform: translateY(-50%);
-            }
-        `,
-    ]
 
     protected onSubmit = (event: SubmitEvent) => {
         event.preventDefault()
@@ -73,11 +65,6 @@ class WgWalletEditForm extends WgWalletForm {
         this.selectedSigningProvider = signingProviderId
         this.selectedPublicKey = ''
         this.dispatchEvent(new SigningProviderChangeEvent(signingProviderId))
-    }
-
-    private onPublicKeyChange(event: Event) {
-        const publicKey = (event.target as HTMLSelectElement).value
-        this.selectedPublicKey = publicKey
     }
 
     protected get isLoading(): boolean {
@@ -182,47 +169,25 @@ class WgWalletEditForm extends WgWalletForm {
                 </p>
             </div>
 
-            <div class="field-group d-flex flex-column">
-                <label for="public-key-id" class="form-label field-label mb-0">
-                    Public key <span class="required">*</span>
-                </label>
-                <div class="select-wrap">
-                    <select
-                        .value=${publicKey}
-                        @change=${this.onPublicKeyChange}
-                        ?disabled=${this.submitting}
-                        class="form-select field-control"
-                        id="public-key-id"
-                        required
-                    >
-                        <option disabled .selected=${!publicKey} value="">
-                            ${this.publicKeysLoading ? nothing : this.selectedSigningProviderDisabled ? 'Select different signing provider' : 'Select public key'}
-                        </option>
-                        ${this.publicKeys.map(
-                            (key) =>
-                                html`<option
-                                    value=${key.publicKey}
-                                    .selected=${publicKey === key.publicKey}
-                                >
-                                    ${key.name} (${key.publicKey})
-                                </option>`
-                        )}
-                    </select>
-                    ${
-                        this.publicKeysLoading
-                            ? html`<div
-                                  class="spinner d-inline position-absolute top-50"
-                              >
-                                  <span
-                                      class="spinner-border spinner-border-sm"
-                                      aria-hidden="true"
-                                  ></span>
-                              </div>`
-                            : nothing
-                    }
-                    <span class="select-chevron">${chevronDownIcon}</span>
-                </div>
-            </div>
+            <wg-key-picker
+                .keys=${this.publicKeys}
+                .value=${publicKey}
+                valueKey="publicKey"
+                fieldId="public-key-id"
+                label="Public key"
+                .placeholder=${
+                    this.publicKeysLoading
+                        ? ''
+                        : this.selectedSigningProviderDisabled
+                          ? 'Select different signing provider'
+                          : 'Select public key'
+                }
+                ?disabled=${this.submitting}
+                ?loading=${this.publicKeysLoading}
+                @key-change=${(event: KeyChangeEvent) => {
+                    this.selectedPublicKey = event.value
+                }}
+            ></wg-key-picker>
         `
     }
 }
