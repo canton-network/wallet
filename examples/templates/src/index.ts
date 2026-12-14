@@ -8,4 +8,4 @@ export {
     dappTemplateNames,
     dappTemplates,
     type DappTemplate,
-} from './cli/parser'
+} from './cli/parser.ts'

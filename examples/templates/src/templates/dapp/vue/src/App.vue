@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Card from './Card.vue'
-import { useWallet } from './useWallet'
+import { useWallet } from './useWallet.ts'
 
 const {
     status,
