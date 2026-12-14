@@ -47,6 +47,8 @@
         "@canton-network/core-clear-signing-lib": "workspace:",
         "@canton-network/core-ledger-proto": "workspace:",
         "@canton-network/core-tx-hashing": "workspace:",
+        "canonicalize": "catalog:",
+        "lossless-json": "catalog:",
         "zod": "catalog:"
     },
     "devDependencies": {

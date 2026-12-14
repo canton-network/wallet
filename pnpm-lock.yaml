@@ -438,6 +438,9 @@ catalogs:
     camelcase-keys:
       specifier: ^10.0.3
       version: 10.0.3
+    canonicalize:
+      specifier: ^5.1.0
+      version: 5.1.0
     commander:
       specifier: ^15.1.0
       version: 15.1.0
@@ -495,6 +498,9 @@ catalogs:
     lodash:
       specifier: ^4.18.1
       version: 4.18.1
+    lossless-json:
+      specifier: ^4.3.4
+      version: 4.3.4
     nx:
       specifier: 24.1.0
       version: 24.1.0
@@ -862,6 +868,12 @@ importers:
       '@canton-network/core-tx-hashing':
         specifier: 'workspace:'
         version: link:../tx-hashing
+      canonicalize:
+        specifier: 'catalog:'
+        version: 5.1.0
+      lossless-json:
+        specifier: 'catalog:'
+        version: 4.3.4
       zod:
         specifier: 'catalog:'
         version: 4.6.7
@@ -8268,6 +8280,11 @@ packages:
   caniuse-lite@1.0.30001832:
     resolution: {integrity: sha512-0KbDOsXFf/+Ix/qEevRwpAiXFlsOzDcLU0dJsM9uc8G4q+6lzuJ60mz0qZoRPmdXD4lrd6Vl5iC1fn1zw8Qgvw==}
 
+  canonicalize@5.1.0:
+    resolution: {integrity: sha512-bab9+WefZljqQ8jT0qRwVmTyzAUU63K97QIQD3agynIBrb6sa5M2eAy8Hv8K3p4V9+ONVYZKtGYl4Dg+/5Gumw==}
+    engines: {node: '>=22'}
+    hasBin: true
+
   cbor-extract@2.2.3:
     resolution: {integrity: sha512-zTOCEYwiQDChj5DV/sUqccv3jhdZqbhymztwcrW2LncIG2fPPkb1ceK5rmr0bdtxzJCXoWzZ95shA+uaSH8cKw==}
     hasBin: true
@@ -8800,6 +8817,7 @@ packages:
   dts-resolver@3.0.0:
     resolution: {integrity: sha512-1T1f+z+4tl9XD+m+0HBgWoL/nm0bOIffyWaUuUSBlFg/86IWvfx+wjNaO/ybU0AJzG9/Mi5hBUgGV6zCmWEN7Q==}
     engines: {node: ^22.18.0 || >=24.0.0}
+    deprecated: 'Deprecated: oxc-resolver now has a built-in .d.ts resolver. Use ResolverFactory#resolveDtsSync from oxc-resolver >= 11.25.0 instead. See https://github.com/sxzz/dts-resolver#migration'
     peerDependencies:
       oxc-resolver: '>=11.0.0'
     peerDependenciesMeta:
@@ -9945,6 +9963,9 @@ packages:
   loose-envify@1.4.0:
     resolution: {integrity: sha512-lyuxPGr/Wfhrlem2CL/UcnUc1zcqKAImBDzukY7Y5F/yQiNdko6+fRLevlw1HgMySw7f611UIY408EtxRSoK3Q==}
     hasBin: true
+
+  lossless-json@4.3.4:
+    resolution: {integrity: sha512-zfmBtt+IgL7aiem9qNhAmW8/kZOVzA0Y219UNj/FN7p21hQ4ZOghT4y9FzxQAm/64e4wi4jR7lBXUXy2IrjaMA==}
 
   loupe@3.2.1:
     resolution: {integrity: sha512-CdzqowRJCeLU72bHvWqwRBBlLcMEtIvGrlvef74kMnV2AolS9Y8xUv1I0U/MNAWMhBlKIoyuEgoJ0t/bbwHbLQ==}
@@ -17233,6 +17254,8 @@ snapshots:
 
   caniuse-lite@1.0.30001832: {}
 
+  canonicalize@5.1.0: {}
+
   cbor-extract@2.2.3:
     dependencies:
       node-gyp-build-optional-packages: 5.1.1
@@ -18883,6 +18906,8 @@ snapshots:
   loose-envify@1.4.0:
     dependencies:
       js-tokens: 4.0.0
+
+  lossless-json@4.3.4: {}
 
   loupe@3.2.1: {}
 

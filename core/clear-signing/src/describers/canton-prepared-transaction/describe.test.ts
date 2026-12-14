@@ -53,6 +53,13 @@ const ping = parseDescriptor(unsignedPing)
 // The opening of a descriptor bound to the Ping template, for descriptor texts written by hand.
 const SCHEMA = JSON.stringify(SCHEMA_ID)
 const CONTEXT = JSON.stringify(ping.context)
+// A different context: a duplicate member is rejected only when its values differ. JSON.parse
+// keeps the last member, so the duplicate lists it first and still binds to the ping root.
+const ELSEWHERE_CONTEXT = JSON.stringify({
+    preparedTransaction: {
+        template: { packageId: 'aa', moduleName: 'M', entityName: 'Other' },
+    },
+})
 const ALICE =
     'v1-01-alice::1220ee2624190834dddf28f194685acee8f00cbde9ee0d211dae277f4d799884f289'
 const PING_ID = '04d887dd-15b8-4954-8b79-a853811ce7cf'
@@ -983,7 +990,7 @@ describe('clearSign', () => {
     })
 
     it('reports a duplicate key on the root it binds to', async () => {
-        const text = `{"$schema":${SCHEMA},"context":${CONTEXT},"context":${CONTEXT},"metadata":{"version":"1.0.0","publisher":"t","name":"n"},"display":{"formats":{"create":{"intent":"Ping"}}}}`
+        const text = `{"$schema":${SCHEMA},"context":${ELSEWHERE_CONTEXT},"context":${CONTEXT},"metadata":{"version":"1.0.0","publisher":"t","name":"n"},"display":{"formats":{"create":{"intent":"Ping"}}}}`
         const [op] = (
             await clearSign({
                 payload: await payloadOf(builtinPingCreate),
@@ -994,7 +1001,7 @@ describe('clearSign', () => {
             status: 'invalid',
             intent: 'Create Canton.Internal.Ping:Ping',
             fields: [],
-            reason: "duplicate key 'context' at $",
+            reason: expect.stringMatching(/duplicate key 'context'/i),
         })
         expect(op).not.toHaveProperty('descriptor')
     })

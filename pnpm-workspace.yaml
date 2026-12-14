@@ -117,6 +117,7 @@ catalog:
     bip39: ^3.1.2
     bootstrap: ^5.3.9
     camelcase-keys: ^10.0.3
+    canonicalize: ^5.1.0
     commander: ^15.1.0
     commitlint: ^21.3.0
     cors: ^2.8.6
@@ -136,6 +137,7 @@ catalog:
     lint-staged: ^17.7.0
     lit: ^3.3.3
     lodash: ^4.18.1
+    lossless-json: ^4.3.4
     nx: 24.1.0
     oauth2-mock-server: ^9.3.0
     openapi-fetch: ^0.17.0
