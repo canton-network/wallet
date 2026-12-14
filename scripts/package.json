@@ -97,6 +97,12 @@
                     "generate:daml-setup"
                 ]
             },
+            "generate:traffic-purchase": {
+                "command": "tsx ./scripts/src/generate-traffic-purchase.ts",
+                "dependsOn": [
+                    "generate:daml-setup"
+                ]
+            },
             "generate:all": {
                 "executor": "nx:noop",
                 "dependsOn": [
@@ -107,7 +113,8 @@
                     "generate:openapi",
                     "generate:asyncapi",
                     "generate:tokenstandard",
-                    "generate:codegen"
+                    "generate:codegen",
+                    "generate:traffic-purchase"
                 ]
             }
         }

@@ -5,14 +5,20 @@ import { existsSync } from 'fs'
 import * as path from 'path'
 
 import { installDPM } from './install-dpm.ts'
-import { ensureLocalnetDars, runDamlCodegen } from './lib/daml-codegen.ts'
-import { getArgValue, getRepoRoot, info, warn } from './lib/utils.ts'
+import {
+    ensureCantonDars,
+    ensureLocalnetDars,
+    runDamlCodegen,
+} from './lib/daml-codegen.ts'
+import { getRepoRoot, info, warn } from './lib/utils.ts'
 
-const defaultDarFiles = [
+const defaultLocalnetDarFiles = [
     'splice-test-token-v1-1.0.0',
     'splice-token-test-trading-app-1.0.0',
     'splice-test-token-v2-1.0.0',
 ]
+
+const defaultCantonDarFiles = ['canton-api-traffic-credit-v1-1.0.0']
 
 const codegenOutputDir = (darFile: string) =>
     darFile.replace(/-\d*\.\d*\.\d*$/, '')
@@ -23,26 +29,19 @@ const repoRoot = getRepoRoot()
  * Installs DPM, ensures localnet DAR artifacts exist, and runs DAML codegen
  * for configured DAR packages.
  *
- * @param --dar-files Optional JSON array of additional DAR file names (without .dar extension) to process.
- *                    Example: `--dar-files='["file-1.0.0","file-2.0.0"]'`
  */
 async function main() {
     const isCi = process.env.CI === 'true'
     const forceCodegen = process.env.FORCE_TEST_TOKEN_CODEGEN === 'true'
-
-    const customDarFiles = getArgValue('dar-files')
-
-    const darFileNames = [
-        ...(customDarFiles ? JSON.parse(customDarFiles) : []),
-        ...defaultDarFiles,
-    ] as string[]
 
     const darDir = (file: string) => path.join('damljs', codegenOutputDir(file))
 
     if (
         isCi &&
         !forceCodegen &&
-        darFileNames.every((file) => existsSync(darDir(file)))
+        [...defaultLocalnetDarFiles, ...defaultCantonDarFiles].every((file) =>
+            existsSync(darDir(file))
+        )
     ) {
         console.log(
             info(
@@ -67,21 +66,33 @@ async function main() {
 
     await installDPM()
 
-    const darsDir = ensureLocalnetDars()
+    const localnetDarsDir = ensureLocalnetDars()
+    const cantonDarsDir = ensureCantonDars('devnet')
 
     await Promise.all(
-        darFileNames.map(async (file) => {
-            const options = {
-                workingDir: darsDir,
-                darFileNames: [`${file}.dar`],
-                outputDir: path.join(repoRoot, darDir(file)),
-            }
-            console.info(
-                'Producing codegen with following properties:',
-                options
-            )
-            return runDamlCodegen(options)
-        })
+        [
+            {
+                workingDir: localnetDarsDir,
+                darFileNames: defaultLocalnetDarFiles,
+            },
+            {
+                workingDir: cantonDarsDir,
+                darFileNames: defaultCantonDarFiles,
+            },
+        ].flatMap(({ workingDir, darFileNames }) =>
+            darFileNames.map(async (file) => {
+                const options = {
+                    workingDir,
+                    darFileNames: [`${file}.dar`],
+                    outputDir: path.join(repoRoot, darDir(file)),
+                }
+                console.info(
+                    'Producing codegen with following properties:',
+                    options
+                )
+                return runDamlCodegen(options)
+            })
+        )
     )
 }
 
