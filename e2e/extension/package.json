@@ -3,7 +3,6 @@
     "version": "0.0.0",
     "private": true,
     "description": "Playwright e2e tests for the browser extension wallet against the ping example dApp",
-    "author": "Digital Asset",
     "type": "module",
     "scripts": {
         "e2e": "playwright test",
