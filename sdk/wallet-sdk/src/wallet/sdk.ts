@@ -53,6 +53,9 @@ export type * from './namespace/transactions/types.ts'
 export {
     signTransactionHash,
     getPublicKeyFromPrivate,
+    type KeyPair,
+    type PrivateKey,
+    type PublicKey,
 } from '@canton-network/core-signing-lib'
 export type { LedgerCommonSchemas }
 

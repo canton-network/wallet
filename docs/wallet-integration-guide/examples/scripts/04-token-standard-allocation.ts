@@ -3,7 +3,7 @@ import path from 'path'
 import { fileURLToPath } from 'url'
 
 import type { GenerateTransactionResponse } from '@canton-network/core-ledger-client'
-import type { KeyPair } from '@canton-network/core-signing-lib'
+import type { KeyPair } from '@canton-network/wallet-sdk'
 import { localNetStaticConfig, SDK } from '@canton-network/wallet-sdk'
 
 import { configureLogging } from './utils/configure-logging.ts'

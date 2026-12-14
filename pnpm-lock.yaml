@@ -2329,9 +2329,6 @@ importers:
       '@canton-network/core-ledger-client-types':
         specifier: 'workspace:'
         version: link:../../../core/ledger-client-types
-      '@canton-network/core-signing-lib':
-        specifier: 'workspace:'
-        version: link:../../../core/signing-lib
       '@canton-network/core-splice-codegen':
         specifier: 'workspace:'
         version: link:../../../core/splice-codegen

@@ -3,8 +3,8 @@
 
 import type { GenerateTransactionResponse } from '@canton-network/core-ledger-client'
 import type { Provider as Ops } from '@canton-network/core-ledger-client-types'
-import type { KeyPair } from '@canton-network/core-signing-lib'
 import { OTCTrade, TestToken } from '@canton-network/core-splice-codegen'
+import type { KeyPair } from '@canton-network/wallet-sdk'
 import {
     localNetStaticConfig,
     SDK,
