@@ -11,6 +11,8 @@ const BASE_URL = 'http://signing.example'
 const userId = 'user-1'
 const claims = { sub: userId }
 const PUBLIC_KEY = 'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8='
+const SPKI_PUBLIC_KEY = toSpkiPublicKey(PUBLIC_KEY)
+const OTHER_PUBLIC_KEY = 'Hx4dHBsaGRgXFhUUExIREA8ODQwLCgkIBwYFBAMCAQA='
 
 const jsonResponse = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), {
@@ -67,7 +69,7 @@ describe('DsrvSigningDriver', () => {
             expect(result).toEqual({
                 id: 'key-1',
                 name: 'alice',
-                publicKey: PUBLIC_KEY,
+                publicKey: SPKI_PUBLIC_KEY,
             })
         })
 
@@ -93,7 +95,11 @@ describe('DsrvSigningDriver', () => {
                 jsonResponse({
                     keys: [
                         { id: 'key-1', name: 'alice', publicKey: PUBLIC_KEY },
-                        { id: 'key-2', name: 'bob', publicKey: 'pk-2' },
+                        {
+                            id: 'key-2',
+                            name: 'bob',
+                            publicKey: OTHER_PUBLIC_KEY,
+                        },
                     ],
                 })
             )
@@ -106,8 +112,12 @@ describe('DsrvSigningDriver', () => {
             })
             expect(result).toEqual({
                 keys: [
-                    { id: 'key-1', name: 'alice', publicKey: PUBLIC_KEY },
-                    { id: 'key-2', name: 'bob', publicKey: 'pk-2' },
+                    { id: 'key-1', name: 'alice', publicKey: SPKI_PUBLIC_KEY },
+                    {
+                        id: 'key-2',
+                        name: 'bob',
+                        publicKey: toSpkiPublicKey(OTHER_PUBLIC_KEY),
+                    },
                 ],
             })
         })
@@ -281,7 +291,7 @@ describe('DsrvSigningDriver', () => {
                 txId: 'dsrv-tx-1',
                 status: 'signed',
                 signature: 'sig-1',
-                publicKey: PUBLIC_KEY,
+                publicKey: SPKI_PUBLIC_KEY,
                 metadata: { internalTxId: 'internal-1' },
             })
         })

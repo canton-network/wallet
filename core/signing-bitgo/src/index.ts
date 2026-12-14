@@ -23,6 +23,7 @@ import {
     type SubscribeTransactionsResult,
     type Transaction,
 } from '@canton-network/core-signing-lib'
+import { toSpkiPublicKey } from '@canton-network/core-signing-scheme'
 import { z } from 'zod'
 
 import { BitGoHandler, type BitGoConfig } from './bitgo.ts'
@@ -130,7 +131,7 @@ export default class BitGoSigningDriver implements SigningDriverInterface {
                             signature: tx.signature,
                         }),
                         ...(tx.publicKey !== undefined && {
-                            publicKey: tx.publicKey,
+                            publicKey: toSpkiPublicKey(tx.publicKey),
                         }),
                         ...(tx.metadata !== undefined && {
                             metadata: tx.metadata,
@@ -174,7 +175,7 @@ export default class BitGoSigningDriver implements SigningDriverInterface {
                                 signature: tx.signature,
                             }),
                             ...(tx.publicKey !== undefined && {
-                                publicKey: tx.publicKey,
+                                publicKey: toSpkiPublicKey(tx.publicKey),
                             }),
                             ...(tx.metadata !== undefined && {
                                 metadata: tx.metadata,
@@ -204,7 +205,12 @@ export default class BitGoSigningDriver implements SigningDriverInterface {
             getKeys: async (): Promise<GetKeysResult> => {
                 try {
                     const keys = await this.handler.getKeys()
-                    return { keys }
+                    return {
+                        keys: keys.map((key) => ({
+                            ...key,
+                            publicKey: toSpkiPublicKey(key.publicKey),
+                        })),
+                    }
                 } catch (error) {
                     return {
                         error: 'fetch_error',
@@ -218,7 +224,10 @@ export default class BitGoSigningDriver implements SigningDriverInterface {
             ): Promise<CreateKeyResult> => {
                 try {
                     const key = await this.handler.createKey(params.name)
-                    return key
+                    return {
+                        ...key,
+                        publicKey: toSpkiPublicKey(key.publicKey),
+                    }
                 } catch (error) {
                     return {
                         error: 'create_key_error',

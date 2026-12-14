@@ -17,6 +17,7 @@ import DfnsSigningDriver, { type DfnsCredentials } from './index.ts'
 const TEST_KEY_ID = 'key-test-1'
 const TEST_KEY_NAME = 'canton-key'
 const TEST_PUBLIC_KEY = 'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8='
+const TEST_SPKI_PUBLIC_KEY = toSpkiPublicKey(TEST_PUBLIC_KEY)
 const UNKNOWN_PUBLIC_KEY = 'Hx4dHBsaGRgXFhUUExIREA8ODQwLCgkIBwYFBAMCAQA='
 const TEST_TX_HASH = 'dGVzdC10eC1oYXNo'
 const TEST_SIG_ID = 'sig-test-1'
@@ -163,7 +164,7 @@ describe('DfnsSigningDriver', () => {
         })
 
         assertNotRpcError(result)
-        expect(result.publicKey).toBe(TEST_PUBLIC_KEY)
+        expect(result.publicKey).toBe(TEST_SPKI_PUBLIC_KEY)
         expect(dfnsHandlerMock.findKeyByPublicKey).toHaveBeenCalledWith(
             TEST_PUBLIC_KEY
         )
@@ -409,7 +410,7 @@ describe('DfnsSigningDriver', () => {
 
         assertNotRpcError(result)
         expect(result.txId).toBe(TEST_SIG_ID)
-        expect(result.publicKey).toBe(TEST_PUBLIC_KEY)
+        expect(result.publicKey).toBe(TEST_SPKI_PUBLIC_KEY)
         expect(dfnsHandlerMock.findSignature).toHaveBeenCalledWith(TEST_SIG_ID)
         expect(dfnsHandlerMock.getKey).toHaveBeenCalledWith(TEST_KEY_ID)
     })
@@ -464,7 +465,9 @@ describe('DfnsSigningDriver', () => {
         assertNotRpcError(result)
         expect(result.transactions).toHaveLength(2)
         expect(
-            result.transactions?.every((t) => t.publicKey === TEST_PUBLIC_KEY)
+            result.transactions?.every(
+                (t) => t.publicKey === TEST_SPKI_PUBLIC_KEY
+            )
         ).toBe(true)
         expect(dfnsHandlerMock.listSignatures).toHaveBeenCalledTimes(1)
         expect(dfnsHandlerMock.listSignatures).toHaveBeenCalledWith(TEST_KEY_ID)
@@ -482,9 +485,9 @@ describe('DfnsSigningDriver', () => {
         expect(dfnsHandlerMock.findKeyByPublicKey).toHaveBeenCalledWith(
             TEST_PUBLIC_KEY
         )
-        // returns the raw key, same as getTransaction, not the SPKI key it was called with
+        // returns the key in SPKI form, same as getTransaction
         assertNotRpcError(signed)
-        expect(signed.publicKey).toBe(TEST_PUBLIC_KEY)
+        expect(signed.publicKey).toBe(TEST_SPKI_PUBLIC_KEY)
 
         const result = await controller.getTransactions({
             publicKeys: [spkiPublicKey],
@@ -493,7 +496,7 @@ describe('DfnsSigningDriver', () => {
         expect(result.transactions).toHaveLength(2)
     })
 
-    test('signTransaction by id returns a public key given in SPKI form raw', async () => {
+    test('signTransaction by id returns a raw public key in SPKI form', async () => {
         const controller = createTestDriver().controller()
 
         const signed = await controller.signTransaction({
@@ -501,12 +504,12 @@ describe('DfnsSigningDriver', () => {
             txHash: TEST_TX_HASH,
             keyIdentifier: {
                 id: TEST_KEY_ID,
-                publicKey: toSpkiPublicKey(TEST_PUBLIC_KEY),
+                publicKey: TEST_PUBLIC_KEY,
             },
         })
 
         assertNotRpcError(signed)
-        expect(signed.publicKey).toBe(TEST_PUBLIC_KEY)
+        expect(signed.publicKey).toBe(TEST_SPKI_PUBLIC_KEY)
         expect(dfnsHandlerMock.findKeyByPublicKey).not.toHaveBeenCalled()
     })
 
@@ -601,7 +604,7 @@ describe('DfnsSigningDriver', () => {
         expect(keys[0]).toEqual({
             id: TEST_KEY_ID,
             name: TEST_KEY_NAME,
-            publicKey: TEST_PUBLIC_KEY,
+            publicKey: TEST_SPKI_PUBLIC_KEY,
         })
     })
 
@@ -624,7 +627,7 @@ describe('DfnsSigningDriver', () => {
         expect(result).toMatchObject({
             id: TEST_KEY_ID,
             name: TEST_KEY_NAME,
-            publicKey: TEST_PUBLIC_KEY,
+            publicKey: TEST_SPKI_PUBLIC_KEY,
         })
     })
 

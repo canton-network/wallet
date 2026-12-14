@@ -172,6 +172,9 @@ describe('FireblocksSigningDriver', () => {
             .getKeys()
         throwWhenRpcError(keys)
         expect(keys.keys).toHaveLength(1)
+        expect(keys.keys?.[0]?.publicKey).toBe(
+            toSpkiPublicKey(TEST_GATEWAY_PUBLIC_KEY)
+        )
     })
 
     it('signMessage sends the UTF-8 message as hex and returns pending until Fireblocks signs', async () => {
@@ -339,14 +342,12 @@ describe('FireblocksSigningDriver', () => {
         })
         throwWhenRpcError(result)
 
-        // the fireblocks driver should return the signature + publicKey in base64 format
+        // the fireblocks driver should return the signature in base64 and the publicKey as SPKI
         expect(result).toEqual({
             txId: TEST_TRANSACTION_HASH,
             status: 'signed',
             signature: Buffer.from('deadbeef', 'hex').toString('base64'),
-            publicKey: Buffer.from(TEST_FIREBLOCKS_PUBLIC_KEY, 'hex').toString(
-                'base64'
-            ),
+            publicKey: toSpkiPublicKey(TEST_GATEWAY_PUBLIC_KEY),
         })
     })
 

@@ -25,6 +25,7 @@ import {
     type SubscribeTransactionsParams,
     type SubscribeTransactionsResult,
 } from '@canton-network/core-signing-lib'
+import { toSpkiPublicKey } from '@canton-network/core-signing-scheme'
 import { getLogger } from '@logtape/logtape'
 
 import {
@@ -101,7 +102,7 @@ export default class SecurosysSigningDriver implements SigningDriverInterface<'s
                             signature: tx.signature,
                         }),
                         ...(tx.publicKey !== undefined && {
-                            publicKey: tx.publicKey,
+                            publicKey: toSpkiPublicKey(tx.publicKey),
                         }),
                         ...(tx.metadata !== undefined && {
                             metadata: tx.metadata,
@@ -177,7 +178,7 @@ export default class SecurosysSigningDriver implements SigningDriverInterface<'s
                             signature: tx.signature,
                         }),
                         ...(tx.publicKey !== undefined && {
-                            publicKey: tx.publicKey,
+                            publicKey: toSpkiPublicKey(tx.publicKey),
                         }),
                         ...(tx.metadata !== undefined && {
                             metadata: tx.metadata,
@@ -212,7 +213,7 @@ export default class SecurosysSigningDriver implements SigningDriverInterface<'s
                                     signature: tx.signature,
                                 }),
                                 ...(tx.publicKey !== undefined && {
-                                    publicKey: tx.publicKey,
+                                    publicKey: toSpkiPublicKey(tx.publicKey),
                                 }),
                                 ...(tx.metadata !== undefined && {
                                     metadata: tx.metadata,
@@ -244,7 +245,7 @@ export default class SecurosysSigningDriver implements SigningDriverInterface<'s
                         keys: keys.map((key) => ({
                             id: key.id,
                             name: key.name,
-                            publicKey: key.publicKey,
+                            publicKey: toSpkiPublicKey(key.publicKey),
                             userIdentifier: sub,
                         })),
                     }
@@ -264,7 +265,7 @@ export default class SecurosysSigningDriver implements SigningDriverInterface<'s
                     return {
                         id: key.id,
                         name: key.name,
-                        publicKey: key.publicKey,
+                        publicKey: toSpkiPublicKey(key.publicKey),
                     }
                 } catch (error) {
                     return {
