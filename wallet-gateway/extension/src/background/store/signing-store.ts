@@ -10,6 +10,14 @@ import type {
     SigningKey,
     SigningTransaction,
 } from '@canton-network/core-signing-lib'
+import {
+    getPublicKeyFromPrivate,
+    signingScheme,
+    toRawPublicKey,
+    toSpkiPublicKey,
+} from '@canton-network/core-signing-scheme'
+
+import { logger } from '@/shared/logger.ts'
 
 import type { Vault } from '../vault/index.ts'
 
@@ -26,12 +34,65 @@ type SigningTransactionRecord = Omit<
 > &
     Timestamps & { signedAt?: string }
 
-/** Vault values must be JSON, so dates are ISO strings. */
+/**
+ * Vault values must be JSON, so dates are ISO strings.
+ *
+ * Version 2: public keys are SPKI and private keys are 32-byte seeds. Version 1
+ * held raw Ed25519 public keys and tweetnacl's 64-byte private keys (the seed
+ * followed by the public key).
+ */
 interface SigningStoreData {
-    version: 1
+    version: 2
     keys: SigningKeyRecord[]
     transactions: SigningTransactionRecord[]
     configs: Record<string, SigningDriverConfig>
+}
+
+type StoredSigningStoreData =
+    | SigningStoreData
+    | (Omit<SigningStoreData, 'version'> & { version: 1 })
+
+/** Returns a raw or SPKI public key as SPKI, or as given if it is not a public key. */
+function spkiPublicKey(publicKey: string): string {
+    try {
+        return toSpkiPublicKey(publicKey)
+    } catch {
+        logger.warn(
+            'Leaving public key {publicKey} unchanged: it is not a raw or SPKI public key',
+            { publicKey }
+        )
+        return publicKey
+    }
+}
+
+/** Returns an Ed25519 private key of the public key as its seed, or as given otherwise. */
+function seed(privateKey: string, publicKey: string): string {
+    try {
+        return getPublicKeyFromPrivate(privateKey) === toRawPublicKey(publicKey)
+            ? signingScheme('ed25519').getSeedFromPrivate(privateKey)
+            : privateKey
+    } catch {
+        return privateKey
+    }
+}
+
+function upgrade(data: StoredSigningStoreData): SigningStoreData {
+    if (data.version === 2) return data
+    return {
+        ...data,
+        version: 2,
+        keys: data.keys.map((key) => ({
+            ...key,
+            publicKey: spkiPublicKey(key.publicKey),
+            ...(key.privateKey && {
+                privateKey: seed(key.privateKey, key.publicKey),
+            }),
+        })),
+        transactions: data.transactions.map((tx) => ({
+            ...tx,
+            publicKey: spkiPublicKey(tx.publicKey),
+        })),
+    }
 }
 
 const toKey = (record: SigningKeyRecord): SigningKey => ({
@@ -77,9 +138,20 @@ export function createVaultSigningStore(
     vault: Pick<Vault, 'defineItem'>
 ): SigningDriverStore {
     // Never log the value. It holds private keys.
-    const item = vault.defineItem<SigningStoreData>('signingStore', {
-        fallback: { version: 1, keys: [], transactions: [], configs: {} },
+    const vaultItem = vault.defineItem<StoredSigningStoreData>('signingStore', {
+        fallback: { version: 2, keys: [], transactions: [], configs: {} },
     })
+    // Version 1 data is upgraded and saved on the first read.
+    const item = {
+        getValue: async (): Promise<SigningStoreData> => {
+            const data = await vaultItem.getValue()
+            return data.version === 2
+                ? data
+                : ((await vaultItem.update(upgrade)) as SigningStoreData)
+        },
+        update: (fn: (data: SigningStoreData) => SigningStoreData) =>
+            vaultItem.update((data) => fn(upgrade(data))),
+    }
     const keys = async () => (await item.getValue()).keys.map(toKey)
 
     const setSigningKeys = async (newKeys: SigningKey[]): Promise<void> => {
