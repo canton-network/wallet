@@ -36,14 +36,6 @@ const APPS: PagesApp[] = [
             'A minimal dApp showing how to connect to a Wallet Gateway with the dApp SDK.',
     },
     {
-        name: 'portfolio',
-        project: '@canton-network/example-portfolio',
-        dir: 'examples/portfolio',
-        title: 'Portfolio',
-        description:
-            'A wallet portfolio dApp with holdings, transfers and allocations.',
-    },
-    {
         name: 'conformance',
         project: '@canton-network/tool-conformance-dapp',
         dir: 'tools/conformance-dapp',
