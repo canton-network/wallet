@@ -9,5 +9,10 @@
         "../tsdown.base.ts",
         "../vitest.base.ts",
         "./package.json"
+    ],
+    "references": [
+        {
+            "path": "../examples/templates"
+        }
     ]
 }
