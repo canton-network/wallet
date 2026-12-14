@@ -5,6 +5,7 @@
     },
     {
         "name": "supanova",
-        "rpcUrl": "https://connect.supanova.app/v1/rpc"
+        "rpcUrl": "https://connect.supanova.app/v1/rpc",
+        "icon": "https://app.supanova.app/connect/apple-touch-icon.png"
     }
 ]
