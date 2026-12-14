@@ -19,19 +19,24 @@ import {
     CorruptSnapshotError,
     decodeSnapshot,
     encodeSnapshot,
-    type SnapshotV2,
+    type SnapshotV3,
     upgradeSnapshot,
 } from './snapshot.ts'
 
 const CONTEXT = { userId: 'alice', accessToken: 'alice-token' }
 const NETWORK_ID = 'canton:local-oauth'
+const RAW_PUBLIC_KEY = 'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8='
+const SPKI_PUBLIC_KEY =
+    'MCowBQYDK2VwAyEAAAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8='
+const NAMESPACE =
+    '1220aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
 
 const WALLET: Wallet = {
     primary: true,
     status: 'allocated',
     partyId: 'alice::1220',
     hint: 'alice',
-    publicKey: 'public-key',
+    publicKey: SPKI_PUBLIC_KEY,
     namespace: '1220',
     networkId: NETWORK_ID,
     signingProviderId: 'wallet-kernel',
@@ -76,7 +81,7 @@ async function filledStore() {
 
     const snapshot = JSON.parse(
         JSON.stringify(encodeSnapshot(config, memory))
-    ) as SnapshotV2
+    ) as SnapshotV3
     return { store, snapshot }
 }
 
@@ -136,7 +141,7 @@ describe('wallet store snapshot', () => {
         )
 
         expect(changed).toBe(true)
-        const upgradedUser = (upgraded as SnapshotV2).users[CONTEXT.userId]!
+        const upgradedUser = (upgraded as SnapshotV3).users[CONTEXT.userId]!
         expect(upgradedUser.sessions).toEqual([])
         expect(upgradedUser.wallets).toEqual(user.wallets)
         const { memory } = decodeSnapshot(upgraded)
@@ -171,10 +176,10 @@ describe('wallet store snapshot', () => {
         )
 
         expect(changed).toBe(true)
-        const upgradedUser = (upgraded as SnapshotV2).users['__proto__']
+        const upgradedUser = (upgraded as SnapshotV3).users['__proto__']
         expect(
             Object.prototype.hasOwnProperty.call(
-                (upgraded as SnapshotV2).users,
+                (upgraded as SnapshotV3).users,
                 '__proto__'
             )
         ).toBe(true)
@@ -183,6 +188,45 @@ describe('wallet store snapshot', () => {
         const { memory } = decodeSnapshot(upgraded)
         expect(memory.get('__proto__')?.sessions.size).toBe(0)
         expect(memory.get('__proto__')?.wallets).toEqual(user.wallets)
+    })
+
+    it('upgrades a version 2 snapshot by converting raw public keys to SPKI', async () => {
+        const { snapshot } = await filledStore()
+        const user = snapshot.users[CONTEXT.userId]!
+        const participantWallet = {
+            ...WALLET,
+            partyId: 'bob::1220',
+            publicKey: NAMESPACE,
+        }
+        const legacy = {
+            ...snapshot,
+            version: 2,
+            users: {
+                [CONTEXT.userId]: {
+                    ...user,
+                    wallets: [
+                        { ...WALLET, publicKey: RAW_PUBLIC_KEY },
+                        participantWallet,
+                    ],
+                    messageRaws: user.messageRaws.map((message) => ({
+                        ...message,
+                        publicKey: RAW_PUBLIC_KEY,
+                    })),
+                },
+            },
+        }
+
+        const { snapshot: upgraded, upgraded: changed } = upgradeSnapshot(
+            JSON.parse(JSON.stringify(legacy))
+        )
+
+        expect(changed).toBe(true)
+        const upgradedUser = (upgraded as SnapshotV3).users[CONTEXT.userId]!
+        expect(upgradedUser.wallets).toEqual([WALLET, participantWallet])
+        expect(upgradedUser.messageRaws.map((m) => m.publicKey)).toEqual([
+            SPKI_PUBLIC_KEY,
+        ])
+        expect(upgradedUser.sessions).toEqual(user.sessions)
     })
 
     it('leaves a current snapshot as it is', async () => {
@@ -197,14 +241,14 @@ describe('wallet store snapshot', () => {
     it('rejects an unknown version', async () => {
         const { snapshot } = await filledStore()
 
-        expect(() => decodeSnapshot({ ...snapshot, version: 3 })).toThrow(
+        expect(() => decodeSnapshot({ ...snapshot, version: 4 })).toThrow(
             CorruptSnapshotError
         )
     })
 
     it('rejects a snapshot without users', async () => {
         const { snapshot } = await filledStore()
-        const withoutUsers: Partial<SnapshotV2> = { ...snapshot }
+        const withoutUsers: Partial<SnapshotV3> = { ...snapshot }
         delete withoutUsers.users
 
         expect(() => decodeSnapshot(withoutUsers)).toThrow(CorruptSnapshotError)

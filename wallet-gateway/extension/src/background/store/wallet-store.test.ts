@@ -124,7 +124,7 @@ describe('createWalletStore', () => {
         await createWalletStore(vault).get()
 
         expect(await snapshotIn(vault)).toMatchObject({
-            version: 2,
+            version: 3,
             users: {
                 [CONTEXT.userId]: {
                     sessions: [],
