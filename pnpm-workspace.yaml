@@ -53,6 +53,7 @@ catalog:
     '@mui/material': ^9.6.0
     '@mui/system': ^9.6.0
     '@mui/x-date-pickers': ^9.19.0
+    '@noble/post-quantum': ^0.8.0
     '@nx/conformance': 24.1.0
     '@nx/js': 24.1.0
     '@nx/oxlint': 24.1.0
@@ -161,7 +162,6 @@ catalog:
     tsdown: ^0.23.9
     tsx: ^4.23.15
     tweetnacl: ^1.0.3
-    tweetnacl-util: ^0.15.1
     typedoc: ^0.28.20
     typescript: npm:@typescript/typescript6@^6.0.2
     typescript-lru-cache: ^2.0.0

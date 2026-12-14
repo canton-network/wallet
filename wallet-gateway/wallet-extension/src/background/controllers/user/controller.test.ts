@@ -4,13 +4,15 @@
 import { LedgerClient } from '@canton-network/core-ledger-client'
 import { InternalSigningDriver } from '@canton-network/core-signing-internal'
 import {
-    createKeyPair,
     SigningProvider,
-    verifySignedTxHash,
     type SigningDriverInterface,
     type SigningDriverStore,
 } from '@canton-network/core-signing-lib'
-import { fingerprintPublicKey } from '@canton-network/core-types'
+import {
+    createKeyPair,
+    fingerprint,
+    verifySignedTxHash,
+} from '@canton-network/core-signing-scheme'
 import {
     NotificationService,
     subscribeNotifications,
@@ -697,9 +699,7 @@ describe('userController wallets', () => {
                 signature!.signature
             )
         ).toBe(true)
-        expect(signature!.signedBy).toBe(
-            await fingerprintPublicKey(key!.publicKey)
-        )
+        expect(signature!.signedBy).toBe(await fingerprint(key!.publicKey))
         expect(waitForPartyAndGrantUserRights).toHaveBeenCalledWith(
             authContext.userId,
             wallet.partyId

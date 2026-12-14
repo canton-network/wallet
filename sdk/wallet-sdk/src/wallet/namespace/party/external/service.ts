@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { LedgerProvider, type Ops } from '@canton-network/core-provider-ledger'
-import type { PublicKey } from '@canton-network/core-signing-lib'
+import type { PublicKey } from '@canton-network/core-signing-scheme'
 import { AuthTokenProvider } from '@canton-network/core-wallet-auth'
 
 import { SynchronizerResolver } from '../../../init/synchronizer.ts'

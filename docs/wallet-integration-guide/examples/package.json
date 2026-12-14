@@ -35,7 +35,6 @@
     "dependencies": {
         "@canton-network/core-ledger-client": "workspace:",
         "@canton-network/core-ledger-client-types": "workspace:",
-        "@canton-network/core-signing-lib": "workspace:",
         "@canton-network/core-splice-codegen": "workspace:",
         "@canton-network/core-token-standard": "workspace:",
         "@canton-network/core-token-standard-v2": "workspace:",
@@ -50,8 +49,7 @@
         "@logtape/logtape": "catalog:",
         "bip39": "catalog:",
         "decimal.js": "catalog:",
-        "pino": "catalog:",
-        "tweetnacl-util": "catalog:"
+        "pino": "catalog:"
     },
     "devDependencies": {
         "@canton-network/core-wallet-test-utils": "workspace:",
