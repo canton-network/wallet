@@ -5,7 +5,11 @@ import type {
     SigningKey,
     SigningTransaction,
 } from '@canton-network/core-signing-lib'
-import { createKeyPair } from '@canton-network/core-signing-scheme'
+import {
+    createKeyPair,
+    toSpkiPublicKey,
+} from '@canton-network/core-signing-scheme'
+import { base64ToBytes, bytesToBase64 } from '@canton-network/core-types'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { fakeBrowser } from 'wxt/testing/fake-browser'
 
@@ -81,6 +85,52 @@ describe('createVaultSigningStore', () => {
 
         const keys = await store.listSigningKeys(USER_ID)
         expect(keys.map((key) => key.id).sort()).toEqual(ids)
+    })
+
+    it('upgrades version 1 data to SPKI public keys and seeds on the first read', async () => {
+        const vault = await createdVault()
+        const store = createVaultSigningStore(vault)
+        const key = signingKey()
+        const { signedAt, ...tx } = signingTransaction(key.publicKey)
+        const item = vault.defineItem<unknown>('signingStore', {
+            fallback: null,
+        })
+        const timestamps = {
+            createdAt: key.createdAt.toISOString(),
+            updatedAt: key.updatedAt.toISOString(),
+        }
+        await item.setValue({
+            version: 1,
+            keys: [{ ...key, ...timestamps }],
+            transactions: [
+                { ...tx, ...timestamps, signedAt: signedAt?.toISOString() },
+            ],
+            configs: {},
+        })
+        const spkiPublicKey = toSpkiPublicKey(key.publicKey)
+
+        expect(await store.listSigningKeys(USER_ID)).toEqual([
+            {
+                ...key,
+                publicKey: spkiPublicKey,
+                privateKey: bytesToBase64(
+                    base64ToBytes(key.privateKey!).subarray(0, 32)
+                ),
+            },
+        ])
+        expect(
+            await store.listSigningTransactionsByTxIdsAndPublicKeys(
+                [],
+                [spkiPublicKey]
+            )
+        ).toEqual([
+            expect.objectContaining({ id: tx.id, publicKey: spkiPublicKey }),
+        ])
+
+        expect(await item.getValue()).toMatchObject({
+            version: 2,
+            keys: [{ publicKey: spkiPublicKey }],
+        })
     })
 
     it('rejects while locked and loses its data on reset', async () => {
