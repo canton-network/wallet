@@ -26,7 +26,10 @@ import {
     type SubscribeTransactionsResult,
     type Transaction,
 } from '@canton-network/core-signing-lib'
-import { ed25519RawPublicKey } from '@canton-network/core-signing-scheme'
+import {
+    ed25519RawPublicKey,
+    toSpkiPublicKey,
+} from '@canton-network/core-signing-scheme'
 import { getLogger } from '@logtape/logtape'
 
 import {
@@ -97,7 +100,9 @@ function toTransaction(tx: Transaction): Transaction {
         txId: tx.txId,
         status,
         ...(tx.signature !== undefined && { signature: tx.signature }),
-        ...(tx.publicKey !== undefined && { publicKey: tx.publicKey }),
+        ...(tx.publicKey !== undefined && {
+            publicKey: toSpkiPublicKey(tx.publicKey),
+        }),
         ...(tx.metadata !== undefined && { metadata: tx.metadata }),
         ...(reason !== undefined && { failureReason: reason }),
     }
@@ -113,7 +118,11 @@ function errorDescription(error: unknown): string {
 }
 
 function toKey(key: Key): Key {
-    return { id: key.id, name: key.name, publicKey: key.publicKey }
+    return {
+        id: key.id,
+        name: key.name,
+        publicKey: toSpkiPublicKey(key.publicKey),
+    }
 }
 
 export default class DsrvSigningDriver implements SigningDriverInterface<'sub'> {
