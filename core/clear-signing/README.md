@@ -65,7 +65,7 @@ Descriptors that must be rejected are test fixtures, not examples: [invalid-desc
 
 A descriptor is one JSON object. [canton-clear-signing.schema.json](../../api-specs/clear-signing/0.1.0/canton-clear-signing.schema.json), in `api-specs`, checks its structure, and [that package's README](../clear-signing-lib/README.md#the-meta-schema) is the specification. This section is the map of the document: what the top-level keys are, and what each one holds. [examples/descriptors/canton-internal/ping.json](examples/descriptors/canton-internal/ping.json) is a complete example.
 
-A descriptor must be I-JSON (RFC 7493): no duplicate member names on any level, well-formed Unicode, and numbers an IEEE 754 double represents, so integers are limited to 53 bits. A processor must reject a descriptor that is not, and `clearSign` does. No Unicode normalization is mandated: a processor must not normalize, or decode and re-encode, in a way that changes code points.
+A descriptor must be I-JSON (RFC 7493): no duplicate member names on any level, well-formed Unicode, and numbers an IEEE 754 double represents, so integers are limited to 53 bits. A processor must reject a descriptor that is not, and `clearSign` does. The one leniency of this implementation: a member name repeated with an equal value is accepted, because no reader can read it two ways. No Unicode normalization is mandated: a processor must not normalize, or decode and re-encode, in a way that changes code points.
 
 The object has two keys that are not sections, `$schema` and `$comment`, and four sections: `context`, `metadata`, `display` and `signatures`.
 
@@ -165,9 +165,9 @@ Every string shown to the user is escaped before it is shown, not rejected when 
 
 ### What the parser checks beyond the schema
 
-JSON Schema cannot express the I-JSON rules above. [src/strict-json.ts](src/strict-json.ts) applies them before the schema runs: it rejects duplicate member names, lone surrogates, non-finite numbers and trailing data. A member named `__proto__` is an ordinary member: it is kept, and it does not change the object's prototype. `parseDescriptorText` is that parse followed by the schema.
+JSON Schema cannot express the I-JSON rules above. [src/strict-json.ts](src/strict-json.ts) applies them before the schema runs. It uses `lossless-json` to reject duplicate member names with differing values, malformed text and trailing data, and then checks the `JSON.parse` value for lone surrogates and non-finite numbers. A member named `__proto__` is an ordinary member: it is kept, and it does not change the object's prototype. `parseDescriptorText` is that parse followed by the schema.
 
-The format has no limit on length, size or nesting, as ERC-7730 has none. The parser and the canonicalizer recurse, so a document nested deeper than the JavaScript stack is reported as `nesting is too deep for this parser` instead of crashing. That is a limit of this implementation, not of the format.
+The format has no limit on length, size or nesting, as ERC-7730 has none. The canonicalizer (`canonicalize`) has no depth limit. The strict parser recurses, so a document nested deeper than the JavaScript stack is reported as `nesting is too deep for this parser` instead of crashing. That is a limit of this implementation, not of the format.
 
 [src/describers/canton-prepared-transaction/descriptor.ts](src/describers/canton-prepared-transaction/descriptor.ts) rejects a document the schema rejects. It then rejects a document the schema accepts when one of these is true: a path does not follow the syntax under Paths (the schema checks only its root), a path is declared twice in one operation, a `{path}` placeholder does not equal the path of a field of that operation, a placeholder's path selects several values, an enum reference does not name a table in `metadata`, or two exercise entries share a choice and interface. A descriptor that fails and still names a root's template leaves that root `invalid`. The other roots are still described.
 
