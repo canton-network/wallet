@@ -3,6 +3,9 @@ import * as fs from 'fs'
 import { getPublicKeyFromPrivate } from '@canton-network/wallet-sdk'
 import * as bip39 from 'bip39'
 
+// Writes the private key to a file, so it is not run by the snippet tests
+// @disable-snapshot-test
+
 export default async function createCantonKeyFromMnemonic() {
     try {
         // 1. Generate a new 24-word BIP-0039 mnemonic
