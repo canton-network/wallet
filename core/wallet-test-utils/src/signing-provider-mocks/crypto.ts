@@ -3,37 +3,14 @@
 
 import { generateKeyPairSync } from 'node:crypto'
 
-import { base64ToBytes, bytesToBase64 } from '@canton-network/core-types'
+import { signTransactionHash } from '@canton-network/core-signing-scheme'
+import { bytesToBase64 } from '@canton-network/core-types'
 import nacl from 'tweetnacl'
 
 export interface MockEd25519KeyPair {
     publicKeyBase64: string
     publicKeyHex: string
     secretKeyBase64: string
-}
-
-/** Matches Canton topology signing (`core-signing-lib` / offline wallet flows). */
-export function signTransactionHash(
-    txHashBase64: string,
-    secretKeyBase64: string
-): string {
-    const decodedKey = base64ToBytes(secretKeyBase64)
-
-    return bytesToBase64(
-        nacl.sign.detached(base64ToBytes(txHashBase64), decodedKey)
-    )
-}
-
-export function verifySignedTxHash(
-    txHashBase64: string,
-    publicKeyBase64: string,
-    signatureBase64: string
-): boolean {
-    return nacl.sign.detached.verify(
-        base64ToBytes(txHashBase64),
-        base64ToBytes(signatureBase64),
-        base64ToBytes(publicKeyBase64)
-    )
 }
 
 export function normalizeHex(hex: string): string {

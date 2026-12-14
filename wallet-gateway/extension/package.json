@@ -37,6 +37,7 @@
         "pino": "catalog:"
     },
     "devDependencies": {
+        "@canton-network/core-signing-scheme": "workspace:",
         "@vitest/coverage-v8": "catalog:",
         "typescript": "catalog:",
         "vitest": "catalog:",

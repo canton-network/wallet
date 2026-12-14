@@ -1330,6 +1330,9 @@ importers:
       '@canton-network/core-signing-lib':
         specifier: 'workspace:'
         version: link:../signing-lib
+      '@canton-network/core-signing-scheme':
+        specifier: 'workspace:'
+        version: link:../signing-scheme
     devDependencies:
       '@canton-network/core-signing-store-sql':
         specifier: 'workspace:'
@@ -1358,18 +1361,25 @@ importers:
 
   core/signing-lib:
     dependencies:
-      '@canton-network/core-types':
-        specifier: 'workspace:'
-        version: link:../types
-      '@noble/post-quantum':
-        specifier: 'catalog:'
-        version: 0.8.0
-      tweetnacl:
-        specifier: 'catalog:'
-        version: 1.0.3
       zod:
         specifier: 'catalog:'
         version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.11
+      tsdown:
+        specifier: 'catalog:'
+        version: 0.23.9(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(oxc-resolver@11.25.0)(tsx@4.23.15)
+      typescript:
+        specifier: 'catalog:'
+        version: '@typescript/typescript6@6.0.2'
+
+  core/signing-participant:
+    dependencies:
+      '@canton-network/core-signing-lib':
+        specifier: 'workspace:'
+        version: link:../signing-lib
     devDependencies:
       '@types/node':
         specifier: 'catalog:'
@@ -1387,11 +1397,17 @@ importers:
         specifier: 'catalog:'
         version: 5.1.2(@types/node@26.6.11)(@vitest/browser-playwright@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(vite@8.4.2(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
-  core/signing-participant:
+  core/signing-scheme:
     dependencies:
-      '@canton-network/core-signing-lib':
+      '@canton-network/core-types':
         specifier: 'workspace:'
-        version: link:../signing-lib
+        version: link:../types
+      '@noble/post-quantum':
+        specifier: 'catalog:'
+        version: 0.8.0
+      tweetnacl:
+        specifier: 'catalog:'
+        version: 1.0.3
     devDependencies:
       '@types/node':
         specifier: 'catalog:'
@@ -2152,6 +2168,9 @@ importers:
       '@canton-network/core-rpc-transport':
         specifier: 'workspace:'
         version: link:../rpc-transport
+      '@canton-network/core-signing-scheme':
+        specifier: 'workspace:'
+        version: link:../signing-scheme
       '@canton-network/core-token-standard-v2':
         specifier: 'workspace:'
         version: link:../token-standard-v2
@@ -3010,9 +3029,9 @@ importers:
       '@canton-network/core-provider-ledger':
         specifier: 'workspace:'
         version: link:../../core/provider-ledger
-      '@canton-network/core-signing-lib':
+      '@canton-network/core-signing-scheme':
         specifier: 'workspace:'
-        version: link:../../core/signing-lib
+        version: link:../../core/signing-scheme
       '@canton-network/core-splice-client':
         specifier: 'workspace:'
         version: link:../../core/splice-client
@@ -3245,6 +3264,9 @@ importers:
         specifier: 'catalog:'
         version: 10.4.0
     devDependencies:
+      '@canton-network/core-signing-scheme':
+        specifier: 'workspace:'
+        version: link:../../core/signing-scheme
       '@vitest/coverage-v8':
         specifier: 'catalog:'
         version: 5.1.2(@vitest/browser@5.1.2)(vitest@5.1.2)
@@ -3517,6 +3539,9 @@ importers:
         specifier: 'catalog:'
         version: 19.3.1(react@19.3.1)
     devDependencies:
+      '@canton-network/core-signing-scheme':
+        specifier: 'workspace:'
+        version: link:../../core/signing-scheme
       '@tanstack/react-devtools':
         specifier: 'catalog:'
         version: 0.10.15(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(csstype@3.2.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -8793,6 +8818,7 @@ packages:
   dts-resolver@3.0.0:
     resolution: {integrity: sha512-1T1f+z+4tl9XD+m+0HBgWoL/nm0bOIffyWaUuUSBlFg/86IWvfx+wjNaO/ybU0AJzG9/Mi5hBUgGV6zCmWEN7Q==}
     engines: {node: ^22.18.0 || >=24.0.0}
+    deprecated: 'Deprecated: oxc-resolver now has a built-in .d.ts resolver. Use ResolverFactory#resolveDtsSync from oxc-resolver >= 11.25.0 instead. See https://github.com/sxzz/dts-resolver#migration'
     peerDependencies:
       oxc-resolver: '>=11.0.0'
     peerDependenciesMeta:

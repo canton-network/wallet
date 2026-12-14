@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import type { LedgerCommonSchemas } from '@canton-network/core-ledger-client-types'
-import { signTransactionHash } from '@canton-network/core-signing-lib'
+import { signTransactionHash } from '@canton-network/core-signing-scheme'
 import { it, describe, beforeEach, vi, expect, onTestFinished } from 'vitest'
 
 import * as mock from '../../__tests__/mocks.ts'
@@ -29,10 +29,10 @@ vi.mock('@canton-network/core-provider-ledger', async (importOriginal) => {
     }
 })
 
-vi.mock('@canton-network/core-signing-lib', async (importOriginal) => {
+vi.mock('@canton-network/core-signing-scheme', async (importOriginal) => {
     const actual =
         await importOriginal<
-            typeof import('@canton-network/core-signing-lib')
+            typeof import('@canton-network/core-signing-scheme')
         >()
     return {
         ...actual,

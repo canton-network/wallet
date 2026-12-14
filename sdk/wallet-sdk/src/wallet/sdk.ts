@@ -56,7 +56,7 @@ export {
     type KeyPair,
     type PrivateKey,
     type PublicKey,
-} from '@canton-network/core-signing-lib'
+} from '@canton-network/core-signing-scheme'
 export type { LedgerCommonSchemas }
 
 export * from './init/index.ts'

@@ -50,6 +50,7 @@
         "react-dom": "catalog:"
     },
     "devDependencies": {
+        "@canton-network/core-signing-scheme": "workspace:",
         "@tanstack/react-devtools": "catalog:",
         "@tanstack/react-query-devtools": "catalog:",
         "@tanstack/react-router-devtools": "catalog:",

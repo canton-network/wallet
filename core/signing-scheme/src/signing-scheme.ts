@@ -8,7 +8,13 @@ import {
 } from '@canton-network/core-types'
 import nacl from 'tweetnacl'
 
-import type { KeyPair } from './index.ts'
+export type PublicKey = string
+export type PrivateKey = string
+
+export interface KeyPair {
+    publicKey: PublicKey
+    privateKey: PrivateKey
+}
 
 /** Signing algorithms. ML-DSA (FIPS 204) is post-quantum. */
 export type SigningAlgorithm = 'ed25519' | 'ml-dsa-65'
@@ -18,8 +24,8 @@ export type SigningAlgorithm = 'ed25519' | 'ml-dsa-65'
  *
  * Keys and signatures are base64. Public keys are DER X.509 SubjectPublicKeyInfo
  * (SPKI), Canton's `DER_X509_SUBJECT_PUBLIC_KEY_INFO`; where a public key is an
- * input, the raw key is accepted too, as the synchronous API creates raw Ed25519
- * keys. The private key is the 32-byte seed the key pair is derived from; Ed25519
+ * input, a raw Ed25519 key is accepted too, as the synchronous API creates those.
+ * The private key is the 32-byte seed the key pair is derived from; Ed25519
  * also accepts the 64-byte private key of the synchronous API (seed followed by
  * public key).
  */
@@ -62,6 +68,8 @@ interface Algorithm {
         keyData: Uint8Array
     }
     readonly publicKeyLength: number
+    /** Whether a raw public key is accepted as input, as for the Ed25519 keys of the synchronous API. */
+    readonly acceptsRawPublicKey: boolean
     /** DER prefix of a SubjectPublicKeyInfo holding the key; the raw key follows it. */
     readonly spkiPrefix: Uint8Array
     /** Throws unless the private key is supported; returns its seed. */
@@ -86,20 +94,23 @@ const isSpki = (algorithm: Algorithm, publicKey: Uint8Array) =>
         algorithm.spkiPrefix.length + algorithm.publicKeyLength &&
     algorithm.spkiPrefix.every((byte, i) => byte === publicKey[i])
 
-/** Returns the raw public key of a public key in either format. */
+const isRaw = (algorithm: Algorithm, publicKey: Uint8Array) =>
+    algorithm.acceptsRawPublicKey &&
+    publicKey.length === algorithm.publicKeyLength
+
+/** Returns the raw public key of an SPKI public key, or of an accepted raw one. */
 export const toRaw = (
     algorithm: Algorithm,
     publicKey: Uint8Array
 ): Uint8Array => {
-    const { name, publicKeyLength, spkiPrefix } = algorithm
-    if (publicKey.length === publicKeyLength) {
+    if (isRaw(algorithm, publicKey)) {
         return publicKey
     }
     if (isSpki(algorithm, publicKey)) {
-        return publicKey.slice(spkiPrefix.length)
+        return publicKey.slice(algorithm.spkiPrefix.length)
     }
     throw new Error(
-        `${name} public key must be raw (${publicKeyLength} bytes) or DER X.509 SubjectPublicKeyInfo (${spkiPrefix.length + publicKeyLength} bytes)`
+        `Not a supported ${algorithm.name} public key (${publicKey.length} bytes)`
     )
 }
 
@@ -125,6 +136,7 @@ export const ed25519: Algorithm = {
         ),
     }),
     publicKeyLength: nacl.sign.publicKeyLength,
+    acceptsRawPublicKey: true,
     spkiPrefix: Uint8Array.from([
         0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00,
     ]),
@@ -166,6 +178,7 @@ const mlDsa = ({
     name,
     privateKeyImport: (seed) => ({ format: 'raw-seed', keyData: seed }),
     publicKeyLength,
+    acceptsRawPublicKey: false,
     spkiPrefix: Uint8Array.from(spkiPrefix),
     seedFromPrivateKey: (privateKey) => {
         checkSeedLength(name, privateKey)
@@ -331,7 +344,7 @@ export const signingScheme = (algorithm: SigningAlgorithm): SigningScheme => {
             ),
         signTransactionHash: async (txHash, privateKey) =>
             sign(base64ToBytes(txHash), privateKey),
-        signMessage: (message, privateKey) =>
+        signMessage: async (message, privateKey) =>
             sign(new TextEncoder().encode(message), privateKey),
         async verifySignedTxHash(txHash, publicKey, signature) {
             const rawPublicKey = toRaw(alg, base64ToBytes(publicKey))
@@ -360,20 +373,18 @@ export const fingerprint = async (publicKey: string): Promise<string> => {
 }
 
 /**
- * Returns the signing algorithm of a raw or SPKI public key, for example to pick
+ * Returns the signing algorithm of an SPKI public key or a raw Ed25519 key, for example to pick
  * the signing scheme of a stored key pair, whose private key alone does not tell
  * (every algorithm uses a 32-byte seed).
  */
 export const signingAlgorithmOf = (publicKey: string): SigningAlgorithm => {
     const key = base64ToBytes(publicKey)
     const algorithm = (Object.keys(ALGORITHMS) as SigningAlgorithm[]).find(
-        (name) =>
-            key.length === ALGORITHMS[name].publicKeyLength ||
-            isSpki(ALGORITHMS[name], key)
+        (name) => isRaw(ALGORITHMS[name], key) || isSpki(ALGORITHMS[name], key)
     )
     if (algorithm === undefined) {
         throw new Error(
-            `A public key of ${key.length} bytes is not a raw or SPKI key of a supported signing algorithm`
+            `A public key of ${key.length} bytes is not a key of a supported signing algorithm`
         )
     }
     return algorithm

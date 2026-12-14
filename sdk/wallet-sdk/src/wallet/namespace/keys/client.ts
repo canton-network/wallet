@@ -5,7 +5,7 @@ import {
     createKeyPair,
     type KeyPair,
     type PublicKey,
-} from '@canton-network/core-signing-lib'
+} from '@canton-network/core-signing-scheme'
 
 import { base64ToBytes, bytesToHex } from '../utils/encoding.ts'
 
