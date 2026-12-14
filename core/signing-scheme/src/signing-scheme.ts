@@ -54,6 +54,8 @@ export interface SigningScheme {
     createKeyPair(): Promise<KeyPair>
     /** Derives the public key from a private key. */
     getPublicKeyFromPrivate(privateKey: PrivateKey): Promise<PublicKey>
+    /** Returns the seed of a private key in any format the scheme accepts. */
+    getSeedFromPrivate(privateKey: PrivateKey): string
     /** Signs a base64 transaction hash. */
     signTransactionHash(txHash: string, privateKey: PrivateKey): Promise<string>
     /** Signs the UTF-8 encoding of a message. */
@@ -446,6 +448,8 @@ export const signingScheme = (
             publicKeyFromSeed(
                 alg.seedFromPrivateKey(base64ToBytes(privateKey))
             ),
+        getSeedFromPrivate: (privateKey) =>
+            bytesToBase64(alg.seedFromPrivateKey(base64ToBytes(privateKey))),
         signTransactionHash: async (txHash, privateKey) =>
             sign(base64ToBytes(txHash), privateKey),
         signMessage: async (message, privateKey) =>

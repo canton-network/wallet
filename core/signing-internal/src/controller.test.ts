@@ -10,6 +10,8 @@ import {
 } from '@canton-network/core-signing-lib'
 import {
     createKeyPair,
+    signingAlgorithmOf,
+    toRawPublicKey,
     toSpkiPublicKey,
 } from '@canton-network/core-signing-scheme'
 import {
@@ -76,6 +78,8 @@ async function setupTest(keyName: string = TEST_KEY_NAME): Promise<TestValues> {
 
 test('key creation', async () => {
     const { controller, key } = await setupTest()
+    expect(key.publicKey).toBe(toSpkiPublicKey(key.publicKey))
+    expect(signingAlgorithmOf(key.publicKey)).toBe('ed25519')
     const keys = await controller.getKeys()
     assertNotRpcError(keys)
     expect(
@@ -103,7 +107,7 @@ test('transaction signature', async () => {
         nacl.sign.detached.verify(
             Buffer.from(TEST_TRANSACTION_HASH, 'base64'),
             Buffer.from(tx.signature || '', 'base64'),
-            Buffer.from(key.publicKey, 'base64')
+            Buffer.from(toRawPublicKey(key.publicKey), 'base64')
         )
     ).toBe(true)
 
@@ -147,38 +151,46 @@ test('signMessage signs a message with a stored key', async () => {
         nacl.sign.detached.verify(
             new TextEncoder().encode(TEST_MESSAGE),
             Buffer.from(result.signature, 'base64'),
-            Buffer.from(key.publicKey, 'base64')
+            Buffer.from(toRawPublicKey(key.publicKey), 'base64')
         )
     ).toBe(true)
 })
 
-test('signs and finds transactions with a stored public key in SPKI form', async () => {
-    const { controller, key } = await setupTest()
-    const keyIdentifier = { publicKey: toSpkiPublicKey(key.publicKey) }
+test.each([
+    ['SPKI', toSpkiPublicKey],
+    ['raw', toRawPublicKey],
+])(
+    'signs and finds transactions given a public key in %s form',
+    async (_form, toForm) => {
+        const { controller, key } = await setupTest()
+        const keyIdentifier = { publicKey: toForm(key.publicKey) }
 
-    const tx = await controller.signTransaction({
-        tx: TEST_TRANSACTION,
-        txHash: TEST_TRANSACTION_HASH,
-        keyIdentifier,
-    })
-    assertNotRpcError(tx)
-    expect(tx.status).toBe('signed')
-
-    const message = await controller.signMessage({
-        message: TEST_MESSAGE,
-        keyIdentifier,
-    })
-    assertNotRpcError(message)
-    expect(message.status).toBe('signed')
-
-    for (const publicKey of [key.publicKey, keyIdentifier.publicKey]) {
-        const transactions = await controller.getTransactions({
-            publicKeys: [publicKey],
+        const tx = await controller.signTransaction({
+            tx: TEST_TRANSACTION,
+            txHash: TEST_TRANSACTION_HASH,
+            keyIdentifier,
         })
-        assertNotRpcError(transactions)
-        expect(transactions.transactions?.map((t) => t.txId)).toContain(tx.txId)
+        assertNotRpcError(tx)
+        expect(tx.status).toBe('signed')
+
+        const message = await controller.signMessage({
+            message: TEST_MESSAGE,
+            keyIdentifier,
+        })
+        assertNotRpcError(message)
+        expect(message.status).toBe('signed')
+
+        for (const publicKey of [key.publicKey, keyIdentifier.publicKey]) {
+            const transactions = await controller.getTransactions({
+                publicKeys: [publicKey],
+            })
+            assertNotRpcError(transactions)
+            expect(transactions.transactions?.map((t) => t.txId)).toContain(
+                tx.txId
+            )
+        }
     }
-})
+)
 
 test('returns bad_arguments for a value that is not a public key', async () => {
     const { controller } = await setupTest()

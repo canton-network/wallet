@@ -198,6 +198,18 @@ describe.each(ALGORITHMS)(
             })
         })
 
+        it('returns a seed as its own seed', () => {
+            const seed = bytesToBase64(new Uint8Array(32).fill(5))
+
+            expect(scheme.getSeedFromPrivate(seed)).toBe(seed)
+        })
+
+        it('rejects a private key of the wrong length when returning its seed', () => {
+            expect(() =>
+                scheme.getSeedFromPrivate(bytesToBase64(new Uint8Array(33)))
+            ).toThrow('seed must be 32 bytes, got 33')
+        })
+
         describe('implementation selection', () => {
             it.each([
                 ['uses WebCrypto when it supports the algorithm', () => {}, 1],
@@ -295,6 +307,7 @@ describe.each(IMPLEMENTATIONS)(
                     32
                 )
             ).toBe(legacy.publicKey)
+            expect(scheme.getSeedFromPrivate(legacy.privateKey)).toBe(seed)
             for (const privateKey of [legacy.privateKey, seed]) {
                 expect(
                     await scheme.signTransactionHash(TX_HASH, privateKey)
