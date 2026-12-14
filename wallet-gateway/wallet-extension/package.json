@@ -4,7 +4,6 @@
     "private": true,
     "description": "A reference extension based wallet implementation",
     "license": "Apache-2.0",
-    "author": "Fayi Femi-Balogun <fayimora.femibalogun@digitalasset.com>",
     "type": "module",
     "scripts": {
         "dev": "wxt",

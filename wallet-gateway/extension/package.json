@@ -4,7 +4,6 @@
     "private": true,
     "description": "A client-side Wallet Gateway implementation, as a browser extension",
     "license": "Apache-2.0",
-    "author": "Alex Matson <alex.matson@digitalasset.com>",
     "type": "module",
     "scripts": {
         "dev": "wxt",
