@@ -4,7 +4,14 @@
         "resolveJsonModule": true,
         "types": ["node"]
     },
-    "include": ["src", "src/**/*.json", "examples", "examples/**/*.json"],
+    "include": [
+        "src",
+        "src/**/*.json",
+        "descriptors/**/*.json",
+        "examples",
+        "examples/**/*.json",
+        "scripts"
+    ],
     "references": [
         {
             "path": "../ledger-proto"

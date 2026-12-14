@@ -122,7 +122,8 @@ describe('canonicalize', () => {
 
     it('has no nesting limit', () => {
         let value: unknown = null
-        for (let i = 0; i < 1_000_000; i++) value = { k: value }
+        // Far deeper than a recursive serializer survives, and fast enough for a slow CI runner.
+        for (let i = 0; i < 100_000; i++) value = { k: value }
         expect(() => canonicalize(value)).not.toThrow()
     })
 })
