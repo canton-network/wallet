@@ -41,6 +41,7 @@
     },
     "dependencies": {
         "@canton-network/core-signing-lib": "workspace:",
+        "@canton-network/core-signing-scheme": "workspace:",
         "@canton-network/core-wallet-auth": "workspace:",
         "@logtape/logtape": "catalog:",
         "better-sqlite3": "catalog:",
