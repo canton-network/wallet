@@ -93,11 +93,10 @@ async function main(network: Network) {
     pruneStaleApiSpecs('ledger-api')
 
     const cantonSymlinkPath = path.join(CANTON_PATH, network)
-    console.log(`Created symlink at ${cantonSymlinkPath}`)
-    if (fs.existsSync(cantonSymlinkPath)) {
-        fs.unlinkSync(cantonSymlinkPath)
-    }
+    // rmSync does not follow symlinks, so this also removes dangling links
+    fs.rmSync(cantonSymlinkPath, { force: true })
     fs.symlinkSync(cantonDownloadPath, cantonSymlinkPath)
+    console.log(`Created symlink at ${cantonSymlinkPath}`)
 }
 
 main(getNetworkArg()).catch((e) => {
