@@ -40,16 +40,21 @@ export const jsonRpcResponse = (
     }
 }
 
-export interface RpcTransport {
-    /** Rejects with a `JsonRpcError` when the wallet answers with an error. */
-    submit: (payload: RequestPayload) => Promise<SuccessResponse>
-}
-
 /**
  * Handler for wallet-pushed JSON-RPC notifications (CIP-103 events such as
  * txChanged / accountsChanged / statusChanged / connected).
  */
 export type NotificationHandler = (method: string, params?: unknown) => void
+
+export interface RpcTransport {
+    /** Rejects with a `JsonRpcError` when the wallet answers with an error. */
+    submit: (payload: RequestPayload) => Promise<SuccessResponse>
+    /**
+     * Subscribes to wallet-pushed notifications, for transports that receive
+     * them. Returns the unsubscribe function.
+     */
+    onNotification?: (handler: NotificationHandler) => () => void
+}
 
 export type WindowTransportOptions = {
     /**
