@@ -10,6 +10,16 @@ import { parse as parseLossless } from 'lossless-json'
  * requires I-JSON (RFC 7493), which forbids both. A descriptor is text until this has accepted
  * it, so a duplicate cannot be dropped before the signature is checked.
  *
+ * ```ts
+ * // A duplicate: JSON.parse silently keeps the last member, while a reader that keeps the first
+ * // sees another document. This throws, because the values differ.
+ * JSON.parse('{"to":"Bob","to":"Mallory"}') // { to: 'Mallory' }
+ *
+ * // A lone surrogate: "\ud800" is not a character. UTF-8 encoding replaces it with U+FFFD, so
+ * // two different strings would be signed as the same bytes. This throws.
+ * JSON.parse('"\\ud800"') // '\ud800', which is not '\ufffd' but encodes to the same bytes
+ * ```
+ *
  * `lossless-json` rejects duplicate members, malformed text and trailing data. `JSON.parse` then
  * produces the value, so a member named `__proto__` is an own data property, and the walk rejects
  * what only a value can show: a lone surrogate or a number that overflows to infinity.

@@ -16,8 +16,8 @@ import type {
 } from '@canton-network/core-ledger-proto'
 
 import { ClearSignError } from '../../errors.ts'
+import { parseJsonStrict, StrictJsonError } from '../../json/strict-json.ts'
 import { verifySignatures, type TrustedKey } from '../../signature.ts'
-import { parseJsonStrict, StrictJsonError } from '../../strict-json.ts'
 import {
     DescriptorError,
     parseDescriptor,

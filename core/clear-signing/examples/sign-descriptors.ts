@@ -13,12 +13,12 @@ import { readdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { parseJsonStrict } from '../src/json/strict-json.ts'
 import {
     ed25519PublicKey,
     SIGNATURE_SCHEME,
     signDescriptor,
 } from '../src/signature.ts'
-import { parseJsonStrict } from '../src/strict-json.ts'
 
 const root = dirname(fileURLToPath(import.meta.url))
 const directories = [

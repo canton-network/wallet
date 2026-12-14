@@ -165,7 +165,7 @@ Every string shown to the user is escaped before it is shown, not rejected when 
 
 ### What the parser checks beyond the schema
 
-JSON Schema cannot express the I-JSON rules above. [src/strict-json.ts](src/strict-json.ts) applies them before the schema runs. It uses `lossless-json` to reject duplicate member names with differing values, malformed text and trailing data, and then checks the `JSON.parse` value for lone surrogates and non-finite numbers. A member named `__proto__` is an ordinary member: it is kept, and it does not change the object's prototype. `parseDescriptorText` is that parse followed by the schema.
+JSON Schema cannot express the I-JSON rules above. [src/json/strict-json.ts](src/json/strict-json.ts) applies them before the schema runs. For example, `JSON.parse('{"to":"Bob","to":"Mallory"}')` returns `{ to: 'Mallory' }` without a word, and `JSON.parse('"\\ud800"')` returns a lone surrogate that UTF-8 encodes as U+FFFD, the same bytes as a different string. Both are rejected. It uses `lossless-json` to reject duplicate member names with differing values, malformed text and trailing data, and then checks the `JSON.parse` value for lone surrogates and non-finite numbers. A member named `__proto__` is an ordinary member: it is kept, and it does not change the object's prototype. `parseDescriptorText` is that parse followed by the schema.
 
 The format has no limit on length, size or nesting, as ERC-7730 has none. The canonicalizer (`canonicalize`) has no depth limit. The strict parser recurses, so a document nested deeper than the JavaScript stack is reported as `nesting is too deep for this parser` instead of crashing. That is a limit of this implementation, not of the format.
 
@@ -264,7 +264,7 @@ A describer has three methods:
 - `supportsDescriptor(text)` is true when the text names the describer's descriptor schema;
 - `checkDescriptor(text)` returns the `{ kind, bindingKey }` a descriptor is stored and found under when it can be stored, or the problems when it cannot. For Canton, `bindingKey` is `packageId:moduleName:entityName`.
 
-`DescriberRegistry` is an interface, so a caller can supply its own: `createDescriberRegistry([...])` builds one from describers, `defaultDescriberRegistry` is the one `clearSign` and `clearSigner` use, and `createClearSigner(registry)` makes a `ClearSigner` over another. `getDescriberForDescriptor(text)` finds the describer a descriptor text names, which is how a descriptor is routed before its kind is known. What is shared by all describers stays at the top of `src`: signatures, trusted keys, strict JSON and canonical JSON.
+`DescriberRegistry` is an interface, so a caller can supply its own: `createDescriberRegistry([...])` builds one from describers, `defaultDescriberRegistry` is the one `clearSign` and `clearSigner` use, and `createClearSigner(registry)` makes a `ClearSigner` over another. `getDescriberForDescriptor(text)` finds the describer a descriptor text names, which is how a descriptor is routed before its kind is known. What is shared by all describers stays at the top of `src`: signatures, trusted keys, and the `json/` folder with strict JSON and canonical JSON.
 
 ## Usage
 

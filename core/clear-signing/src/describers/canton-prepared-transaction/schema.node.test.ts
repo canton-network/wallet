@@ -8,12 +8,12 @@ import Ajv2020 from 'ajv/dist/2020.js'
 import { describe, expect, it } from 'vitest'
 
 import ping from '../../../examples/descriptors/canton-internal/ping.json'
+import { parseJsonStrict } from '../../json/strict-json.ts'
 import {
     ED25519_PUBLIC_KEY_PATTERN,
     ED25519_SIGNATURE_PATTERN,
     SIGNATURE_SCHEME,
 } from '../../signature.ts'
-import { parseJsonStrict } from '../../strict-json.ts'
 import {
     CREATE_PATH_PATTERN,
     DISPLAY_TEXT,

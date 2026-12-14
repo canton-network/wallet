@@ -1,7 +1,7 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-export { canonicalize, CanonicalizeError } from './canonical-json.ts'
+export { canonicalize, CanonicalizeError } from './json/canonical-json.ts'
 export { clearSign, clearSigner, createClearSigner } from './clear-sign.ts'
 export type {
     Describer,
@@ -25,7 +25,7 @@ export {
     parseDescriptorText,
     type Descriptor,
 } from './describers/canton-prepared-transaction/descriptor.ts'
-export { parseJsonStrict, StrictJsonError } from './strict-json.ts'
+export { parseJsonStrict, StrictJsonError } from './json/strict-json.ts'
 export {
     signDescriptor,
     signingMessage,

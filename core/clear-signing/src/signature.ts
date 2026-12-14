@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { fromBase64, toBase64 } from './bytes.ts'
-import { canonicalize, CanonicalizeError } from './canonical-json.ts'
+import { canonicalize, CanonicalizeError } from './json/canonical-json.ts'
 
 /** The only signature scheme a v1 descriptor can name. */
 export const SIGNATURE_SCHEME = 'ed25519'
