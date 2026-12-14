@@ -127,7 +127,9 @@ export async function up(db: Kysely<DB>): Promise<void> {
     )
 }
 
-// Keys of other algorithms, which only exist after this migration, stay as they are.
+// Turns Ed25519 keys back into raw public keys and 64-byte private keys, the form the code
+// before this migration expects. Keys of other algorithms (ML-DSA) can only have been created
+// after this migration and the earlier code can't use them in any form, so they stay as they are.
 export async function down(db: Kysely<DB>): Promise<void> {
     await convertKeys(
         db,
