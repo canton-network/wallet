@@ -12,6 +12,7 @@ export {
     fingerprint,
     signingAlgorithmOf,
     signingScheme,
+    toSpkiPublicKey,
     type KeyPair,
     type PrivateKey,
     type PublicKey,
