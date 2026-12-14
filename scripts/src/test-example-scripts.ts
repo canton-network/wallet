@@ -11,6 +11,7 @@ import {
     success,
     SUPPORTED_VERSIONS,
     getNetworkArg,
+    type Network,
 } from './lib/utils.ts'
 
 const maxIoListeners = Number.parseInt(process.env.MAX_IO_LISTENERS ?? '', 10)
@@ -33,6 +34,9 @@ console.log(
         `Running examples against ${network} with splice version: ${spliceVersion}`
     )
 )
+const NETWORK_ONLY_SCRIPTS: Record<string, Network[]> = {
+    '20-party-allocation-ml-dsa-65.ts': ['mainnet'],
+}
 
 // do not run tests from these directory names; full name match
 const EXCEPTIONS_DIR_NAMES = ['stress', '13-rewards-for-deposits']
@@ -58,7 +62,12 @@ function getScriptsRecursive(currentDir: string): string[] {
 //upload dars before any other script
 await executeScript('utils/upload-dars.ts')
 
-const scripts = getScriptsRecursive(dir)
+const scripts = getScriptsRecursive(dir).filter((script) => {
+    const networks = NETWORK_ONLY_SCRIPTS[script]
+    if (networks === undefined || networks.includes(network)) return true
+    console.log(`Skipping ${script}: only runs against ${networks.join(',')}`)
+    return false
+})
 
 async function executeScript(name: string) {
     console.log(success(`\n=== Executing script: ${name} ===`))
