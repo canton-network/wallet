@@ -1463,5 +1463,5 @@ export const CHANNELS = {
 // API Info
  export const API_INFO = {
   title: 'JSON Ledger API WebSocket endpoints',
-  version: '3.8.0',
+  version: '3.8.1',
 } as const;
