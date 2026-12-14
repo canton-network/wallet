@@ -73,12 +73,12 @@ export async function signInWithAuthorizationCode({
 
     const authorizeUrl = new URL(config.authorization_endpoint)
 
-    const authorizeParams = {
+    const authorizeParams: Record<string, string> = {
         response_type: 'code',
         client_id: clientId,
         redirect_uri: redirectUri,
-        scope,
-        audience,
+        ...(scope && { scope }),
+        ...(audience && { audience }),
         state,
         nonce: crypto.randomUUID(),
         code_challenge: challenge,
@@ -132,7 +132,7 @@ export async function signInWithAuthorizationCode({
             code,
             redirect_uri: redirectUri,
             client_id: clientId,
-            audience,
+            ...(audience && { audience }),
             code_verifier: verifier,
         }),
     })

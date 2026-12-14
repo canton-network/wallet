@@ -194,7 +194,7 @@ describe('ClientCredentialsService', () => {
             2,
             'http://idp/token',
             expect.objectContaining({
-                body: 'grant_type=client_credentials&scope=&audience=',
+                body: 'grant_type=client_credentials',
             })
         )
         recorder.assertLogged({
@@ -254,6 +254,21 @@ describe('ClientCredentialsService', () => {
 
         const json = await result.json()
         expect(json).toStrictEqual(mockData)
+    })
+
+    it('fetchTokenEndpoint omits empty scope and audience', async () => {
+        fetchMock.mockResolvedValue({ ok: true })
+
+        await service.fetchTokenEndpoint('http://idp/token', {
+            ...credentials,
+            scope: '',
+            audience: '',
+        })
+
+        expect(fetch).toHaveBeenCalledWith(
+            'http://idp/token',
+            expect.objectContaining({ body: 'grant_type=client_credentials' })
+        )
     })
 
     it('fetchTokenEndpoint should fail with bad fetch response', async () => {
