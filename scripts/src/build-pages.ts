@@ -85,7 +85,7 @@ const landingPage = page(
     '',
     `<h1>${TITLE}</h1>
         <ul>
-${APPS.map((app) => `            <li><a href="${base}${app.name}/">${app.title}</a>: ${app.description}</li>`).join('\n')}
+${APPS.map((app) => `            <li><a href="./${app.name}/">${app.title}</a>: ${app.description}</li>`).join('\n')}
         </ul>`
 )
 
@@ -103,7 +103,7 @@ const notFoundPage = page(
             }
         </script>`,
     `<h1>Page not found</h1>
-        <p><a href="${base}">Back to ${TITLE}</a></p>`
+        <p><a href="javascript:history.back()">Go back</a> · <a href="${base}">${TITLE}</a></p>`
 )
 
 rmSync(outDir, { recursive: true, force: true })
