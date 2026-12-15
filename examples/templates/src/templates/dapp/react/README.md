@@ -1,0 +1,20 @@
+# Canton dApp (React)
+
+A [React](https://react.dev/) + [Vite](https://vite.dev/) starter for the
+[Canton dApp SDK for React](https://github.com/canton-network/wallet/tree/main/sdk/dapp-sdk-react).
+
+```bash
+pnpm install
+pnpm dev
+```
+
+Open the printed URL and select **Connect wallet**. The app shows the wallet,
+network, and shared accounts. Select **Ping** to submit a Ping for the primary
+account, then expand a transaction event to inspect its details. Reloading the
+page restores the wallet session if one is available.
+
+[`DappProvider`](./src/index.tsx) restores the wallet session. Edit
+[the app](./src/App.tsx) to change how `useConnection`, `useAccounts`,
+`usePrepareExecute`, and `useTxChanged` drive the wallet interactions. Run
+`pnpm build` to type-check and create a production build, or `pnpm preview` to
+serve that build locally.

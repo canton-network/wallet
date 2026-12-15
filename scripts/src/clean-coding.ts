@@ -25,13 +25,14 @@ function checkPackageJson(packageJsonPath: string): number {
     const packageType = packageJson.type
     const relativePath = path.relative(rootPath, packageJsonPath)
 
-    // Ignore paths containing .vite or root directory
+    // Ignore specified paths
     if (
         folderPath.includes('node_modules') ||
         folderPath.includes('.vite') ||
         folderPath.includes('.canton') ||
         folderPath.includes('.cache') ||
         folderPath.includes('rpc-generator') ||
+        folderPath.includes('examples-templates-src-templates') ||
         folderPath == ''
     ) {
         return 0

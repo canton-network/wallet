@@ -1,0 +1,24 @@
+{
+    "compilerOptions": {
+        "target": "es2023",
+        "module": "esnext",
+        "lib": ["ES2023", "DOM", "DOM.Iterable"],
+        "types": ["vite/client"],
+        "skipLibCheck": true,
+        "moduleResolution": "bundler",
+        "verbatimModuleSyntax": true,
+        "noEmit": true,
+        "strict": true,
+        "noUnusedLocals": true,
+        "noUnusedParameters": true,
+        "erasableSyntaxOnly": true,
+        "noFallthroughCasesInSwitch": true,
+        "allowImportingTsExtensions": true
+    },
+    "include": ["src/**/*.ts", "src/**/*.vue"],
+    "references": [
+        {
+            "path": "../../../../../../sdk/dapp-sdk"
+        }
+    ]
+}
