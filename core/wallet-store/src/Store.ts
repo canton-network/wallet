@@ -102,6 +102,17 @@ export interface Session {
      */
     accessTokenHash?: string
     userId?: string
+    /**
+     * When the store created the session. Absent for sessions created before
+     * stores recorded it.
+     */
+    createdAt?: Date
+    /**
+     * When the access token expires, from its `exp` claim. Absent while
+     * self-issued onboarding is in progress, for tokens without an `exp`
+     * claim, and for sessions created before stores recorded it.
+     */
+    expiresAt?: Date
 }
 
 /**
@@ -110,7 +121,10 @@ export interface Session {
  * passed in and hashed twice. userId is set by the store from the
  * authenticated context.
  */
-export type NewSession = Omit<Session, 'accessTokenHash' | 'userId'> & {
+export type NewSession = Omit<
+    Session,
+    'accessTokenHash' | 'userId' | 'createdAt' | 'expiresAt'
+> & {
     accessToken?: string
     accessTokenHash?: never
 }
@@ -256,6 +270,18 @@ export interface Store {
         accessToken: string,
         signedMessageId: string
     ): Promise<Session>
+
+    /**
+     * Deletes, across all users, sessions whose access token expired at or
+     * before `now`, and tokenless self-issued login sessions created before
+     * `partialCreatedBefore`. Sessions without a known expiry are kept.
+     * Not scoped to the authenticated user; meant for a background cleanup job.
+     * @returns The number of sessions removed.
+     */
+    removeExpiredSessions(
+        now: Date,
+        partialCreatedBefore: Date
+    ): Promise<number>
 
     // IDP methods
     getIdp(idpId: string): Promise<Idp>

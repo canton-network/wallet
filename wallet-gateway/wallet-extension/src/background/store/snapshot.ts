@@ -27,6 +27,11 @@ type MessageRawJson = Omit<MessageRaw, 'createdAt' | 'signedAt'> & {
     signedAt?: string
 }
 
+type SessionJson = Omit<Session, 'createdAt' | 'expiresAt'> & {
+    createdAt?: string
+    expiresAt?: string
+}
+
 /**
  * A `StoreInternal`'s `config` and `memory` in a form that survives JSON.
  * Maps and Sets become arrays or records, and Dates become ISO strings. The
@@ -48,7 +53,7 @@ export interface SnapshotV2 {
         UserId,
         {
             wallets: Wallet[]
-            sessions: Session[]
+            sessions: SessionJson[]
             transactions: TransactionJson[]
             messageRaws: MessageRawJson[]
             userRightsByNetwork: Record<string, UserLevelRight[]>
@@ -97,7 +102,10 @@ export function encodeSnapshot(
                 userId,
                 {
                     wallets: storage.wallets,
-                    sessions: [...storage.sessions.values()],
+                    sessions: Array.from(
+                        storage.sessions.values(),
+                        encodeSession
+                    ),
                     transactions: Array.from(
                         storage.transactions.values(),
                         encodeTransaction
@@ -167,7 +175,7 @@ function decodeUser(user: unknown): UserStorage {
     }
     return {
         wallets: user.wallets,
-        sessions: byId(user.sessions.map(withId<Session>)),
+        sessions: byId(user.sessions.map(decodeSession)),
         transactions: byId(user.transactions.map(decodeTransaction)),
         messageRaws: byId(user.messageRaws.map(decodeMessageRaw)),
         apiKeys: new Map(),
@@ -183,6 +191,28 @@ function decodeUser(user: unknown): UserStorage {
                 }
             )
         ),
+    }
+}
+
+function encodeSession({
+    createdAt,
+    expiresAt,
+    ...session
+}: Session): SessionJson {
+    return {
+        ...session,
+        ...(createdAt && { createdAt: createdAt.toISOString() }),
+        ...(expiresAt && { expiresAt: expiresAt.toISOString() }),
+    }
+}
+
+// Sessions saved before stores recorded these times have neither.
+function decodeSession(value: unknown): Session {
+    const { createdAt, expiresAt, ...session } = withId<SessionJson>(value)
+    return {
+        ...session,
+        ...(createdAt !== undefined && { createdAt: parseDate(createdAt) }),
+        ...(expiresAt !== undefined && { expiresAt: parseDate(expiresAt) }),
     }
 }
 

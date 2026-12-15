@@ -68,6 +68,51 @@ test('signingWorker is optional and defaults the poll interval', () => {
     })
 })
 
+test('sessionCleanup is optional and defaults to cleaning up every 5 minutes', () => {
+    const config = {
+        ...ConfigUtils.loadConfigFile('../test/config.json').config,
+    }
+    const server: Partial<typeof config.server> = { ...config.server }
+    delete server.sessionCleanup
+    const defaults = {
+        enabled: true,
+        interval: 300000,
+        partialSessionMaxAge: 86400000,
+    }
+
+    expect(
+        configSchema.parse({ ...config, server }).server.sessionCleanup
+    ).toEqual(defaults)
+    expect(
+        rawConfigSchema.parse({ ...config, server }).server.sessionCleanup
+    ).toEqual(defaults)
+    expect(
+        configSchema.parse({
+            ...config,
+            server: { ...server, sessionCleanup: { enabled: false } },
+        }).server.sessionCleanup
+    ).toEqual({ ...defaults, enabled: false })
+})
+
+test('sessionCleanup rejects a non-positive interval or max age', () => {
+    const config = {
+        ...ConfigUtils.loadConfigFile('../test/config.json').config,
+    }
+
+    for (const sessionCleanup of [
+        { interval: 0 },
+        { partialSessionMaxAge: -1 },
+        { interval: 1.5 },
+    ]) {
+        expect(
+            configSchema.safeParse({
+                ...config,
+                server: { ...config.server, sessionCleanup },
+            }).success
+        ).toBe(false)
+    }
+})
+
 test('signingStore is optional', () => {
     const config = {
         ...ConfigUtils.loadConfigFile('../test/config.json').config,

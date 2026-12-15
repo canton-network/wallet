@@ -12,6 +12,7 @@ import {
 import {
     type HASHING_SCHEME_VERSION,
     NotificationService,
+    SessionCleanupWorker,
     SigningWorker,
 } from '@canton-network/core-wallet-services'
 import {
@@ -51,6 +52,7 @@ import { web } from './web/server.ts'
 
 let isReady = false
 let signingWorker: SigningWorker | undefined
+let sessionCleanupWorker: SessionCleanupWorker | undefined
 
 async function initializeDatabase(
     config: Config,
@@ -370,6 +372,16 @@ export async function initialize(opts: CliOptions, logger: Logger) {
         hashingSchemeVersion,
     })
     signingWorker.start()
+
+    if (config.server.sessionCleanup.enabled) {
+        sessionCleanupWorker = new SessionCleanupWorker({
+            intervalMs: config.server.sessionCleanup.interval,
+            partialSessionMaxAgeMs:
+                config.server.sessionCleanup.partialSessionMaxAge,
+            store,
+        })
+        sessionCleanupWorker.start()
+    }
 
     // register dapp API handlers
     dapp({

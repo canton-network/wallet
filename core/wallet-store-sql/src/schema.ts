@@ -129,6 +129,8 @@ interface SessionTable {
     network: string
     accessTokenHash: string | null
     userId: UserId
+    createdAt: string | null
+    expiresAt: string | null
 }
 
 interface ApiKeysTable {
@@ -276,6 +278,8 @@ export const toSession = (table: SessionTable): Session => {
             ? { accessTokenHash: table.accessTokenHash }
             : {}),
         userId: table.userId,
+        ...(table.createdAt ? { createdAt: new Date(table.createdAt) } : {}),
+        ...(table.expiresAt ? { expiresAt: new Date(table.expiresAt) } : {}),
     }
 }
 

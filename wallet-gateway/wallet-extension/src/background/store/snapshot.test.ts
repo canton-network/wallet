@@ -96,6 +96,12 @@ describe('wallet store snapshot', () => {
         expect((await restored.getCurrentNetwork()).id).toBe(NETWORK_ID)
         expect(await restored.getWallets()).toEqual([WALLET])
 
+        const [session] = await restored.listSessions()
+        expect(session?.createdAt).toBeInstanceOf(Date)
+        expect(await restored.listSessions()).toEqual(
+            await store.listSessions()
+        )
+
         const transaction =
             await restored.getLatestTransactionByCommandId('command-1')
         expect(transaction?.createdAt).toBeInstanceOf(Date)
@@ -183,6 +189,39 @@ describe('wallet store snapshot', () => {
         const { memory } = decodeSnapshot(upgraded)
         expect(memory.get('__proto__')?.sessions.size).toBe(0)
         expect(memory.get('__proto__')?.wallets).toEqual(user.wallets)
+    })
+
+    it('reads sessions saved without created and expiry times', async () => {
+        const { snapshot } = await filledStore()
+        const user = snapshot.users[CONTEXT.userId]!
+        const oldSession = { ...user.sessions[0]! }
+        delete oldSession.createdAt
+        const old: SnapshotV2 = {
+            ...snapshot,
+            users: { [CONTEXT.userId]: { ...user, sessions: [oldSession] } },
+        }
+
+        const { config, memory } = decodeSnapshot(old)
+        const restored = new StoreInternal(config, logger, CONTEXT, memory)
+
+        expect(await restored.listSessions()).toEqual([oldSession])
+        expect((await restored.getCurrentNetwork()).id).toBe(NETWORK_ID)
+    })
+
+    it('rejects a session with an invalid expiry time', async () => {
+        const { snapshot } = await filledStore()
+        const user = snapshot.users[CONTEXT.userId]!
+        const broken: SnapshotV2 = {
+            ...snapshot,
+            users: {
+                [CONTEXT.userId]: {
+                    ...user,
+                    sessions: [{ ...user.sessions[0]!, expiresAt: 'soon' }],
+                },
+            },
+        }
+
+        expect(() => decodeSnapshot(broken)).toThrow(CorruptSnapshotError)
     })
 
     it('leaves a current snapshot as it is', async () => {

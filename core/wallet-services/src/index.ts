@@ -3,6 +3,7 @@
 
 export * from './notification/index.ts'
 export * from './self-issued-auth-service.ts'
+export * from './session-cleanup-worker.ts'
 export * from './sign-message-service.ts'
 export * from './signing-worker.ts'
 export * from './transaction-service.ts'

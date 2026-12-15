@@ -132,6 +132,31 @@ npx @canton-network/wallet-gateway-remote@latest --config-schema
                             "maximum": 9007199254740991
                         }
                     }
+                },
+                "sessionCleanup": {
+                    "default": {},
+                    "type": "object",
+                    "properties": {
+                        "enabled": {
+                            "default": true,
+                            "description": "Whether to periodically delete expired sessions and abandoned self-issued login sessions. Defaults to true.",
+                            "type": "boolean"
+                        },
+                        "interval": {
+                            "default": 300000,
+                            "description": "Interval in milliseconds between session cleanups. Defaults to 300000 (5 minutes).",
+                            "type": "integer",
+                            "exclusiveMinimum": 0,
+                            "maximum": 9007199254740991
+                        },
+                        "partialSessionMaxAge": {
+                            "default": 86400000,
+                            "description": "Time in milliseconds after which a self-issued login session that never received an access token is deleted. Defaults to 86400000 (24 hours).",
+                            "type": "integer",
+                            "exclusiveMinimum": 0,
+                            "maximum": 9007199254740991
+                        }
+                    }
                 }
             }
         },
