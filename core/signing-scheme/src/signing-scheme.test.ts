@@ -403,12 +403,12 @@ describe('publicKeysEqual', () => {
         const { publicKey: otherPublicKey } = await scheme.createKeyPair()
         const rawPublicKey = rawOf(publicKey, 32)
 
-        expect(publicKeysEqual(rawPublicKey, publicKey)).toBe(true)
-        expect(publicKeysEqual(publicKey, rawPublicKey)).toBe(true)
-        expect(publicKeysEqual(publicKey, otherPublicKey)).toBe(false)
-        expect(publicKeysEqual(rawPublicKey, rawOf(otherPublicKey, 32))).toBe(
-            false
-        )
+        expect(await publicKeysEqual(rawPublicKey, publicKey)).toBe(true)
+        expect(await publicKeysEqual(publicKey, rawPublicKey)).toBe(true)
+        expect(await publicKeysEqual(publicKey, otherPublicKey)).toBe(false)
+        expect(
+            await publicKeysEqual(rawPublicKey, rawOf(otherPublicKey, 32))
+        ).toBe(false)
     })
 
     it('equates an ML-DSA-65 SPKI key only with itself', async () => {
@@ -416,16 +416,20 @@ describe('publicKeysEqual', () => {
         const { publicKey } = await scheme.createKeyPair()
         const { publicKey: otherPublicKey } = await scheme.createKeyPair()
 
-        expect(publicKeysEqual(publicKey, publicKey)).toBe(true)
-        expect(publicKeysEqual(publicKey, otherPublicKey)).toBe(false)
-        expect(publicKeysEqual(publicKey, rawOf(publicKey, 1952))).toBe(false)
+        expect(await publicKeysEqual(publicKey, publicKey)).toBe(true)
+        expect(await publicKeysEqual(publicKey, otherPublicKey)).toBe(false)
+        expect(await publicKeysEqual(publicKey, rawOf(publicKey, 1952))).toBe(
+            false
+        )
     })
 
     it('equates a value that is not a public key only with itself', async () => {
         const { publicKey } = await signingScheme('ed25519').createKeyPair()
 
-        expect(publicKeysEqual('not a key', 'not a key')).toBe(true)
-        expect(publicKeysEqual('not a key', 'not a key either')).toBe(false)
-        expect(publicKeysEqual('not a key', publicKey)).toBe(false)
+        expect(await publicKeysEqual('not a key', 'not a key')).toBe(true)
+        expect(await publicKeysEqual('not a key', 'not a key either')).toBe(
+            false
+        )
+        expect(await publicKeysEqual('not a key', publicKey)).toBe(false)
     })
 })

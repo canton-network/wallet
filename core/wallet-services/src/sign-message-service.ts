@@ -179,7 +179,7 @@ export class SignMessageService {
                 `No wallet found for partyId ${pending.partyId} (from message request ${pending.id})`
             )
         }
-        if (!publicKeysEqual(wallet.publicKey, pending.publicKey)) {
+        if (!(await publicKeysEqual(wallet.publicKey, pending.publicKey))) {
             return await emitFailedAndPersist(
                 errorCodes.rpc.invalidInput,
                 `Wallet public key changed for partyId ${pending.partyId}; refusing to sign message request ${pending.id}`

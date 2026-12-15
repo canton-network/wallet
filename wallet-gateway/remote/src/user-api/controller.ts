@@ -1485,11 +1485,12 @@ export const userController = ({
         ): Promise<null> => {
             const { signingProviderId, partyId, publicKey } = params
             const signingProviderKeys = await getSigningProviderKeys(params)
-            if (
-                !signingProviderKeys.keys.some((key) =>
+            const keyMatches = await Promise.all(
+                signingProviderKeys.keys.map((key) =>
                     publicKeysEqual(key.publicKey, publicKey)
                 )
             )
+            if (!keyMatches.includes(true))
                 throw new Error(
                     `provided publicKey does not belong to ${signingProviderId}`
                 )

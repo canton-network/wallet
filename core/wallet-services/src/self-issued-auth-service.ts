@@ -423,7 +423,7 @@ export class SelfIssuedAuthService {
         }
 
         const wallet = await this.requireLoginWallet(message.partyId)
-        if (!publicKeysEqual(wallet.publicKey, message.publicKey)) {
+        if (!(await publicKeysEqual(wallet.publicKey, message.publicKey))) {
             throw new Error(
                 `Wallet public key ${wallet.partyId} doesn't match public key used for signing access token. Refusing to complete login.`
             )

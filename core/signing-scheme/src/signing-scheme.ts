@@ -423,13 +423,17 @@ export const toRawPublicKey = (publicKey: PublicKey): string => {
 }
 
 /**
- * Whether two public keys are the same key, in either format. A value that is
- * not such a key only equals itself.
+ * Whether two public keys are the same key, which is when Canton gives them the
+ * same {@link fingerprint}; an Ed25519 key is the same in either format. A
+ * value that is not base64 only equals itself.
  */
-export const publicKeysEqual = (a: PublicKey, b: PublicKey): boolean => {
+export const publicKeysEqual = async (
+    a: PublicKey,
+    b: PublicKey
+): Promise<boolean> => {
     if (a === b) return true
     try {
-        return toSpkiPublicKey(a) === toSpkiPublicKey(b)
+        return (await fingerprint(a)) === (await fingerprint(b))
     } catch {
         return false
     }
