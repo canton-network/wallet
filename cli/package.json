@@ -1,0 +1,58 @@
+{
+    "name": "@canton-network/wallet-cli",
+    "version": "1.0.0",
+    "description": "CLI for Canton Network wallet development and integration",
+    "keywords": [
+        "cli",
+        "wallet"
+    ],
+    "homepage": "https://github.com/canton-network/wallet/tree/main/cli#readme",
+    "bugs": {
+        "url": "https://github.com/canton-network/wallet/issues"
+    },
+    "license": "Apache-2.0",
+    "author": "Mateusz Piątkowski <mateusz.piatkowski@digitalasset.com>",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/canton-network/wallet.git",
+        "directory": "cli"
+    },
+    "man": [
+        "./dist/man/wallet.1"
+    ],
+    "bin": {
+        "wallet-cli": "./dist/wallet.js"
+    },
+    "files": [
+        "dist/**"
+    ],
+    "type": "module",
+    "sideEffects": false,
+    "publishConfig": {
+        "access": "public"
+    },
+    "scripts": {
+        "generate:man": "tsx ./src/scripts/generateMan.ts",
+        "build": "tsdown --onSuccess \"tsc -p tsconfig.lib.json\" && pnpm run generate:man",
+        "dev": "tsdown --watch --onSuccess \"tsc -p tsconfig.lib.json\"",
+        "flatpack": "pnpm pack --pack-destination \"$FLATPACK_OUTDIR\"",
+        "clean": "rm -rf dist"
+    },
+    "dependencies": {
+        "@canton-network/create": "workspace:^",
+        "@logtape/logtape": "catalog:",
+        "@optique/clack": "catalog:",
+        "@optique/core": "catalog:",
+        "@optique/discover": "catalog:",
+        "@optique/logtape": "catalog:",
+        "@optique/man": "catalog:"
+    },
+    "devDependencies": {
+        "@optique/testing": "catalog:",
+        "@types/node": "catalog:",
+        "tsdown": "catalog:",
+        "tsx": "catalog:",
+        "typescript": "catalog:",
+        "vitest": "catalog:"
+    }
+}
