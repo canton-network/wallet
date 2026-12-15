@@ -12,6 +12,18 @@ await scheme.verifySignedTxHash(txHash, publicKey, signature)
 await fingerprint(publicKey) // also the namespace of a party the key owns
 ```
 
+`cantonSigningSpecs` gives Canton's names for each algorithm, as its crypto protos and LAPI use them:
+
+```typescript
+import {
+    cantonSigningSpecs,
+    signingAlgorithmOf,
+} from '@canton-network/core-signing-scheme'
+
+const { keySpec, signingAlgorithmSpec, signatureFormat } =
+    cantonSigningSpecs[signingAlgorithmOf(publicKey)]
+```
+
 Each algorithm uses the platform's WebCrypto API if it supports the algorithm, and a pure-JS implementation (tweetnacl, `@noble/post-quantum`) otherwise.
 
 The synchronous functions `createKeyPair`, `getPublicKeyFromPrivate`, `signTransactionHash`, `signMessage` and `verifySignedTxHash` cover Ed25519 only.
