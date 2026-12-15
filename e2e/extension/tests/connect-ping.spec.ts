@@ -4,17 +4,26 @@
 import { test } from './fixtures.ts'
 import { ExtensionPage, PingPage } from './pages/index.ts'
 
-test('creates and approves a Ping contract with the Canton Wallet extension', async ({
+test('creates and approves a Ping contract with the Wallet Extension', async ({
     dappPage,
     extensionId,
     extensionPage,
+    serviceWorker,
 }) => {
-    const extension = new ExtensionPage(extensionPage, extensionId)
+    const extension = new ExtensionPage(
+        extensionPage,
+        extensionId,
+        serviceWorker
+    )
     const ping = new PingPage(dappPage)
     const partyHint = `extension-e2e-${Date.now()}`
 
-    await test.step('log in to the extension with local OAuth', async () => {
-        await extension.loginWithLocalOAuth()
+    await test.step('set up the vault', async () => {
+        await extension.setUpVault()
+    })
+
+    await test.step('sign in to the extension with local OAuth', async () => {
+        await extension.connectToLocalOAuth()
     })
 
     const partyId =
@@ -23,23 +32,22 @@ test('creates and approves a Ping contract with the Canton Wallet extension', as
 
     await test.step('connect Ping to the installed extension', async () => {
         await ping.expectDisconnected()
-        await ping.connectToExtension()
+        await ping.connectToExtension(extensionId, () =>
+            extension.approveSite()
+        )
     })
 
     await test.step('Ping lists the extension primary party', async () => {
         await ping.expectAccount(partyId)
     })
 
-    await test.step('prepare a Ping contract for approval', async () => {
-        await ping.preparePingContract()
-    })
-
     const commandId =
-        await test.step('open the queued approval through the extension popup', () =>
-            extension.openNextApproval())
+        await test.step('submit a Ping contract for approval', () =>
+            ping.submitPingContract())
 
-    await test.step('approve and execute the Ping contract', async () => {
+    await test.step('approve the Ping contract in the extension prompt', async () => {
         await extension.approvePendingPing(partyId, commandId)
+        await ping.expectPingSubmitted()
     })
 
     await test.step('Ping reports no submission failure', async () => {

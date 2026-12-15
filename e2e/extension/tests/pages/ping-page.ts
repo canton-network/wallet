@@ -2,11 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { openWalletPicker } from '@canton-network/core-wallet-test-utils'
-import type { Locator, Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 
 import { expect } from '../fixtures.ts'
-
-const CANTON_WALLET_GATEWAY_ID = 'browser:ext:canton-wallet'
 
 export class PingPage {
     constructor(private readonly page: Page) {}
@@ -19,19 +17,29 @@ export class PingPage {
         await expect(this.page.getByTestId('connect-wallet')).toBeVisible()
     }
 
-    async connectToExtension(): Promise<void> {
+    /**
+     * Picks the extension in the wallet picker. The dApp's `connect` waits
+     * for the user to approve the site, so `approve` runs in the meantime.
+     */
+    async connectToExtension(
+        extensionId: string,
+        approve: () => Promise<void>
+    ): Promise<void> {
         const picker = await openWalletPicker(
             this.page,
             this.page.getByTestId('connect-wallet')
         )
         const wallet = picker.getByRole('button', {
-            name: 'Connect to Canton Wallet',
+            name: 'Connect to Wallet Extension',
         })
         await expect(wallet).toBeVisible()
-        await expect(picker.getByLabel('Install Canton Wallet')).toHaveCount(0)
+        await expect(picker.getByLabel('Install Wallet Extension')).toHaveCount(
+            0
+        )
 
         const pickerClosed = picker.waitForEvent('close')
         await wallet.click()
+        await approve()
         await pickerClosed
 
         await expect(async () => {
@@ -48,7 +56,7 @@ export class PingPage {
             ).toBe(true)
             expect(
                 await this.page.getByTestId('connected-gateway').textContent()
-            ).toBe(CANTON_WALLET_GATEWAY_ID)
+            ).toBe(`browser:ext:${extensionId}`)
             expect(await this.page.locator('p.error').count()).toBe(0)
         }).toPass({ timeout: 10_000 })
     }
@@ -62,7 +70,12 @@ export class PingPage {
         await expect(account).toContainText('(primary)')
     }
 
-    async preparePingContract(): Promise<Locator> {
+    /**
+     * Submits a Ping contract. The dApp's request waits for the user to
+     * approve the transaction, so the button stays disabled until then.
+     * Resolves to the command ID of the pending transaction.
+     */
+    async submitPingContract(): Promise<string> {
         await this.page
             .getByRole('button', { name: 'Ledger Submission' })
             .click()
@@ -72,9 +85,33 @@ export class PingPage {
         })
         await expect(createButton).toBeEnabled()
         await createButton.click()
-        await expect(createButton).toBeEnabled({ timeout: 30_000 })
-        await expect(this.page.locator('p.error')).toHaveCount(0)
-        return createButton
+
+        const events = this.txChangedEvents()
+        await expect(events.first()).toBeVisible({ timeout: 30_000 })
+        const { commandId } = JSON.parse(
+            (await events.last().textContent()) ?? '{}'
+        ) as { commandId?: string }
+        if (!commandId) {
+            throw new Error('No txChanged event carried a command ID')
+        }
+        return commandId
+    }
+
+    async expectPingSubmitted(): Promise<void> {
+        await this.page
+            .getByRole('button', { name: 'Ledger Submission' })
+            .click()
+        await expect(
+            this.page.getByRole('button', {
+                name: 'create Ping contract',
+                exact: true,
+            })
+        ).toBeEnabled({ timeout: 60_000 })
+    }
+
+    // Each received event is rendered as pretty-printed JSON, newest first.
+    private txChangedEvents() {
+        return this.page.locator('.terminal-display pre > p')
     }
 
     /**
@@ -88,17 +125,16 @@ export class PingPage {
         await this.page
             .getByRole('button', { name: 'Ledger Submission' })
             .click()
-        // Each received event is rendered as pretty-printed JSON, newest first.
-        const events = this.page
-            .locator('.terminal-display pre > p')
-            .filter({ hasText: `"commandId": "${commandId}"` })
+        const events = this.txChangedEvents().filter({
+            hasText: `"commandId": "${commandId}"`,
+        })
 
         await expect(async () => {
             const observed = (await events.allTextContents())
                 .map((text) => (JSON.parse(text) as { status: string }).status)
                 .toReversed()
             expect(observed).toEqual(statuses)
-        }).toPass({ timeout: 15_000 })
+        }).toPass({ timeout: 60_000 })
     }
 
     async expectNoSubmissionError(): Promise<void> {

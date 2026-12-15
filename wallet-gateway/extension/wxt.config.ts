@@ -39,6 +39,8 @@ export default defineConfig({
         optional_host_permissions: [
             'https://*/*',
             'http://localhost/*',
+            // Subdomains too, such as LocalNet's `scan.localhost` registry.
+            'http://*.localhost/*',
             'http://127.0.0.1/*',
         ],
         // Dev builds pre-grant the seeded local participant and mock OAuth
