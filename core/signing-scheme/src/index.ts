@@ -19,3 +19,9 @@ export {
     type SigningAlgorithm,
     type SigningScheme,
 } from './signing-scheme.ts'
+export {
+    cantonSigningSpecs,
+    type SignatureFormat,
+    type SigningAlgorithmSpec,
+    type SigningKeySpec,
+} from './canton-signing-specs.ts'
