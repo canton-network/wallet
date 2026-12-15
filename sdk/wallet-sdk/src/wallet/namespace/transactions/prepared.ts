@@ -2,14 +2,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import type { Ops } from '@canton-network/core-provider-ledger'
-import {
-    type PrivateKey,
-    signTransactionHash,
-} from '@canton-network/core-signing-scheme'
+import type { PrivateKey, PublicKey } from '@canton-network/core-signing-scheme'
 import { decodePreparedTransaction } from '@canton-network/core-tx-visualizer'
 
 import type { SDKContext } from '../../init/types/context.ts'
 import type { LedgerNamespace } from '../ledger/index.ts'
+import { signHash } from '../utils/signing.ts'
 import { SignedTransaction } from './signed.ts'
 
 export class PreparedTransaction {
@@ -21,15 +19,32 @@ export class PreparedTransaction {
         private readonly _execute: LedgerNamespace['execute']
     ) {}
 
-    sign(privateKey: PrivateKey): SignedTransaction {
-        const signedPromise = this.preparedPromise.then((response) => ({
+    /**
+     *
+     * @param privateKey The private key of the submitting party
+     * @param options The party's public key. It selects the signing algorithm since the private key alone doesn't tell.
+     * If no publicKey is given, then the transaction will be signed with Ed25519.
+     * @returns
+     */
+    sign(
+        privateKey: PrivateKey,
+        options?: { publicKey?: PublicKey }
+    ): SignedTransaction {
+        const publicKey = options?.publicKey
+        const signedPromise = this.preparedPromise.then(async (response) => ({
             response,
-            signature: signTransactionHash(
+            signature: await signHash(
                 response.preparedTransactionHash,
-                privateKey
+                privateKey,
+                publicKey
             ),
         }))
-        return new SignedTransaction(this.ctx, signedPromise, this._execute) // pass execute function for online signing workflows
+        return new SignedTransaction(
+            this.ctx,
+            signedPromise,
+            this._execute,
+            publicKey
+        ) // pass execute function for online signing workflows
     }
 
     async toJSON() {

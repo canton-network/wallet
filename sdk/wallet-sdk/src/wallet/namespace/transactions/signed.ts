@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import type { Ops } from '@canton-network/core-provider-ledger'
+import type { PublicKey } from '@canton-network/core-signing-scheme'
 
 import type { SDKContext } from '../../init/types/context.ts'
 import type { LedgerNamespace } from '../ledger/index.ts'
@@ -14,7 +15,8 @@ export class SignedTransaction {
             response: Ops.PostV2InteractiveSubmissionPrepare['ledgerApi']['result']
             signature: string
         }>,
-        private readonly _execute?: LedgerNamespace['execute'] //optional in case of offline signing
+        private readonly _execute?: LedgerNamespace['execute'], //optional in case of offline signing
+        public readonly publicKey?: PublicKey //signer's public key, which tells execute() the signing algorithm
     ) {}
 
     async response() {

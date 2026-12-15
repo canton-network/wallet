@@ -9,6 +9,7 @@ import { SynchronizerResolver } from '../../init/synchronizer.ts'
 import type { SDKContext } from '../../init/types/context.ts'
 import { PreparedTransaction } from '../transactions/prepared.ts'
 import { SignedTransaction } from '../transactions/signed.ts'
+import { ledgerSigningSpecsOf } from '../utils/signing.ts'
 import { DarNamespace } from './dar/index.ts'
 import { InternalLedgerNamespace } from './internal/index.ts'
 import type {
@@ -111,6 +112,9 @@ export class LedgerNamespace {
         Ops.PostV2InteractiveSubmissionExecuteAndWait['ledgerApi']['result']
     > {
         const { submissionId, partyId } = options
+        const { signatureFormat, signingAlgorithmSpec } = ledgerSigningSpecsOf(
+            signed.publicKey
+        )
         const signedResponse = await signed.response()
         if (signedResponse.preparedTransaction === undefined) {
             this.sdkContext.error.throw({
@@ -141,9 +145,8 @@ export class LedgerNamespace {
                             {
                                 signature: await signed.signature(),
                                 signedBy: fingerprint,
-                                format: 'SIGNATURE_FORMAT_CONCAT',
-                                signingAlgorithmSpec:
-                                    'SIGNING_ALGORITHM_SPEC_ED25519',
+                                format: signatureFormat,
+                                signingAlgorithmSpec: signingAlgorithmSpec,
                             },
                         ],
                     },
@@ -176,7 +179,8 @@ export class LedgerNamespace {
      */
     public fromSignature(
         response: Ops.PostV2InteractiveSubmissionPrepare['ledgerApi']['result'],
-        signature: string
+        signature: string,
+        publicKey?: string
     ): SignedTransaction {
         const signPromise = Promise.resolve({
             response,
@@ -185,7 +189,8 @@ export class LedgerNamespace {
         return new SignedTransaction(
             this.sdkContext,
             signPromise,
-            (signed, opts) => this.execute(signed, opts)
+            (signed, opts) => this.execute(signed, opts),
+            publicKey
         )
     }
 

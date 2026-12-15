@@ -2,6 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import type { LedgerCommonSchemas } from '@canton-network/core-ledger-client-types'
+import {
+    createKeyPair,
+    signingScheme,
+    type PublicKey,
+} from '@canton-network/core-signing-scheme'
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 
 import * as mock from '../../__tests__/mocks.ts'
@@ -25,13 +30,15 @@ class MockACSReader {
 }
 
 class MockSignedTransaction extends SignedTransaction {
-    constructor(ctx: SDKContext) {
+    constructor(ctx: SDKContext, publicKey?: PublicKey) {
         super(
             ctx,
             Promise.resolve({
                 response: defaultSignedTransactionResponse,
                 signature: defaultSignature,
-            })
+            }),
+            undefined,
+            publicKey
         )
     }
     response = vi.fn().mockResolvedValue(defaultSignedTransactionResponse)
@@ -117,6 +124,19 @@ describe('Ledger Namespace', () => {
         )
 
         expect(result).toBeInstanceOf(SignedTransaction)
+        expect(result.publicKey).toBe(undefined)
+    })
+
+    it('should keep the public key of an external offline signature', async () => {
+        const { publicKey } = await signingScheme('ml-dsa-65').createKeyPair()
+
+        const result = ledger.fromSignature(
+            defaultSignedTransactionResponse,
+            defaultSignature,
+            publicKey
+        )
+
+        expect(result.publicKey).toBe(publicKey)
     })
 
     it('should execute interactive submission flow', async () => {
@@ -168,4 +188,41 @@ describe('Ledger Namespace', () => {
 
         expect(result).toEqual(expectedResult)
     })
+
+    it.each([
+        {
+            algorithm: 'ed25519',
+            publicKey: async () => createKeyPair().publicKey,
+            signingAlgorithmSpec: 'SIGNING_ALGORITHM_SPEC_ED25519',
+        },
+        {
+            algorithm: 'ml-dsa-65',
+            publicKey: async () =>
+                (await signingScheme('ml-dsa-65').createKeyPair()).publicKey,
+            signingAlgorithmSpec: 'SIGNING_ALGORITHM_SPEC_ML_DSA_65',
+        },
+    ])(
+        'should execute with signing algo of $algorithm public key',
+        async ({ publicKey, signingAlgorithmSpec }) => {
+            ledgerProvider.request.mockResolvedValueOnce({
+                updateId: 'updateId',
+                completionOffset: 90,
+            })
+
+            await ledger.execute(
+                new MockSignedTransaction(ctx, await publicKey()),
+                { partyId: 'party::123' }
+            )
+
+            expect(
+                ledgerProvider.request.mock.lastCall?.[0].params.body
+                    .partySignatures.signatures[0].signatures[0]
+            ).toEqual({
+                signature: defaultSignature,
+                signedBy: '123',
+                format: 'SIGNATURE_FORMAT_CONCAT',
+                signingAlgorithmSpec,
+            })
+        }
+    )
 })
