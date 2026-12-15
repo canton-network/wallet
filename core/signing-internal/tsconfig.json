@@ -12,6 +12,9 @@
             "path": "../signing-lib"
         },
         {
+            "path": "../signing-scheme"
+        },
+        {
             "path": "../signing-store-sql"
         }
     ]

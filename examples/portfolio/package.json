@@ -32,6 +32,7 @@
         "@canton-network/core-wallet-auth": "workspace:",
         "@canton-network/core-wallet-ui-components": "workspace:",
         "@canton-network/dapp-sdk": "workspace:^",
+        "@canton-network/dapp-sdk-react": "workspace:^",
         "@canton-network/wallet-sdk": "workspace:^",
         "@emotion/react": "catalog:",
         "@emotion/styled": "catalog:",

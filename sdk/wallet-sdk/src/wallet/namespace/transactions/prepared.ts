@@ -5,7 +5,7 @@ import type { Ops } from '@canton-network/core-provider-ledger'
 import {
     type PrivateKey,
     signTransactionHash,
-} from '@canton-network/core-signing-lib'
+} from '@canton-network/core-signing-scheme'
 import { decodePreparedTransaction } from '@canton-network/core-tx-visualizer'
 
 import type { SDKContext } from '../../init/types/context.ts'

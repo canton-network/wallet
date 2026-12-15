@@ -115,8 +115,8 @@ export class LoginUI extends BaseElement {
                     const authUrl = await buildAuthorization({
                         configUrl: selectedIdp.configUrl || '',
                         clientId: selectedNetwork.clientId || '',
-                        audience: selectedNetwork.audience || '',
-                        scope: selectedNetwork.scope || '',
+                        audience: selectedNetwork.audience,
+                        scope: selectedNetwork.scope,
                         redirectUri,
                     })
 

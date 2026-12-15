@@ -5,7 +5,7 @@ import {
     type PrivateKey,
     type PublicKey,
     signTransactionHash,
-} from '@canton-network/core-signing-lib'
+} from '@canton-network/core-signing-scheme'
 
 import type { SDKContext } from '../../../sdk.ts'
 import { SignedPartyCreationService } from './signed.ts'

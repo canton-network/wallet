@@ -22,6 +22,9 @@
             "path": "../../sdk/dapp-sdk"
         },
         {
+            "path": "../../sdk/dapp-sdk-react"
+        },
+        {
             "path": "../../core/wallet-ui-components"
         },
         {
