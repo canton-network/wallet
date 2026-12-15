@@ -17,10 +17,8 @@ import {
     type Methods as SigningController,
     type SignTransactionParams,
 } from '@canton-network/core-signing-lib'
-import {
-    computePreparedTransactionHash,
-    decodeBase64,
-} from '@canton-network/core-tx-hashing'
+import { computePreparedTransactionHash } from '@canton-network/core-tx-hashing'
+import { bytesToBase64 } from '@canton-network/core-types'
 import {
     type AuthContext,
     AuthTokenProvider,
@@ -56,22 +54,10 @@ import {
 
 export type SignAndExecuteResult = SignResult | ExecuteResult
 
-// Canonical base64 only, so a hash has one accepted encoding.
-function base64Bytes(base64: string): Uint8Array {
-    return decodeBase64(base64)
-}
-
-function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
-    return a.length === b.length && a.every((byte, i) => byte === b[i])
-}
-
-// False for anything that is not canonical base64 of the same bytes.
+// Compared as text: base64 of the computed hash is canonical, so any other encoding of the same
+// bytes does not match, and a hash has one accepted encoding.
 function matchesHash(computed: Uint8Array, base64: string): boolean {
-    try {
-        return bytesEqual(computed, base64Bytes(base64))
-    } catch {
-        return false
-    }
+    return bytesToBase64(computed) === base64
 }
 
 const SUBMIT_OUTCOME_UNKNOWN_ERROR_CODES = [
@@ -511,7 +497,7 @@ export class TransactionService {
             tx.preparedTransaction,
             this.hashingSchemeVersion
         )
-        if (!bytesEqual(computed, base64Bytes(tx.preparedTransactionHash))) {
+        if (!matchesHash(computed, tx.preparedTransactionHash)) {
             throw new Error(
                 `Prepared transaction hash of transaction '${tx.id}' does not match its content; refusing to sign`
             )

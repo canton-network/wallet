@@ -18,6 +18,9 @@
             "path": "../tx-hashing"
         },
         {
+            "path": "../types"
+        },
+        {
             "path": "../signing-lib"
         },
         {

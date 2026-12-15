@@ -2081,6 +2081,9 @@ importers:
       '@canton-network/core-tx-hashing':
         specifier: 'workspace:'
         version: link:../tx-hashing
+      '@canton-network/core-types':
+        specifier: 'workspace:'
+        version: link:../types
       '@canton-network/core-wallet-auth':
         specifier: 'workspace:'
         version: link:../wallet-auth
