@@ -311,6 +311,7 @@ export async function initialize(opts: CliOptions, logger: Logger) {
         [config.server.dappPath]: ['*'],
         [config.server.userPath]: [
             'addSession',
+            'getLedgerScopesSupport',
             'listNetworks',
             'listIdps',
             'getUser',

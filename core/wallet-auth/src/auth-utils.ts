@@ -57,6 +57,28 @@ export function jwtUserEmail(token: string): string | undefined {
 }
 
 /**
+ * Extract the scopes of a JWT claim `scope` or if missing then from `scp`.
+ * Canton ignores `scp` when `scope` is present.
+ *
+ * @param token a base64url encoded JWT token
+ * @returns the scopes without duplicates, empty when the token has none
+ */
+export function jwtScopes(token: string): string[] {
+    const { scope, scp } = decodeJwt(token)
+    const claim = scope ?? scp
+    // scp is not a standardized OAuth JWT claim.
+    // It could be either array of strings or a space-separate string and work with canton.
+    // If it will be an array with item other than string then canton will reject it anyway.
+    const values =
+        typeof claim === 'string'
+            ? claim.split(/\s+/)
+            : Array.isArray(claim)
+              ? claim.filter((value) => typeof value === 'string')
+              : []
+    return [...new Set(values.filter(Boolean))]
+}
+
+/**
  * Extract the expiry from the `exp` claim of a JWT. Throws if `exp` is missing.
  *
  * @param token a base64url encoded JWT token

@@ -22,6 +22,7 @@ export const unsupported = (): Pick<
     | 'generateApiKey'
     | 'listApiKeys'
     | 'removeApiKey'
+    | 'getLedgerScopesSupport'
     | 'listSigningProviderKeys'
     | 'changeSigningProvider'
 > => ({
@@ -62,6 +63,9 @@ export const unsupported = (): Pick<
         throw rpcErrors.methodNotSupported()
     },
     removeApiKey: async () => {
+        throw rpcErrors.methodNotSupported()
+    },
+    getLedgerScopesSupport: async () => {
         throw rpcErrors.methodNotSupported()
     },
     listSigningProviderKeys: async () => {

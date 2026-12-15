@@ -2328,6 +2328,49 @@ describe('userController', () => {
             ).rejects.toThrow('Failed to add session')
         })
 
+        it("getLedgerScopesSupport reports the network ledger's scopes support", async () => {
+            ledgerMocks.get.mockResolvedValueOnce({ version: '3.8.0' })
+            const authWithValidClaims = createAuthWithAddSessionClaims()
+            const store = await createStore(logger, authWithValidClaims, {
+                withWallet: false,
+            })
+            const controller = createController(
+                store,
+                notificationService,
+                logger,
+                authWithValidClaims
+            )
+
+            await expect(
+                controller.getLedgerScopesSupport({ networkId: 'network1' })
+            ).resolves.toEqual({
+                scopesSupport: 'supported',
+                ledgerApiVersion: '3.8.0',
+            })
+            expect(ledgerMocks.get).toHaveBeenCalledWith('/v2/version')
+        })
+
+        it("getLedgerScopesSupport doesn't send a token of another network to the ledger", async () => {
+            const authWithInvalidIssuer = createAuthWithAddSessionClaims({
+                iss: 'http://wrong-issuer',
+            })
+            const store = await createStore(logger, authWithInvalidIssuer, {
+                withWallet: false,
+            })
+            const controller = createController(
+                store,
+                notificationService,
+                logger,
+                authWithInvalidIssuer
+            )
+            ledgerMocks.get.mockClear()
+
+            await expect(
+                controller.getLedgerScopesSupport({ networkId: 'network1' })
+            ).rejects.toThrow()
+            expect(ledgerMocks.get).not.toHaveBeenCalled()
+        })
+
         it('addSession rejects token with audience mismatch', async () => {
             const authWithInvalidAudience = createAuthWithAddSessionClaims({
                 aud: 'wrong-audience',

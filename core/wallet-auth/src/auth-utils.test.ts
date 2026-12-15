@@ -10,6 +10,7 @@ import {
     jwtUserEmail,
     jwtUserId,
     jwtExpiresAt,
+    jwtScopes,
     assertConnected,
     fetchOidcUserInfo,
     fetchOidcDiscovery,
@@ -92,6 +93,31 @@ describe('Auth Utils', () => {
             .sign(new TextEncoder().encode('secret'))
 
         expect(jwtUserEmail(token)).toBe(expected)
+    })
+
+    it.each([
+        [
+            { scope: 'openid  ledger:read ledger:read' },
+            ['openid', 'ledger:read'],
+        ],
+        [{ scp: 'ledger:read users:self' }, ['ledger:read', 'users:self']],
+        [
+            { scp: ['ledger:read', 42, 'users:self'] },
+            ['ledger:read', 'users:self'],
+        ],
+        [{ scope: 'ledger:read', scp: 'users:self' }, ['ledger:read']],
+        [
+            { scope: 'openid daml_ledger_api', scp: 'ledger:read' },
+            ['openid', 'daml_ledger_api'],
+        ],
+        [{ scope: '', scp: 'ledger:read' }, []],
+        [{}, []],
+    ])('extracts scopes from claims %j as %j', async (claims, expected) => {
+        const token = await new SignJWT(claims)
+            .setProtectedHeader({ alg: 'HS256' })
+            .sign(new TextEncoder().encode('secret'))
+
+        expect(jwtScopes(token)).toEqual(expected)
     })
 
     it('extracts the exp claim as a date', async () => {

@@ -1242,6 +1242,52 @@
             }
         },
         {
+            "name": "getLedgerScopesSupport",
+            "description": "Checks whether the ledger of a network enforces the scopes of access tokens, using the Ledger API version reported by the validator. Called with the access token of a login before the session is added.",
+            "params": [
+                {
+                    "name": "params",
+                    "required": true,
+                    "schema": {
+                        "title": "GetLedgerScopesSupportParams",
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                            "networkId": {
+                                "title": "networkId",
+                                "type": "string",
+                                "minLength": 1,
+                                "description": "Network Id"
+                            }
+                        },
+                        "required": ["networkId"]
+                    }
+                }
+            ],
+            "result": {
+                "name": "result",
+                "schema": {
+                    "title": "GetLedgerScopesSupportResult",
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "scopesSupport": {
+                            "title": "scopesSupport",
+                            "type": "string",
+                            "enum": ["supported", "unsupported", "unknown"],
+                            "description": "supported from Canton 3.8, unsupported before it, unknown when the version couldn't be checked."
+                        },
+                        "ledgerApiVersion": {
+                            "title": "ledgerApiVersion",
+                            "type": "string",
+                            "description": "Ledger API version reported by the validator, when it could be checked."
+                        }
+                    },
+                    "required": ["scopesSupport"]
+                }
+            }
+        },
+        {
             "name": "removeSession",
             "params": [],
             "result": {

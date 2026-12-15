@@ -34,6 +34,7 @@ import type { ListMessagesToSign } from './typings.ts'
 import type { DeleteMessageToSign } from './typings.ts'
 import type { Execute } from './typings.ts'
 import type { AddSession } from './typings.ts'
+import type { GetLedgerScopesSupport } from './typings.ts'
 import type { RemoveSession } from './typings.ts'
 import type { ListSessions } from './typings.ts'
 import type { GetTransaction } from './typings.ts'
@@ -82,6 +83,7 @@ export type Methods = {
     deleteMessageToSign: DeleteMessageToSign
     execute: Execute
     addSession: AddSession
+    getLedgerScopesSupport: GetLedgerScopesSupport
     removeSession: RemoveSession
     listSessions: ListSessions
     getTransaction: GetTransaction
@@ -134,6 +136,7 @@ function buildController(methods: Methods) {
         deleteMessageToSign: methods.deleteMessageToSign,
         execute: methods.execute,
         addSession: methods.addSession,
+        getLedgerScopesSupport: methods.getLedgerScopesSupport,
         removeSession: methods.removeSession,
         listSessions: methods.listSessions,
         getTransaction: methods.getTransaction,
