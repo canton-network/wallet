@@ -10,7 +10,7 @@ import {
     LedgerPostRoutes,
 } from '@canton-network/core-ledger-client-types'
 import {
-    type SigningAlgorithm,
+    cantonSigningSpecs,
     signingAlgorithmOf,
     toSpkiPublicKey,
 } from '@canton-network/core-signing-scheme'
@@ -27,11 +27,6 @@ import {
 } from './ledger-api-utils.ts'
 
 export const supportedVersions = supportedLedgerApiVersions
-
-const SIGNING_KEY_SPECS: Record<SigningAlgorithm, string> = {
-    ed25519: 'SIGNING_KEY_SPEC_EC_CURVE25519',
-    'ml-dsa-65': 'SIGNING_KEY_SPEC_ML_DSA_65',
-}
 
 export type SupportedVersions = LedgerApiVersion
 
@@ -532,7 +527,8 @@ export class LedgerClient {
             publicKey: {
                 format: 'CRYPTO_KEY_FORMAT_DER_X509_SUBJECT_PUBLIC_KEY_INFO',
                 keyData: toSpkiPublicKey(publicKey),
-                keySpec: SIGNING_KEY_SPECS[signingAlgorithmOf(publicKey)],
+                keySpec:
+                    cantonSigningSpecs[signingAlgorithmOf(publicKey)].keySpec,
             },
             localParticipantObservationOnly,
             confirmationThreshold,
