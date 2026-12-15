@@ -39,9 +39,36 @@ Using the wallet SDK you can quickly allocate a party using the following code s
 
 ## Create a key pair
 
-The process for creating a key using standard encryption practices is similar that in other blockchains. The full details of supported cryptographic algorithms can be found [Here](https://docs.canton.network/overview/learn/cryptographic-keys). By default an **Ed25519** encryption is used. There exists many libraries that can be used to generate such a key pair, you can do it simply with the WalletSDK using:
+Creating a signing key pair works much as it does in other blockchains. The full details of the cryptographic algorithms Canton supports can be found [here](https://docs.canton.network/overview/learn/cryptographic-keys). The Wallet SDK can generate key pairs for two signing algorithms:
+
+- **Ed25519**, the most widely supported, and the one used by the examples in this guide.
+- **ML-DSA-65**, a post-quantum signature scheme (FIPS 204). See [Using an ML-DSA-65 key](#using-an-ml-dsa-65-key).
+
+Many libraries can generate such a key pair. With the Wallet SDK:
 
 {/* include ../../examples/snippets/create-key-pair.ts */}
+```typescript
+// content of the included file, see docs/README.md
+```
+
+### Using an ML-DSA-65 key
+
+To create a party with a post-quantum key, generate an ML-DSA-65 key pair instead:
+
+{/* include ../../examples/snippets/create-ml-dsa-65-key-pair.ts */}
+```typescript
+// content of the included file, see docs/README.md
+```
+
+The rest of party creation is the same as for Ed25519: the SDK reads the algorithm from the public key, and sends the matching key spec and signature specs to the ledger. Keep in mind:
+
+- **Canton version.** The participant must accept ML-DSA-65 signatures from external parties. Canton 3.7.x and 3.8.1 do; 3.8.0 does not.
+- **Key formats.** The public key is a DER X.509 SubjectPublicKeyInfo key (about 2.6 KB in base64), and the private key is a 32-byte seed, the same size as an Ed25519 private key. Because the seed alone does not tell the algorithms apart, pass the public key whenever the SDK signs a transaction for the party (see [Signing with an ML-DSA-65 key](../preparing-and-signing-transactions/index.mdx#signing-with-an-ml-dsa-65-key)).
+- **Mnemonic phrases.** The BIP-0039 example below derives Ed25519 keys only.
+
+The script below allocates an ML-DSA-65 party and submits transactions with both online and offline signing:
+
+{/* include ../../examples/scripts/20-party-allocation-ml-dsa-65.ts */}
 ```typescript
 // content of the included file, see docs/README.md
 ```

@@ -22,9 +22,16 @@ export class PreparedTransaction {
     /**
      *
      * @param privateKey The private key of the submitting party
-     * @param options The party's public key. It selects the signing algorithm since the private key alone doesn't tell.
-     * If no publicKey is given, then the transaction will be signed with Ed25519.
-     * @returns
+     * @param options The party's public key. It selects the signing algorithm since the private key alone
+     * does not indicate which algorithm. Required for ML-DSA-65 parties. Without it, the transaction is
+     * signed with Ed25519
+     * @returns A SignedTransaction. Call `execute()` on it to submit.
+     *
+     * @example
+     * await sdk.ledger
+     *      .prepare({ partyId, commands })
+     *      .sign(keys.privateKey, { publicKey: keys.publicKey })
+     *      .execute({partyId})
      */
     sign(
         privateKey: PrivateKey,

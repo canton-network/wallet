@@ -573,6 +573,14 @@ Below shows an example in the Wallet SDK and using cURL commands:
 
 </Tabs>
 
+### Signing with an ML-DSA-65 key
+
+For a party whose key is ML-DSA-65, give the SDK the party's public key along with the private key.
+
+- **Online signing:** `prepared.sign(privateKey, { publicKey })`
+- **Offline signing:** sign the hash with `signingScheme('ml-dsa-65').signTransactionHash(hash, privateKey)`, then pass the public key as the third argument of `sdk.ledger.fromSignature(response, signature, publicKey)`.
+
+Both are shown in [ML-DSA-65 example script](../party-management/index.mdx#using-an-ml-dsa-65-key). Ed25519 parties need no changes, both arguments are optional and default to Ed25519.
 
 
 ### Sign a transaction in an offline environment

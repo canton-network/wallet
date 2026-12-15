@@ -175,6 +175,8 @@ export class LedgerNamespace {
      * For offline signing workflows, construct a SignedTransaction from an externally produced signature.
      * @param response The prepare response from a previous prepare call
      * @param signature The externally produced signature
+     * @param publicKey Signer's public key which tells execute() the signing algorithm.
+     * Required for ML-DSA-65 signatures. Ed25519 when no public key is passed.
      * @returns A SignedTransaction that can be passed to execute()
      */
     public fromSignature(
