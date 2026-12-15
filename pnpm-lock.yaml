@@ -635,6 +635,8 @@ catalogs:
       version: 4.6.7
 
 overrides:
+  canton-dapp-react>@canton-network/dapp-sdk: workspace:^
+  canton-dapp-react>@canton-network/dapp-sdk-react: workspace:^
   '@typescript-eslint/type-utils': 8.72.1
   '@typescript-eslint/utils': 8.72.1
   '@joshwooding/vite-plugin-react-docgen-typescript>glob': ^14.0.0
@@ -2777,8 +2779,11 @@ importers:
   examples/templates/src/templates/dapp/react:
     dependencies:
       '@canton-network/dapp-sdk':
-        specifier: ^1.10.0
-        version: 1.11.0(0b73469f9d50c471fa51c2e59168f570)
+        specifier: workspace:^
+        version: link:../../../../../../sdk/dapp-sdk
+      '@canton-network/dapp-sdk-react':
+        specifier: workspace:^
+        version: link:../../../../../../sdk/dapp-sdk-react
       '@walletconnect/sign-client':
         specifier: ^2.26.0
         version: 2.26.1(typescript@7.0.2)(zod@4.6.7)
@@ -13732,37 +13737,6 @@ snapshots:
       '@canton-network/core-rpc-transport': 1.21.0(supports-color@10.2.2)
       '@canton-network/core-types': 2.7.0
     transitivePeerDependencies:
-      - supports-color
-
-  '@canton-network/dapp-sdk@1.11.0(0b73469f9d50c471fa51c2e59168f570)':
-    dependencies:
-      '@canton-network/core-ledger-client-types': 2.7.0
-      '@canton-network/core-provider-dapp': 1.21.0(supports-color@10.2.2)
-      '@canton-network/core-rpc-errors': 1.20.0(supports-color@10.2.2)
-      '@canton-network/core-rpc-transport': 1.21.0(supports-color@10.2.2)
-      '@canton-network/core-splice-provider': 1.21.0
-      '@canton-network/core-types': 2.7.0
-      '@canton-network/core-wallet-dapp-remote-rpc-client': 1.21.0(supports-color@10.2.2)
-      '@canton-network/core-wallet-dapp-rpc-client': 1.21.0(supports-color@10.2.2)
-      '@canton-network/core-wallet-discovery': 1.21.0(supports-color@10.2.2)
-      '@canton-network/core-wallet-ui-components': 1.23.0(dc1d9082d808befb418cd4410d680eed)
-      qrcode: 1.5.4
-    optionalDependencies:
-      '@walletconnect/sign-client': 2.26.1(typescript@7.0.2)(zod@4.6.7)
-      '@walletconnect/types': 2.26.1
-    transitivePeerDependencies:
-      - '@canton-network/core-token-standard'
-      - '@canton-network/core-token-standard-service'
-      - '@canton-network/core-token-standard-v2'
-      - '@canton-network/core-tx-parser'
-      - '@mui/icons-material'
-      - '@mui/material'
-      - '@popperjs/core'
-      - '@tanstack/react-query'
-      - '@types/react'
-      - decimal.js
-      - react
-      - react-dom
       - supports-color
 
   '@canton-network/dapp-sdk@1.11.0(d049545d2d0e79cae12157c0ef3b79c6)':

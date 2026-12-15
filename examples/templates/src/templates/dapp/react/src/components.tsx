@@ -30,7 +30,7 @@ type ConnectedProps = {
     busy: boolean
     openWallet: () => void
     disconnect: () => void
-    ping: () => void
+    ping: (() => void) | undefined
 }
 
 export function Connected({
@@ -58,7 +58,7 @@ export function Connected({
                     <button disabled={busy} onClick={disconnect}>
                         Disconnect
                     </button>
-                    <button disabled={busy} onClick={ping}>
+                    <button disabled={busy || !ping} onClick={ping}>
                         Ping
                     </button>
                 </div>

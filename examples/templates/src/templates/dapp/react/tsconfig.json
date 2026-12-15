@@ -17,9 +17,12 @@
         "noFallthroughCasesInSwitch": true
     },
     "include": ["src"],
-    "references": [
-        {
-            "path": "../../../../../../sdk/dapp-sdk"
+    "nx": {
+        "sync": {
+            "ignoredDependencies": [
+                "@canton-network/dapp-sdk",
+                "@canton-network/dapp-sdk-react"
+            ]
         }
-    ]
+    }
 }
