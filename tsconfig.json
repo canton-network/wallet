@@ -190,6 +190,9 @@
         },
         {
             "path": "./core/traffic-purchase"
+        },
+        {
+            "path": "./examples/templates"
         }
     ]
 }
