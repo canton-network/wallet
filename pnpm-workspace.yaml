@@ -42,7 +42,7 @@ catalog:
     '@emotion/styled': ^11.14.1
     '@fireblocks/ts-sdk': ^37.1.0
     '@fontsource/inter': ^5.3.2
-    '@inquirer/prompts': ^8.8.2
+    '@inquirer/prompts': ^9.0.0
     '@lit/react': ^1.0.8
     '@logtape/adaptor-pino': ^2.4.3
     '@logtape/logtape': ^2.4.3
