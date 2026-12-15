@@ -1,14 +1,27 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import type { Idp } from '@canton-network/core-wallet-user-rpc-client'
+import type {
+    Idp,
+    OauthPrompt,
+} from '@canton-network/core-wallet-user-rpc-client'
 import { css, html, nothing, type PropertyValues } from 'lit'
 import { customElement, property, query, state } from 'lit/decorators.js'
 
+import { docsUrl } from '../docs.ts'
 import { chevronDownIcon } from '../icons/index.ts'
 import { BaseElement } from '../internal/base-element.ts'
 import './delete-confirmation.ts'
+import './info-tip.ts'
 import { IDP_TYPE_LABELS } from './idp-type.ts'
+
+/** '' leaves the prompt out of the authorization request */
+type PromptChoice = OauthPrompt | ''
+
+const PROMPT_DOCS_URL = docsUrl(
+    'docs/wallet-gateway/operate/networks-and-identity.mdx',
+    'login-prompt'
+)
 
 /** Emitted when the user saves (add or update) an IDP */
 export class IdpFormSaveEvent extends Event {
@@ -63,12 +76,15 @@ class IdpFormComponent extends BaseElement {
     private _draftId = ''
     private _draftIssuer = ''
     private _draftConfigUrl = ''
+    private _draftPrompt: PromptChoice = ''
 
     @query('#idp-id') accessor idpIdInput: HTMLInputElement | null = null
     @query('#idp-issuer') accessor idpIssuerInput: HTMLInputElement | null =
         null
     @query('#idp-config-url')
     accessor idpConfigUrlInput: HTMLInputElement | null = null
+    @query('#idp-prompt')
+    accessor idpPromptInput: HTMLSelectElement | null = null
 
     static styles = [
         BaseElement.styles,
@@ -199,6 +215,8 @@ class IdpFormComponent extends BaseElement {
             this._draftIssuer = 'issuer' in this.idp ? this.idp.issuer : ''
             this._draftConfigUrl =
                 'configUrl' in this.idp ? this.idp.configUrl : ''
+            this._draftPrompt =
+                ('prompt' in this.idp ? this.idp.prompt : undefined) ?? ''
         }
     }
 
@@ -207,6 +225,9 @@ class IdpFormComponent extends BaseElement {
         this._draftIssuer = this.idpIssuerInput?.value ?? this._draftIssuer
         this._draftConfigUrl =
             this.idpConfigUrlInput?.value ?? this._draftConfigUrl
+        this._draftPrompt =
+            (this.idpPromptInput?.value as PromptChoice | undefined) ??
+            this._draftPrompt
         this.selectedType = (event.target as HTMLSelectElement).value as
             | 'oauth'
             | 'self_signed'
@@ -220,6 +241,9 @@ class IdpFormComponent extends BaseElement {
         const type = this.selectedType
         const issuer = this.idpIssuerInput?.value ?? this._draftIssuer
         const configUrl = this.idpConfigUrlInput?.value ?? this._draftConfigUrl
+        const prompt =
+            (this.idpPromptInput?.value as PromptChoice | undefined) ??
+            this._draftPrompt
 
         if (
             !id ||
@@ -235,7 +259,13 @@ class IdpFormComponent extends BaseElement {
         let result: Idp
         switch (type) {
             case 'oauth':
-                result = { id, type, issuer, configUrl: configUrl! }
+                result = {
+                    id,
+                    type,
+                    issuer,
+                    configUrl: configUrl!,
+                    ...(prompt && { prompt }),
+                }
                 break
             case 'self_signed':
                 result = { id, type, issuer }
@@ -291,6 +321,42 @@ class IdpFormComponent extends BaseElement {
                     }}
                     required
                 />
+            </div>
+        `
+    }
+
+    private _renderPromptInput() {
+        return html`
+            <div class="field-group d-flex flex-column">
+                <div class="d-flex align-items-baseline">
+                    <label for="idp-prompt" class="form-label field-label mb-0">
+                        Login prompt
+                    </label>
+                    <wg-info-tip
+                        label="About the login prompt"
+                        text="The OpenID Connect prompt sent when a user logs in. Not set leaves it to the identity provider."
+                        .docsUrl=${PROMPT_DOCS_URL}
+                    ></wg-info-tip>
+                </div>
+                <div class="select-wrap">
+                    <select
+                        ?disabled=${this.loading}
+                        class="form-select field-control"
+                        id="idp-prompt"
+                        .value=${this._draftPrompt}
+                        @change=${(event: Event) => {
+                            this._draftPrompt = (
+                                event.target as HTMLSelectElement
+                            ).value as PromptChoice
+                        }}
+                    >
+                        <option value="">Not set</option>
+                        <option value="login">login</option>
+                        <option value="consent">consent</option>
+                        <option value="select_account">select_account</option>
+                    </select>
+                    <span class="select-chevron">${chevronDownIcon}</span>
+                </div>
             </div>
         `
     }
@@ -352,7 +418,7 @@ class IdpFormComponent extends BaseElement {
         switch (this.selectedType) {
             case 'oauth':
                 return html`${commonFields} ${this._renderIssuerInput()}
-                ${this._renderConfigUrlInput()}`
+                ${this._renderConfigUrlInput()} ${this._renderPromptInput()}`
             case 'self_signed':
                 return html`${commonFields} ${this._renderIssuerInput()}`
             case 'self_issued':

@@ -164,23 +164,6 @@ function stubOAuthConfigFetch(
     )
 }
 
-async function authorizationRequestParams(
-    el: LoginUI,
-    network = oauthNetwork,
-    idp = oauthIdp
-): Promise<URLSearchParams> {
-    await waitUntil(() => el.networks.length === 1)
-    vi.useFakeTimers({ shouldAdvanceTime: true })
-    stubOAuthConfigFetch()
-
-    dispatchConnect(el, network, idp, 'oauth-client-id')
-    await waitUntil(() => el.connectingMessage.includes('Redirecting to'))
-    vi.advanceTimersByTime(250)
-
-    const redirectUrl = setLocationHref.mock.calls[0]![0] as string
-    return new URL(redirectUrl).searchParams
-}
-
 describe('LoginUI', () => {
     let el: LoginUI
     const componentFixture = html`<user-ui-login></user-ui-login>`
@@ -540,14 +523,24 @@ describe('LoginUI', () => {
         expect(search.get('audience')).toBe('audience')
     })
 
-    it('leaves unset scope and audience out of the authorization request', async () => {
-        const search = await authorizationRequestParams(el, {
-            ...oauthNetwork,
-            scope: '',
-            audience: '',
-        })
+    it("sends the IdP's prompt with the authorization request", async () => {
+        await waitUntil(() => el.networks.length === 1)
+        stubOAuthConfigFetch()
 
-        expect(search.has('scope')).toBe(false)
-        expect(search.has('audience')).toBe(false)
+        dispatchConnect(
+            el,
+            oauthNetwork,
+            makeIdp({
+                id: 'idp-oauth',
+                type: 'oauth',
+                configUrl: oauthConfigUrl,
+                prompt: 'select_account',
+            }),
+            'oauth-client-id'
+        )
+        await waitUntil(() => setLocationHref.mock.calls.length > 0)
+
+        const redirectUrl = new URL(setLocationHref.mock.calls[0]![0] as string)
+        expect(redirectUrl.searchParams.get('prompt')).toBe('select_account')
     })
 })

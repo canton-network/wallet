@@ -271,6 +271,27 @@ describe('ClientCredentialsService', () => {
         )
     })
 
+    it('fetchTokenEndpoint includes the IdP error in the thrown error', async () => {
+        fetchMock.mockResolvedValue(
+            Response.json(
+                {
+                    error: 'invalid_scope',
+                    error_description: 'the description',
+                },
+                { status: 400, statusText: 'Bad Request' }
+            )
+        )
+
+        const error = await service
+            .fetchTokenEndpoint('http://idp/token', credentials)
+            .catch((e: unknown) => e)
+
+        expect(error).toBeInstanceOf(Error)
+        expect((error as Error).message).toContain('400 Bad Request')
+        expect((error as Error).message).toContain('invalid_scope')
+        expect((error as Error).message).toContain('the description')
+    })
+
     it('fetchTokenEndpoint should fail with bad fetch response', async () => {
         const mockData = { access_token: 'jwt' }
         fetchMock.mockImplementation(() => {

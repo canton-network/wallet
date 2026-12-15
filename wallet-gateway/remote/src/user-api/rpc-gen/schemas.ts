@@ -570,6 +570,13 @@ export const paramSchemas: Record<string, z.ZodType> = {
                                 description:
                                     'The configuration URL for the identity provider.',
                             },
+                            prompt: {
+                                title: 'oauthPrompt',
+                                type: 'string',
+                                enum: ['login', 'consent', 'select_account'],
+                                description:
+                                    'OpenID Connect prompt sent with the authorization request. Omitted when unset, so the identity provider decides.',
+                            },
                         },
                         required: ['id', 'type', 'issuer', 'configUrl'],
                     },

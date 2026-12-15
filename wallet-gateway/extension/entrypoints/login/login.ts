@@ -118,6 +118,7 @@ export class LoginUI extends BaseElement {
                         audience: selectedNetwork.audience,
                         scope: selectedNetwork.scope,
                         redirectUri,
+                        prompt: selectedIdp.prompt,
                     })
 
                     logger.info('Launching web auth flow with URL: ' + authUrl)

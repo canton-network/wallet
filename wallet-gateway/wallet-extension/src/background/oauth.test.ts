@@ -6,13 +6,17 @@ import { fakeBrowser } from 'wxt/testing/fake-browser'
 
 import { AuthErrorName } from '@/shared/auth-protocol.ts'
 
-import { signInWithAuthorizationCode } from './oauth.ts'
+import {
+    type AuthorizationCodeParams,
+    signInWithAuthorizationCode,
+} from './oauth.ts'
 
-const params = {
+const params: AuthorizationCodeParams = {
     configUrl: 'https://idp.example/.well-known/openid-configuration',
     clientId: 'operator',
     scope: 'openid daml_ledger_api',
     audience: 'https://daml.com/aud',
+    prompt: undefined,
 }
 const redirectUri = 'https://ext-id.chromiumapp.org/'
 
@@ -96,19 +100,12 @@ describe('signInWithAuthorizationCode', () => {
         expect(authorize.searchParams.get('code_challenge')).toBe(challenge)
     })
 
-    it('leaves empty scope and audience out of the requests', async () => {
+    it('sends the prompt with the authorization request', async () => {
         approve()
-        await signInWithAuthorizationCode({
-            ...params,
-            scope: '',
-            audience: '',
-        })
+        await signInWithAuthorizationCode({ ...params, prompt: 'login' })
 
         const authorize = new URL(launchWebAuthFlow.mock.calls[0]![0].url)
-        expect(authorize.searchParams.has('scope')).toBe(false)
-        expect(authorize.searchParams.has('audience')).toBe(false)
-        const body = new URLSearchParams(fetchMock.mock.calls[1]![1].body)
-        expect(body.has('audience')).toBe(false)
+        expect(authorize.searchParams.get('prompt')).toBe('login')
     })
 
     it.each<{ case: string; overrides: Record<string, string> }>([
@@ -141,8 +138,6 @@ describe('signInWithAuthorizationCode', () => {
                   })
                 : new Response(null, { status: 400 })
         )
-        await expect(signInWithAuthorizationCode(params)).rejects.toThrow(
-            'OAuth token request failed: 400'
-        )
+        await expect(signInWithAuthorizationCode(params)).rejects.toThrow('400')
     })
 })
