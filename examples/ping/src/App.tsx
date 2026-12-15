@@ -5,6 +5,7 @@ import { useContext, useEffect, useState } from 'react'
 
 import { Accounts } from './components/Accounts.tsx'
 import Holdings from './components/Holdings.tsx'
+import { LedgerApi } from './components/LedgerApi.tsx'
 import { LedgerQuery } from './components/LedgerQuery.tsx'
 import { LedgerSubmission } from './components/LedgerSubmission.tsx'
 import { PostEvents } from './components/PostEvents.tsx'
@@ -211,6 +212,16 @@ function App() {
                     )}
                     {connectResult?.isConnected && (
                         <button
+                            className={
+                                activeTab === 'ledgerApi' ? 'active' : ''
+                            }
+                            onClick={() => setActiveTab('ledgerApi')}
+                        >
+                            Ledger API
+                        </button>
+                    )}
+                    {connectResult?.isConnected && (
+                        <button
                             className={activeTab === 'signing' ? 'active' : ''}
                             onClick={() => setActiveTab('signing')}
                         >
@@ -280,6 +291,14 @@ function App() {
                             primaryParty={primaryParty}
                             ledgerApiVersion={ledgerApiVersion}
                         />
+                    </div>
+                    <div
+                        style={{
+                            display:
+                                activeTab === 'ledgerApi' ? 'block' : 'none',
+                        }}
+                    >
+                        <LedgerApi connectResult={connectResult} />
                     </div>
                     <div
                         style={{

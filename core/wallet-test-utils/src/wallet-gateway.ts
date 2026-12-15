@@ -96,7 +96,14 @@ export type LoginOptions = {
     credentials?: LoginCredentials
     /** Runs while the login is redirected away from the gateway, e.g. at the OAuth IdP */
     whileAtIdp?: () => Promise<void>
+    checkScopeReview?: ScopeReviewCheck
 }
+
+/**
+ * Checks the review of the access the issued token gives the dApp, before it's approved.
+ * Without it, the review is approved whenever the gateway shows it.
+ */
+export type ScopeReviewCheck = (review: Locator) => Promise<void>
 
 export class WalletGateway {
     private readonly isPopup: boolean
@@ -146,6 +153,33 @@ export class WalletGateway {
         }
     }
 
+    // Starts connecting from the dApp and returns the popup with the gateway's login form, without filling it.
+    async openLoginForm(
+        args: {
+            customURL?: string
+            // Interacts with the open wallet picker, ending with a wallet being
+            // selected. Defaults to selecting customURL or the first wallet.
+            selectWallet?: (pickerPopup: Page) => Promise<void>
+        } = {}
+    ): Promise<Page> {
+        const dapp = this.requireDapp()
+        const connectButton = dapp.connectButton(dapp.dappPage)
+        await expect(
+            connectButton,
+            'the dApp should offer a way to connect a wallet'
+        ).toBeVisible()
+
+        const pickerPopup = await openWalletPicker(dapp.dappPage, connectButton)
+
+        if (args.selectWallet) {
+            await args.selectWallet(pickerPopup)
+        } else {
+            await this.selectFromWalletPicker(pickerPopup, args.customURL)
+        }
+
+        return this.waitForConnectFormPopup(pickerPopup)
+    }
+
     async connect(args: {
         network: string
         customURL?: string
@@ -153,27 +187,10 @@ export class WalletGateway {
         // selected. Defaults to selecting customURL or the first wallet.
         selectWallet?: (pickerPopup: Page) => Promise<void>
         credentials?: LoginCredentials
+        checkScopeReview?: ScopeReviewCheck
     }): Promise<void> {
         await test.step(`wallet gateway: connect to ${args.network}`, async () => {
-            const dapp = this.requireDapp()
-            const connectButton = dapp.connectButton(dapp.dappPage)
-            await expect(
-                connectButton,
-                'the dApp should offer a way to connect a wallet'
-            ).toBeVisible()
-
-            const pickerPopup = await openWalletPicker(
-                dapp.dappPage,
-                connectButton
-            )
-
-            if (args.selectWallet) {
-                await args.selectWallet(pickerPopup)
-            } else {
-                await this.selectFromWalletPicker(pickerPopup, args.customURL)
-            }
-
-            const popup = await this.waitForConnectFormPopup(pickerPopup)
+            const popup = await this.openLoginForm(args)
             const selectNetwork = popup.getByLabel('Select a network')
             await expect(
                 selectNetwork,
@@ -181,16 +198,16 @@ export class WalletGateway {
             ).toBeVisible()
             await selectNetwork.selectOption({ label: args.network })
             await this.fillLoginCredentials(popup, args.credentials)
-            const confirmConnectButton = popup.getByRole('button', {
-                name: 'Connect',
-            })
+            const confirmConnectButton = this.loginFormConnectButton(popup)
             await confirmConnectButton.click()
             await expect(
                 confirmConnectButton,
                 'the login form should be gone once the gateway accepts the connection'
             ).not.toBeVisible()
+            const connected = popup.getByTestId('network-status-connected')
+            await this.passScopeReview(popup, connected, args.checkScopeReview)
             await expect(
-                popup.getByTestId('network-status-connected'),
+                connected,
                 `the wallet gateway should report itself connected to ${args.network}`
             ).toBeVisible()
         })
@@ -200,23 +217,11 @@ export class WalletGateway {
         network: string
         username: string
         customURL?: string
+        // Scopes the login form should list as requested by the dApp
+        expectedScopes?: string[]
     }): Promise<void> {
         await test.step(`wallet gateway: connect to ${args.network}`, async () => {
-            const dapp = this.requireDapp()
-            const connectButton = dapp.connectButton(dapp.dappPage)
-            await expect(
-                connectButton,
-                'the dApp should offer a way to connect a wallet'
-            ).toBeVisible()
-
-            const pickerPopup = await openWalletPicker(
-                dapp.dappPage,
-                connectButton
-            )
-
-            await this.selectFromWalletPicker(pickerPopup, args.customURL)
-
-            const popup = await this.waitForConnectFormPopup(pickerPopup)
+            const popup = await this.openLoginForm(args)
             const selectNetwork = popup.getByLabel('Select a network')
             await expect(
                 selectNetwork,
@@ -229,9 +234,10 @@ export class WalletGateway {
                 'self-issued login should ask for a username'
             ).toBeVisible()
             await usernameInput.fill(args.username)
-            const confirmConnectButton = popup.getByRole('button', {
-                name: 'Connect',
-            })
+            if (args.expectedScopes) {
+                await this.expectRequestedScopes(popup, args.expectedScopes)
+            }
+            const confirmConnectButton = this.loginFormConnectButton(popup)
             await confirmConnectButton.click()
 
             await expect(
@@ -245,33 +251,55 @@ export class WalletGateway {
         })
     }
 
+    // Creates the authentication party of a new self-issued user, without waiting for the connection
+    async startSelfIssuedOnboarding(args: {
+        partyHint: string
+        signingProvider: SigningProviderName
+    }): Promise<void> {
+        const popup = await this.page()
+        await expect(
+            popup.getByRole('heading', {
+                name: 'Create authentication party',
+            }),
+            'a new self-issued user should be asked to create an authentication party'
+        ).toBeVisible()
+        // Matches both the Lit <wg-wallet-create-form> and the React WalletCreateForm
+        const form = popup.locator(
+            'wg-wallet-create-form, [data-testid="wallet-create-form"]'
+        )
+        await expect(form.getByLabel('Party hint')).toBeVisible()
+        await expect(form.getByLabel('Signing provider')).toBeVisible()
+        await form.getByLabel('Party hint').fill(args.partyHint)
+        await form
+            .getByLabel('Signing provider')
+            .selectOption(args.signingProvider)
+        await form.locator('button[type="submit"]').click()
+    }
+
+    // The review of the access the issued token gives the dApp
+    async scopeReview(): Promise<Locator> {
+        const review = (await this.page()).locator('wg-scope-review')
+        await expect(
+            review,
+            'the gateway should ask to review the access the dApp gets'
+        ).toBeVisible()
+        return review
+    }
+
     async submitSelfIssuedOnboarding(args: {
         expectedNetwork: string
         partyHint: string
         signingProvider: SigningProviderName
+        checkScopeReview?: ScopeReviewCheck
     }): Promise<string> {
         return test.step(`wallet gateway: submit self-issued onboarding for ${args.partyHint}`, async () => {
-            const popup = await this.page()
-            await expect(
-                popup.getByRole('heading', {
-                    name: 'Create authentication party',
-                }),
-                'a new self-issued user should be asked to create an authentication party'
-            ).toBeVisible()
-            // Matches both the Lit <wg-wallet-create-form> and the React WalletCreateForm
-            const form = popup.locator(
-                'wg-wallet-create-form, [data-testid="wallet-create-form"]'
-            )
-            await expect(form.getByLabel('Party hint')).toBeVisible()
-            await expect(form.getByLabel('Signing provider')).toBeVisible()
-            await form.getByLabel('Party hint').fill(args.partyHint)
-            await form
-                .getByLabel('Signing provider')
-                .selectOption(args.signingProvider)
-            await form.locator('button[type="submit"]').click()
+            await this.startSelfIssuedOnboarding(args)
 
+            const popup = await this.page()
+            const connected = popup.getByTestId('network-status-connected')
+            await this.passScopeReview(popup, connected, args.checkScopeReview)
             await expect(
-                popup.getByTestId('network-status-connected'),
+                connected,
                 `the wallet gateway should report itself connected to ${args.expectedNetwork}`
             ).toBeVisible()
 
@@ -296,6 +324,7 @@ export class WalletGateway {
     async selectSelfIssuedAuthenticationParty(args: {
         expectedNetwork: string
         partyId: string
+        checkScopeReview?: ScopeReviewCheck
     }): Promise<void> {
         await test.step(`wallet gateway: select authentication party ${args.partyId}`, async () => {
             const popup = await this.page()
@@ -320,8 +349,10 @@ export class WalletGateway {
             ).toBeVisible()
             await wallet.getByRole('button', { name: 'Select' }).click()
 
+            const connected = popup.getByTestId('network-status-connected')
+            await this.passScopeReview(popup, connected, args.checkScopeReview)
             await expect(
-                popup.getByTestId('network-status-connected'),
+                connected,
                 `the wallet gateway should report itself connected to ${args.expectedNetwork}`
             ).toBeVisible()
         })
@@ -761,6 +792,55 @@ export class WalletGateway {
         }
     }
 
+    // The scope review has a Connect button too
+    private loginFormConnectButton(page: Page): Locator {
+        return page
+            .locator('wg-login-form')
+            .getByRole('button', { name: 'Connect' })
+    }
+
+    private async expectRequestedScopes(
+        page: Page,
+        expectedScopes: string[]
+    ): Promise<void> {
+        const listedScopes = page.locator('wg-requested-scopes .scope')
+        if (expectedScopes.length === 0) {
+            await expect(
+                listedScopes,
+                'the login form should list no scopes when the dApp requested none'
+            ).toHaveCount(0)
+            return
+        }
+        await expect(
+            listedScopes,
+            'the login form should list every scope the dApp requested'
+        ).toHaveText(expectedScopes)
+    }
+
+    // A ledger that enforces scopes makes the gateway ask to approve the token's access before the connection completes
+    private async passScopeReview(
+        page: Page,
+        connected: Locator,
+        check: ScopeReviewCheck | undefined,
+        options: { timeout?: number } = {}
+    ): Promise<void> {
+        const review = page.locator('wg-scope-review')
+        if (check) {
+            await expect(
+                review,
+                'the gateway should ask to review the access the dApp gets'
+            ).toBeVisible(options)
+            await check(review)
+        } else {
+            await expect(
+                review.or(connected).first(),
+                'the gateway should either ask to review the access the dApp gets or connect'
+            ).toBeVisible(options)
+            if (!(await review.isVisible())) return
+        }
+        await review.getByRole('button', { name: 'Connect' }).click()
+    }
+
     // Logs in to a gateway that was opened directly, without a dApp.
     async login(network: string, options: LoginOptions = {}): Promise<void> {
         await test.step(`wallet gateway: log in to ${network}`, async () => {
@@ -775,8 +855,14 @@ export class WalletGateway {
             if (options.whileAtIdp) {
                 await this.pauseAtIdp(page, options.whileAtIdp)
             }
-            await page.getByRole('button', { name: 'Connect' }).click()
+            await this.loginFormConnectButton(page).click()
             // Wait for the OAuth redirect chain to complete and land on the parties page.
+            await this.passScopeReview(
+                page,
+                page.getByTestId('network-status-connected'),
+                options.checkScopeReview,
+                { timeout: 30000 }
+            )
             await page.waitForURL(/\/parties/, { timeout: 30000 })
         })
     }
