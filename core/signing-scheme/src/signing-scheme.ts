@@ -416,11 +416,12 @@ export const toSpkiPublicKey = (publicKey: PublicKey): PublicKey => {
     )
 }
 
-/** Returns the base64 raw key of a public key. */
-export const toRawPublicKey = (publicKey: PublicKey): string => {
-    const algorithm = ALGORITHMS[signingAlgorithmOf(publicKey)]
-    return bytesToBase64(toRaw(algorithm, base64ToBytes(publicKey)))
-}
+/**
+ * Returns the raw 32 bytes of an Ed25519 public key, raw or SPKI, for example
+ * for an Ed25519 JWK. Throws for a key of another algorithm.
+ */
+export const ed25519RawPublicKey = (publicKey: PublicKey): Uint8Array =>
+    toRaw(ed25519, base64ToBytes(publicKey))
 
 /**
  * Whether two public keys are the same key, which is when Canton gives them the

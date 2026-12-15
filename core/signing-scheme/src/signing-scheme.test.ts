@@ -12,11 +12,11 @@ import {
     verifySignedTxHash,
 } from './ed25519-sync.ts'
 import {
+    ed25519RawPublicKey,
     fingerprint,
     publicKeysEqual,
     signingAlgorithmOf,
     signingScheme,
-    toRawPublicKey,
     toSpkiPublicKey,
     type SigningAlgorithm,
 } from './signing-scheme.ts'
@@ -363,35 +363,45 @@ describe('signingAlgorithmOf', () => {
     })
 })
 
-describe('toSpkiPublicKey and toRawPublicKey', () => {
-    it('convert an Ed25519 key from either format', async () => {
+describe('toSpkiPublicKey', () => {
+    it('converts an Ed25519 key from either format', async () => {
         const { publicKey } = await signingScheme('ed25519').createKeyPair()
-        const rawPublicKey = rawOf(publicKey, 32)
-
-        for (const key of [publicKey, rawPublicKey]) {
-            expect(toSpkiPublicKey(key)).toBe(publicKey)
-            expect(toRawPublicKey(key)).toBe(rawPublicKey)
-        }
-    })
-
-    it('convert an ML-DSA-65 SPKI key, but reject its raw key', async () => {
-        const { publicKey } = await signingScheme('ml-dsa-65').createKeyPair()
-        const rawPublicKey = rawOf(publicKey, 1952)
 
         expect(toSpkiPublicKey(publicKey)).toBe(publicKey)
-        expect(toRawPublicKey(publicKey)).toBe(rawPublicKey)
-        expect(() => toSpkiPublicKey(rawPublicKey)).toThrow()
-        expect(() => toRawPublicKey(rawPublicKey)).toThrow()
+        expect(toSpkiPublicKey(rawOf(publicKey, 32))).toBe(publicKey)
     })
 
-    it('reject a key of no supported algorithm', () => {
+    it('converts an ML-DSA-65 SPKI key, but rejects its raw key', async () => {
+        const { publicKey } = await signingScheme('ml-dsa-65').createKeyPair()
+
+        expect(toSpkiPublicKey(publicKey)).toBe(publicKey)
+        expect(() => toSpkiPublicKey(rawOf(publicKey, 1952))).toThrow()
+    })
+
+    it('rejects a key of no supported algorithm', () => {
         const key = bytesToBase64(new Uint8Array(33))
 
         expect(() => toSpkiPublicKey(key)).toThrow(
             'A public key of 33 bytes is not'
         )
-        expect(() => toRawPublicKey(key)).toThrow(
-            'A public key of 33 bytes is not'
+    })
+})
+
+describe('ed25519RawPublicKey', () => {
+    it('returns the raw key of an Ed25519 key in either format', async () => {
+        const { publicKey } = await signingScheme('ed25519').createKeyPair()
+        const rawPublicKey = rawOf(publicKey, 32)
+
+        for (const key of [publicKey, rawPublicKey]) {
+            expect(bytesToBase64(ed25519RawPublicKey(key))).toBe(rawPublicKey)
+        }
+    })
+
+    it('rejects an ML-DSA-65 key', async () => {
+        const { publicKey } = await signingScheme('ml-dsa-65').createKeyPair()
+
+        expect(() => ed25519RawPublicKey(publicKey)).toThrow(
+            'Not a supported Ed25519 public key'
         )
     })
 })

@@ -1,7 +1,7 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { toRawPublicKey } from '@canton-network/core-signing-scheme'
+import { ed25519RawPublicKey } from '@canton-network/core-signing-scheme'
 import {
     type AuthContext,
     type AuthService,
@@ -178,13 +178,11 @@ function normalizeAudienceClaim(value: JWTPayload['aud']): string[] {
 // wants a JWK: OKP = octet key pair, crv names Ed25519, x is the raw
 // point in base64url (RFC 8037).
 async function ed25519KeyFromWalletPublicKey(publicKey: string) {
-    const raw = Buffer.from(toRawPublicKey(publicKey), 'base64')
-
     return importJWK(
         {
             kty: 'OKP',
             crv: 'Ed25519',
-            x: base64url.encode(raw),
+            x: base64url.encode(ed25519RawPublicKey(publicKey)),
         },
         'EdDSA'
     )
