@@ -404,9 +404,10 @@ export const signingAlgorithmOf = (publicKey: PublicKey): SigningAlgorithm => {
 }
 
 /**
- * Returns a public key as base64 DER X.509 SubjectPublicKeyInfo (SPKI). This is
- * the format of the signing scheme and the one Canton expects for
- * `CRYPTO_KEY_FORMAT_DER_X509_SUBJECT_PUBLIC_KEY_INFO`.
+ * Returns the base64 DER X.509 SubjectPublicKeyInfo (SPKI) of a public key. This
+ * is the format of the signing scheme and the one Canton expects for
+ * `CRYPTO_KEY_FORMAT_DER_X509_SUBJECT_PUBLIC_KEY_INFO`. Throws unless the key is
+ * of a supported signing algorithm.
  */
 export const toSpkiPublicKey = (publicKey: PublicKey): PublicKey => {
     const algorithm = ALGORITHMS[signingAlgorithmOf(publicKey)]
