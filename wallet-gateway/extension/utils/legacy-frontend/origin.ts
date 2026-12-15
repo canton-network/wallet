@@ -5,16 +5,7 @@ import {
     ChildWindowOriginManager,
     ParentWindowOriginManager,
 } from '@canton-network/core-origin-manager'
-import { stateManager } from './state-manager'
 
-export const childOriginManager = (() =>
-    new ChildWindowOriginManager({
-        parentWindow: window.opener,
-        userHandshakeCallback: async (event) => {
-            await stateManager.currentOrigin.set(event.data.origin)
-        },
-    }))()
+export const childOriginManager = new ChildWindowOriginManager()
 
 export const parentOriginManager = (() => new ParentWindowOriginManager())()
-
-export const detectCurrentOrigin = () => 'browserext'

@@ -1,6 +1,8 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import { DappAsyncProvider } from '@canton-network/core-provider-dapp'
+import { providerErrors } from '@canton-network/core-rpc-errors'
 import type {
     EventListener,
     Provider,
@@ -9,23 +11,22 @@ import type {
     ProviderAdapterConfig,
     RequestArgs,
 } from '@canton-network/core-types'
+import { WalletEvent } from '@canton-network/core-types'
+import type { StatusEvent } from '@canton-network/core-wallet-dapp-remote-rpc-client'
 import type { RpcTypes as DappRpcTypes } from '@canton-network/core-wallet-dapp-rpc-client'
-import { popup } from '@canton-network/core-wallet-ui-components'
-import type {
-    ProviderAdapter,
-    WalletInfo,
-} from '@canton-network/core-wallet-discovery'
 import type {
     ProviderId,
     ProviderType,
 } from '@canton-network/core-wallet-dapp-rpc-client'
-import * as storage from '../storage'
-import type { StatusEvent } from '@canton-network/core-wallet-dapp-remote-rpc-client'
-import { clearAllLocalState } from '../util'
-import { WalletEvent } from '@canton-network/core-types'
-import { providerErrors } from '@canton-network/core-rpc-errors'
-import { DappAsyncProvider } from '@canton-network/core-provider-dapp'
-import { dappSDKController } from '../sdk-controller'
+import type {
+    ProviderAdapter,
+    WalletInfo,
+} from '@canton-network/core-wallet-discovery'
+import { popup } from '@canton-network/core-wallet-ui-components'
+
+import { dappSDKController } from '../sdk-controller.ts'
+import * as storage from '../storage.ts'
+import { clearAllLocalState } from '../util.ts'
 
 export interface RemoteAdapterConfig extends ProviderAdapterConfig {
     providerId?: string | undefined
@@ -47,7 +48,8 @@ export class RemoteAdapter implements ProviderAdapter {
     readonly type: ProviderType = 'remote'
     readonly icon: string | undefined
     readonly rpcUrl: string
-    private _provider: Provider<DappRpcTypes> | undefined
+    // An ended session's provider may still get events, e.g. over SSE
+    private stopListening = () => {}
     private description: string | undefined
 
     constructor(config: RemoteAdapterConfig) {
@@ -79,12 +81,15 @@ export class RemoteAdapter implements ProviderAdapter {
             new URL(this.rpcUrl),
             storage.getKernelSession()?.session?.accessToken
         )
-        this._provider = new RemoteMappedProvider(remoteProvider)
-        this.setupSessionListeners(this._provider)
-        return this._provider
+        const provider = new RemoteMappedProvider(remoteProvider)
+        this.stopListening()
+        this.stopListening = this.setupSessionListeners(provider)
+        return provider
     }
 
     teardown(): void {
+        this.stopListening()
+        this.stopListening = () => {}
         popup.close()
     }
 
@@ -108,22 +113,23 @@ export class RemoteAdapter implements ProviderAdapter {
         return null
     }
 
-    private setupSessionListeners(provider: Provider<DappRpcTypes>): void {
-        provider.on<StatusEvent>('statusChanged', (event) => {
+    /** Returns the function that removes the listeners again. */
+    private setupSessionListeners(
+        provider: Provider<DappRpcTypes>
+    ): () => void {
+        const onStatus = (event: StatusEvent) => {
             console.log('statusChanged', event)
             if (event.connection.isConnected && event.session) {
                 console.log('setting kernel session', event)
                 storage.setKernelSession(event)
             }
-        })
-
-        provider.on<StatusEvent>('statusChanged', (event) => {
             if (!event.connection.isConnected) {
                 clearAllLocalState({ closePopup: true })
             }
-        })
+        }
+        provider.on<StatusEvent>('statusChanged', onStatus)
 
-        window.addEventListener('message', (event: MessageEvent) => {
+        const onMessage = (event: MessageEvent) => {
             if (event.data?.type === WalletEvent.SPLICE_WALLET_LOGOUT) {
                 clearAllLocalState({ closePopup: true })
                 provider.emit<StatusEvent>('statusChanged', {
@@ -139,7 +145,13 @@ export class RemoteAdapter implements ProviderAdapter {
                     },
                 })
             }
-        })
+        }
+        window.addEventListener('message', onMessage)
+
+        return () => {
+            provider.removeListener('statusChanged', onStatus)
+            window.removeEventListener('message', onMessage)
+        }
     }
 }
 

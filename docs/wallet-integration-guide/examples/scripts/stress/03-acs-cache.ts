@@ -1,10 +1,10 @@
 import { localNetStaticConfig, SDK } from '@canton-network/wallet-sdk'
+
+import { configureLogging } from '../utils/configure-logging.ts'
 import {
     TOKEN_PROVIDER_CONFIG_DEFAULT,
     localNetGlobalSynchronizer,
-} from '../utils/index.js'
-
-import { configureLogging } from '../utils/configure-logging.js'
+} from '../utils/index.ts'
 const logger = await configureLogging()
 
 const partiesToCreate = parseInt(process.env.PARTIES_AMOUNT ?? '') || 25
@@ -16,7 +16,7 @@ const sdk = await SDK.create({
 })
 
 const setupParty = async () => {
-    const keys = sdk.keys.generate()
+    const keys = await sdk.keys.generate({ algorithm: 'ed25519' })
 
     const { partyId } = await sdk.party.external
         .create(keys.publicKey)

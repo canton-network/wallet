@@ -73,7 +73,50 @@ export interface paths {
             path?: never
             cookie?: never
         }
+        /**
+         * @deprecated
+         * @description Deprecated. Please use /v1/dso instead, and /v0/sv-info for the `sv_user` and
+         *     `sv_party_id` fields. These fields differ between Scan instances, so responses
+         *     cannot be compared across SVs.
+         */
         get: operations['getDsoInfo']
+        put?: never
+        post?: never
+        delete?: never
+        options?: never
+        head?: never
+        patch?: never
+        trace?: never
+    }
+    '/v1/dso': {
+        parameters: {
+            query?: never
+            header?: never
+            path?: never
+            cookie?: never
+        }
+        /** @description Returns information about the DSO. Can be used in BFT reads. */
+        get: operations['getDsoInfoV1']
+        put?: never
+        post?: never
+        delete?: never
+        options?: never
+        head?: never
+        patch?: never
+        trace?: never
+    }
+    '/v0/sv-info': {
+        parameters: {
+            query?: never
+            header?: never
+            path?: never
+            cookie?: never
+        }
+        /**
+         * @description Returns the SV operating this Scan instance. The response differs between
+         *     Scan instances, so it cannot be used in BFT reads.
+         */
+        get: operations['getSvInfo']
         put?: never
         post?: never
         delete?: never
@@ -350,9 +393,8 @@ export interface paths {
          *     order of events in the transaction, for this you should rely on the order of `root_event_ids` and `child_event_ids`.
          *     Updates are ordered lexicographically by `(migration id, record time)`.
          *     For a given migration id, each update has a unique record time.
-         *     The record time ranges of different migrations may overlap, i.e.,
-         *     it is not guaranteed that the maximum record time of one migration is smaller than the minimum record time of the next migration,
-         *     and there may be two updates with the same record time but different migration ids.
+         *     Record times also increase across migrations: every update of a migration has a greater record time
+         *     than all updates of earlier migrations.
          */
         post: operations['getUpdateHistoryV2']
         delete?: never
@@ -401,9 +443,8 @@ export interface paths {
          *
          *     Updates are ordered lexicographically by `(migration id, record time)`.
          *     For a given migration id, each update has a unique record time.
-         *     The record time ranges of different migrations may overlap, i.e.,
-         *     it is not guaranteed that the maximum record time of one migration is smaller than the minimum record time of the next migration,
-         *     and there may be two updates with the same record time but different migration ids.
+         *     Record times also increase across migrations: every update of a migration has a greater record time
+         *     than all updates of earlier migrations.
          *     The order of items in events_by_id is not defined.
          */
         post: operations['getUpdateHistoryV1']
@@ -499,53 +540,6 @@ export interface paths {
         patch?: never
         trace?: never
     }
-    '/v0/state/acs': {
-        parameters: {
-            query?: never
-            header?: never
-            path?: never
-            cookie?: never
-        }
-        get?: never
-        put?: never
-        /**
-         * @deprecated
-         * @description Deprecated. Please use /v1/state/acs instead. Returns the ACS in creation date ascending order, paged, for a given migration id and record time.
-         */
-        post: operations['getAcsSnapshotAt']
-        delete?: never
-        options?: never
-        head?: never
-        patch?: never
-        trace?: never
-    }
-    '/v1/state/acs': {
-        parameters: {
-            query?: never
-            header?: never
-            path?: never
-            cookie?: never
-        }
-        get?: never
-        put?: never
-        /**
-         * @deprecated
-         * @description Deprecated. Please use /v2/state/acs instead.
-         *     The only difference with this endpoint and that one is the type of the `after`/`next_page_token` pagination token.
-         *
-         *     Returns the ACS in creation date ascending order, paged, for a given migration id and record time.
-         *     Unlike /v0/state/acs, every contract is identified by an (optional) update_id
-         *     (as opposed to the event ID in /v0/state/acs, which was not BFT-safe).
-         *     The update_id is the ID of the update in which the contract was created, and can be used to correlate with updates returned by /v2/updates.
-         *     For contracts created in an earlier migration ID, the update_id will be absent.
-         */
-        post: operations['getAcsSnapshotAtV1']
-        delete?: never
-        options?: never
-        head?: never
-        patch?: never
-        trace?: never
-    }
     '/v2/state/acs': {
         parameters: {
             query?: never
@@ -586,46 +580,6 @@ export interface paths {
          *     immediate internal snapshot and delay in the next automatic snapshot.
          */
         post: operations['forceAcsSnapshotNow']
-        delete?: never
-        options?: never
-        head?: never
-        patch?: never
-        trace?: never
-    }
-    '/v0/holdings/state': {
-        parameters: {
-            query?: never
-            header?: never
-            path?: never
-            cookie?: never
-        }
-        get?: never
-        put?: never
-        /** @description Deprecated. Please use /v1/holdings/state instead. Returns the active amulet contracts for a given migration id and record time, in creation date ascending order, paged. */
-        post: operations['getHoldingsStateAt']
-        delete?: never
-        options?: never
-        head?: never
-        patch?: never
-        trace?: never
-    }
-    '/v1/holdings/state': {
-        parameters: {
-            query?: never
-            header?: never
-            path?: never
-            cookie?: never
-        }
-        get?: never
-        put?: never
-        /**
-         * @deprecated
-         * @description Deprecated. Please use /v2/holdings/state instead.
-         *     The only difference with this endpoint and that one is the type of the `after`/`next_page_token` pagination token.
-         *
-         *     Returns the active amulet contracts for a given migration id and record time, in creation date ascending order, paged.
-         */
-        post: operations['getHoldingsStateAtV1']
         delete?: never
         options?: never
         head?: never
@@ -905,40 +859,6 @@ export interface paths {
         patch?: never
         trace?: never
     }
-    '/v0/transfer-command-counter/{party}': {
-        parameters: {
-            query?: never
-            header?: never
-            path?: never
-            cookie?: never
-        }
-        /** @description Lookup a TransferCommandCounter by the receiver party. */
-        get: operations['lookupTransferCommandCounterByParty']
-        put?: never
-        post?: never
-        delete?: never
-        options?: never
-        head?: never
-        patch?: never
-        trace?: never
-    }
-    '/v0/transfer-command/status': {
-        parameters: {
-            query?: never
-            header?: never
-            path?: never
-            cookie?: never
-        }
-        /** @description Retrieve the status of all transfer commands (up to a limit of 100) of the given sender for the specified nonce. */
-        get: operations['lookupTransferCommandStatus']
-        put?: never
-        post?: never
-        delete?: never
-        options?: never
-        head?: never
-        patch?: never
-        trace?: never
-    }
     '/v0/migrations/schedule': {
         parameters: {
             query?: never
@@ -968,38 +888,6 @@ export interface paths {
         }
         /** @description Returns the last migration id that was configured for the synchronizer upgrades. */
         get: operations['getMigrationId']
-        put?: never
-        post?: never
-        delete?: never
-        options?: never
-        head?: never
-        patch?: never
-        trace?: never
-    }
-    '/v0/synchronizer-identities/{domain_id_prefix}': {
-        parameters: {
-            query?: never
-            header?: never
-            path?: never
-            cookie?: never
-        }
-        get: operations['getSynchronizerIdentities']
-        put?: never
-        post?: never
-        delete?: never
-        options?: never
-        head?: never
-        patch?: never
-        trace?: never
-    }
-    '/v0/synchronizer-bootstrapping-transactions/{domain_id_prefix}': {
-        parameters: {
-            query?: never
-            header?: never
-            path?: never
-            cookie?: never
-        }
-        get: operations['getSynchronizerBootstrappingTransactions']
         put?: never
         post?: never
         delete?: never
@@ -1102,6 +990,21 @@ export interface paths {
         }
         get?: never
         put?: never
+        /**
+         * @deprecated
+         * @description Deprecated. Please use `/v1/vote-results` instead, which differs as follows:
+         *     - It fails with 503 until the Scan holds all vote results since the start of the network,
+         *       instead of serving the vote results that it holds so far.
+         *     - Each vote result comes with the update id, record time, synchronizer id and event number of the
+         *       transaction that closed the vote request, and the contract id of the DsoRules at that time.
+         *     - The vote result is encoded with the `ledger_api_json` encoding described in `DamlValueEncoding`,
+         *       instead of `compact_json`.
+         *     - Vote results with the same effective date are ordered by record time and event number, so the order
+         *       is the same on all Scans.
+         *     - The page token is an opaque string.
+         *     - The `effective_from` and `effective_to` filters are compared as timestamps, and are always inclusive.
+         *       This endpoint compares them as strings, and only includes the bounds if both filters are set.
+         */
         post: operations['listVoteRequestResults']
         delete?: never
         options?: never
@@ -1118,8 +1021,105 @@ export interface paths {
         }
         get?: never
         put?: never
-        /** @description Count all vote results matching the request filters. */
+        /**
+         * @deprecated
+         * @description Deprecated. Please use `/v1/vote-results/count` instead, see `/v0/admin/sv/voteresults` for the differences.
+         *
+         *     Count all vote results matching the request filters.
+         */
         post: operations['countVoteRequestResults']
+        delete?: never
+        options?: never
+        head?: never
+        patch?: never
+        trace?: never
+    }
+    '/v1/vote-results': {
+        parameters: {
+            query?: never
+            header?: never
+            path?: never
+            cookie?: never
+        }
+        get?: never
+        put?: never
+        /**
+         * @description Lists the results of closed vote requests, i.e., of exercised `DsoRules_CloseVoteRequest` choices,
+         *     that match the request filters. Results are ordered by effective date, descending:
+         *     the effectiveAt of an accepted vote, or the completedAt of the result otherwise.
+         *
+         *     Fails with 503 Service Unavailable until this Scan holds all vote results since the start of the network,
+         *     in the encoding described in `VoteResultV1.vote_result`.
+         */
+        post: operations['listVoteResultsV1']
+        delete?: never
+        options?: never
+        head?: never
+        patch?: never
+        trace?: never
+    }
+    '/v1/vote-results/count': {
+        parameters: {
+            query?: never
+            header?: never
+            path?: never
+            cookie?: never
+        }
+        get?: never
+        put?: never
+        /**
+         * @description Counts the vote results that `/v1/vote-results` lists for the same filters.
+         *
+         *     Fails with 503 Service Unavailable until this Scan holds all vote results since the start of the network,
+         *     in the encoding described in `VoteResultV1.vote_result`.
+         */
+        post: operations['countVoteResultsV1']
+        delete?: never
+        options?: never
+        head?: never
+        patch?: never
+        trace?: never
+    }
+    '/v1/vote-requests': {
+        parameters: {
+            query?: never
+            header?: never
+            path?: never
+            cookie?: never
+        }
+        /**
+         * @description Lists all open vote requests, i.e., the active contracts of the Daml template `Splice.DsoRules:VoteRequest`.
+         *
+         *     Each contract is returned with its created event blob, so that it can be passed as a disclosed contract
+         *     when casting a vote on it.
+         *
+         *     Casting a vote archives the `VoteRequest` contract and creates a new one, so the contract id of
+         *     a vote request changes with every vote. Use its tracking id to refer to a vote request across votes:
+         *     the `trackingCid` in its payload or, if that is not set, its contract id.
+         */
+        get: operations['listVoteRequestsV1']
+        put?: never
+        post?: never
+        delete?: never
+        options?: never
+        head?: never
+        patch?: never
+        trace?: never
+    }
+    '/v1/vote-requests/{tracking_cid}': {
+        parameters: {
+            query?: never
+            header?: never
+            path?: never
+            cookie?: never
+        }
+        /**
+         * @description Looks up the open vote request with the given tracking id, see `/v1/vote-requests`.
+         *     Returns the current `VoteRequest` contract, with the votes cast so far.
+         */
+        get: operations['lookupVoteRequestV1']
+        put?: never
+        post?: never
         delete?: never
         options?: never
         head?: never
@@ -1196,6 +1196,49 @@ export interface paths {
         patch?: never
         trace?: never
     }
+    '/v0/backfilling/votes-status': {
+        parameters: {
+            query?: never
+            header?: never
+            path?: never
+            cookie?: never
+        }
+        /**
+         * @description Whether this Scan can serve `/v0/backfilling/votes-before` for all vote results before the
+         *     given record time.
+         */
+        get: operations['getVotesBackfillingStatus']
+        put?: never
+        post?: never
+        delete?: never
+        options?: never
+        head?: never
+        patch?: never
+        trace?: never
+    }
+    '/v0/backfilling/votes-before': {
+        parameters: {
+            query?: never
+            header?: never
+            path?: never
+            cookie?: never
+        }
+        get?: never
+        put?: never
+        /**
+         * @description Retrieve vote results strictly before the given `(record_time, event_number)`, for
+         *     backfilling `votes_store_results`. Meant for Scan-to-Scan backfilling only, and offers no
+         *     compatibility guarantees.
+         *
+         *     Fails unless `/v0/backfilling/votes-status` reports "available" for the same record time.
+         */
+        post: operations['getVotesBefore']
+        delete?: never
+        options?: never
+        head?: never
+        patch?: never
+        trace?: never
+    }
     '/v0/acs/{party}': {
         parameters: {
             query?: never
@@ -1208,26 +1251,6 @@ export interface paths {
          * @description **Deprecated**. Fetch the current SV participant ACS snapshot for the DSO and `party`.
          */
         get: operations['getAcsSnapshot']
-        put?: never
-        post?: never
-        delete?: never
-        options?: never
-        head?: never
-        patch?: never
-        trace?: never
-    }
-    '/v0/amulet-config-for-round': {
-        parameters: {
-            query?: never
-            header?: never
-            path?: never
-            cookie?: never
-        }
-        /**
-         * @deprecated
-         * @description **Deprecated**. Retrieve some information from the `AmuletRules` selected for the given round
-         */
-        get: operations['getAmuletConfigForRound']
         put?: never
         post?: never
         delete?: never
@@ -1323,11 +1346,27 @@ export interface paths {
          *     An event bears some combination of a transaction, a contract reassignment, and a verdict.
          *     Events are ordered lexicographically by `(migration id, record time)`.
          *     For a given migration id, each event has a unique record time.
-         *     The record time ranges of different migrations may overlap, i.e.,
-         *     it is not guaranteed that the maximum record time of one migration is smaller than the minimum record time of the next migration,
-         *     and there may be two updates with the same record time but different migration ids.
+         *     Record times also increase across migrations: every event of a migration has a greater record time
+         *     than all events of earlier migrations.
          */
         post: operations['getEventHistory']
+        delete?: never
+        options?: never
+        head?: never
+        patch?: never
+        trace?: never
+    }
+    '/v0/events/latest-record-time': {
+        parameters: {
+            query?: never
+            header?: never
+            path?: never
+            cookie?: never
+        }
+        /** @description Returns the latest record time for which /v0/events will be able to return events. */
+        get: operations['getLatestEventRecordTime']
+        put?: never
+        post?: never
         delete?: never
         options?: never
         head?: never
@@ -1365,6 +1404,30 @@ export interface paths {
         get: operations['listUnclaimedDevelopmentFundCoupons']
         put?: never
         post?: never
+        delete?: never
+        options?: never
+        head?: never
+        patch?: never
+        trace?: never
+    }
+    '/v0/reward-coupons-v2-disclosures': {
+        parameters: {
+            query?: never
+            header?: never
+            path?: never
+            cookie?: never
+        }
+        get?: never
+        put?: never
+        /**
+         * @description Retrieve created event blobs for active contracts of the Daml template
+         *     `Splice.Amulet:RewardCouponV2` by contract ID.
+         *     Requests are limited to 100 contract IDs; larger requests return 400.
+         *     Missing or archived contracts, and contracts of other templates, are omitted
+         *     from the response. If no matching active contracts are found, the response
+         *     contains an empty map.
+         */
+        post: operations['getRewardCouponsV2Disclosures']
         delete?: never
         options?: never
         head?: never
@@ -1513,6 +1576,26 @@ export interface paths {
         patch?: never
         trace?: never
     }
+    '/v0/history/bulk/progress': {
+        parameters: {
+            query?: never
+            header?: never
+            path?: never
+            cookie?: never
+        }
+        /**
+         * @description **Under Development, do not use in production yet** Query whether bulk storage object creation has advanced to a certain record time.
+         *     Meant for internal use only, as part of the processing pipeline of bulk objects.
+         */
+        get: operations['getBulkObjectsProgress']
+        put?: never
+        post?: never
+        delete?: never
+        options?: never
+        head?: never
+        patch?: never
+        trace?: never
+    }
 }
 export type webhooks = Record<string, never>
 export interface components {
@@ -1533,6 +1616,12 @@ export interface components {
         }
         GetDsoPartyIdResponse: {
             dso_party_id: string
+        }
+        GetSvInfoResponse: {
+            /** @description User ID representing the SV */
+            sv_user: string
+            /** @description Party representing the SV */
+            sv_party_id: string
         }
         GetClosedRoundsResponse: {
             /**
@@ -1614,20 +1703,6 @@ export interface components {
         /** @description If defined, a contract of Daml template `Splice.Amulet.FeaturedAppRight`. */
         LookupFeaturedAppRightResponse: {
             featured_app_right?: components['schemas']['Contract']
-        }
-        GetAmuletConfigForRoundResponse: {
-            amulet_create_fee: string
-            holding_fee: string
-            lock_holder_fee: string
-            transfer_fee: components['schemas']['SteppedRate']
-        }
-        SteppedRate: {
-            initial: string
-            steps: components['schemas']['RateStep'][]
-        }
-        RateStep: {
-            amount: string
-            rate: string
         }
         GetValidatorTrafficBalanceResponse: {
             /** Format: double */
@@ -2119,45 +2194,6 @@ export interface components {
              */
             record_time: string
         }
-        AcsRequest: {
-            /**
-             * Format: int64
-             * @description The migration id for which to return the ACS.
-             */
-            migration_id: number
-            /**
-             * Format: date-time
-             * @description The timestamp at which the contract set was active.
-             *     This needs to be an exact timestamp, i.e.,
-             *     needs to correspond to a timestamp reported by `/v0/state/acs/snapshot-timestamp` if `record_time_match` is set to `exact` (which is the default).
-             *     If `record_time_match` is set to `at_or_before`, this can be any timestamp, and the most recent snapshot at or before the given `record_time` will be returned.
-             */
-            record_time: string
-            /**
-             * @description How to match the record_time. "exact" requires the record_time to match exactly.
-             *     "at_or_before" finds the most recent snapshot at or before the given record_time.
-             * @default exact
-             * @enum {string}
-             */
-            record_time_match: 'exact' | 'at_or_before'
-            /**
-             * Format: int64
-             * @description Pagination token for the next page of results. For this to be valid,
-             *     this must be the `next_page_token` from a prior request with identical
-             *     parameters aside from `after` and `page_size`; the response may be
-             *     invalid otherwise.
-             */
-            after?: number
-            /**
-             * Format: int32
-             * @description The maximum number of created events returned for this request.
-             */
-            page_size: number
-            /** @description Filters the ACS by contracts in which these party IDs are stakeholders. */
-            party_ids?: string[]
-            /** @description Filters the ACS by contracts with these template IDs, specified as "PACKAGE_NAME:MODULE_NAME:ENTITY_NAME". */
-            templates?: string[]
-        }
         AcsRequestV2: {
             /**
              * Format: int64
@@ -2196,40 +2232,7 @@ export interface components {
             party_ids?: string[]
             /** @description Filters the ACS by contracts with these template IDs, specified as "PACKAGE_NAME:MODULE_NAME:ENTITY_NAME". */
             templates?: string[]
-        }
-        HoldingsStateRequest: {
-            /**
-             * Format: int64
-             * @description The migration id for which to return the ACS.
-             */
-            migration_id: number
-            /**
-             * Format: date-time
-             * @description The timestamp at which the contract set was active.
-             *     This needs to be an exact timestamp, i.e.,
-             *     needs to correspond to a timestamp reported by `/v0/state/acs/snapshot-timestamp` if `record_time_match` is set to `exact` (which is the default).
-             *     If `record_time_match` is set to `at_or_before`, this can be any timestamp, and the most recent snapshot at or before the given `record_time` will be returned.
-             */
-            record_time: string
-            /**
-             * @description How to match the record_time. "exact" requires the record_time to match exactly.
-             *     "at_or_before" finds the most recent snapshot at or before the given record_time.
-             * @default exact
-             * @enum {string}
-             */
-            record_time_match: 'exact' | 'at_or_before'
-            /**
-             * Format: int64
-             * @description Pagination token for the next page of results.
-             */
-            after?: number
-            /**
-             * Format: int32
-             * @description The maximum number of created events returned for this request.
-             */
-            page_size: number
-            /** @description Filters by contracts in which these party_ids are the owners of the amulets. */
-            owner_party_ids: string[]
+            daml_value_encoding?: components['schemas']['DamlValueEncoding']
         }
         HoldingsStateRequestV2: {
             /**
@@ -2264,6 +2267,7 @@ export interface components {
             page_size: number
             /** @description Filters by contracts in which these party_ids are the owners of the amulets. */
             owner_party_ids: string[]
+            daml_value_encoding?: components['schemas']['DamlValueEncoding']
         }
         HoldingsSummaryRequest: {
             /**
@@ -2330,54 +2334,6 @@ export interface components {
              */
             migration_id: number
         }
-        AcsResponse: {
-            /**
-             * Format: date-time
-             * @description The same `record_time` as in the request.
-             */
-            record_time: string
-            /**
-             * Format: int64
-             * @description The same `migration_id` as in the request.
-             */
-            migration_id: number
-            /**
-             * @description Up to `page_size` contracts in the ACS.
-             *     `create_arguments` are always encoded as `compact_json`.
-             */
-            created_events: components['schemas']['CreatedEvent'][]
-            /**
-             * Format: int64
-             * @description When requesting the next page of results, pass this as `after`
-             *     to the `AcsRequest` or `HoldingsStateRequest`.
-             *     Will be absent when there are no more pages.
-             */
-            next_page_token?: number
-        }
-        AcsResponseV1: {
-            /**
-             * Format: date-time
-             * @description The same `record_time` as in the request.
-             */
-            record_time: string
-            /**
-             * Format: int64
-             * @description The same `migration_id` as in the request.
-             */
-            migration_id: number
-            /**
-             * @description Up to `page_size` contracts in the ACS.
-             *     `create_arguments` are always encoded as `compact_json`.
-             */
-            created_events: components['schemas']['ActiveContract'][]
-            /**
-             * Format: int64
-             * @description When requesting the next page of results, pass this as `after`
-             *     to the `AcsRequest` or `HoldingsStateRequest`.
-             *     Will be absent when there are no more pages.
-             */
-            next_page_token?: number
-        }
         AcsResponseV2: {
             /**
              * Format: date-time
@@ -2391,7 +2347,7 @@ export interface components {
             migration_id: number
             /**
              * @description Up to `page_size` contracts in the ACS.
-             *     `create_arguments` are always encoded as `compact_json`.
+             *     `create_arguments` are encoded as specified by `daml_value_encoding` in the request.
              */
             created_events: components['schemas']['ActiveContract'][]
             /**
@@ -2569,78 +2525,6 @@ export interface components {
         LookupTransferPreapprovalByPartyResponse: {
             transfer_preapproval: components['schemas']['ContractWithState']
         }
-        /** @description A Daml contract of template `Splice.ExternalPartyAmuletRules:TransferCommandCounter`. */
-        LookupTransferCommandCounterByPartyResponse: {
-            transfer_command_counter: components['schemas']['ContractWithState']
-        }
-        LookupTransferCommandStatusResponse: {
-            transfer_commands_by_contract_id: components['schemas']['TransferCommandMap']
-        }
-        TransferCommandMap: {
-            [
-                key: string
-            ]: components['schemas']['TransferCommandContractWithStatus']
-        }
-        /**
-         * @description A contract of Daml template `Splice.ExternalPartyAmuletRules:TransferCommand`,
-         *     and its status determined by the latest transactions.
-         */
-        TransferCommandContractWithStatus: {
-            contract: components['schemas']['Contract']
-            status: components['schemas']['TransferCommandContractStatus']
-        }
-        TransferCommandContractStatus:
-            | components['schemas']['TransferCommandCreatedResponse']
-            | components['schemas']['TransferCommandSentResponse']
-            | components['schemas']['TransferCommandFailedResponse']
-        BaseLookupTransferCommandStatusResponse: {
-            /**
-             * @description The status of the transfer command.
-             *     created:
-             *       The transfer command has been created and is waiting for automation to complete it.
-             *     sent:
-             *       The transfer command has been completed and the transfer to the receiver has finished.
-             *     failed:
-             *       The transfer command has failed permanently and nothing has been transferred. Refer to
-             *       failure_reason for details. A new transfer command can be created.
-             */
-            status: string
-        }
-        TransferCommandCreatedResponse: components['schemas']['BaseLookupTransferCommandStatusResponse'] & {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            status: 'created'
-        }
-        TransferCommandSentResponse: components['schemas']['BaseLookupTransferCommandStatusResponse'] & {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            status: 'sent'
-        }
-        TransferCommandFailedResponse: components['schemas']['BaseLookupTransferCommandStatusResponse'] & {
-            /**
-             * @description The reason for the failure of the TransferCommand.
-             *     failed:
-             *       Completing the transfer failed, check the reason for details.
-             *     withdrawn:
-             *       The sender has withdrawn the TransferCommand before it could be completed.
-             *     expired:
-             *       The expiry time on the TransferCommand was reached before it could be completed.
-             * @enum {string}
-             */
-            failure_kind: 'failed' | 'expired' | 'withdrawn'
-            /** @description Human readable description of the failure */
-            reason: string
-        } & {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            status: 'failed'
-        }
         GetAcsSnapshotResponse: {
             /** @description base64-encoded ACS snapshot for the intersection of the DSO party and the requested party’s ACS */
             acs_snapshot: string
@@ -2677,17 +2561,6 @@ export interface components {
         GetMigrationIdResponse: {
             /** Format: int64 */
             migration_id: number
-        }
-        SynchronizerIdentities: {
-            sequencer_id: string
-            sequencer_identity_transactions: string[]
-            mediator_id: string
-            mediator_identity_transactions: string[]
-        }
-        SynchronizerBootstrappingTransactions: {
-            domain_parameters: string
-            sequencer_domain_state: string
-            mediator_domain_state: string
         }
         GetMigrationInfoRequest: {
             /** Format: int64 */
@@ -2761,14 +2634,22 @@ export interface components {
         /**
          * @description How daml values should be encoded in the response.
          *     "compact_json" is a compact, human-readable JSON encoding. It is the same encoding
-         *     as the one used in the HTTP JSON API or the JavaScript codegen.
+         *     as the one used in the HTTP JSON API (v1) or the JavaScript codegen.
          *     "protobuf_json" is a verbose JSON encoding that is more difficult to parse,
          *     but contains type information, i.e., the values can be parsed losslessly
          *     without having access to the Daml source code.
+         *     "ledger_api_json" is the JSON encoding of the JSON Ledger API (v2). It is identical to "compact_json",
+         *     with two differences: numeric values can be written in a different notation
+         *     (e.g., "0.0000000000" instead of "0E-10"), and trailing fields of Daml records that are null are omitted.
+         *     Daml upgrades can add optional fields at the end of a record. With "compact_json", values created
+         *     before such an upgrade can be returned with or without the new fields (as null) depending on the
+         *     version of the app that serves the request. This encoding returns the same JSON regardless of the version.
          *     Optional and defaults to "compact_json".
+         *     Not all endpoints support all encodings.
+         *     Requests for an encoding that an endpoint does not support are rejected.
          * @enum {string}
          */
-        DamlValueEncoding: 'compact_json' | 'protobuf_json'
+        DamlValueEncoding: 'compact_json' | 'protobuf_json' | 'ledger_api_json'
         GetMemberTrafficStatusResponse: {
             /**
              * @description The current traffic state for the member on the synchronizer under
@@ -2868,6 +2749,139 @@ export interface components {
              */
             complete: boolean
         }
+        GetVotesBeforeRequest: {
+            /**
+             * Format: date-time
+             * @description Only return vote results with a record time strictly smaller than this time, or with
+             *     this record time and an event number strictly smaller than `before_event_number`.
+             */
+            before_record_time: string
+            /** Format: int32 */
+            before_event_number: number
+            /**
+             * Format: int32
+             * @description Return at most this many vote results. The actual number returned may be smaller.
+             */
+            count: number
+        }
+        GetVotesBackfillingStatusResponse: {
+            availability: components['schemas']['VotesAvailability']
+        }
+        /**
+         * @description Whether this Scan holds all vote results before the requested record time.
+         *     "available": it does.
+         *     "ingesting": not yet. Its vote results are fully backfilled, but its own ingestion has not
+         *     reached the requested record time yet; it will answer "available" once it has.
+         *     "backfilling": its own vote results are not fully backfilled yet, so it does not know
+         *     whether earlier vote results exist, and must not be used as a source for backfilling.
+         * @enum {string}
+         */
+        VotesAvailability: 'available' | 'ingesting' | 'backfilling'
+        GetVotesBeforeResponse: {
+            votes: components['schemas']['VoteResultForBackfilling'][]
+        }
+        /**
+         * @description All essential data for a vote result. Scans store additional information that can be derived from the choice result.
+         *     Such properties are not included here to keep the API stable.
+         */
+        VoteResultForBackfilling: {
+            /** Format: date-time */
+            record_time: string
+            synchronizer_id: string
+            update_id: string
+            /** Format: int32 */
+            event_number: number
+            /** @description The contract id of the DsoRules on which the `DsoRules_CloseVoteRequest` choice was exercised. */
+            contract_id: string
+            /** @description The JSON-encoded `DsoRules_CloseVoteRequestResult`, as stored by the Scan that serves it. */
+            choice_result: Record<string, never>
+        }
+        /** @description Filters for vote results. A vote result is returned if it matches all filters that are set. */
+        VoteResultsFiltersV1: {
+            /** @description Only return vote results whose action name contains this string, e.g., `SRARC_AddSv`. */
+            action_name?: string
+            /** @description Only return vote results that were accepted (`true`), or that were rejected or expired (`false`). */
+            accepted?: boolean
+            /** @description Only return vote results whose requester name contains this string. */
+            requester?: string
+            /**
+             * Format: date-time
+             * @description Only return vote results whose effectiveAt is at or after this time.
+             *     Vote results without an effectiveAt (rejected or expired ones) never match.
+             */
+            effective_from?: string
+            /**
+             * Format: date-time
+             * @description Only return vote results whose effectiveAt is at or before this time.
+             *     Vote results without an effectiveAt (rejected or expired ones) never match.
+             */
+            effective_to?: string
+        }
+        ListVoteResultsRequestV1: {
+            filters?: components['schemas']['VoteResultsFiltersV1']
+            /**
+             * Format: int32
+             * @description The maximum number of vote results returned for this request.
+             */
+            page_size: number
+            /**
+             * @description Cursor for pagination. To request the next page of results, pass the `next_page_token` of the previous
+             *     response, together with the same filters. The cursor is opaque.
+             */
+            page_token?: string
+        }
+        ListVoteResultsResponseV1: {
+            vote_results: components['schemas']['VoteResultV1'][]
+            /**
+             * @description Cursor for the next page of results. Pass this as `page_token` in the next request.
+             *     Absent if this page is empty, which means that there are no more pages.
+             *     A page that is not empty always has a cursor, even if it is the last one.
+             */
+            next_page_token?: string
+        }
+        /** @description The result of a closed vote request, i.e., of an exercised `DsoRules_CloseVoteRequest` choice. */
+        VoteResultV1: {
+            /**
+             * Format: date-time
+             * @description The record time of the transaction in which the vote request was closed.
+             */
+            record_time: string
+            /** @description The synchronizer of the transaction in which the vote request was closed. */
+            synchronizer_id: string
+            /** @description The update id of the transaction in which the vote request was closed. */
+            update_id: string
+            /**
+             * Format: int32
+             * @description The number of the `DsoRules_CloseVoteRequest` exercise event within the transaction.
+             *     Identical across Scans: events are numbered by traversing the transaction in order.
+             */
+            event_number: number
+            /**
+             * @description The contract id of the DsoRules on which the `DsoRules_CloseVoteRequest` choice was exercised,
+             *     i.e., of the DsoRules at the time the vote request was closed.
+             */
+            dso_rules_contract_id: string
+            /**
+             * @description The `DsoRules_CloseVoteRequestResult` of the choice, encoded with the `ledger_api_json` encoding
+             *     described in `DamlValueEncoding`.
+             */
+            vote_result: Record<string, never>
+        }
+        CountVoteResultsResponseV1: {
+            /**
+             * Format: int64
+             * @description The number of vote results matching the request filters.
+             */
+            count: number
+        }
+        ListVoteRequestsResponseV1: {
+            /** @description Contracts of the Daml template `Splice.DsoRules:VoteRequest`. */
+            vote_requests: components['schemas']['Contract'][]
+        }
+        LookupVoteRequestResponseV1: {
+            /** @description A contract of the Daml template `Splice.DsoRules:VoteRequest`. */
+            vote_request: components['schemas']['Contract']
+        }
         EventHistoryRequest: {
             /**
              * @description The events returned will either have a higher migration id or
@@ -2901,6 +2915,20 @@ export interface components {
             verdict?: components['schemas']['EventHistoryVerdict']
             traffic_summary?: components['schemas']['EventHistoryTrafficSummary']
             app_activity_records?: components['schemas']['EventHistoryAppActivityRecords']
+            /**
+             * @description Asset-side activity records (CIP-104), one per provider.
+             *     Omitted from JSON when there is no asset activity for the event.
+             */
+            asset_activity_records?: components['schemas']['ActivityRecord'][]
+            /** @description The submitting app provider party identifier, present only when the submitter is a featured-app. */
+            submitting_app_provider?: string
+        }
+        EventLatestRecordTimeResponse: {
+            /**
+             * Format: date-time
+             * @description The record_time of the latest event.
+             */
+            record_time: string
         }
         EventHistoryVerdict: {
             /**
@@ -2981,7 +3009,7 @@ export interface components {
             view_ids: number[]
         }
         /**
-         * @description App activity record computed from verdicts and traffic summaries
+         * @description App activity records computed from verdicts and traffic summaries
          *     as per [CIP-104](https://github.com/canton-foundation/cips/blob/main/cip-0104/cip-0104.md).
          */
         EventHistoryAppActivityRecords: {
@@ -2990,10 +3018,23 @@ export interface components {
              * @description The round number assigned to the activity records.
              */
             round_number: number
-            /** @description App activity records, one per app provider. */
+            /** @description Activity records, one per provider. */
             records: components['schemas']['AppActivityRecord'][]
         }
-        /** @description ActivityRecord for an app. */
+        /** @description Activity record for a provider. */
+        ActivityRecord: {
+            /** @description The provider party identifier. */
+            party: string
+            /**
+             * Format: int64
+             * @description Activity weight in bytes of traffic.
+             */
+            weight: number
+        }
+        /**
+         * @description Conceptually equal to `ActivityRecord`, but kept
+         *     for backwards compatibility.
+         */
         AppActivityRecord: {
             /** @description The app provider party identifier. */
             party: string
@@ -3006,6 +3047,24 @@ export interface components {
         ListUnclaimedDevelopmentFundCouponsResponse: {
             /** @description Contracts of the Daml template `Splice.Amulet:UnclaimedDevelopmentFundCoupon`. */
             'unclaimed-development-fund-coupons': components['schemas']['ContractWithState'][]
+        }
+        GetRewardCouponsV2DisclosuresRequest: {
+            /**
+             * @description Contract IDs of the `Splice.Amulet:RewardCouponV2` contracts to retrieve.
+             *     At most 100 contract IDs may be supplied per request.
+             */
+            contract_ids: components['schemas']['ContractId'][]
+        }
+        GetRewardCouponsV2DisclosuresResponse: {
+            /**
+             * @description A map from contract ID to base64-encoded created event blob for the
+             *     requested active `Splice.Amulet:RewardCouponV2` contracts.
+             *     Missing or archived contracts, and contracts of other templates,
+             *     are omitted. No contract payloads or other metadata are returned.
+             */
+            created_event_blobs: {
+                [key: string]: string
+            }
         }
         ListBulkAcsSnapshotObjectsResponse: {
             /**
@@ -3034,6 +3093,7 @@ export interface components {
              * @description The maximum number of objects returned for this request.
              */
             page_size: number
+            daml_value_encoding?: components['schemas']['DamlValueEncoding']
         }
         ListBulkUpdateHistoryObjectsResponse: {
             /** @description The list of references to the bulk storage objects containing the updates. */
@@ -3050,7 +3110,10 @@ export interface components {
             object_keys: string[]
         }
         GetBulkObjectChecksumsResponse: {
-            /** @description The list of checksums for the requested bulk storage objects (in the same order as the object_keys). */
+            /**
+             * @description The list of (optional) checksums for the requested bulk storage objects (in the same order as the object_keys),
+             *     where `None` values indicate objects that do not exist.
+             */
             checksums: {
                 value?: string
             }[]
@@ -3061,6 +3124,34 @@ export interface components {
             /** @description The sha256 digest of the bulk storage object, for verification of integrity and consistency across SVs. */
             digest: string
         }
+        GetBulkObjectsProgressResponse: {
+            availability: components['schemas']['BulkObjectsAvailability']
+        }
+        /**
+         * @description The bulk storage bucket a progress query refers to: "staging" holds the objects this Scan has written or
+         *     copied but not yet verified against its peers, "committed" the objects that passed that check.
+         * @enum {string}
+         */
+        BulkStorageBucket: 'staging' | 'committed'
+        /**
+         * @description The kind of bulk storage objects a progress query refers to: "updates" for update segments, "snapshots" for
+         *     ACS snapshots. Without a kind, the query refers to both.
+         * @enum {string}
+         */
+        BulkObjectKind: 'updates' | 'snapshots'
+        /**
+         * @description Whether the requested bucket of this Scan holds all bulk storage objects of the requested kind (update
+         *     segments, ACS snapshots, or both when no kind is given) up to the requested record time.
+         *     "available": it does.
+         *     "processing": it does not yet. The record time lies within this Scan's own history, so it produces the
+         *     objects itself from its own data; they appear once its dump (staging) or its check against the peers
+         *     (committed) has reached the record time.
+         *     "backfilling": it does not, and will not produce them itself, because the record time lies before this
+         *     Scan's own history (it joined after the network started). It copies these objects from its peers instead,
+         *     and answers "available" once that copy has reached the record time.
+         * @enum {string}
+         */
+        BulkObjectsAvailability: 'available' | 'processing' | 'backfilling'
         GetRewardAccountingEarliestAvailableRoundResponse: {
             /** Format: int64 */
             earliest_round: number
@@ -3079,11 +3170,24 @@ export interface components {
             round_number: number
             /** Format: int64 */
             total_app_activity_weight: number
+            /**
+             * Format: int64
+             * @description The total weight of asset activity (bytes) for this round.
+             */
+            total_asset_activity_weight: number
             /** Format: int64 */
             active_parties_count: number
             /** Format: int64 */
             activity_records_count: number
-            /** @description The total of all minting allowances granted to app providers in this round. */
+            /** @description The total of all rewards from app activity for this round, including thresholded. */
+            total_app_reward_from_app_activity: string
+            /** @description The total of all rewards from asset activity for this round, including thresholded. */
+            total_app_reward_from_asset_activity: string
+            /** @description The ratio of Amulet minted per Amulet burned for app activity. */
+            issuance_per_featured_app_activity: string
+            /** @description The ratio of Amulet minted per Amulet burned for asset activity. */
+            issuance_per_featured_asset_activity: string
+            /** @description The total of all minting allowances granted to app providers in this round, combining app and asset activity rewards. */
             total_app_reward_minting_allowance: string
             /** @description Total amount of minting allowances that fell below the configured app reward threshold and was thus burned. */
             total_app_reward_thresholded: string
@@ -3220,6 +3324,48 @@ export interface components {
             sv_user: string
             /** @description Party representing the SV */
             sv_party_id: string
+            /**
+             * @description Party representing the whole DSO; for Scan only, also returned by
+             *     `/v0/dso-party-id`
+             */
+            dso_party_id: string
+            /**
+             * @description Threshold required to pass vote requests; also known as the
+             *     "governance threshold", it is always derived from the number of
+             *     `svs` in `dso_rules`
+             */
+            voting_threshold: number
+            /**
+             * @description Contract of the Daml template `Splice.Round.OpenMiningRound`, the
+             *     one with the highest round number on the ledger that has been signed
+             *     by `dso_party_id`. The round may not be usable as it may not be
+             *     opened yet, in accordance with its `opensAt` template field
+             */
+            latest_mining_round: components['schemas']['ContractWithState']
+            /**
+             * @description Contract of the Daml template `Splice.AmuletRules.AmuletRules`,
+             *     including the full schedule of `AmuletConfig` changes approved by
+             *     the DSO. Callers should not assume that `initialValue` is up-to-date,
+             *     and should instead search `futureValues` for the latest configuration
+             *     valid as of now
+             */
+            amulet_rules: components['schemas']['ContractWithState']
+            /**
+             * @description Contract of the Daml template `Splice.DsoRules.DsoRules`, listing
+             *     the governance rules approved by the DSO governing this Splice network.
+             */
+            dso_rules: components['schemas']['ContractWithState']
+            /**
+             * @description For every one of `svs` listed in `dso_rules`, a contract of the Daml
+             *     template `Splice.DSO.SvState.SvNodeState`. This does not include
+             *     states for offboarded SVs, though they may still have an on-ledger
+             *     state contract
+             */
+            sv_node_states: components['schemas']['ContractWithState'][]
+            /** @description Initial round from which the network bootstraps */
+            initial_round?: string
+        }
+        GetDsoInfoResponseV1: {
             /**
              * @description Party representing the whole DSO; for Scan only, also returned by
              *     `/v0/dso-party-id`
@@ -3403,6 +3549,15 @@ export interface components {
                 'application/json': components['schemas']['ErrorResponse']
             }
         }
+        /** @description service unavailable */
+        503: {
+            headers: {
+                [name: string]: unknown
+            }
+            content: {
+                'application/json': components['schemas']['ErrorResponse']
+            }
+        }
     }
     parameters: never
     requestBodies: never
@@ -3517,6 +3672,46 @@ export interface operations {
                 }
                 content: {
                     'application/json': components['schemas']['GetDsoInfoResponse']
+                }
+            }
+        }
+    }
+    getDsoInfoV1: {
+        parameters: {
+            query?: never
+            header?: never
+            path?: never
+            cookie?: never
+        }
+        requestBody?: never
+        responses: {
+            /** @description ok */
+            200: {
+                headers: {
+                    [name: string]: unknown
+                }
+                content: {
+                    'application/json': components['schemas']['GetDsoInfoResponseV1']
+                }
+            }
+        }
+    }
+    getSvInfo: {
+        parameters: {
+            query?: never
+            header?: never
+            path?: never
+            cookie?: never
+        }
+        requestBody?: never
+        responses: {
+            /** @description ok */
+            200: {
+                headers: {
+                    [name: string]: unknown
+                }
+                content: {
+                    'application/json': components['schemas']['GetSvInfoResponse']
                 }
             }
         }
@@ -4010,60 +4205,6 @@ export interface operations {
             500: components['responses']['500']
         }
     }
-    getAcsSnapshotAt: {
-        parameters: {
-            query?: never
-            header?: never
-            path?: never
-            cookie?: never
-        }
-        requestBody: {
-            content: {
-                'application/json': components['schemas']['AcsRequest']
-            }
-        }
-        responses: {
-            /** @description ok */
-            200: {
-                headers: {
-                    [name: string]: unknown
-                }
-                content: {
-                    'application/json': components['schemas']['AcsResponse']
-                }
-            }
-            400: components['responses']['400']
-            404: components['responses']['404']
-            500: components['responses']['500']
-        }
-    }
-    getAcsSnapshotAtV1: {
-        parameters: {
-            query?: never
-            header?: never
-            path?: never
-            cookie?: never
-        }
-        requestBody: {
-            content: {
-                'application/json': components['schemas']['AcsRequest']
-            }
-        }
-        responses: {
-            /** @description ok */
-            200: {
-                headers: {
-                    [name: string]: unknown
-                }
-                content: {
-                    'application/json': components['schemas']['AcsResponseV1']
-                }
-            }
-            400: components['responses']['400']
-            404: components['responses']['404']
-            500: components['responses']['500']
-        }
-    }
     getAcsSnapshotAtV2: {
         parameters: {
             query?: never
@@ -4110,60 +4251,6 @@ export interface operations {
                 }
             }
             400: components['responses']['400']
-            500: components['responses']['500']
-        }
-    }
-    getHoldingsStateAt: {
-        parameters: {
-            query?: never
-            header?: never
-            path?: never
-            cookie?: never
-        }
-        requestBody: {
-            content: {
-                'application/json': components['schemas']['HoldingsStateRequest']
-            }
-        }
-        responses: {
-            /** @description ok */
-            200: {
-                headers: {
-                    [name: string]: unknown
-                }
-                content: {
-                    'application/json': components['schemas']['AcsResponse']
-                }
-            }
-            400: components['responses']['400']
-            404: components['responses']['404']
-            500: components['responses']['500']
-        }
-    }
-    getHoldingsStateAtV1: {
-        parameters: {
-            query?: never
-            header?: never
-            path?: never
-            cookie?: never
-        }
-        requestBody: {
-            content: {
-                'application/json': components['schemas']['HoldingsStateRequest']
-            }
-        }
-        responses: {
-            /** @description ok */
-            200: {
-                headers: {
-                    [name: string]: unknown
-                }
-                content: {
-                    'application/json': components['schemas']['AcsResponseV1']
-                }
-            }
-            400: components['responses']['400']
-            404: components['responses']['404']
             500: components['responses']['500']
         }
     }
@@ -4528,55 +4615,6 @@ export interface operations {
             404: components['responses']['404']
         }
     }
-    lookupTransferCommandCounterByParty: {
-        parameters: {
-            query?: never
-            header?: never
-            path: {
-                party: string
-            }
-            cookie?: never
-        }
-        requestBody?: never
-        responses: {
-            /** @description ok */
-            200: {
-                headers: {
-                    [name: string]: unknown
-                }
-                content: {
-                    'application/json': components['schemas']['LookupTransferCommandCounterByPartyResponse']
-                }
-            }
-            /** @description No TransferCommandCounter exists for this party. This means the nonce that should be used is 0. */
-            404: components['responses']['404']
-        }
-    }
-    lookupTransferCommandStatus: {
-        parameters: {
-            query: {
-                sender: string
-                nonce: number
-            }
-            header?: never
-            path?: never
-            cookie?: never
-        }
-        requestBody?: never
-        responses: {
-            /** @description ok */
-            200: {
-                headers: {
-                    [name: string]: unknown
-                }
-                content: {
-                    'application/json': components['schemas']['LookupTransferCommandStatusResponse']
-                }
-            }
-            /** @description No TransferCommand exists with this contract id within the last 24h */
-            404: components['responses']['404']
-        }
-    }
     getMigrationSchedule: {
         parameters: {
             query?: never
@@ -4622,52 +4660,6 @@ export interface operations {
                     'application/json': components['schemas']['GetMigrationIdResponse']
                 }
             }
-        }
-    }
-    getSynchronizerIdentities: {
-        parameters: {
-            query?: never
-            header?: never
-            path: {
-                domain_id_prefix: string
-            }
-            cookie?: never
-        }
-        requestBody?: never
-        responses: {
-            /** @description ok */
-            200: {
-                headers: {
-                    [name: string]: unknown
-                }
-                content: {
-                    'application/json': components['schemas']['SynchronizerIdentities']
-                }
-            }
-            404: components['responses']['404']
-        }
-    }
-    getSynchronizerBootstrappingTransactions: {
-        parameters: {
-            query?: never
-            header?: never
-            path: {
-                domain_id_prefix: string
-            }
-            cookie?: never
-        }
-        requestBody?: never
-        responses: {
-            /** @description ok */
-            200: {
-                headers: {
-                    [name: string]: unknown
-                }
-                content: {
-                    'application/json': components['schemas']['SynchronizerBootstrappingTransactions']
-                }
-            }
-            404: components['responses']['404']
         }
     }
     getSpliceInstanceNames: {
@@ -4834,6 +4826,109 @@ export interface operations {
             }
         }
     }
+    listVoteResultsV1: {
+        parameters: {
+            query?: never
+            header?: never
+            path?: never
+            cookie?: never
+        }
+        requestBody: {
+            content: {
+                'application/json': components['schemas']['ListVoteResultsRequestV1']
+            }
+        }
+        responses: {
+            /** @description ok */
+            200: {
+                headers: {
+                    [name: string]: unknown
+                }
+                content: {
+                    'application/json': components['schemas']['ListVoteResultsResponseV1']
+                }
+            }
+            400: components['responses']['400']
+            500: components['responses']['500']
+            503: components['responses']['503']
+        }
+    }
+    countVoteResultsV1: {
+        parameters: {
+            query?: never
+            header?: never
+            path?: never
+            cookie?: never
+        }
+        requestBody: {
+            content: {
+                'application/json': components['schemas']['VoteResultsFiltersV1']
+            }
+        }
+        responses: {
+            /** @description ok */
+            200: {
+                headers: {
+                    [name: string]: unknown
+                }
+                content: {
+                    'application/json': components['schemas']['CountVoteResultsResponseV1']
+                }
+            }
+            400: components['responses']['400']
+            500: components['responses']['500']
+            503: components['responses']['503']
+        }
+    }
+    listVoteRequestsV1: {
+        parameters: {
+            query?: never
+            header?: never
+            path?: never
+            cookie?: never
+        }
+        requestBody?: never
+        responses: {
+            /** @description ok */
+            200: {
+                headers: {
+                    [name: string]: unknown
+                }
+                content: {
+                    'application/json': components['schemas']['ListVoteRequestsResponseV1']
+                }
+            }
+            500: components['responses']['500']
+        }
+    }
+    lookupVoteRequestV1: {
+        parameters: {
+            query?: never
+            header?: never
+            path: {
+                /**
+                 * @description The tracking id of the vote request: the `trackingCid` in its payload or, if that is not set,
+                 *     its contract id.
+                 */
+                tracking_cid: string
+            }
+            cookie?: never
+        }
+        requestBody?: never
+        responses: {
+            /** @description ok */
+            200: {
+                headers: {
+                    [name: string]: unknown
+                }
+                content: {
+                    'application/json': components['schemas']['LookupVoteRequestResponseV1']
+                }
+            }
+            404: components['responses']['404']
+            500: components['responses']['500']
+        }
+    }
     getPreviousSvRewardWeight: {
         parameters: {
             query?: never
@@ -4928,6 +5023,53 @@ export interface operations {
             }
         }
     }
+    getVotesBackfillingStatus: {
+        parameters: {
+            query: {
+                before_record_time: string
+            }
+            header?: never
+            path?: never
+            cookie?: never
+        }
+        requestBody?: never
+        responses: {
+            /** @description ok */
+            200: {
+                headers: {
+                    [name: string]: unknown
+                }
+                content: {
+                    'application/json': components['schemas']['GetVotesBackfillingStatusResponse']
+                }
+            }
+        }
+    }
+    getVotesBefore: {
+        parameters: {
+            query?: never
+            header?: never
+            path?: never
+            cookie?: never
+        }
+        requestBody: {
+            content: {
+                'application/json': components['schemas']['GetVotesBeforeRequest']
+            }
+        }
+        responses: {
+            /** @description ok */
+            200: {
+                headers: {
+                    [name: string]: unknown
+                }
+                content: {
+                    'application/json': components['schemas']['GetVotesBeforeResponse']
+                }
+            }
+            400: components['responses']['400']
+        }
+    }
     getAcsSnapshot: {
         parameters: {
             query?: {
@@ -4950,29 +5092,6 @@ export interface operations {
                     'application/json': components['schemas']['GetAcsSnapshotResponse']
                 }
             }
-        }
-    }
-    getAmuletConfigForRound: {
-        parameters: {
-            query: {
-                round: number
-            }
-            header?: never
-            path?: never
-            cookie?: never
-        }
-        requestBody?: never
-        responses: {
-            /** @description ok */
-            200: {
-                headers: {
-                    [name: string]: unknown
-                }
-                content: {
-                    'application/json': components['schemas']['GetAmuletConfigForRoundResponse']
-                }
-            }
-            404: components['responses']['404']
         }
     }
     getUpdateHistory: {
@@ -5105,6 +5224,29 @@ export interface operations {
             500: components['responses']['500']
         }
     }
+    getLatestEventRecordTime: {
+        parameters: {
+            query?: never
+            header?: never
+            path?: never
+            cookie?: never
+        }
+        requestBody?: never
+        responses: {
+            /** @description ok */
+            200: {
+                headers: {
+                    [name: string]: unknown
+                }
+                content: {
+                    'application/json': components['schemas']['EventLatestRecordTimeResponse']
+                }
+            }
+            400: components['responses']['400']
+            404: components['responses']['404']
+            500: components['responses']['500']
+        }
+    }
     getEventById: {
         parameters: {
             query?: {
@@ -5150,6 +5292,32 @@ export interface operations {
                     'application/json': components['schemas']['ListUnclaimedDevelopmentFundCouponsResponse']
                 }
             }
+            500: components['responses']['500']
+        }
+    }
+    getRewardCouponsV2Disclosures: {
+        parameters: {
+            query?: never
+            header?: never
+            path?: never
+            cookie?: never
+        }
+        requestBody: {
+            content: {
+                'application/json': components['schemas']['GetRewardCouponsV2DisclosuresRequest']
+            }
+        }
+        responses: {
+            /** @description ok */
+            200: {
+                headers: {
+                    [name: string]: unknown
+                }
+                content: {
+                    'application/json': components['schemas']['GetRewardCouponsV2DisclosuresResponse']
+                }
+            }
+            400: components['responses']['400']
             500: components['responses']['500']
         }
     }
@@ -5246,6 +5414,7 @@ export interface operations {
         parameters: {
             query: {
                 at_or_before_record_time: string
+                daml_value_encoding?: components['schemas']['DamlValueEncoding']
             }
             header?: never
             path?: never
@@ -5313,6 +5482,31 @@ export interface operations {
                 }
                 content: {
                     'application/json': components['schemas']['GetBulkObjectChecksumsResponse']
+                }
+            }
+            501: components['responses']['501']
+        }
+    }
+    getBulkObjectsProgress: {
+        parameters: {
+            query: {
+                record_time: string
+                bucket: components['schemas']['BulkStorageBucket']
+                kind?: components['schemas']['BulkObjectKind']
+            }
+            header?: never
+            path?: never
+            cookie?: never
+        }
+        requestBody?: never
+        responses: {
+            /** @description ok */
+            200: {
+                headers: {
+                    [name: string]: unknown
+                }
+                content: {
+                    'application/json': components['schemas']['GetBulkObjectsProgressResponse']
                 }
             }
             501: components['responses']['501']

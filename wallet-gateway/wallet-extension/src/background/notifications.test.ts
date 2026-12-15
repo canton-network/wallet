@@ -5,19 +5,58 @@ import { NotificationService } from '@canton-network/core-wallet-services'
 import type { Store } from '@canton-network/core-wallet-store'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeBrowser } from 'wxt/testing/fake-browser'
-import { fakeAuthContext } from '@/__tests__/fake-auth-context'
-import { asPort, type FakePort, fakePort } from '@/__tests__/fake-port'
-import { logger } from '@/shared/logger'
+
+import { fakeAuthContext } from '@/__tests__/fake-auth-context.ts'
+import { asPort, type FakePort, fakePort } from '@/__tests__/fake-port.ts'
+import { jwt } from '@/__tests__/jwt.ts'
+import { logger } from '@/shared/logger.ts'
+
+import type { SignedInContext } from './auth-context.ts'
 import {
+    createSitePorts,
     currentSessionSubscriber,
     handleNotificationPort,
     PortNotificationSink,
-    withoutNotificationArgs,
-} from './notifications'
-import { createTestWalletStore } from './store/test-store'
-import { VaultLockedError } from './vault'
+    siteNotifier,
+    type SitePorts,
+} from './notifications.ts'
+import { disconnectedStatusEvent } from './status.ts'
+import { createTestWalletStore } from './store/test-store.ts'
+import { VaultLockedError } from './vault/index.ts'
 
-const subscriber = { sessionId: 'session-1', userId: 'user-1' }
+const userA = {
+    userId: 'user-1',
+    accessToken: 'token-a',
+    identityProviderId: 'idp-mock-oauth',
+}
+const subscriber = {
+    sessionId: 'session-1',
+    userId: userA.userId,
+    principal: JSON.stringify([userA.identityProviderId, userA.userId]),
+}
+const origin = 'https://dapp.example'
+
+/** A vault whose `lock()` only runs the lock listeners. */
+function fakeLockingVault() {
+    const listeners: (() => void)[] = []
+    return {
+        onLock: (listener: () => void) => void listeners.push(listener),
+        lock: () => listeners.forEach((listener) => listener()),
+    }
+}
+
+/** Auth context changes that only happen on `signIn()`. */
+function fakeAuthChanges() {
+    const listeners: ((context: SignedInContext | undefined) => void)[] = []
+    return {
+        onChange: (listener: (context: SignedInContext | undefined) => void) =>
+            void listeners.push(listener),
+        signIn: (context?: SignedInContext) =>
+            listeners.forEach((listener) => listener(context)),
+    }
+}
+
+const userB = { ...userA, userId: 'user-2', accessToken: 'token-b' }
 
 describe('PortNotificationSink', () => {
     let port: FakePort
@@ -65,63 +104,303 @@ describe('PortNotificationSink', () => {
     })
 })
 
-describe('withoutNotificationArgs', () => {
-    it('logs event metadata without the emitted args', () => {
-        const logger = { debug: vi.fn(), error: vi.fn() }
-        const service = new NotificationService(withoutNotificationArgs(logger))
-        const notifier = service.getNotifier('session-1')
-        notifier.on('connected', () => {
-            throw new Error('listener failed')
-        })
-
-        notifier.emit('connected', { session: { accessToken: 'secret' } })
-
-        expect(logger.debug).toHaveBeenCalledWith(
-            { event: 'connected' },
-            'Notifier emitted event: connected for session-1'
-        )
-        expect(logger.error).toHaveBeenCalledWith(
-            { event: 'connected', err: expect.any(Error) },
-            'Notifier listener failed for event: connected for session-1'
-        )
-        expect(JSON.stringify(logger.debug.mock.calls)).not.toContain('secret')
-    })
-})
-
 describe('handleNotificationPort', () => {
     let service: NotificationService
     let port: FakePort
+    let vault: ReturnType<typeof fakeLockingVault>
+    let auth: ReturnType<typeof fakeAuthChanges>
+    let sitePorts: SitePorts
 
     beforeEach(() => {
-        service = new NotificationService({ debug: vi.fn(), error: vi.fn() })
+        service = new NotificationService()
         port = fakePort()
+        vault = fakeLockingVault()
+        auth = fakeAuthChanges()
+        sitePorts = createSitePorts(vault, auth)
+    })
+
+    const subscribe = (sitePort: FakePort) =>
+        handleNotificationPort(
+            asPort(sitePort),
+            service,
+            async () => subscriber,
+            sitePorts
+        )
+
+    it("resolves the subscriber for the port's origin", async () => {
+        const resolve = vi.fn(async () => subscriber)
+
+        await handleNotificationPort(asPort(port), service, resolve, sitePorts)
+
+        expect(resolve).toHaveBeenCalledWith(origin)
+    })
+
+    it('disconnects a port without a web origin', async () => {
+        const extensionPort = fakePort('chrome-extension://other-extension')
+        const resolve = vi.fn(async () => subscriber)
+
+        await handleNotificationPort(
+            asPort(extensionPort),
+            service,
+            resolve,
+            sitePorts
+        )
+
+        expect(resolve).not.toHaveBeenCalled()
+        expect(extensionPort.disconnect).toHaveBeenCalledTimes(1)
+    })
+
+    it("closing an origin's ports tells them and leaves other origins", async () => {
+        const otherPort = fakePort('https://other.example')
+        await subscribe(port)
+        await subscribe(otherPort)
+
+        sitePorts.close(origin, disconnectedStatusEvent('disconnect'))
+        service.getNotifier('session-1').emit('statusChanged', { status: 'x' })
+
+        expect(port.postMessage.mock.calls).toEqual([
+            [
+                {
+                    method: 'statusChanged',
+                    params: disconnectedStatusEvent('disconnect'),
+                },
+            ],
+        ])
+        expect(port.disconnect).toHaveBeenCalledTimes(1)
+        expect(otherPort.postMessage).toHaveBeenCalledWith({
+            method: 'statusChanged',
+            params: { status: 'x' },
+        })
+        expect(otherPort.disconnect).not.toHaveBeenCalled()
+    })
+
+    it('closes every port when the vault locks', async () => {
+        const otherPort = fakePort('https://other.example')
+        await subscribe(port)
+        await subscribe(otherPort)
+
+        vault.lock()
+        service.getNotifier('session-1').emit('txChanged', {})
+
+        for (const closed of [port, otherPort]) {
+            expect(closed.postMessage.mock.calls).toEqual([
+                [
+                    {
+                        method: 'statusChanged',
+                        params: disconnectedStatusEvent('Locked'),
+                    },
+                ],
+            ])
+            expect(closed.disconnect).toHaveBeenCalledTimes(1)
+        }
+    })
+
+    /** Starts subscribing `sitePort`, with a lookup that waits for `resolve`. */
+    function pendingSubscribe(sitePort: FakePort) {
+        let resolve!: (value: typeof subscriber) => void
+        const done = handleNotificationPort(
+            asPort(sitePort),
+            service,
+            () => new Promise((r) => (resolve = r)),
+            sitePorts
+        )
+        return {
+            finish: async () => {
+                resolve(subscriber)
+                await done
+            },
+        }
+    }
+
+    it("disconnects a port whose lookup raced its origin's close", async () => {
+        const pending = pendingSubscribe(port)
+
+        sitePorts.close(origin, disconnectedStatusEvent('disconnect'))
+        await pending.finish()
+
+        expect(port.disconnect).toHaveBeenCalledTimes(1)
+        expect(service.getNotifier('session-1').emit('txChanged', {})).toBe(
+            false
+        )
+    })
+
+    it('disconnects a port whose lookup raced a lock', async () => {
+        const pending = pendingSubscribe(port)
+
+        vault.lock()
+        await pending.finish()
+
+        expect(port.disconnect).toHaveBeenCalledTimes(1)
+    })
+
+    it('closes every port without a status when another user signs in', async () => {
+        const otherPort = fakePort('https://other.example')
+        await subscribe(port)
+        await subscribe(otherPort)
+
+        auth.signIn(userB)
+        service.getNotifier('session-1').emit('txChanged', {})
+
+        // A disconnected status would make the dApp call `disconnect`,
+        // revoking the incoming user's approval.
+        for (const closed of [port, otherPort]) {
+            expect(closed.postMessage).not.toHaveBeenCalled()
+            expect(closed.disconnect).toHaveBeenCalledTimes(1)
+        }
+    })
+
+    it('keeps the ports open when the same user signs in again', async () => {
+        await subscribe(port)
+
+        auth.signIn({ ...userA, accessToken: 'token-a2' })
+        service.getNotifier('session-1').emit('statusChanged', { status: 'x' })
+
+        expect(port.disconnect).not.toHaveBeenCalled()
+        expect(port.postMessage.mock.calls).toEqual([
+            [{ method: 'statusChanged', params: { status: 'x' } }],
+        ])
+    })
+
+    it('closes the ports when the same subject signs in through another IdP', async () => {
+        await subscribe(port)
+
+        auth.signIn({ ...userA, identityProviderId: 'idp-self-signed' })
+
+        expect(port.postMessage).not.toHaveBeenCalled()
+        expect(port.disconnect).toHaveBeenCalledTimes(1)
+    })
+
+    it('disconnects a port whose lookup raced another user signing in', async () => {
+        const pending = pendingSubscribe(port)
+
+        auth.signIn(userB)
+        await pending.finish()
+
+        expect(port.disconnect).toHaveBeenCalledTimes(1)
+        expect(service.getNotifier('session-1').emit('txChanged', {})).toBe(
+            false
+        )
+    })
+
+    it('still subscribes a port when another origin closes during its lookup', async () => {
+        const pending = pendingSubscribe(port)
+
+        sitePorts.close(
+            'https://other.example',
+            disconnectedStatusEvent('disconnect')
+        )
+        await pending.finish()
+
+        expect(port.disconnect).not.toHaveBeenCalled()
+        expect(service.getNotifier('session-1').emit('txChanged', {})).toBe(
+            true
+        )
+    })
+
+    it('sends an event to one origin only', async () => {
+        const otherPort = fakePort('https://other.example')
+        await subscribe(port)
+        await subscribe(otherPort)
+
+        sitePorts.send(origin, 'connected', [{ ok: true }])
+
+        expect(port.postMessage).toHaveBeenCalledWith({
+            method: 'connected',
+            params: { ok: true },
+        })
+        expect(otherPort.postMessage).not.toHaveBeenCalled()
+    })
+
+    it('cleans up every port of an origin when one fails to send', async () => {
+        const failing = fakePort()
+        failing.postMessage.mockImplementation(() => {
+            throw new Error('Attempting to use a disconnected port object')
+        })
+        await subscribe(failing)
+        await subscribe(port)
+
+        sitePorts.close(origin, disconnectedStatusEvent('disconnect'))
+
+        expect(failing.disconnect).toHaveBeenCalledTimes(1)
+        expect(port.disconnect).toHaveBeenCalledTimes(1)
+        expect(service.getNotifier('session-1').emit('txChanged', {})).toBe(
+            false
+        )
+    })
+
+    it('closes every origin on lock when a port fails', async () => {
+        const otherPort = fakePort('https://other.example')
+        port.postMessage.mockImplementation(() => {
+            throw new Error('Attempting to use a disconnected port object')
+        })
+        port.disconnect.mockImplementation(() => {
+            throw new Error('Attempting to use a disconnected port object')
+        })
+        await subscribe(port)
+        await subscribe(otherPort)
+
+        vault.lock()
+
+        expect(otherPort.disconnect).toHaveBeenCalledTimes(1)
+        expect(service.getNotifier('session-1').emit('txChanged', {})).toBe(
+            false
+        )
     })
 
     it('forwards session and user notifications to the port', async () => {
         await handleNotificationPort(
             asPort(port),
             service,
-            async () => subscriber
+            async () => subscriber,
+            sitePorts
         )
 
         service
             .getNotifier('session-1')
-            .emit('txChanged', { status: 'pending' })
+            .emit('statusChanged', { status: 'pending' })
         service.getNotifier('user-1').emit('accountsChanged', [])
-        service.getNotifier('session-2').emit('txChanged', { other: true })
+        service.getNotifier('session-2').emit('statusChanged', { other: true })
 
         expect(port.postMessage.mock.calls).toEqual([
-            [{ method: 'txChanged', params: { status: 'pending' } }],
+            [{ method: 'statusChanged', params: { status: 'pending' } }],
             [{ method: 'accountsChanged', params: [] }],
         ])
         expect(port.disconnect).not.toHaveBeenCalled()
+    })
+
+    it('sends transaction events only to the requesting site and session', async () => {
+        const otherPort = fakePort('https://other.example')
+        const replacementPort = fakePort(origin)
+        await subscribe(port)
+        await subscribe(otherPort)
+        await handleNotificationPort(
+            asPort(replacementPort),
+            service,
+            async () => ({ ...subscriber, sessionId: 'session-2' }),
+            sitePorts
+        )
+
+        service.getNotifier('session-1').emit('txChanged', { status: 'x' })
+        siteNotifier(sitePorts, origin, subscriber.sessionId).emit(
+            'txChanged',
+            {
+                status: 'pending',
+            }
+        )
+
+        expect(port.postMessage.mock.calls).toEqual([
+            [{ method: 'txChanged', params: { status: 'pending' } }],
+        ])
+        expect(otherPort.postMessage).not.toHaveBeenCalled()
+        expect(replacementPort.postMessage).not.toHaveBeenCalled()
     })
 
     it('disconnects the port when there is no authenticated session', async () => {
         await handleNotificationPort(
             asPort(port),
             service,
-            async () => undefined
+            async () => undefined,
+            sitePorts
         )
 
         expect(port.disconnect).toHaveBeenCalledTimes(1)
@@ -131,9 +410,14 @@ describe('handleNotificationPort', () => {
     })
 
     it('disconnects the port when the session lookup fails', async () => {
-        await handleNotificationPort(asPort(port), service, async () => {
-            throw new Error('store unavailable')
-        })
+        await handleNotificationPort(
+            asPort(port),
+            service,
+            async () => {
+                throw new Error('store unavailable')
+            },
+            sitePorts
+        )
 
         expect(port.disconnect).toHaveBeenCalledTimes(1)
     })
@@ -142,7 +426,8 @@ describe('handleNotificationPort', () => {
         await handleNotificationPort(
             asPort(port),
             service,
-            async () => subscriber
+            async () => subscriber,
+            sitePorts
         )
 
         service.getNotifier('session-1').emit('logout')
@@ -156,7 +441,8 @@ describe('handleNotificationPort', () => {
         await handleNotificationPort(
             asPort(port),
             service,
-            async () => subscriber
+            async () => subscriber,
+            sitePorts
         )
 
         port.remoteDisconnect()
@@ -175,7 +461,8 @@ describe('handleNotificationPort', () => {
         const pending = handleNotificationPort(
             asPort(port),
             service,
-            () => new Promise((r) => (resolve = r))
+            () => new Promise((r) => (resolve = r)),
+            sitePorts
         )
 
         port.remoteDisconnect()
@@ -190,7 +477,17 @@ describe('handleNotificationPort', () => {
 })
 
 describe('currentSessionSubscriber', () => {
-    const context = { userId: 'user-1', accessToken: 'token-1' }
+    const context = {
+        ...userA,
+        accessToken: jwt({ iss: 'https://idp', sub: 'user-1' }),
+    }
+    const { principal } = subscriber
+    const approvedSites = {
+        isApproved: vi.fn(
+            async (owner: string, site: string) =>
+                owner === principal && site === origin
+        ),
+    }
     let store: Store
 
     beforeEach(() => {
@@ -205,19 +502,41 @@ describe('currentSessionSubscriber', () => {
     it('resolves nothing when signed out', async () => {
         const resolve = currentSessionSubscriber(
             async () => store,
-            fakeAuthContext()
+            fakeAuthContext(),
+            approvedSites
         )
 
-        await expect(resolve()).resolves.toBeUndefined()
+        await expect(resolve(origin)).resolves.toBeUndefined()
     })
 
     it('resolves nothing when the token has no session', async () => {
         const resolve = currentSessionSubscriber(
             async () => store,
-            fakeAuthContext(context)
+            fakeAuthContext(context),
+            approvedSites
         )
 
-        await expect(resolve()).resolves.toBeUndefined()
+        await expect(resolve(origin)).resolves.toBeUndefined()
+    })
+
+    it('resolves nothing for a site the user has not approved', async () => {
+        await store.setSession({
+            id: 'session-1',
+            origin: 'browserext',
+            network: 'canton:local-oauth',
+            accessToken: context.accessToken,
+        })
+        const resolve = currentSessionSubscriber(
+            async () => store,
+            fakeAuthContext(context),
+            approvedSites
+        )
+
+        await expect(resolve('https://other.example')).resolves.toBeUndefined()
+        expect(approvedSites.isApproved).toHaveBeenCalledWith(
+            principal,
+            'https://other.example'
+        )
     })
 
     it("resolves the token's session and user", async () => {
@@ -229,10 +548,11 @@ describe('currentSessionSubscriber', () => {
         })
         const resolve = currentSessionSubscriber(
             async () => store,
-            fakeAuthContext(context)
+            fakeAuthContext(context),
+            approvedSites
         )
 
-        await expect(resolve()).resolves.toEqual(subscriber)
+        await expect(resolve(origin)).resolves.toEqual(subscriber)
     })
 
     const locked = async (): Promise<never> => {
@@ -248,17 +568,19 @@ describe('currentSessionSubscriber', () => {
         'resolves nothing, without an error log, when $rejects finds the vault locked',
         async ({ getStore, load }) => {
             const logError = vi.spyOn(logger, 'error')
-            const resolve = currentSessionSubscriber(getStore, {
-                ...fakeAuthContext(),
-                load,
-            })
+            const resolve = currentSessionSubscriber(
+                getStore,
+                { ...fakeAuthContext(), load },
+                approvedSites
+            )
             const port = fakePort()
 
-            await expect(resolve()).resolves.toBeUndefined()
+            await expect(resolve(origin)).resolves.toBeUndefined()
             await handleNotificationPort(
                 asPort(port),
-                new NotificationService({ debug: vi.fn(), error: vi.fn() }),
-                resolve
+                new NotificationService(),
+                resolve,
+                createSitePorts(fakeLockingVault(), fakeAuthChanges())
             )
 
             expect(port.disconnect).toHaveBeenCalledTimes(1)
@@ -267,10 +589,14 @@ describe('currentSessionSubscriber', () => {
     )
 
     it('still fails on other store errors', async () => {
-        const resolve = currentSessionSubscriber(async () => {
-            throw new Error('corrupt snapshot')
-        }, fakeAuthContext(context))
+        const resolve = currentSessionSubscriber(
+            async () => {
+                throw new Error('corrupt snapshot')
+            },
+            fakeAuthContext(context),
+            approvedSites
+        )
 
-        await expect(resolve()).rejects.toThrow('corrupt snapshot')
+        await expect(resolve(origin)).rejects.toThrow('corrupt snapshot')
     })
 })

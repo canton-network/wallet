@@ -1,8 +1,8 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import type { ComponentProps } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
+import type { ComponentProps } from 'react'
 import {
     deepQuerySelector,
     findByShadowRole,
@@ -11,7 +11,8 @@ import {
     queryByShadowText,
 } from 'shadow-dom-testing-library'
 import { expect, fn, waitFor } from 'storybook/test'
-import { WalletCard } from './WalletCard'
+
+import { WalletCard } from './WalletCard.tsx'
 
 const partyId =
     'alice::1220be58c29e65de40bf273be1dc2b266d43a9a002ea5b18955aeef7aac881bb471a'
@@ -38,6 +39,9 @@ const meta = {
     component: WalletCard,
     args: {
         wallet,
+        signingProviders: [
+            { id: 'wallet-kernel', label: 'Wallet Gateway (development only)' },
+        ],
         onWalletAllocate: fn(),
         onWalletSetPrimary: fn(),
         onWalletEdit: fn(),
@@ -55,7 +59,10 @@ export const Unallocated: Story = {
             await findByShadowText(canvasElement, 'alice')
         ).toBeVisible()
         await expect(
-            await findByShadowText(canvasElement, 'wallet-kernel')
+            await findByShadowText(
+                canvasElement,
+                'Wallet Gateway (development only)'
+            )
         ).toBeVisible()
         await expect(
             await findByShadowRole(canvasElement, 'button', {
@@ -315,15 +322,16 @@ export const Selecting: Story = {
 }
 
 export const LongPartyId: Story = {
-    play: async ({ canvasElement }) => {
+    play: async ({ canvasElement, userEvent }) => {
         const shown = `${partyId.slice(0, 10)}...${partyId.slice(-10)}`
         // Shortened, with the full ID on hover
         await expect(
-            await findByShadowText(canvasElement, shown)
-        ).toHaveAttribute('title', partyId)
-        await expect(
             queryByShadowText(canvasElement, partyId)
         ).not.toBeInTheDocument()
+        await userEvent.hover(await findByShadowText(canvasElement, shown))
+        await expect(
+            await findByShadowRole(canvasElement, 'tooltip')
+        ).toHaveTextContent(partyId)
     },
 }
 
@@ -360,6 +368,11 @@ export const WithPermissions: Story = {
     play: async ({ canvasElement }) => {
         await expect(
             await findByShadowText(canvasElement, 'Permissions')
+        ).toBeVisible()
+        await expect(
+            await findByShadowRole(canvasElement, 'button', {
+                name: 'About permissions',
+            })
         ).toBeVisible()
         const actAs = await findByShadowText(canvasElement, 'CanActAs')
         const readAs = await findByShadowText(canvasElement, 'CanReadAs')

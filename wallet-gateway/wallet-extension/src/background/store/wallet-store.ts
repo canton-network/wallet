@@ -5,12 +5,19 @@ import {
     type Memory,
     StoreInternal,
 } from '@canton-network/core-wallet-store-inmemory'
-import { logger } from '@/shared/logger'
-import { type Vault, VaultLockedError } from '../vault'
-import { defaultConfig } from './default-config'
-import type { WalletStore } from './index'
-import { persistent } from './persistent-store'
-import { decodeSnapshot, encodeSnapshot, type SnapshotV1 } from './snapshot'
+
+import { logger } from '@/shared/logger.ts'
+
+import { type Vault, VaultLockedError } from '../vault/index.ts'
+import { defaultConfig } from './default-config.ts'
+import type { WalletStore } from './index.ts'
+import { persistent } from './persistent-store.ts'
+import {
+    decodeSnapshot,
+    encodeSnapshot,
+    type SnapshotV2,
+    upgradeSnapshot,
+} from './snapshot.ts'
 
 export interface WalletStoreHolder {
     /**
@@ -38,7 +45,8 @@ export function createWalletStore(
     vault: Pick<Vault, 'ready' | 'status' | 'defineItem' | 'onLock'>
 ): WalletStoreHolder {
     // Never log the snapshot. It holds access tokens and client secrets.
-    const item = vault.defineItem<SnapshotV1 | null>('walletStore', {
+    // Older builds may have stored an earlier version; see upgradeSnapshot.
+    const item = vault.defineItem<SnapshotV2 | null>('walletStore', {
         fallback: null,
     })
     let current: { instance: Instance; store: Promise<WalletStore> } | undefined
@@ -73,40 +81,51 @@ export function createWalletStore(
     }
 
     async function load(instance: Instance): Promise<WalletStore> {
-        const snapshot = await item.getValue()
+        const stored = await item.getValue()
+        const { snapshot, upgraded } = upgradeSnapshot(stored)
         // The vault may have locked while we were reading.
         assertOpen(instance)
         const { config, memory } =
             snapshot === null
                 ? { config: defaultConfig(), memory: new Map() as Memory }
                 : decodeSnapshot(snapshot)
+        if (upgraded) {
+            // Save before the store is used, so the old form is gone for good.
+            await item.setValue(encodeSnapshot(config, memory))
+            assertOpen(instance)
+        }
         const store = new StoreInternal(config, logger, undefined, memory)
         // One queue for every withAuthContext() copy, so a snapshot never
         // includes another caller's unfinished write.
         let writes: Promise<unknown> = Promise.resolve()
-        return persistent(store, {
-            assertOpen: () => assertOpen(instance),
-            write(change) {
-                const result = writes.then(async () => {
-                    assertOpen(instance)
-                    const value = await change()
-                    // Check again in case the vault locked during the change.
-                    assertOpen(instance)
-                    try {
-                        await item.setValue(encodeSnapshot(config, memory))
-                    } catch (error) {
-                        // Memory has a change that never reached disk. Close
-                        // the store so queued writes reject and the next
-                        // get() reloads the last saved snapshot.
-                        close(instance, 'failed write')
-                        throw error
-                    }
-                    return value
-                })
-                writes = result.catch(() => undefined)
-                return result
+        return persistent(
+            store,
+            {
+                assertOpen: () => assertOpen(instance),
+                write(change) {
+                    const result = writes.then(async () => {
+                        assertOpen(instance)
+                        const value = await change()
+                        // Check again in case the vault locked during the change.
+                        assertOpen(instance)
+                        try {
+                            await item.setValue(encodeSnapshot(config, memory))
+                        } catch (error) {
+                            // Memory has a change that never reached disk. Close
+                            // the store so queued writes reject and the next
+                            // get() reloads the last saved snapshot.
+                            close(instance, 'failed write')
+                            throw error
+                        }
+                        return value
+                    })
+                    writes = result.catch(() => undefined)
+                    return result
+                },
             },
-        })
+            config,
+            memory
+        )
     }
 
     function start(): Promise<WalletStore> {

@@ -69,12 +69,19 @@ Prepares, requests signature for, and executes a Daml transaction.
 
 ### `ledgerApi(request)`
 
-Proxies an authenticated request to the Canton JSON Ledger API.
+Proxies an authenticated request to the Canton JSON Ledger API and resolves with its response.
 
-| Parameter               | Type     | Description                            |
-| ----------------------- | -------- | -------------------------------------- |
-| `request.requestMethod` | `string` | HTTP method, e.g. `'GET'`.             |
-| `request.resource`      | `string` | Ledger API path, e.g. `'/v2/version'`. |
+| Parameter               | Type     | Description                                        |
+| ----------------------- | -------- | -------------------------------------------------- |
+| `request.requestMethod` | `string` | HTTP method in lower case, e.g. `'get'`.           |
+| `request.resource`      | `string` | Ledger API path, e.g. `'/v2/version'`.             |
+| `request.body`          | `object` | Optional. The JSON body of a `post` or `patch`.    |
+| `request.query`         | `object` | Optional. Query parameters.                        |
+| `request.path`          | `object` | Optional. Values for the path's `{placeholders}`.  |
+
+For a Ledger API endpoint the SDK knows, the parameters and the response are typed by
+`resource` and `requestMethod`. Other requests take any `resource` and resolve with an
+untyped object.
 
 ## Provider access
 

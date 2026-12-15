@@ -1,9 +1,6 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { css, html } from 'lit'
-import { customElement, state } from 'lit/decorators.js'
-
 import {
     BaseElement,
     type NetworkCardReviewEvent,
@@ -11,22 +8,26 @@ import {
     handleErrorToast,
     toRelPath,
 } from '@canton-network/core-wallet-ui-components'
-
 import type {
     PublicNetwork,
     Session,
 } from '@canton-network/core-wallet-user-rpc-client'
+import { css, html } from 'lit'
+import { customElement, state } from 'lit/decorators.js'
 
-import { createUserClient } from '../rpc-client'
-import { setLocationHref } from '../navigation.js'
-import '../index'
-import { stateManager } from '../state-manager'
+import { setLocationHref } from '../navigation.ts'
+import { PAGE_HELP } from '../page-help.ts'
+import '../index.ts'
+import { createUserClient } from '../rpc-client.ts'
+import { stateManager } from '../state-manager.ts'
+import { showChangeToast } from '../utils.ts'
 
 @customElement('user-ui-networks')
 export class UserUiNetworks extends BaseElement {
     @state() accessor networks: PublicNetwork[] = []
     @state() accessor sessions: Session[] = []
     @state() accessor isAdmin = false
+    @state() accessor configManagedIds: string[] = []
     @state() accessor currentPage = 1
 
     private readonly pageSize = 3
@@ -38,14 +39,6 @@ export class UserUiNetworks extends BaseElement {
                 display: block;
                 max-width: 900px;
                 margin: 0 auto;
-            }
-
-            .page-header {
-                display: flex;
-                justify-content: space-between;
-                align-items: center;
-                gap: var(--wg-space-3);
-                margin-bottom: var(--wg-space-4);
             }
 
             .network-list {
@@ -73,6 +66,7 @@ export class UserUiNetworks extends BaseElement {
 
     async connectedCallback(): Promise<void> {
         super.connectedCallback()
+        showChangeToast('Network')
         await this.loadData()
     }
 
@@ -94,6 +88,7 @@ export class UserUiNetworks extends BaseElement {
                 ])
 
             this.networks = networksResult.networks
+            this.configManagedIds = networksResult.configManagedIds ?? []
             this.sessions = sessionsResult.sessions
             this.isAdmin = userResult.isAdmin
 
@@ -121,19 +116,14 @@ export class UserUiNetworks extends BaseElement {
 
     protected render() {
         return html`
-            <div class="page-header">
-                <h1 class="h4 fw-semibold mb-0">Networks</h1>
-
+            <wg-page-header heading="Networks" .help=${PAGE_HELP.networks}>
                 ${
                     this.isAdmin
                         ? html`
                               <button
                                   class="btn btn-primary btn-sm rounded-pill btn-add"
                                   type="button"
-                                  @click=${() =>
-                                      setLocationHref(
-                                          toRelPath('/networks/add/')
-                                      )}
+                                  @click=${() => setLocationHref(toRelPath('/networks/add/'))}
                               >
                                   <span aria-hidden="true">+</span>
                                   New
@@ -141,7 +131,7 @@ export class UserUiNetworks extends BaseElement {
                           `
                         : ''
                 }
-            </div>
+            </wg-page-header>
 
             ${
                 this.networks.length === 0
@@ -157,11 +147,15 @@ export class UserUiNetworks extends BaseElement {
                                   return html`
                                       <network-card
                                           .network=${network}
-                                          .activeSession=${
-                                              session?.status === 'connected'
-                                          }
+                                          .activeSession=${session?.status === 'connected'}
                                           .accessToken=${session?.accessToken ?? ''}
-                                          .readonly=${!this.isAdmin}
+                                          .readonly=${
+                                              !this.isAdmin ||
+                                              this.configManagedIds.includes(
+                                                  network.id
+                                              )
+                                          }
+                                          .configManaged=${this.configManagedIds.includes(network.id)}
                                           @network-review=${this._onReview}
                                       ></network-card>
                                   `

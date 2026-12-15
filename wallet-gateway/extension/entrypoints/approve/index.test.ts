@@ -3,8 +3,9 @@
 
 import { SigningProvider } from '@canton-network/core-signing-lib'
 import { PartyLevelRight } from '@canton-network/core-wallet-store'
-import { stateManager } from '@/utils/legacy-frontend/state-manager'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { stateManager } from '@/utils/legacy-frontend/state-manager.ts'
 
 const request = vi.fn()
 
@@ -15,24 +16,21 @@ vi.mock('@canton-network/core-wallet-ui-components', async () => {
 vi.mock('@canton-network/core-tx-visualizer', () => ({
     parsePreparedTransaction: vi.fn().mockReturnValue({}),
 }))
-vi.mock('@/utils/legacy-frontend', () => ({}))
-vi.mock('@/utils/legacy-frontend/origin', () => ({
-    detectCurrentOrigin: vi.fn().mockReturnValue('browserext'),
-}))
-vi.mock('@/utils/legacy-frontend/state-manager', () => ({
+vi.mock('@/utils/legacy-frontend/index.ts', () => ({}))
+vi.mock('@/utils/legacy-frontend/state-manager.ts', () => ({
     stateManager: {
         accessToken: { get: vi.fn().mockResolvedValue('token-1') },
     },
 }))
-vi.mock('@/utils/legacy-frontend/rpc-client', () => ({
+vi.mock('@/utils/legacy-frontend/rpc-client.ts', () => ({
     createUserClient: vi.fn(async () => ({ request })),
 }))
-vi.mock('@/utils/legacy-frontend/navigation.js', () => ({
+vi.mock('@/utils/legacy-frontend/navigation.ts', () => ({
     setLocationHref: vi.fn(),
 }))
-vi.mock('@/utils/legacy-frontend/utils', () => ({ showToast: vi.fn() }))
+vi.mock('@/utils/legacy-frontend/utils.ts', () => ({ showToast: vi.fn() }))
 
-const { ApproveUi } = await import('./index')
+const { ApproveUi } = await import('./index.ts')
 
 const transactionId = 'tx-1'
 const partyId = 'party::namespace'

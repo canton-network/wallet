@@ -1,33 +1,35 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import { type SpliceMessage, WalletEvent } from '@canton-network/core-types'
+import { createProxyService } from '@webext-core/proxy-service'
+import '@canton-network/core-wallet-ui-components'
 import { css, html, LitElement } from 'lit'
 import { customElement, state } from 'lit/decorators.js'
-import {
-    createUserClient,
-    attemptRemoveSession,
-} from '@/utils/legacy-frontend/rpc-client'
-import { setLocationHref } from '@/utils/legacy-frontend/navigation.js'
 
-import '@canton-network/core-wallet-ui-components'
-import { stateManager } from '@/utils/legacy-frontend/state-manager'
-import { type SpliceMessage, WalletEvent } from '@canton-network/core-types'
 import {
     DEFAULT_PAGE_REDIRECT,
+    EXTENSION_ORIGIN,
     NOT_FOUND_PAGE_REDIRECT,
     LOGIN_PAGE_REDIRECT,
     TOKEN_EXPIRED_SKEW_MS,
-} from '@/utils/legacy-frontend/constants'
+} from '@/utils/legacy-frontend/constants.ts'
+import { setLocationHref } from '@/utils/legacy-frontend/navigation.ts'
+import {
+    createUserClient,
+    attemptRemoveSession,
+} from '@/utils/legacy-frontend/rpc-client.ts'
+import { stateManager } from '@/utils/legacy-frontend/state-manager.ts'
+import { fetchDappApiUrl, showToast } from '@/utils/legacy-frontend/utils.ts'
+
+import { childOriginManager } from './origin.ts'
 import {
     type AllowedRoute,
     getCurrentRoute,
     isAllowedRoute,
     toRelHref,
     toRelPath,
-} from './routing'
-import { fetchDappApiUrl, showToast } from '@/utils/legacy-frontend/utils'
-import { createProxyService } from '@webext-core/proxy-service'
-import { childOriginManager, detectCurrentOrigin } from './origin'
+} from './routing.ts'
 
 const globalPageResetStyle = document.createElement('style')
 globalPageResetStyle.textContent = `
@@ -41,9 +43,8 @@ globalPageResetStyle.textContent = `
 document.head.appendChild(globalPageResetStyle)
 
 export const redirectToIntendedOrDefault = async (): Promise<void> => {
-    const currentOrigin = await detectCurrentOrigin()
-    const intendedPage = await stateManager.intendedPage.get(currentOrigin)
-    await stateManager.intendedPage.clear(currentOrigin)
+    const intendedPage = await stateManager.intendedPage.get(EXTENSION_ORIGIN)
+    await stateManager.intendedPage.clear(EXTENSION_ORIGIN)
     const route =
         intendedPage && isAllowedRoute(intendedPage)
             ? intendedPage
@@ -53,7 +54,6 @@ export const redirectToIntendedOrDefault = async (): Promise<void> => {
 
 @customElement('user-app')
 export class UserApp extends LitElement {
-    @state() accessor currentOrigin: string | null = null
     @state() accessor networkConnected = false
     @state() accessor dappApiUrl: string = ''
     @state() accessor showPage = false
@@ -68,20 +68,16 @@ export class UserApp extends LitElement {
         }
     `
 
-    override async connectedCallback(): Promise<void> {
+    override connectedCallback(): void {
         super.connectedCallback()
-        this.currentOrigin = await detectCurrentOrigin()
         void this.refreshNetworkConnected()
     }
 
     private async refreshNetworkConnected(): Promise<void> {
-        const currentOrigin =
-            this.currentOrigin ?? (await detectCurrentOrigin())
-
         // Fetch the networkId asynchronously and store it in state
-        this.networkId = await stateManager.networkId.get(currentOrigin)
+        this.networkId = await stateManager.networkId.get(EXTENSION_ORIGIN)
 
-        const accessToken = await stateManager.accessToken.get(currentOrigin)
+        const accessToken = await stateManager.accessToken.get(EXTENSION_ORIGIN)
         if (!accessToken) {
             this.networkConnected = false
             return
@@ -107,8 +103,7 @@ export class UserApp extends LitElement {
     private async handleLogout() {
         clearTokenExpirationTimeout()
 
-        const currentOrigin = await detectCurrentOrigin()
-        const accessToken = await stateManager.accessToken.get(currentOrigin)
+        const accessToken = await stateManager.accessToken.get(EXTENSION_ORIGIN)
 
         if (!accessToken) {
             setLocationHref(toRelHref(LOGIN_PAGE_REDIRECT))
@@ -126,7 +121,7 @@ export class UserApp extends LitElement {
             })
         }
 
-        await stateManager.clearAuthState(currentOrigin)
+        await stateManager.clearAuthState(EXTENSION_ORIGIN)
 
         if (window.opener && !window.opener.closed) {
             childOriginManager.postMessage({
@@ -144,12 +139,12 @@ export class UserApp extends LitElement {
         try {
             const dappApiUrl = await fetchDappApiUrl()
             await navigator.clipboard.writeText(dappApiUrl)
-            showToast('Copied', 'Dapp API URL copied to clipboard.', 'success')
+            showToast('Copied', 'dApp API URL copied to clipboard.', 'success')
         } catch (error) {
             logger.debug('Failed to copy dApp API URL: {*}', { error })
             showToast(
                 'Copy failed',
-                'Could not copy the Dapp API URL.',
+                'Could not copy the dApp API URL.',
                 'error'
             )
         }
@@ -265,13 +260,12 @@ export class UserUIAuthRedirect extends LitElement {
     private async resolveAuthRedirect(): Promise<AuthVerdict> {
         const currentRoute = getCurrentRoute(window.location.pathname)
         const isLoginPage = currentRoute === LOGIN_PAGE_REDIRECT
-        const currentOrigin = await detectCurrentOrigin()
-        const accessToken = await stateManager.accessToken.get(currentOrigin)
+        const accessToken = await stateManager.accessToken.get(EXTENSION_ORIGIN)
         const expirationDate =
-            await stateManager.expirationDate.get(currentOrigin)
+            await stateManager.expirationDate.get(EXTENSION_ORIGIN)
 
         if (!accessToken) {
-            return this.handleUnauthenticated(isLoginPage, currentOrigin)
+            return this.handleUnauthenticated(isLoginPage)
         }
 
         if (this.isTokenExpired(expirationDate || undefined)) {
@@ -300,17 +294,14 @@ export class UserUIAuthRedirect extends LitElement {
 
     private async clearAuthStateAndPreserveIntendedPage(): Promise<void> {
         const intendedPage = this.getIntendedPageFromCurrentPath()
-        const currentOrigin = await detectCurrentOrigin()
-
-        await stateManager.clearAuthState(currentOrigin)
+        await stateManager.clearAuthState(EXTENSION_ORIGIN)
         if (intendedPage) {
-            await stateManager.intendedPage.set(intendedPage, currentOrigin)
+            await stateManager.intendedPage.set(intendedPage, EXTENSION_ORIGIN)
         }
     }
 
     private async handleUnauthenticated(
-        isLoginPage: boolean,
-        currentOrigin: string
+        isLoginPage: boolean
     ): Promise<AuthVerdict> {
         if (isLoginPage) {
             return 'show-page'
@@ -318,7 +309,7 @@ export class UserUIAuthRedirect extends LitElement {
 
         const intendedPage = this.getIntendedPageFromCurrentPath()
         if (intendedPage) {
-            await stateManager.intendedPage.set(intendedPage, currentOrigin)
+            await stateManager.intendedPage.set(intendedPage, EXTENSION_ORIGIN)
         }
         setLocationHref(toRelHref(LOGIN_PAGE_REDIRECT))
         return 'redirecting'
@@ -329,8 +320,7 @@ export class UserUIAuthRedirect extends LitElement {
     ): Promise<AuthVerdict> {
         clearTokenExpirationTimeout()
 
-        const currentOrigin = await detectCurrentOrigin()
-        const accessToken = await stateManager.accessToken.get(currentOrigin)
+        const accessToken = await stateManager.accessToken.get(EXTENSION_ORIGIN)
         if (accessToken) {
             // Attempt to remove session even if token is expired
             await attemptRemoveSession(accessToken)
@@ -342,7 +332,7 @@ export class UserUIAuthRedirect extends LitElement {
             return 'redirecting'
         }
 
-        await stateManager.clearAuthState(currentOrigin)
+        await stateManager.clearAuthState(EXTENSION_ORIGIN)
         return 'show-page'
     }
 
@@ -350,10 +340,9 @@ export class UserUIAuthRedirect extends LitElement {
         accessToken: string
     ): Promise<AuthVerdict> {
         const sessionId = await getSessionId(accessToken)
-        const currentOrigin = await detectCurrentOrigin()
 
         const expirationDate =
-            await stateManager.expirationDate.get(currentOrigin)
+            await stateManager.expirationDate.get(EXTENSION_ORIGIN)
 
         if (sessionId) {
             this.setTokenExpirationTimeout(expirationDate || '')
@@ -363,15 +352,14 @@ export class UserUIAuthRedirect extends LitElement {
         }
 
         await attemptRemoveSession(accessToken)
-        await stateManager.clearAuthState(currentOrigin)
+        await stateManager.clearAuthState(EXTENSION_ORIGIN)
         return 'show-page'
     }
 
     private async handleAuthenticatedOnLoggedInPage(
         accessToken: string
     ): Promise<AuthVerdict> {
-        const currentOrigin = await detectCurrentOrigin()
-        const networkId = await stateManager.networkId.get(currentOrigin)
+        const networkId = await stateManager.networkId.get(EXTENSION_ORIGIN)
         if (!networkId) {
             throw new Error('missing networkId in state manager')
         }
@@ -386,7 +374,7 @@ export class UserUIAuthRedirect extends LitElement {
 
         // Token is valid - set up expiration timeout
         const expirationDate =
-            (await stateManager.expirationDate.get(currentOrigin)) || ''
+            (await stateManager.expirationDate.get(EXTENSION_ORIGIN)) || ''
         this.setTokenExpirationTimeout(expirationDate)
         shareConnection(accessToken, sessionId)
 
@@ -430,20 +418,14 @@ export const addUserSession = async (token: string, networkId: string) => {
 
     const authenticatedUserClient = await createUserClient(token)
 
-    const currentOrigin = await detectCurrentOrigin()
-
-    if (!currentOrigin) {
-        throw new Error('Missing dApp origin. Cannot add user session.')
-    }
-
     const session = await authenticatedUserClient.request({
         method: 'addSession',
         params: {
-            origin: currentOrigin,
+            origin: EXTENSION_ORIGIN,
             networkId,
         },
     })
 
-    await stateManager.sessionId.set(session.id, currentOrigin)
+    await stateManager.sessionId.set(session.id, EXTENSION_ORIGIN)
     shareConnection(token, session.id)
 }

@@ -1,15 +1,19 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+    WalletEditEvent,
+    type WgPageHeader,
+} from '@canton-network/core-wallet-ui-components'
 import { fixture, waitUntil } from '@open-wc/testing-helpers'
 import { html } from 'lit'
-import { WalletEditEvent } from '@canton-network/core-wallet-ui-components'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
 import {
     createMockUserClient,
     makeWallet,
     mockRequest,
-} from '../../__tests__/test-helpers.js'
+} from '../../__tests__/test-helpers.ts'
 
 const {
     mockCreateUserClient,
@@ -25,12 +29,12 @@ const {
     mockCurrentOriginPoll: vi.fn<() => Promise<string>>(),
 }))
 
-vi.mock('../../index.js', () => ({}))
-vi.mock('../../navigation.js', () => ({ setLocationHref }))
-vi.mock('../../rpc-client.js', () => ({
+vi.mock('../../index.ts', () => ({}))
+vi.mock('../../navigation.ts', () => ({ setLocationHref }))
+vi.mock('../../rpc-client.ts', () => ({
     createUserClient: mockCreateUserClient,
 }))
-vi.mock('../../state-manager.js', () => ({
+vi.mock('../../state-manager.ts', () => ({
     stateManager: {
         accessToken: { get: () => 'test-token' },
         networkId: { get: mockNetworkIdGet },
@@ -53,9 +57,11 @@ vi.mock('@canton-network/core-wallet-ui-components', async (importOriginal) => {
     }
 })
 
-import './index.js'
-import { UserUiEditParty } from './index.js'
 import { WALLET_STATUS_CODE } from '@canton-network/core-wallet-ui-components/logic'
+
+import './index.ts'
+import { PAGE_HELP } from '../../page-help.ts'
+import { UserUiEditParty } from './index.ts'
 
 describe('UserUiEditParty', () => {
     let el: UserUiEditParty
@@ -93,7 +99,10 @@ describe('UserUiEditParty', () => {
             }
             if (method === 'listSigningProviders') {
                 return {
-                    signingProviders: ['participant', 'fireblocks'],
+                    signingProviders: [
+                        { id: 'participant', label: 'participant' },
+                        { id: 'fireblocks', label: 'fireblocks' },
+                    ],
                 }
             }
             if (method === 'listSigningProviderKeys') {
@@ -121,6 +130,13 @@ describe('UserUiEditParty', () => {
         expect(
             el.shadowRoot?.querySelector('wg-wallet-edit-form')
         ).not.toBeNull()
+    })
+
+    it('links the header info icon to the change signing key docs', () => {
+        const header =
+            el.shadowRoot?.querySelector<WgPageHeader>('wg-page-header')
+
+        expect(header?.help).toBe(PAGE_HELP.editParty)
     })
 
     it('loads existing wallet on initialization', async () => {
@@ -179,7 +195,10 @@ describe('UserUiEditParty', () => {
             }
             if (method === 'listSigningProviders') {
                 return {
-                    signingProviders: ['participant', 'fireblocks'],
+                    signingProviders: [
+                        { id: 'participant', label: 'participant' },
+                        { id: 'fireblocks', label: 'fireblocks' },
+                    ],
                 }
             }
             return undefined
@@ -211,7 +230,10 @@ describe('UserUiEditParty', () => {
             }
             if (method === 'listSigningProviders') {
                 return {
-                    signingProviders: ['participant', 'fireblocks'],
+                    signingProviders: [
+                        { id: 'participant', label: 'participant' },
+                        { id: 'fireblocks', label: 'fireblocks' },
+                    ],
                 }
             }
             return undefined

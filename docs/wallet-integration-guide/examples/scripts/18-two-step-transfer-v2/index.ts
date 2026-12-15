@@ -1,23 +1,22 @@
-import { localNetStaticConfig, SDK } from '@canton-network/wallet-sdk'
-import _acceptV2 from './_acceptV2.js'
-import type { TransferTestScriptParameters } from './types.js'
-
-import {
-    TOKEN_NAMESPACE_CONFIG,
-    TOKEN_PROVIDER_CONFIG_DEFAULT,
-    localNetGlobalSynchronizer,
-} from '../utils/index.js'
-import _rejectV2 from './_rejectV2.js'
-import _withdrawV2 from './_withdrawV2.js'
-
-import { configureLogging } from '../utils/configure-logging.js'
+import { TestTokenV2 } from '@canton-network/core-splice-codegen'
 import {
     startRegistry,
     stopRegistry,
 } from '@canton-network/example-test-token-v2-registry'
-import { TEST_TOKEN_V2_REGISTRY } from '../utils/constants.js'
-import { assertV2 } from '../utils/assert.js'
-import { TestTokenV2 } from '@canton-network/core-splice-codegen'
+import { localNetStaticConfig, SDK } from '@canton-network/wallet-sdk'
+
+import { assertV2 } from '../utils/assert.ts'
+import { configureLogging } from '../utils/configure-logging.ts'
+import { TEST_TOKEN_V2_REGISTRY } from '../utils/constants.ts'
+import {
+    TOKEN_NAMESPACE_CONFIG,
+    TOKEN_PROVIDER_CONFIG_DEFAULT,
+    localNetGlobalSynchronizer,
+} from '../utils/index.ts'
+import _acceptV2 from './_acceptV2.ts'
+import _rejectV2 from './_rejectV2.ts'
+import _withdrawV2 from './_withdrawV2.ts'
+import type { TransferTestScriptParameters } from './types.ts'
 const logger = await configureLogging()
 
 const basicSdk = await SDK.create({
@@ -26,9 +25,14 @@ const basicSdk = await SDK.create({
     synchronizerId: localNetGlobalSynchronizer,
 })
 
-await TestTokenV2.utils.vetDar(basicSdk)
+await basicSdk.ledger.dar.upload(
+    TestTokenV2.utils.readDar(),
+    TestTokenV2.DAR.packageId,
+    undefined,
+    true
+)
 
-const adminKeys = basicSdk.keys.generate()
+const adminKeys = await basicSdk.keys.generate({ algorithm: 'ed25519' })
 const admin = await basicSdk.party.external
     .create(adminKeys.publicKey, {
         partyHint: 'admin',
@@ -56,7 +60,7 @@ const sdk = await basicSdk.extend({
     },
 })
 
-const senderKeys = sdk.keys.generate()
+const senderKeys = await sdk.keys.generate({ algorithm: 'ed25519' })
 
 const sender = await sdk.party.external
     .create(senderKeys.publicKey, {
@@ -65,7 +69,7 @@ const sender = await sdk.party.external
     .sign(senderKeys.privateKey)
     .execute()
 
-const receiverKeys = sdk.keys.generate()
+const receiverKeys = await sdk.keys.generate({ algorithm: 'ed25519' })
 
 const receiver = await sdk.party.external
     .create(receiverKeys.publicKey, {
@@ -143,7 +147,7 @@ await sdk.ledger
     .sign(senderKeys.privateKey)
     .execute({ partyId: sender.partyId })
 
-const senderUtxos = await sdk.token.utxos.list({ partyId: sender.partyId })
+const senderUtxos = await sdk.token.v1.utxos.list({ partyId: sender.partyId })
 
 const senderTestTokenUtxos = senderUtxos.filter((utxo) => {
     return (

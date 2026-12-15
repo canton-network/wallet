@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { ChildWindowOriginManager } from '@canton-network/core-origin-manager'
-import { stateManager } from './state-manager'
+
+import { stateManager } from './state-manager.ts'
 
 // this needs IIFE in order to trigger event listener found inside constructor
 export const originManager = (() =>

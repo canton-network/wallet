@@ -73,12 +73,14 @@ Shared libraries used by the Wallet Gateway, SDKs, and signing providers:
 | `core-wallet-store-inmemory`  | [`core/wallet-store-inmemory`](core/wallet-store-inmemory)   | In-memory implementation for testing and development                    |
 | **Signing**                   |                                                              |                                                                         |
 | `core-signing-lib`            | [`core/signing-lib`](core/signing-lib)                       | Core library and interfaces for signing driver implementations          |
+| `core-signing-scheme`         | [`core/signing-scheme`](core/signing-scheme)                 | Key generation, signing, verification and fingerprints per algorithm    |
 | `core-signing-store-sql`      | [`core/signing-store-sql`](core/signing-store-sql)           | SQL persistence for signing keys and transactions                       |
 | `core-signing-internal`       | [`core/signing-internal`](core/signing-internal)             | Internal (wallet-kernel) signing driver using Ed25519                   |
 | `core-signing-participant`    | [`core/signing-participant`](core/signing-participant)       | Canton participant-managed signing driver                               |
 | `core-signing-fireblocks`     | [`core/signing-fireblocks`](core/signing-fireblocks)         | Fireblocks signing driver integration                                   |
 | `core-signing-blockdaemon`    | [`core/signing-blockdaemon`](core/signing-blockdaemon)       | Blockdaemon signing driver integration                                  |
 | `core-signing-securosys`      | [`core/signing-securosys`](core/signing-securosys)           | Securosys TSB signing driver integration                                |
+| `core-signing-dsrv`           | [`core/signing-dsrv`](core/signing-dsrv)                     | DSRV signing API driver integration                                     |
 | **RPC & Transport**           |                                                              |                                                                         |
 | `core-types`                  | [`core/types`](core/types)                                   | Shared types and transport-agnostic parsers                             |
 | `core-rpc-transport`          | [`core/rpc-transport`](core/rpc-transport)                   | RPC transport implementations                                           |
@@ -120,7 +122,7 @@ Shared libraries used by the Wallet Gateway, SDKs, and signing providers:
 
 ### Prerequisites
 
-- Node.js 24+ (see `.nvmrc` for exact version)
+- Node.js 26+ (see `.nvmrc` for exact version)
 - pnpm (version specified in `package.json#packageManager`)
 - A running Canton participant node (or use the included local setup)
 

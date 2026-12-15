@@ -4,10 +4,7 @@
 import type {
     Key,
     Transaction,
-    SignTransactionParams,
-    GetTransactionParams,
-    GetTransactionsParams,
-    CreateKeyParams,
+    KeyIdentifier,
 } from '@canton-network/core-signing-lib'
 
 export const cantonCaip2Values = [
@@ -16,6 +13,28 @@ export const cantonCaip2Values = [
     'canton:mainnet',
 ] as const
 export type CantonCaip2 = (typeof cantonCaip2Values)[number]
+
+type APIParams = {
+    CreateKey: {
+        name: string
+        userIdentifier: string
+    }
+    GetTransaction: {
+        txId: string
+    }
+    GetTransactions: {
+        txIds?: string[]
+        publicKeys?: string[]
+        userIdentifier: string
+    }
+    SignTransaction: {
+        tx: string
+        txHash: string
+        keyIdentifier: KeyIdentifier
+        internalTxId?: string
+        userIdentifier: string
+    }
+}
 
 /**
  * A TypeScript SDK client for the Wallet Signing API.
@@ -82,9 +101,7 @@ export class SigningAPIClient {
      * @param params - The transaction signing parameters.
      */
     public async signTransaction(
-        params: Omit<SignTransactionParams, 'extraParams'> & {
-            userIdentifier?: string | undefined
-        }
+        params: APIParams['SignTransaction']
     ): Promise<Transaction> {
         return this.post<typeof params, Transaction>('/signTransaction', params)
     }
@@ -94,12 +111,9 @@ export class SigningAPIClient {
      * @param params - The transaction ID parameters.
      */
     public async getTransaction(
-        params: GetTransactionParams
+        params: APIParams['GetTransaction']
     ): Promise<Transaction> {
-        return this.post<GetTransactionParams, Transaction>(
-            '/getTransaction',
-            params
-        )
+        return this.post<typeof params, Transaction>('/getTransaction', params)
     }
 
     /**
@@ -107,9 +121,9 @@ export class SigningAPIClient {
      * @param params - Filters for transactions.
      */
     public async getTransactions(
-        params: GetTransactionsParams
+        params: APIParams['GetTransactions']
     ): Promise<Transaction[]> {
-        return this.post<GetTransactionsParams, Transaction[]>(
+        return this.post<typeof params, Transaction[]>(
             '/getTransactions',
             params
         )
@@ -126,8 +140,8 @@ export class SigningAPIClient {
      * Create a new key at the Wallet Provider.
      * @param params - The key creation parameters.
      */
-    public async createKey(params: CreateKeyParams): Promise<Key> {
-        return this.post<CreateKeyParams, Key>('/createKey', params)
+    public async createKey(params: APIParams['CreateKey']): Promise<Key> {
+        return this.post<typeof params, Key>('/createKey', params)
     }
 
     /**

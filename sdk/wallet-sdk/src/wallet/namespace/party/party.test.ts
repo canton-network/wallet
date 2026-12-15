@@ -1,15 +1,20 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import * as mock from '../../__tests__/mocks'
-import { it, describe, beforeEach, vi, expect } from 'vitest'
+import type { LedgerCommonSchemas } from '@canton-network/core-ledger-client-types'
+import {
+    createKeyPair,
+    signTransactionHash,
+    toSpkiPublicKey,
+} from '@canton-network/core-signing-scheme'
+import { it, describe, beforeEach, vi, expect, onTestFinished } from 'vitest'
+
+import * as mock from '../../__tests__/mocks.ts'
 import {
     PartyNamespace,
     PreparedPartyCreationService,
     SignedPartyCreationService,
-} from '.'
-import type { LedgerCommonSchemas } from '@canton-network/core-ledger-client-types'
-import { signTransactionHash } from '@canton-network/core-signing-lib'
+} from './index.ts'
 
 const { ctx, ledgerProvider } = mock
 
@@ -28,10 +33,12 @@ vi.mock('@canton-network/core-provider-ledger', async (importOriginal) => {
     }
 })
 
-vi.mock('@canton-network/core-signing-lib', async (importOriginal) => {
+const publicKey = createKeyPair().publicKey
+
+vi.mock('@canton-network/core-signing-scheme', async (importOriginal) => {
     const actual =
         await importOriginal<
-            typeof import('@canton-network/core-signing-lib')
+            typeof import('@canton-network/core-signing-scheme')
         >()
     return {
         ...actual,
@@ -142,7 +149,6 @@ describe('Party namespace', () => {
                 params: {
                     requestMethod: 'get',
                     resource: '/v2/parties',
-                    query: {},
                 },
             })
 
@@ -306,13 +312,10 @@ describe('Party namespace', () => {
                     multiHash: 'hash',
                 } satisfies LedgerCommonSchemas['GenerateExternalPartyTopologyResponse'])
 
-                const partyCreationService = party.external.create(
-                    'publicKey',
-                    {
-                        partyHint: 'partyHint',
-                        synchronizerId: 'syncId',
-                    }
-                )
+                const partyCreationService = party.external.create(publicKey, {
+                    partyHint: 'partyHint',
+                    synchronizerId: 'syncId',
+                })
 
                 expect(partyCreationService).toBeInstanceOf(
                     PreparedPartyCreationService
@@ -328,8 +331,8 @@ describe('Party namespace', () => {
                             synchronizer: 'syncId',
                             partyHint: 'partyHint',
                             publicKey: {
-                                format: 'CRYPTO_KEY_FORMAT_RAW',
-                                keyData: 'publicKey',
+                                format: 'CRYPTO_KEY_FORMAT_DER_X509_SUBJECT_PUBLIC_KEY_INFO',
+                                keyData: toSpkiPublicKey(publicKey),
                                 keySpec: 'SIGNING_KEY_SPEC_EC_CURVE25519',
                             },
                             localParticipantObservationOnly: false,
@@ -343,21 +346,27 @@ describe('Party namespace', () => {
             })
 
             it('should call participant-id endpoint depending on options', () => {
-                const observingParticipantEndpoints = Array(3).fill({
-                    url: new URL('http://example.com'),
-                    tokenProviderConfig: {
-                        method: 'static',
-                        token: '',
-                    },
-                })
+                const observingParticipantEndpoints = Array.from(
+                    { length: 3 },
+                    () => ({
+                        url: new URL('http://example.com'),
+                        tokenProviderConfig: {
+                            method: 'static' as const,
+                            token: '',
+                        },
+                    })
+                )
 
-                const confirmingParticipantEndpoints = Array(2).fill({
-                    url: new URL('http://example.com'),
-                    tokenProviderConfig: {
-                        method: 'static',
-                        token: '',
-                    },
-                })
+                const confirmingParticipantEndpoints = Array.from(
+                    { length: 2 },
+                    () => ({
+                        url: new URL('http://example.com'),
+                        tokenProviderConfig: {
+                            method: 'static' as const,
+                            token: '',
+                        },
+                    })
+                )
 
                 // Mock get participant ID for each endpoint (5 endpoints)
                 ;[
@@ -369,7 +378,7 @@ describe('Party namespace', () => {
                     })
                 })
 
-                party.external.create('publicKey', {
+                party.external.create(publicKey, {
                     observingParticipantEndpoints,
                     confirmingParticipantEndpoints,
                 })
@@ -460,7 +469,6 @@ describe('Party namespace', () => {
                         resource: '/v2/parties/{party}',
                         requestMethod: 'get',
                         path: { party: partyTransaction.partyId },
-                        query: {},
                     },
                 })
 
@@ -754,6 +762,62 @@ describe('Party namespace', () => {
                 await expect(
                     signedParty.execute({ expectHeavyLoad: true })
                 ).rejects.toThrow('Invalid party data')
+            })
+
+            it('should register the party on additional synchronizers with the hint of its party id', async () => {
+                // No partyHint in the options: create() picked a random one
+                const party = {
+                    ...partyTransaction,
+                    partyId: 'generated-hint::fingerprint',
+                }
+                ledgerProvider.request.mockImplementation(
+                    async ({ params }) => {
+                        switch (params.resource) {
+                            case '/v2/parties/external/generate-topology':
+                                return {
+                                    ...partyTransaction,
+                                    partyId: `${params.body.partyHint}::fingerprint`,
+                                }
+                            case '/v2/state/connected-synchronizers':
+                                return { connectedSynchronizers: [] }
+                            case '/v2/parties/{party}':
+                                return { partyDetails: [] }
+                            default:
+                                return {}
+                        }
+                    }
+                )
+                onTestFinished(() => {
+                    ledgerProvider.request.mockReset()
+                    ledgerProvider.request.mockResolvedValue(undefined)
+                })
+
+                await new SignedPartyCreationService(
+                    ctx,
+                    Promise.resolve({ party, signature: 'signature' }),
+                    {
+                        synchronizerId: 'synchronizer-a',
+                        additionalSynchronizerIds: ['synchronizer-b'],
+                    },
+                    publicKey,
+                    'privateKey'
+                ).execute({ grantUserRights: false })
+
+                const generateTopologyBodies = ledgerProvider.request.mock.calls
+                    .map(([request]) => request.params)
+                    .filter(
+                        (params) =>
+                            params.resource ===
+                            '/v2/parties/external/generate-topology'
+                    )
+                    .map((params) => params.body)
+
+                expect(generateTopologyBodies).toEqual([
+                    expect.objectContaining({
+                        synchronizer: 'synchronizer-b',
+                        partyHint: 'generated-hint',
+                    }),
+                ])
             })
         })
     })

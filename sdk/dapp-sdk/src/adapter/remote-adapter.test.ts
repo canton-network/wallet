@@ -1,17 +1,18 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { WalletEvent } from '@canton-network/core-types'
-import { popup } from '@canton-network/core-wallet-ui-components'
 import type { EventListener } from '@canton-network/core-splice-provider'
+import { WalletEvent } from '@canton-network/core-types'
 import type {
     PrepareExecuteParams,
     StatusEvent,
 } from '@canton-network/core-wallet-dapp-rpc-client'
-import * as storage from '../storage'
-import { clearAllLocalState } from '../util'
-import { RemoteAdapter } from './remote-adapter'
+import { popup } from '@canton-network/core-wallet-ui-components'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import * as storage from '../storage.ts'
+import { clearAllLocalState } from '../util.ts'
+import { RemoteAdapter } from './remote-adapter.ts'
 
 const RPC_URL = 'https://gateway.example.com'
 
@@ -35,8 +36,18 @@ const {
             }
             return true
         }),
-        removeListener: vi.fn(),
-        // only a helper for testing
+        removeListener: vi.fn(
+            (event: string, listener: EventListener<unknown>) => {
+                listeners.set(
+                    event,
+                    (listeners.get(event) ?? []).filter((l) => l !== listener)
+                )
+            }
+        ),
+        // only helpers for testing
+        reset() {
+            listeners.clear()
+        },
         emitToListeners(event: string, ...payload: unknown[]) {
             for (const listener of listeners.get(event) ?? []) {
                 listener(...payload)
@@ -76,11 +87,11 @@ vi.mock('@canton-network/core-provider-dapp', () => ({
     DappAsyncProvider: DappAsyncProviderMock,
 }))
 
-vi.mock('../sdk-controller', () => ({
+vi.mock('../sdk-controller.ts', () => ({
     dappSDKController: dappSDKControllerMock,
 }))
 
-vi.mock('../util', () => ({
+vi.mock('../util.ts', () => ({
     clearAllLocalState: vi.fn(),
 }))
 
@@ -118,6 +129,8 @@ describe('RemoteAdapter', () => {
 
     beforeEach(() => {
         localStorage.clear()
+        mockDappAsyncProvider.reset()
+        vi.mocked(clearAllLocalState).mockClear()
         adapter = new RemoteAdapter({ name: 'Gateway', rpcUrl: RPC_URL })
         mockController.status.mockResolvedValue(kernelSession())
         mockController.connect.mockResolvedValue(kernelSession().connection)
@@ -264,6 +277,23 @@ describe('RemoteAdapter', () => {
         })
 
         expect(clearAllLocalState).toHaveBeenCalledWith({ closePopup: true })
+    })
+
+    it('ignores the status events of a torn down session', () => {
+        adapter.provider()
+        adapter.teardown()
+
+        mockDappAsyncProvider.emitToListeners('statusChanged', kernelSession())
+        mockDappAsyncProvider.emitToListeners('statusChanged', {
+            provider: { id: 'remote-gateway' },
+            connection: {
+                isConnected: false,
+                isNetworkConnected: false,
+            },
+        })
+
+        expect(storage.getKernelSession()).toBeUndefined()
+        expect(clearAllLocalState).not.toHaveBeenCalled()
     })
 
     it('clears local state when the wallet gateway logs out', () => {

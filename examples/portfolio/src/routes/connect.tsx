@@ -1,16 +1,16 @@
+import { useConnection } from '@canton-network/dapp-sdk-react'
+import { PillButton } from '@components/ui/PillButton'
 import { Box, Typography } from '@mui/material'
 import { createFileRoute, Navigate } from '@tanstack/react-router'
-import { PillButton } from '@components/ui/PillButton'
-import { useConnection } from '@contexts/ConnectionContext'
 
 export const Route = createFileRoute('/connect')({
     component: RouteComponent,
 })
 
 function RouteComponent() {
-    const { connect, status } = useConnection()
+    const { connect, isConnected } = useConnection()
 
-    if (status?.connection?.isConnected) {
+    if (isConnected) {
         return <Navigate to="/dashboard" />
     }
 
@@ -43,7 +43,7 @@ function RouteComponent() {
                 Splice Portfolio
             </Typography>
             <PillButton
-                onClick={() => connect()}
+                onClick={() => void connect()}
                 size="large"
                 sx={{ mt: 2, px: 4, py: 2 }}
             >

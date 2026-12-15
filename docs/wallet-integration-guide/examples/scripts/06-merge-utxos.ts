@@ -1,12 +1,12 @@
 import { localNetStaticConfig, SDK } from '@canton-network/wallet-sdk'
+
+import { configureLogging } from './utils/configure-logging.ts'
 import {
     TOKEN_NAMESPACE_CONFIG,
     TOKEN_PROVIDER_CONFIG_DEFAULT,
     AMULET_NAMESPACE_CONFIG,
     localNetGlobalSynchronizer,
-} from './utils/index.js'
-
-import { configureLogging } from './utils/configure-logging.js'
+} from './utils/index.ts'
 const logger = await configureLogging()
 
 const sdk = await SDK.create({
@@ -17,7 +17,7 @@ const sdk = await SDK.create({
     amulet: AMULET_NAMESPACE_CONFIG,
 })
 
-const aliceKeys = sdk.keys.generate()
+const aliceKeys = await sdk.keys.generate({ algorithm: 'ed25519' })
 
 const alice = await sdk.party.external
     .create(aliceKeys.publicKey, {
@@ -46,14 +46,14 @@ const tapPromises = tapIndices.map(async () => {
 
 await Promise.all(tapPromises)
 
-const utxosAlice = await sdk.token.utxos.list({
+const utxosAlice = await sdk.token.v1.utxos.list({
     partyId: alice.partyId,
 })
 
 logger.info(`number of unlocked utxos for alice ${utxosAlice.length}`)
 
 const [mergeUtxoCommands, mergedDisclosedContracts] =
-    await sdk.token.utxos.merge({
+    await sdk.token.v1.utxos.merge({
         partyId: alice.partyId,
     })
 
@@ -70,7 +70,7 @@ const mergePromises = mergeUtxoCommands.map((mergeCommand) => {
 
 await Promise.all(mergePromises)
 
-const utxosAliceMerged = await sdk.token.utxos.list({
+const utxosAliceMerged = await sdk.token.v1.utxos.list({
     partyId: alice.partyId,
 })
 

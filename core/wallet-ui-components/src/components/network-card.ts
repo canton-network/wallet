@@ -1,12 +1,15 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { customElement, property } from 'lit/decorators.js'
-import { BaseElement } from '../internal/base-element'
-import { css, html } from 'lit'
 import type { PublicNetwork } from '@canton-network/core-wallet-user-rpc-client'
-import { cardStyles } from '../styles/card'
-import './copy-button.js'
+import { css, html } from 'lit'
+import { customElement, property } from 'lit/decorators.js'
+
+import { BaseElement } from '../internal/base-element.ts'
+import { cardStyles } from '../styles/card.ts'
+import './copy-button.ts'
+import './tooltip.ts'
+import './readonly-badge.ts'
 
 /** Emitted when the user clicks a network card to review it */
 export class NetworkCardReviewEvent extends Event {
@@ -35,7 +38,10 @@ class NetworkCard extends BaseElement {
     @property({ type: Object }) accessor network: PublicNetwork | null = null
     @property({ type: Boolean }) accessor activeSession = false
     @property({ type: String }) accessor accessToken = ''
+    /** Whether an active session shows the access token row with its copy button */
+    @property({ type: Boolean }) accessor showAccessToken = true
     @property({ type: Boolean }) accessor readonly = false
+    @property({ type: Boolean }) accessor configManaged = false
 
     static styles = [
         BaseElement.styles,
@@ -71,6 +77,8 @@ class NetworkCard extends BaseElement {
 
             .card-title {
                 margin: 0;
+                min-width: 0;
+                overflow-wrap: anywhere;
                 font-size: var(--wg-font-size-base);
                 font-weight: var(--wg-font-weight-bold);
                 color: var(--wg-text);
@@ -84,6 +92,8 @@ class NetworkCard extends BaseElement {
                 font-size: var(--wg-font-size-xs);
                 font-weight: var(--wg-font-weight-semibold);
                 letter-spacing: 0.04em;
+                white-space: nowrap;
+                flex-shrink: 0;
                 background: rgba(var(--wg-success-rgb), 0.14);
                 color: var(--wg-success);
             }
@@ -174,6 +184,13 @@ class NetworkCard extends BaseElement {
                               >`
                             : ''
                     }
+                    ${
+                        this.configManaged
+                            ? html`<wg-readonly-badge
+                                  section="networks"
+                              ></wg-readonly-badge>`
+                            : ''
+                    }
                 </div>
 
                 <div class="meta">
@@ -183,7 +200,7 @@ class NetworkCard extends BaseElement {
                     </div>
 
                     ${
-                        this.activeSession
+                        this.activeSession && this.showAccessToken
                             ? html`
                                   <div class="meta-row meta-row--copy">
                                       <p class="meta-title">Access Token</p>
@@ -209,8 +226,10 @@ class NetworkCard extends BaseElement {
                             ? html`
                                   <div class="meta-row meta-row--copy">
                                       <p class="meta-title">Synchronizer</p>
-                                      <p class="meta-value" title=${syncId}>
-                                          ${syncId}
+                                      <p class="meta-value">
+                                          <wg-tooltip truncate
+                                              >${syncId}</wg-tooltip
+                                          >
                                       </p>
                                       <wg-copy-button
                                           .value=${syncId}
@@ -227,11 +246,10 @@ class NetworkCard extends BaseElement {
                                       <p class="meta-title">
                                           Identity provider
                                       </p>
-                                      <p
-                                          class="meta-value"
-                                          title=${this.network.identityProviderId}
-                                      >
-                                          ${this.network.identityProviderId}
+                                      <p class="meta-value">
+                                          <wg-tooltip truncate
+                                              >${this.network.identityProviderId}</wg-tooltip
+                                          >
                                       </p>
                                   </div>
                               `

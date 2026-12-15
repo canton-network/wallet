@@ -1,18 +1,20 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { fixture, waitUntil } from '@open-wc/testing-helpers'
-import { html } from 'lit'
 import {
     WalletCreateEvent,
+    type WgPageHeader,
     type WgWalletCreateForm,
 } from '@canton-network/core-wallet-ui-components'
+import { fixture, waitUntil } from '@open-wc/testing-helpers'
+import { html } from 'lit'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
 import {
     createMockUserClient,
     makeWallet,
     mockRequest,
-} from '../../__tests__/test-helpers.js'
+} from '../../__tests__/test-helpers.ts'
 
 const {
     mockCreateUserClient,
@@ -30,13 +32,13 @@ const {
     mockCurrentOriginPoll: vi.fn<() => Promise<string>>(),
 }))
 
-vi.mock('../../index.js', () => ({}))
-vi.mock('../../navigation.js', () => ({ setLocationHref }))
-vi.mock('../../utils.js', () => ({ showToast }))
-vi.mock('../../rpc-client.js', () => ({
+vi.mock('../../index.ts', () => ({}))
+vi.mock('../../navigation.ts', () => ({ setLocationHref }))
+vi.mock('../../utils.ts', () => ({ showToast }))
+vi.mock('../../rpc-client.ts', () => ({
     createUserClient: mockCreateUserClient,
 }))
-vi.mock('../../state-manager.js', () => ({
+vi.mock('../../state-manager.ts', () => ({
     stateManager: {
         accessToken: { get: () => 'test-token' },
         networkId: { get: mockNetworkIdGet },
@@ -59,10 +61,13 @@ vi.mock('@canton-network/core-wallet-ui-components', async (importOriginal) => {
     }
 })
 
-import './index.js'
-import type { UserUiAddParty } from './index.js'
-import { WALLET_STATUS_CODE } from '@canton-network/core-wallet-ui-components/logic'
 import type { Key } from '@canton-network/core-signing-lib'
+
+import './index.ts'
+import { WALLET_STATUS_CODE } from '@canton-network/core-wallet-ui-components/logic'
+
+import { PAGE_HELP } from '../../page-help.ts'
+import type { UserUiAddParty } from './index.ts'
 
 type MockRequestHandler = (request: {
     method: string
@@ -104,7 +109,10 @@ describe('UserUiAddParty', () => {
         mockCreateUserClient.mockResolvedValue(createMockUserClient())
         requestHandlers = {
             listSigningProviders: async () => ({
-                signingProviders: ['participant', 'wallet-kernel'],
+                signingProviders: [
+                    { id: 'participant', label: 'participant' },
+                    { id: 'wallet-kernel', label: 'wallet-kernel' },
+                ],
             }),
             listSigningProviderKeys: async () => ({
                 keys: [
@@ -140,12 +148,20 @@ describe('UserUiAddParty', () => {
         expect(getCreateForm(el)).not.toBeNull()
     })
 
+    it('links the header info icon to the create party docs', async () => {
+        const el = await renderElement()
+        const header =
+            el.shadowRoot?.querySelector<WgPageHeader>('wg-page-header')
+
+        expect(header?.help).toBe(PAGE_HELP.createParty)
+    })
+
     it('loads signing providers and passes the loading state to the form', async () => {
         let resolveSigningProviders!: (value: {
-            signingProviders: string[]
+            signingProviders: { id: string; label: string }[]
         }) => void
         const signingProvidersDeferred = new Promise<{
-            signingProviders: string[]
+            signingProviders: { id: string; label: string }[]
         }>((resolve) => {
             resolveSigningProviders = resolve
         })
@@ -172,7 +188,10 @@ describe('UserUiAddParty', () => {
         ).toBe('Loading signing providers...')
 
         resolveSigningProviders({
-            signingProviders: ['participant', 'fireblocks'],
+            signingProviders: [
+                { id: 'participant', label: 'participant' },
+                { id: 'fireblocks', label: 'fireblocks' },
+            ],
         })
 
         await waitUntil(
@@ -183,7 +202,10 @@ describe('UserUiAddParty', () => {
                 )
         )
         expect(form?.signingProvidersLoading).toBe(false)
-        expect(form?.signingProviders).toEqual(['participant', 'fireblocks'])
+        expect(form?.signingProviders).toEqual([
+            { id: 'participant', label: 'participant' },
+            { id: 'fireblocks', label: 'fireblocks' },
+        ])
         expect(mockRequest).toHaveBeenCalledWith({
             method: 'listSigningProviders',
         })
@@ -292,7 +314,11 @@ describe('UserUiAddParty', () => {
             resolveKeys = resolve
         })
         requestHandlers.listSigningProviders = async () => ({
-            signingProviders: ['participant', 'wallet-kernel', 'fireblocks'],
+            signingProviders: [
+                { id: 'participant', label: 'participant' },
+                { id: 'wallet-kernel', label: 'wallet-kernel' },
+                { id: 'fireblocks', label: 'fireblocks' },
+            ],
         })
         requestHandlers.listSigningProviderKeys = () => keysDeferred
 
@@ -333,7 +359,11 @@ describe('UserUiAddParty', () => {
 
     it('shows a toast when no vault accounts are returned', async () => {
         requestHandlers.listSigningProviders = async () => ({
-            signingProviders: ['participant', 'wallet-kernel', 'fireblocks'],
+            signingProviders: [
+                { id: 'participant', label: 'participant' },
+                { id: 'wallet-kernel', label: 'wallet-kernel' },
+                { id: 'fireblocks', label: 'fireblocks' },
+            ],
         })
         requestHandlers.listSigningProviderKeys = async () => ({ keys: [] })
 

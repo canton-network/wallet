@@ -1,12 +1,7 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { css, html } from 'lit'
-import { customElement, state } from 'lit/decorators.js'
-
-import type UserApiClient from '@canton-network/core-wallet-user-rpc-client'
-import type { Wallet } from '@canton-network/core-wallet-user-rpc-client'
-
+import { WalletType } from '@canton-network/core-types'
 import {
     BaseElement,
     type WalletSetPrimaryEvent,
@@ -22,17 +17,23 @@ import {
     syncWallets,
     walletSyncResultToast,
 } from '@canton-network/core-wallet-ui-components/logic'
+import type UserApiClient from '@canton-network/core-wallet-user-rpc-client'
+import type { Wallet } from '@canton-network/core-wallet-user-rpc-client'
+import { css, html } from 'lit'
+import { customElement, state } from 'lit/decorators.js'
+import '@canton-network/core-wallet-ui-components'
 
-import { createUserClient } from '@/utils/legacy-frontend/rpc-client'
-import { setLocationHref } from '@/utils/legacy-frontend/navigation.js'
-
-import { stateManager } from '@/utils/legacy-frontend/state-manager'
-import { showToast } from '@/utils/legacy-frontend/utils'
-import { toRelHref } from '@/utils/legacy-frontend/routing'
+import '@/utils/legacy-frontend/index.ts'
+import { EXTENSION_ORIGIN } from '@/utils/legacy-frontend/constants.ts'
+import { setLocationHref } from '@/utils/legacy-frontend/navigation.ts'
+import { toRelHref } from '@/utils/legacy-frontend/routing.ts'
+import { createUserClient } from '@/utils/legacy-frontend/rpc-client.ts'
+import { stateManager } from '@/utils/legacy-frontend/state-manager.ts'
+import { showToast } from '@/utils/legacy-frontend/utils.ts'
 
 import '@canton-network/core-wallet-ui-components'
-import '@/utils/legacy-frontend'
-import { detectCurrentOrigin } from '@/utils/legacy-frontend/origin'
+
+import '@/utils/legacy-frontend/index.ts'
 
 @customElement('user-ui-parties')
 export class UserUiParties extends BaseElement {
@@ -87,7 +88,6 @@ export class UserUiParties extends BaseElement {
         return html`
             <wg-page-header heading="Parties">
                 <wg-wallets-sync
-                    slot="title-suffix"
                     ?syncNeeded=${this.syncNeeded}
                     ?syncing=${this.syncing}
                     @wallets-sync=${this._onWalletsSync}
@@ -105,6 +105,7 @@ export class UserUiParties extends BaseElement {
 
             <wg-wallet-list
                 .wallets=${this.wallets}
+                .walletType=${WalletType.Extension}
                 ?loading=${this.loading}
                 @wallet-allocate=${this._onAllocateParty}
                 @wallet-set-primary=${this._onSetPrimary}
@@ -114,9 +115,8 @@ export class UserUiParties extends BaseElement {
 
     override async connectedCallback(): Promise<void> {
         super.connectedCallback()
-        const currentOrigin = await detectCurrentOrigin()
         this.client = await createUserClient(
-            (await stateManager.accessToken.get(currentOrigin)) || undefined
+            (await stateManager.accessToken.get(EXTENSION_ORIGIN)) || undefined
         )
         this.showCreationToastIfNeeded()
         void this.refreshSyncNeeded()
@@ -140,14 +140,13 @@ export class UserUiParties extends BaseElement {
     }
 
     private async updateWallets() {
-        const currentOrigin = await detectCurrentOrigin()
         const userClient = await createUserClient(
-            (await stateManager.accessToken.get(currentOrigin)) || undefined
+            (await stateManager.accessToken.get(EXTENSION_ORIGIN)) || undefined
         )
 
         this.wallets = await loadWallets(
             userClient,
-            await stateManager.networkId.get(currentOrigin)
+            await stateManager.networkId.get(EXTENSION_ORIGIN)
         ).catch(() => [])
     }
 
@@ -167,9 +166,8 @@ export class UserUiParties extends BaseElement {
     }
 
     private async _onSetPrimary(e: WalletSetPrimaryEvent) {
-        const currentOrigin = await detectCurrentOrigin()
         const userClient = await createUserClient(
-            (await stateManager.accessToken.get(currentOrigin)) || undefined
+            (await stateManager.accessToken.get(EXTENSION_ORIGIN)) || undefined
         )
         await userClient.request({
             method: 'setPrimaryWallet',
@@ -184,9 +182,9 @@ export class UserUiParties extends BaseElement {
         this.loading = true
         const wallet = e.wallet
         try {
-            const currentOrigin = await detectCurrentOrigin()
             const userClient = await createUserClient(
-                (await stateManager.accessToken.get(currentOrigin)) || undefined
+                (await stateManager.accessToken.get(EXTENSION_ORIGIN)) ||
+                    undefined
             )
             const result = await userClient.request({
                 method: 'allocatePartyForWallet',

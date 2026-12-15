@@ -20,10 +20,3 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
-
-# Playwright
-*.png
-test-results/
-playwright-report/
-blob-report/
-playwright/.cache/

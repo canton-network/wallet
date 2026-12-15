@@ -1,32 +1,32 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { css, html } from 'lit'
-import { customElement, state } from 'lit/decorators.js'
+import { WalletType } from '@canton-network/core-types'
 import {
     BaseElement,
     type WalletCreateEvent,
     chevronLeftIcon,
     handleErrorToast,
 } from '@canton-network/core-wallet-ui-components'
-import { SigningProvider } from '@canton-network/core-signing-lib'
-import { createUserClient } from '@/utils/legacy-frontend/rpc-client'
-import { setLocationHref } from '@/utils/legacy-frontend/navigation.js'
-import { toRelHref, toRelPath } from '@/utils/legacy-frontend/routing'
-import { stateManager } from '@/utils/legacy-frontend/state-manager'
-import '@/utils/legacy-frontend'
 import {
     buildCreateWalletParams,
     PARTY_STATUS_PARAM,
     walletStatusToCode,
 } from '@canton-network/core-wallet-ui-components/logic'
-import { detectCurrentOrigin } from '@/utils/legacy-frontend/origin'
+import type { SigningProviders } from '@canton-network/core-wallet-user-rpc-client'
+import { css, html } from 'lit'
+import { customElement, state } from 'lit/decorators.js'
+
+import { EXTENSION_ORIGIN } from '@/utils/legacy-frontend/constants.ts'
+import { setLocationHref } from '@/utils/legacy-frontend/navigation.ts'
+import { toRelHref, toRelPath } from '@/utils/legacy-frontend/routing.ts'
+import '@/utils/legacy-frontend/index.ts'
+import { createUserClient } from '@/utils/legacy-frontend/rpc-client.ts'
+import { stateManager } from '@/utils/legacy-frontend/state-manager.ts'
 
 @customElement('user-ui-add-party')
 export class UserUiAddParty extends BaseElement {
-    @state() accessor signingProviders: string[] = [
-        SigningProvider.WALLET_KERNEL,
-    ]
+    @state() accessor signingProviders: SigningProviders = []
     @state() accessor networkIds: string[] = []
     @state() accessor submitting = false
 
@@ -59,9 +59,8 @@ export class UserUiAddParty extends BaseElement {
     }
 
     private async loadContext() {
-        const currentOrigin = await detectCurrentOrigin()
         const userClient = await createUserClient(
-            (await stateManager.accessToken.get(currentOrigin)) || undefined
+            (await stateManager.accessToken.get(EXTENSION_ORIGIN)) || undefined
         )
         const sessions = await userClient
             .request({ method: 'listSessions' })
@@ -69,9 +68,13 @@ export class UserUiAddParty extends BaseElement {
         const currentSession = sessions?.sessions?.[0]
         const networkId =
             currentSession?.network?.id ||
-            (await stateManager.networkId.get(currentOrigin))
+            (await stateManager.networkId.get(EXTENSION_ORIGIN))
 
         this.networkIds = networkId ? [networkId] : []
+
+        this.signingProviders = (
+            await userClient.request({ method: 'listSigningProviders' })
+        ).signingProviders
     }
 
     private navigateBack() {
@@ -82,9 +85,9 @@ export class UserUiAddParty extends BaseElement {
         this.submitting = true
 
         try {
-            const currentOrigin = await detectCurrentOrigin()
             const userClient = await createUserClient(
-                (await stateManager.accessToken.get(currentOrigin)) || undefined
+                (await stateManager.accessToken.get(EXTENSION_ORIGIN)) ||
+                    undefined
             )
             const result = await userClient.request({
                 method: 'createWallet',
@@ -117,6 +120,7 @@ export class UserUiAddParty extends BaseElement {
             <div class="form-wrap">
                 <wg-wallet-create-form
                     .signingProviders=${this.signingProviders}
+                    .walletType=${WalletType.Extension}
                     .networkIds=${this.networkIds}
                     .submitLabel=${'Create party'}
                     .submittingLabel=${'Creating party...'}

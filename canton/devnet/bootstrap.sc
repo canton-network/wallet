@@ -32,6 +32,10 @@ val synchronizerDir = s"$cantonDir/synchronizer-bootstrap"
 
 logger.info(s"WALLET-KERNEL-BOOTSTRAP")
 
+// The BFT sequencer orders an empty block every ~500ms and logs each one at INFO,
+// which floods the start:canton output
+logging.set_level("com.digitalasset.canton.synchronizer.sequencer.block.bftordering", "WARN")
+
 val keyName = "participant1NameSpaceKey"
 
 participant1.keys.secret.upload_from(s"$cantonDir/participant1.key", Some(keyName))
@@ -72,7 +76,7 @@ logger.info("Importing sequencer/mediator data ")
 val synchronizerId = SynchronizerId.tryFromString(better.files.File(s"$synchronizerDir/synchronizer-id").contentAsString)
 logger.info(s"synchronizer id is $synchronizerId")
 
-val testedProtocolVersion = ProtocolVersion.v36
+val testedProtocolVersion = ProtocolVersion.v37
 
 
 val newStaticSynchronizerParameters =
@@ -190,7 +194,7 @@ def migrateNode(
     migratedNode.keys.secret.upload(keys, name)
   }
   migratedNode.topology.init_id_from_uid(files.uid)
-  migratedNode.health.wait_for_ready_for_node_topology()
+  migratedNode.health.wait_for_ready_for_initialization()
   migratedNode.topology.transactions
     .import_topology_snapshot(files.authorizedStore, TopologyStoreId.Authorized)
 

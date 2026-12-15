@@ -1,14 +1,14 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import type { OpenAPI } from '@scalar/openapi-types'
-import { dereference } from '@scalar/openapi-parser'
 import * as fs from 'node:fs/promises'
+import path from 'node:path'
+
 import { bundle } from '@scalar/json-magic/bundle'
 import { fetchUrls } from '@scalar/json-magic/bundle/plugins/browser'
 import { readFiles } from '@scalar/json-magic/bundle/plugins/node'
-
-import path from 'node:path'
+import { dereference } from '@scalar/openapi-parser'
+import type { OpenAPI } from '@scalar/openapi-types'
 
 // Given an HTTP method (i.e. 'get') and OpenAPI path (i.e. '/v2/parties'), generate a PascalCase type name (i.e. 'GetV2Parties')
 function toPascalCase(method: string, path: string) {
@@ -141,6 +141,9 @@ export class LedgerProviderTypeGenerator {
                     op.responses?.['200']?.content?.['application/json']
                         ?.schema || null
 
+                if (op.deprecated) {
+                    content += deprecatedDoc(op.description)
+                }
                 content += `export type ${typeName} = {\n`
                 content += `      ledgerApi: {\n`
                 content += `          params: {\n`
@@ -158,7 +161,11 @@ export class LedgerProviderTypeGenerator {
                     content += `            path: ${this.generateParamSchemas(parameters.path)}\n`
                 }
                 if (parameters?.query) {
-                    content += `            query: ${this.generateParamSchemas(parameters.query)}\n`
+                    // Callers may leave it out when no query parameter is required
+                    const optional = Object.values(parameters.query).every(
+                        (param) => !param.required
+                    )
+                    content += `            query${optional ? '?' : ''}: ${this.generateParamSchemas(parameters.query)}\n`
                 }
                 content += `          }\n`
                 content += `        result: ${this.generateSchema(result)}\n`
@@ -341,4 +348,24 @@ export async function generateLedgerProviderTypes(
 
     await fs.mkdir(path.dirname(output), { recursive: true })
     await fs.writeFile(output, fileContent)
+}
+
+/**
+ * A `@deprecated` JSDoc for a deprecated operation, so that lint flags code
+ * naming its type. Keeps the spec's "Deprecated since …" part of the
+ * description, or else the description without its leading "Deprecated".
+ */
+function deprecatedDoc(description = ''): string {
+    const since = description.search(/deprecated since/i)
+    const reason =
+        (since >= 0
+            ? description.slice(since)
+            : description.replace(/^\s*deprecated\.?\s*/i, '')
+        )
+            .replaceAll('*/', '*\\/')
+            .split('\n')
+            .map((line) => line.trim())
+            .filter(Boolean)
+            .join(' ') || 'Deprecated in the Ledger API.'
+    return `/** @deprecated ${reason} */\n`
 }

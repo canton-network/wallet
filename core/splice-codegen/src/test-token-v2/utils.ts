@@ -1,10 +1,8 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { packageId } from './dar'
-import { vetDarFactory } from '../common'
+import { readDarFactory } from '../common.ts'
 
-export const vetDar = vetDarFactory(
-    '../../../.localnet/dars/splice-test-token-v2-1.0.0.dar',
-    packageId
+export const readDar = readDarFactory(
+    '../../../.localnet/dars/splice-test-token-v2-1.0.0.dar'
 )

@@ -9,7 +9,8 @@ import {
     queryByShadowRole,
 } from 'shadow-dom-testing-library'
 import { expect, fn, waitFor } from 'storybook/test'
-import { AppHeader } from './AppHeader'
+
+import { AppHeader } from './AppHeader.tsx'
 
 const dappApiUrl = 'http://localhost:3030/api/v0/dapp'
 
@@ -157,13 +158,13 @@ export const CopyDappApiUrl: Story = {
         const trigger = await menuButton(canvasElement)
         await userEvent.click(trigger)
 
-        // The URL is in the name, and shows on hover
+        // The URL is in the name and shown below the label
         const copy = await menuItem(
             canvasElement,
             `Copy dApp API URL: ${dappApiUrl}`
         )
-        await expect(copy).toHaveAccessibleDescription(dappApiUrl)
-        await expect(copy).toHaveTextContent('Dapp API URL')
+        await expect(copy).toHaveTextContent('dApp API URL')
+        await expect(copy).toHaveTextContent(dappApiUrl)
         await waitFor(() => expect(copy).toBeVisible())
 
         await userEvent.click(copy)
@@ -212,8 +213,8 @@ export const AdminWarningBadges: Story = {
     args: { isAdmin: true, warningCount: 2 },
     play: async ({ canvasElement, userEvent }) => {
         await userEvent.click(await menuButton(canvasElement))
-        await waitFor(() => {
-            expect(
+        await waitFor(async () => {
+            await expect(
                 findBadges(canvasElement).map((badge) =>
                     badge.textContent?.trim()
                 )

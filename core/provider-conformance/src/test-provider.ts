@@ -1,7 +1,13 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import type { DappClient } from '@canton-network/dapp-sdk'
+import type { Provider as SpliceProvider } from '@canton-network/core-splice-provider'
+import type {
+    Connect,
+    RpcTypes as DappRpcTypes,
+    PrepareExecute,
+    SignMessage,
+} from '@canton-network/core-wallet-dapp-rpc-client'
 import { z } from 'zod'
 
 const REQUEST_SETTLEMENT_TIMEOUT_MS = 5000
@@ -11,14 +17,15 @@ const acknowledgementSchema = z.union([
     z.strictObject({ id: z.string(), error: z.string() }),
 ])
 
-type InteractionApi = Pick<
-    DappClient,
-    'connect' | 'signMessage' | 'prepareExecute'
->
+type InteractionApi = {
+    connect: Connect
+    signMessage: SignMessage
+    prepareExecute: PrepareExecute
+}
 export type InteractionMethod = keyof InteractionApi
 export type Decision = 'approve' | 'reject'
 
-export type Provider = ReturnType<DappClient['getProvider']>
+export type Provider = SpliceProvider<DappRpcTypes>
 
 /** Action-only hooks: resolve after approval/rejection, without starting an RPC. */
 export type TestMethods = {

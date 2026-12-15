@@ -1,9 +1,10 @@
 import { localNetStaticConfig, SDK } from '@canton-network/wallet-sdk'
 import { pino } from 'pino'
+
 import {
     TOKEN_PROVIDER_CONFIG_DEFAULT,
     localNetGlobalSynchronizer,
-} from './utils/index.js'
+} from './utils/index.ts'
 const logger = pino({ name: 'v1-multi-user-setup', level: 'info' })
 
 logger.info('Operator sets up users and primary parties')
@@ -91,7 +92,7 @@ const aliceSdk = await SDK.create({
     synchronizerId: localNetGlobalSynchronizer,
 })
 
-const aliceKeyPair = aliceSdk.keys.generate()
+const aliceKeyPair = await aliceSdk.keys.generate({ algorithm: 'ed25519' })
 const aliceExternal = await aliceSdk.party.external
     .create(aliceKeyPair.publicKey, {
         partyHint: 'v1-09-alice',
@@ -116,7 +117,7 @@ const bobSdk = await SDK.create({
     synchronizerId: localNetGlobalSynchronizer,
 })
 
-const bobKeyPair = bobSdk.keys.generate()
+const bobKeyPair = await bobSdk.keys.generate({ algorithm: 'ed25519' })
 const bobExternal = await bobSdk.party.external
     .create(bobKeyPair.publicKey, {
         partyHint: 'v1-09-bob',

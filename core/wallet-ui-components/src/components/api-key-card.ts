@@ -1,13 +1,13 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { customElement, property } from 'lit/decorators.js'
-import { ifDefined } from 'lit/directives/if-defined.js'
-import { BaseElement } from '../internal/base-element'
-import { css, html } from 'lit'
 import type { ApiKey } from '@canton-network/core-wallet-user-rpc-client'
-import { cardStyles } from '../styles/card'
-import { formatDateTime, formatUtcDateTime } from '../date-time'
+import { css, html } from 'lit'
+import { customElement, property } from 'lit/decorators.js'
+
+import { BaseElement } from '../internal/base-element.ts'
+import { cardStyles } from '../styles/card.ts'
+import './timestamp.ts'
 
 /** Emitted when the user clicks the "Revoke" button on a api key card */
 export class ApiKeyCardRevokeEvent extends Event {
@@ -154,11 +154,10 @@ class ApiKeyCard extends BaseElement {
 
                     <div class="meta-row">
                         <p class="meta-title">Created At</p>
-                        <p
-                            class="meta-value"
-                            title=${ifDefined(formatUtcDateTime(this.apiKey.createdAt))}
-                        >
-                            ${formatDateTime(this.apiKey.createdAt)}
+                        <p class="meta-value">
+                            <wg-timestamp
+                                .value=${this.apiKey.createdAt}
+                            ></wg-timestamp>
                         </p>
                     </div>
                 </div>

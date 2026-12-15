@@ -1,23 +1,24 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import type { Logger } from 'pino'
+import type { GenerateTransactionResponse } from '@canton-network/core-ledger-client'
+import type { Provider as Ops } from '@canton-network/core-ledger-client-types'
+import { OTCTrade, TestToken } from '@canton-network/core-splice-codegen'
+import type { KeyPair } from '@canton-network/wallet-sdk'
 import {
     localNetStaticConfig,
     SDK,
     type SDKInterface,
 } from '@canton-network/wallet-sdk'
-import type { KeyPair } from '@canton-network/core-signing-lib'
-import type { GenerateTransactionResponse } from '@canton-network/core-ledger-client'
-import type { Provider as Ops } from '@canton-network/core-ledger-client-types'
+import type { Logger } from 'pino'
+
 import {
     AMULET_NAMESPACE_CONFIG,
     ASSET_CONFIG,
     TOKEN_NAMESPACE_CONFIG,
     TOKEN_PROVIDER_CONFIG_DEFAULT,
-} from '../utils/index.js'
-import type { KnownSynchronizers } from '../utils/index.js'
-import { OTCTrade, TestToken } from '@canton-network/core-splice-codegen'
+} from '../utils/index.ts'
+import type { KnownSynchronizers } from '../utils/index.ts'
 
 export type PartyInfo = Omit<
     GenerateTransactionResponse,
@@ -159,8 +160,14 @@ export async function setupMultiSyncTrade(
     await Promise.all(
         [aliceSdk, bobSdk].flatMap((sdk) =>
             [globalSynchronizerId, appSynchronizerId].map(async (sid) => {
-                await TestToken.utils.vetDar(sdk, sid)
-                await OTCTrade.utils.vetDar(sdk, sid)
+                for (const { utils, DAR } of [TestToken, OTCTrade]) {
+                    await sdk.ledger.dar.upload(
+                        utils.readDar(),
+                        DAR.packageId,
+                        sid,
+                        true
+                    )
+                }
             })
         )
     )
@@ -168,12 +175,15 @@ export async function setupMultiSyncTrade(
         'DARs vetted: app-user + app-provider participant nodes have TestTokenV1 + trading-app on both synchronizers (sv not vetted — not a stakeholder in either trade leg)'
     )
 
-    const aliceKey = aliceSdk.keys.generate()
-    const bobKey = bobSdk.keys.generate()
-    const tradingAppKey = tradingAppSdk.keys.generate()
-    const tokenAdminKey = tokenAdminSdk.keys.generate()
-    const charlieKey = charlieSdk.keys.generate()
-
+    const aliceKey = await aliceSdk.keys.generate({ algorithm: 'ed25519' })
+    const bobKey = await bobSdk.keys.generate({ algorithm: 'ed25519' })
+    const tradingAppKey = await tradingAppSdk.keys.generate({
+        algorithm: 'ed25519',
+    })
+    const tokenAdminKey = await tokenAdminSdk.keys.generate({
+        algorithm: 'ed25519',
+    })
+    const charlieKey = await charlieSdk.keys.generate({ algorithm: 'ed25519' })
     const [
         allocatedAlice,
         allocatedBob,

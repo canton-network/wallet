@@ -45,7 +45,7 @@ const handler = (accounts) => {
 }
 
 sdk.onAccountsChanged(handler)
-// On unmount: sdk.offAccountsChanged(handler)
+// On unmount: sdk.removeOnAccountsChanged(handler)
 ```
 
 ## Read the active network
@@ -117,13 +117,15 @@ sdk.onTxChanged((tx) => {
 Proxy authenticated requests to the Canton JSON Ledger API through the user's session.
 
 ```typescript
-const response = await sdk.ledgerApi({
-    requestMethod: 'GET',
+const { version } = await sdk.ledgerApi({
+    requestMethod: 'get',
     resource: '/v2/version',
 })
 
-console.log(JSON.parse(response.response))
+console.log(version)
 ```
+
+The response is typed by the endpoint, so `version` is a `string` here.
 
 Use this to read ledger data (contracts, events, version) without standing up your own
 authenticated Ledger API client.

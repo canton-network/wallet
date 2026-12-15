@@ -1,10 +1,10 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import type { ZodError } from 'zod'
 import { portfolioConfigSchema, type PortfolioConfig } from '@lib/schemas'
+import type { ZodError } from 'zod'
 
-const DEFAULT_CONFIG_URL = '/config.json'
+const DEFAULT_CONFIG_URL = `${import.meta.env.BASE_URL}config.json`
 
 const formatConfigError = (error: ZodError): string =>
     error.issues

@@ -7,21 +7,24 @@ This example implements a Delivery vs Payment (DvP) flow across two synchronizer
 All commands are run from the **repository root** unless noted otherwise.
 
 ```bash
-# Step 0: Build all components
+# Step 0: Install dependencies
 pnpm install
-
-pnpm build:all
 
 # Step 1: Fetch localnet bundle (first time or after a Splice version update)
 pnpm script:fetch:localnet
 
-# Step 2: Start localnet (multi-sync is the default; pass --no-multi-sync for single-synchronizer debug mode)
+# Step 2: Generate code and build all components
+pnpm generate:all
+
+pnpm build:all
+
+# Step 3: Start localnet (multi-sync is the default; pass --no-multi-sync for single-synchronizer debug mode)
 pnpm start:localnet
 
-# Step 3: Run the example
-pnpm workspace docs-wallet-integration-guide-examples run-17
+# Step 4: Run the example
+pnpm --filter docs-wallet-integration-guide-examples run run-17
 
-# Step 4: Stop when done (from the repository root)
+# Step 5: Stop when done (from the repository root)
 pnpm stop:localnet
 ```
 
@@ -45,11 +48,9 @@ The trade is a two-legged Delivery-vs-Payment:
 - **leg-1:** Bob delivers **20 `TestToken`** to Alice - `TestToken` lives on the **app** synchronizer.
 
 Bob's `TestToken` allocation for leg-1 is created **on the app-synchronizer** (where his
-holding lives, so no reassignment is needed to allocate). Because `TradingApp` is hosted on
-the **app-user** participant — which is connected to both synchronizers — settlement runs on
-the **global** synchronizer and Canton **automatically reassigns** the app-synchronizer
-allocation to global as part of the atomic settlement. `TradingApp` is a stakeholder
-(observer) of the allocation, which is what authorizes that reassignment.
+holding lives, so no reassignment is needed to allocate). Before settlement, Bob **reassigns**
+the allocation from the app-synchronizer to the **global** synchronizer, where `TradingApp`
+settles both legs atomically.
 
 After settlement, Alice moves the received `TestToken` holding from the global synchronizer back to the app-synchronizer and transfers it to **Charlie** there. This final step shows that a settled holding can be re-used across synchronizers and still be settled with registry-based single-party transfers.
 
@@ -60,14 +61,13 @@ The whole flow uses **single-party submissions only** (no multi-party signing) a
 Vetting is per **(participant, synchronizer)**. `app-user` and `app-provider` connect to both
 synchronizers and vet the same two DARs on each; `sv` connects to the **global** synchronizer only.
 `TradingApp` is hosted on the **app-user** participant, so the settlement venue is itself
-connected to both synchronizers — this is what lets settlement on global automatically reassign
-the app-synchronizer allocation.
+connected to both synchronizers.
 
 ```text
 GLOBAL synchronizer  —  Amulet*  ·  leg-0:  Alice --100 CC-->  Bob
 ══════════╤═══════════════════════╤═══════════════════════╤═════════════════
           │                       │                       │
-          │ vetted on GLOBAL:  TestTokenV1, trading-app  (+ Amulet* preinstalled)  — all 3 participants
+          │ vetted on GLOBAL:  TestTokenV1, trading-app  (+ Amulet* preinstalled)
           │                       │                       │
    ┌──────┴───────┐        ┌──────┴───────┐        ┌──────┴───────┐
    │ app-user     │        │ app-provider │        │ sv           │
@@ -77,7 +77,7 @@ GLOBAL synchronizer  —  Amulet*  ·  leg-0:  Alice --100 CC-->  Bob
    │ TradingApp   │        │              │        │              │
    └──────┬───────┘        └──────┬───────┘        └──────────────┘
           │                       │
-          │ vetted on DEDICATED:  TestTokenV1, — app-user & app-provider only (sv not connected)
+          │ vetted on DEDICATED:  TestTokenV1, trading-app — app-user & app-provider only (sv not connected)
           │                       │
 ══════════╧═══════════════════════╧═════════════════════════════════════════
 APP synchronizer  —  TestToken  ·  leg-1:  Bob --20 TT-->  Alice
@@ -89,11 +89,11 @@ Vetting matrix (which DAR is vetted where):
 | ----------------------------------------- | ------------------------------------ | ------------------------ |
 | **app-user** (Alice, Charlie, TradingApp) | TestTokenV1, trading-app, (Amulet\*) | TestTokenV1, trading-app |
 | **app-provider** (Bob, TokenAdmin)        | TestTokenV1, trading-app, (Amulet\*) | TestTokenV1, trading-app |
-| **sv** (no example parties)               | TestTokenV1, trading-app, (Amulet\*) | — _(not connected)_      |
+| **sv** (no example parties)               | (Amulet\*)                           | — _(not connected)_      |
 
 DARs referenced above:
 
-- **TestTokenV1** = `splice-test-token-v1-1.0.0.dar` (built locally from `damljs/splice-test-token-v1`)
+- **TestTokenV1** = `splice-test-token-v1-1.0.0.dar` (from the localnet bundle)
 - **trading-app** = `splice-token-test-trading-app-1.0.0.dar` (from the localnet bundle)
 - **Amulet\*** = `splice-amulet` — pre-vetted on the **global** synchronizer by localnet, **not** by this example.
 

@@ -1,16 +1,21 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { html, nothing } from 'lit'
-import { customElement, property, state } from 'lit/decorators.js'
-import { chevronDownIcon } from '../icons/index.js'
-import { SigningProviderChangeEvent, WgWalletForm } from './wallet-form.js'
 import type {
     KeyName,
     PartyHint,
     SigningProviderId,
 } from '@canton-network/core-wallet-user-rpc-client'
-export { SigningProviderChangeEvent } from './wallet-form.js'
+import { html, nothing } from 'lit'
+import { customElement, property, state } from 'lit/decorators.js'
+
+import { chevronDownIcon } from '../icons/index.ts'
+import {
+    signingProviderHint,
+    signingProviderLabel,
+} from '../signing-providers.ts'
+import { SigningProviderChangeEvent, WgWalletForm } from './wallet-form.ts'
+export { SigningProviderChangeEvent } from './wallet-form.ts'
 
 export class WalletCreateEvent extends Event {
     constructor(
@@ -101,7 +106,7 @@ class WgWalletCreateForm extends WgWalletForm {
         return html`
             <div class="field-group d-flex flex-column">
                 <label for="party-id-hint" class="form-label field-label mb-0">
-                    Party ID Hint <span class="required">*</span>
+                    Party hint <span class="required">*</span>
                 </label>
                 <input
                     .value=${this.partyHint}
@@ -110,9 +115,13 @@ class WgWalletCreateForm extends WgWalletForm {
                     class="form-control field-control"
                     id="party-id-hint"
                     type="text"
-                    placeholder="Enter the name of your wallet?"
+                    placeholder="e.g. alice"
+                    aria-describedby="party-id-hint-help"
                     required
                 />
+                <p id="party-id-hint-help" class="form-text mt-0 mb-0">
+                    The start of the party ID, for example alice::1220…
+                </p>
             </div>
 
             <div class="field-group d-flex flex-column">
@@ -120,7 +129,7 @@ class WgWalletCreateForm extends WgWalletForm {
                     for="signing-provider-id"
                     class="form-label field-label mb-0"
                 >
-                    Signing Provider <span class="required">*</span>
+                    Signing provider <span class="required">*</span>
                 </label>
                 <div class="select-wrap">
                     <select
@@ -132,6 +141,7 @@ class WgWalletCreateForm extends WgWalletForm {
                         }
                         class="form-select field-control"
                         id="signing-provider-id"
+                        aria-describedby="signing-provider-help"
                         required
                         @change=${this.onSigningProviderChange}
                     >
@@ -149,20 +159,30 @@ class WgWalletCreateForm extends WgWalletForm {
                             }
                         </option>
                         ${this.signingProviders.map(
-                            (providerId) =>
+                            (provider) =>
                                 html`<option
-                                    value=${providerId}
+                                    value=${provider.id}
                                     .selected=${
                                         this.selectedSigningProvider ===
-                                        providerId
+                                        provider.id
                                     }
                                 >
-                                    ${providerId}
+                                    ${signingProviderLabel(
+                                        provider.id,
+                                        this.walletType,
+                                        this.signingProviders
+                                    )}
                                 </option>`
                         )}
                     </select>
                     <span class="select-chevron">${chevronDownIcon}</span>
                 </div>
+                <p id="signing-provider-help" class="form-text mt-0 mb-0">
+                    ${signingProviderHint(
+                        this.selectedSigningProvider,
+                        this.walletType
+                    )}
+                </p>
             </div>
 
             ${

@@ -1,6 +1,8 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import { configure, reset } from '@logtape/logtape'
+import { createLogRecorder } from '@logtape/testing/recorder'
 import {
     vi,
     describe,
@@ -10,13 +12,12 @@ import {
     type MockedFunction,
     afterEach,
 } from 'vitest'
+
+import type { ClientCredentials } from './auth-service.ts'
 import {
     ClientCredentialsService,
     clientCredentialsService,
-} from './client-credentials-service.js'
-import type { ClientCredentials } from './auth-service.js'
-import { configure, reset } from '@logtape/logtape'
-import { createLogRecorder } from '@logtape/testing/recorder'
+} from './client-credentials-service.ts'
 
 const recorder = createLogRecorder()
 const category = ['core', 'wallet-auth', 'client-credentials-service']
@@ -193,7 +194,7 @@ describe('ClientCredentialsService', () => {
             2,
             'http://idp/token',
             expect.objectContaining({
-                body: 'grant_type=client_credentials&scope=&audience=',
+                body: 'grant_type=client_credentials',
             })
         )
         recorder.assertLogged({
@@ -253,6 +254,21 @@ describe('ClientCredentialsService', () => {
 
         const json = await result.json()
         expect(json).toStrictEqual(mockData)
+    })
+
+    it('fetchTokenEndpoint omits empty scope and audience', async () => {
+        fetchMock.mockResolvedValue({ ok: true })
+
+        await service.fetchTokenEndpoint('http://idp/token', {
+            ...credentials,
+            scope: '',
+            audience: '',
+        })
+
+        expect(fetch).toHaveBeenCalledWith(
+            'http://idp/token',
+            expect.objectContaining({ body: 'grant_type=client_credentials' })
+        )
     })
 
     it('fetchTokenEndpoint should fail with bad fetch response', async () => {

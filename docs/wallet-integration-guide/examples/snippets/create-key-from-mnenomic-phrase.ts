@@ -1,7 +1,10 @@
-import { getPublicKeyFromPrivate } from '@canton-network/wallet-sdk'
-import naclUtil from 'tweetnacl-util'
-import * as bip39 from 'bip39'
 import * as fs from 'fs'
+
+import { getPublicKeyFromPrivate } from '@canton-network/wallet-sdk'
+import * as bip39 from 'bip39'
+
+// Writes the private key to a file, so it is not run by the snippet tests
+// @disable-snapshot-test
 
 export default async function createCantonKeyFromMnemonic() {
     try {
@@ -13,7 +16,7 @@ export default async function createCantonKeyFromMnemonic() {
         const seed = await bip39.mnemonicToSeed(mnemonic)
 
         // 3. Derive a 32-byte Private Key (first 32 bytes of the seed)
-        const privateKey = naclUtil.encodeBase64(seed.slice(0, 32))
+        const privateKey = Buffer.from(seed.subarray(0, 32)).toString('base64')
         const publicKey = getPublicKeyFromPrivate(privateKey)
 
         console.log('Private Key (bas64):', privateKey)

@@ -2,35 +2,43 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import type { SDKInterface } from '@canton-network/wallet-sdk'
-import defaultSdk from './defaultSdk'
+
+import defaultSdk from './defaultSdk.ts'
 
 export interface RegistryConfig {
     sdk: SDKInterface
     synchronizerId: string
     operator: {
         party: string
-        keys: ReturnType<SDKInterface['keys']['generate']>
+        keys: Awaited<ReturnType<SDKInterface['keys']['generate']>>
     }
     port: number
     logger: Console
 }
 
-const createDefaultConfig = (): RegistryConfig => ({
+const createDefaultConfig = async (): Promise<RegistryConfig> => ({
     sdk: defaultSdk,
     synchronizerId: '',
     operator: {
         party: '',
-        keys: defaultSdk.keys.generate(),
+        keys: await defaultSdk.keys.generate({ algorithm: 'ed25519' }),
     },
     port: 0,
     logger: console,
 })
 
-export const defaultConfig: RegistryConfig = createDefaultConfig()
+export const defaultConfig: RegistryConfig = await createDefaultConfig()
+const copyConfig = (config: RegistryConfig): RegistryConfig => ({
+    ...config,
+    operator: {
+        ...config.operator,
+        keys: { ...config.operator.keys },
+    },
+})
 
 export class RegistryState implements RegistryConfig {
     protected constructor(private config: Partial<RegistryConfig>) {
-        Object.assign(this, createDefaultConfig(), config)
+        Object.assign(this, copyConfig({ ...defaultConfig, ...config }))
     }
     sdk!: RegistryConfig['sdk']
     synchronizerId!: RegistryConfig['synchronizerId']
@@ -60,6 +68,6 @@ export class RegistryState implements RegistryConfig {
     }
 
     public reset() {
-        Object.assign(this, createDefaultConfig())
+        Object.assign(this, copyConfig(defaultConfig))
     }
 }

@@ -1,12 +1,14 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { storage } from 'wxt/utils/storage'
-import { browser } from 'wxt/browser'
 import type { AllowedRoute } from '@canton-network/core-wallet-ui-components'
-import { destroyTokenKey } from './access-token-utils.js'
 import { createProxyService } from '@webext-core/proxy-service'
-import { AUTH_SERVICE_KEY } from '@/utils/constants'
+import { browser } from 'wxt/browser'
+import { storage } from 'wxt/utils/storage'
+
+import { AUTH_SERVICE_KEY } from '@/utils/constants.ts'
+
+import { destroyTokenKey } from './access-token-utils.ts'
 
 const STORAGE_PREFIX = 'com.splice.wallet.'
 const VERSION_PREFIX = `${STORAGE_PREFIX}v1`
@@ -141,30 +143,6 @@ export class StateManager {
             this.setWithStorage('intendedPage', page, origin),
         clear: (origin: string) =>
             this.clearWithStorage('intendedPage', origin),
-    }
-
-    currentOrigin = {
-        poll: async (intervalMs = 100): Promise<string> => {
-            if (!window.opener) {
-                await this.currentOrigin.set(window.origin)
-                return window.origin
-            }
-
-            return new Promise((resolve) => {
-                const interval = setInterval(() => {
-                    void this.currentOrigin.get().then((origin) => {
-                        if (origin) {
-                            clearInterval(interval)
-                            resolve(origin)
-                        }
-                    })
-                }, intervalMs)
-            })
-        },
-        get: () => this.getWithStorage<string>('origin', 'current', 'session'),
-        set: (origin: string) =>
-            this.setWithStorage('origin', origin, 'current', 'session'),
-        clear: () => this.clearWithStorage('origin', 'current', 'session'),
     }
 
     sessionId = {

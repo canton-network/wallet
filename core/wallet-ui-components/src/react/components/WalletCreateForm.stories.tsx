@@ -1,9 +1,9 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { useState } from 'react'
-import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { Key } from '@canton-network/core-wallet-user-rpc-client'
+import type { Meta, StoryObj } from '@storybook/react-vite'
+import { useState } from 'react'
 import {
     findByShadowRole,
     findByShadowText,
@@ -11,7 +11,8 @@ import {
     queryByShadowRole,
 } from 'shadow-dom-testing-library'
 import { expect, fn, waitFor } from 'storybook/test'
-import { WalletCreateForm } from './WalletCreateForm'
+
+import { WalletCreateForm } from './WalletCreateForm.tsx'
 
 const keys: Key[] = [
     { id: 'key-1', name: 'Vault A', publicKey: 'pk1' },
@@ -19,10 +20,10 @@ const keys: Key[] = [
 ]
 
 const partyHintInput = (canvasElement: HTMLElement) =>
-    findByShadowRole(canvasElement, 'textbox', { name: /^Party ID Hint/ })
+    findByShadowRole(canvasElement, 'textbox', { name: /^Party hint/ })
 
 const signingProviderSelect = (canvasElement: HTMLElement) =>
-    findByShadowRole(canvasElement, 'combobox', { name: /^Signing Provider/ })
+    findByShadowRole(canvasElement, 'combobox', { name: /^Signing provider/ })
 
 const vaultSelect = (canvasElement: HTMLElement) =>
     findByShadowRole(canvasElement, 'combobox', { name: /^Vault name/ })
@@ -34,7 +35,11 @@ const meta = {
     title: 'WalletCreateForm',
     component: WalletCreateForm,
     args: {
-        signingProviders: ['participant', 'wallet-kernel', 'fireblocks'],
+        signingProviders: [
+            { id: 'participant', label: 'Participant Node' },
+            { id: 'wallet-kernel', label: 'Wallet Gateway (development only)' },
+            { id: 'fireblocks', label: 'Fireblocks' },
+        ],
         onWalletCreate: fn(),
         onSigningProviderChange: fn(),
     },
@@ -47,7 +52,11 @@ type Story = StoryObj<typeof meta>
 export const Default: Story = {
     play: async ({ args, canvasElement, userEvent }) => {
         // Every signing provider is offered
-        for (const provider of ['participant', 'wallet-kernel', 'fireblocks']) {
+        for (const provider of [
+            'Participant Node',
+            'Wallet Gateway (development only)',
+            'Fireblocks',
+        ]) {
             await expect(
                 await findByShadowRole(canvasElement, 'option', {
                     name: provider,
@@ -261,7 +270,10 @@ export const VaultResetsWhenSigningProviderChanges: Story = {
     args: {
         keySigningProviders: ['fireblocks', 'dfns'],
         publicKeys: keys,
-        signingProviders: ['fireblocks', 'dfns'],
+        signingProviders: [
+            { id: 'fireblocks', label: 'Fireblocks' },
+            { id: 'dfns', label: 'DFNS' },
+        ],
     },
     play: async ({ canvasElement, userEvent }) => {
         const provider = await signingProviderSelect(canvasElement)
@@ -282,7 +294,7 @@ export const VaultResetsWhenSigningProviderChanges: Story = {
 
 export const VaultsLoading: Story = {
     args: {
-        signingProviders: ['fireblocks'],
+        signingProviders: [{ id: 'fireblocks', label: 'Fireblocks' }],
         keySigningProviders: ['fireblocks'],
         publicKeysLoading: true,
     },
@@ -363,7 +375,13 @@ const AppContainer = () => {
     return (
         <>
             <WalletCreateForm
-                signingProviders={['participant', 'wallet-kernel']}
+                signingProviders={[
+                    { id: 'participant', label: 'Participant Node' },
+                    {
+                        id: 'wallet-kernel',
+                        label: 'Wallet Gateway (development only)',
+                    },
+                ]}
                 submitting={submitting}
                 onWalletCreate={({ partyHint, signingProviderId, primary }) => {
                     setSubmitting(true)

@@ -1,9 +1,10 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import type { Browser } from 'wxt/browser'
 import { vi } from 'vitest'
-import { NOTIFICATIONS_PORT_NAME } from '@/shared/ports'
+import type { Browser } from 'wxt/browser'
+
+import { NOTIFICATIONS_PORT_NAME } from '@/shared/ports.ts'
 
 type Listener<T extends unknown[]> = (...args: T) => void
 
@@ -22,11 +23,15 @@ function fakeEvent<T extends unknown[]>() {
  * not fire `onDisconnect` on the same end; use `remoteDisconnect()` to
  * simulate the other end going away.
  */
-export function fakePort(name = NOTIFICATIONS_PORT_NAME) {
+export function fakePort(
+    origin = 'https://dapp.example',
+    name = NOTIFICATIONS_PORT_NAME
+) {
     const onMessage = fakeEvent<[unknown]>()
     const onDisconnect = fakeEvent<[unknown]>()
     const fake = {
         name,
+        sender: { origin, url: `${origin}/` } as Browser.runtime.MessageSender,
         onMessage,
         onDisconnect,
         postMessage: vi.fn<(message: unknown) => void>(),

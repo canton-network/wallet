@@ -1,30 +1,30 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { html } from 'lit'
-import { customElement, state } from 'lit/decorators.js'
-
-import '@canton-network/core-wallet-ui-components'
+import { jwtExpiresAt } from '@canton-network/core-wallet-auth'
 import {
     BaseElement,
     handleErrorToast,
     type LoginConnectEvent,
     type WgLoginForm,
 } from '@canton-network/core-wallet-ui-components'
-import { createUserClient } from '@/utils/legacy-frontend/rpc-client'
+import '@canton-network/core-wallet-ui-components'
 import type {
     PublicNetwork,
     Idp,
 } from '@canton-network/core-wallet-user-rpc-client'
-import { stateManager } from '@/utils/legacy-frontend/state-manager'
-import '@/utils/legacy-frontend'
+import { html } from 'lit'
+import { customElement, state } from 'lit/decorators.js'
+
+import { EXTENSION_ORIGIN } from '@/utils/legacy-frontend/constants.ts'
 import {
     redirectToIntendedOrDefault,
     addUserSession,
-} from '@/utils/legacy-frontend'
-import { buildAuthorization, fetchToken } from '@/utils/reusable/oauth'
-import { jwtExpiresAt } from '@canton-network/core-wallet-auth'
-import { detectCurrentOrigin } from '@/utils/legacy-frontend/origin'
+} from '@/utils/legacy-frontend/index.ts'
+import '@/utils/legacy-frontend/index.ts'
+import { createUserClient } from '@/utils/legacy-frontend/rpc-client.ts'
+import { stateManager } from '@/utils/legacy-frontend/state-manager.ts'
+import { buildAuthorization, fetchToken } from '@/utils/reusable/oauth.ts'
 
 @customElement('user-ui-login')
 export class LoginUI extends BaseElement {
@@ -44,18 +44,16 @@ export class LoginUI extends BaseElement {
     accessor connectingMessage = 'Connecting...'
 
     private async loadNetworks() {
-        const currentOrigin = await detectCurrentOrigin()
         const userClient = await createUserClient(
-            (await stateManager.accessToken.get(currentOrigin)) || undefined
+            (await stateManager.accessToken.get(EXTENSION_ORIGIN)) || undefined
         )
         const response = await userClient.request({ method: 'listNetworks' })
         return response.networks
     }
 
     private async loadIdps() {
-        const currentOrigin = await detectCurrentOrigin()
         const userClient = await createUserClient(
-            (await stateManager.accessToken.get(currentOrigin)) || undefined
+            (await stateManager.accessToken.get(EXTENSION_ORIGIN)) || undefined
         )
         const response = await userClient.request({ method: 'listIdps' })
         return response.idps
@@ -94,8 +92,7 @@ export class LoginUI extends BaseElement {
 
         this.connecting = true
         this.connectingMessage = `Connecting to ${selectedNetwork.name}...`
-        const currentOrigin = await detectCurrentOrigin()
-        await stateManager.networkId.set(selectedNetwork.id, currentOrigin)
+        await stateManager.networkId.set(selectedNetwork.id, EXTENSION_ORIGIN)
 
         try {
             if (selectedIdp.type === 'self_signed') {
@@ -115,8 +112,8 @@ export class LoginUI extends BaseElement {
                     const authUrl = await buildAuthorization({
                         configUrl: selectedIdp.configUrl || '',
                         clientId: selectedNetwork.clientId || '',
-                        audience: selectedNetwork.audience || '',
-                        scope: selectedNetwork.scope || '',
+                        audience: selectedNetwork.audience,
+                        scope: selectedNetwork.scope,
                         redirectUri,
                     })
 
@@ -131,12 +128,12 @@ export class LoginUI extends BaseElement {
                     const token = await fetchToken(callbackUri, redirectUri)
                     await stateManager.expirationDate.set(
                         jwtExpiresAt(token).toISOString(),
-                        currentOrigin
+                        EXTENSION_ORIGIN
                     )
 
-                    await stateManager.accessToken.set(token, currentOrigin)
+                    await stateManager.accessToken.set(token, EXTENSION_ORIGIN)
                     const networkId =
-                        await stateManager.networkId.get(currentOrigin)
+                        await stateManager.networkId.get(EXTENSION_ORIGIN)
 
                     await addUserSession(token, networkId || '')
                     await redirectToIntendedOrDefault()
@@ -168,9 +165,8 @@ export class LoginUI extends BaseElement {
         clientId: string,
         clientSecret: string
     ) {
-        const currentOrigin = await detectCurrentOrigin()
         const userClient = await createUserClient(
-            (await stateManager.accessToken.get(currentOrigin)) || undefined
+            (await stateManager.accessToken.get(EXTENSION_ORIGIN)) || undefined
         )
         const { accessToken } = await userClient.request({
             method: 'selfSignedAccessToken',
@@ -179,9 +175,9 @@ export class LoginUI extends BaseElement {
 
         await stateManager.expirationDate.set(
             jwtExpiresAt(accessToken).toISOString(),
-            currentOrigin
+            EXTENSION_ORIGIN
         )
-        await stateManager.accessToken.set(accessToken, currentOrigin)
+        await stateManager.accessToken.set(accessToken, EXTENSION_ORIGIN)
 
         await addUserSession(accessToken, networkId)
     }

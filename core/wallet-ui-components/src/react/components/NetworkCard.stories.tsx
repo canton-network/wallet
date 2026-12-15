@@ -1,8 +1,8 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { PublicNetwork } from '@canton-network/core-wallet-user-rpc-client'
+import type { Meta, StoryObj } from '@storybook/react-vite'
 import {
     findByShadowRole,
     findByShadowText,
@@ -10,8 +10,9 @@ import {
     queryByShadowText,
 } from 'shadow-dom-testing-library'
 import { expect, fn, type Mock } from 'storybook/test'
-import type { NetworkCardReviewEvent } from '../../components/network-card'
-import { NetworkCard } from './NetworkCard'
+
+import type { NetworkCardReviewEvent } from '../../components/network-card.ts'
+import { NetworkCard } from './NetworkCard.tsx'
 
 const network: PublicNetwork = {
     id: 'canton:devnet',
@@ -115,6 +116,23 @@ export const ActiveSession: Story = {
                 name: 'Copy access token',
             })
         ).toBeInTheDocument()
+    },
+}
+
+export const ActiveSessionWithoutToken: Story = {
+    args: { activeSession: true, showAccessToken: false },
+    play: async ({ canvasElement }) => {
+        await expect(
+            await findByShadowText(canvasElement, 'CONNECTED')
+        ).toBeInTheDocument()
+        await expect(
+            queryByShadowText(canvasElement, 'Access Token')
+        ).not.toBeInTheDocument()
+        await expect(
+            queryByShadowRole(canvasElement, 'button', {
+                name: 'Copy access token',
+            })
+        ).not.toBeInTheDocument()
     },
 }
 

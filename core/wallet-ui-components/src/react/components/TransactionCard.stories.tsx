@@ -1,8 +1,8 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { ParsedTransactionInfo } from '@canton-network/core-tx-visualizer'
+import type { Meta, StoryObj } from '@storybook/react-vite'
 import {
     findAllByShadowText,
     findByShadowRole,
@@ -10,7 +10,8 @@ import {
     queryByShadowText,
 } from 'shadow-dom-testing-library'
 import { expect, fn } from 'storybook/test'
-import { TransactionCard } from './TransactionCard'
+
+import { TransactionCard } from './TransactionCard.tsx'
 
 const parsed: ParsedTransactionInfo = {
     isCreate: false,
@@ -50,10 +51,16 @@ export const Default: Story = {
         await expect(
             await findByShadowText(canvasElement, '100.0 CC')
         ).toBeInTheDocument()
-        // Shown in the viewer's locale and time zone (pinned in vitest.config.ts), with UTC as tooltip
-        await expect(
+        // Shown in the viewer's locale and time zone (pinned in vitest.config.ts), with UTC in a tooltip
+        await userEvent.hover(
             await findByShadowText(canvasElement, '06/01/2025, 02:34 PM GMT+2')
-        ).toHaveAttribute('title', '2025-06-01 12:34:56 UTC')
+        )
+        await expect(
+            await findByShadowRole(canvasElement, 'tooltip')
+        ).toHaveTextContent('2025-06-01 12:34:56 UTC')
+        await userEvent.unhover(
+            await findByShadowText(canvasElement, '06/01/2025, 02:34 PM GMT+2')
+        )
         await expect(
             await findByShadowText(canvasElement, 'pending')
         ).toBeInTheDocument()
@@ -105,6 +112,36 @@ export const Failed: Story = {
         await expect(
             await findByShadowText(canvasElement, 'failed')
         ).toBeInTheDocument()
+        await expect(
+            queryByShadowText(canvasElement, 'Failure reason')
+        ).not.toBeInTheDocument()
+    },
+}
+
+export const FailedWithLongReason: Story = {
+    args: {
+        status: 'failed',
+        failureReason: 'Dfns rejected the signing request (Denied by policy)',
+    },
+    decorators: [
+        (Story) => (
+            <div style={{ width: 360 }}>
+                <Story />
+            </div>
+        ),
+    ],
+    play: async ({ args, canvasElement }) => {
+        // Wraps instead of truncating, so users can read why it failed
+        const reason = await findByShadowText(
+            canvasElement,
+            args.failureReason!
+        )
+        await expect(reason.scrollWidth).toBeLessThanOrEqual(reason.clientWidth)
+        await expect(reason.getBoundingClientRect().height).toBeGreaterThan(
+            (
+                await findByShadowText(canvasElement, 'Failure reason')
+            ).getBoundingClientRect().height
+        )
     },
 }
 
@@ -147,13 +184,14 @@ export const LongIds: Story = {
             </div>
         ),
     ],
-    play: async ({ args, canvasElement }) => {
+    play: async ({ args, canvasElement, userEvent }) => {
         // Truncated visually, with the full ID on hover; labels stay in full
-        const commandId = await findByShadowText(canvasElement, args.commandId!)
-        await expect(commandId).toHaveAttribute('title', args.commandId)
-        await expect(commandId.scrollWidth).toBeGreaterThan(
-            commandId.clientWidth
+        await userEvent.hover(
+            await findByShadowText(canvasElement, args.commandId!)
         )
+        await expect(
+            await findByShadowRole(canvasElement, 'tooltip')
+        ).toHaveTextContent(args.commandId!)
         const label = await findByShadowText(
             canvasElement,
             'External transaction ID'

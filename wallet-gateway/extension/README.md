@@ -2,13 +2,16 @@
 
 The browser extension Wallet for Chrome and Firefox.
 
+The extension UI uses `browserext` as the origin for wallet sessions and local
+login state. Popup messages still use the origin verified by the window handshake.
+
 > **Disclaimer:** This extension is under heavy development and is not recommended for production use.
 
 # Building
 
 The extension's source code is written in TypeScript and built with `WXT`.
 
-Run `pnpm build` to run the build once, or `pnpm dev` to keep WXT watching for changes. (Note that this runs automatically with `pnpm start:all` from the root script).
+Run `pnpm build` to run the build once, or `pnpm dev` to keep WXT watching for changes.
 
 # Developing
 

@@ -1,7 +1,6 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { RegistryState, type RegistryConfig, defaultConfig } from './state'
 import {
     afterAll,
     afterEach,
@@ -11,6 +10,8 @@ import {
     it,
     vi,
 } from 'vitest'
+
+import { RegistryState, type RegistryConfig, defaultConfig } from './state.ts'
 
 const mocks = vi.hoisted(() => {
     const fetch = vi
@@ -60,7 +61,7 @@ const mocks = vi.hoisted(() => {
     }
 })
 
-vi.mock('./defaultSdk', () => {
+vi.mock('./defaultSdk.ts', () => {
     return {
         default: mocks.mockSdk,
     }
@@ -110,22 +111,30 @@ describe('RegistryState', () => {
             )
         })
 
-        it('should create a party if operator.party is not provided', async () => {
-            const keysResult = {
-                publicKey: 'test-public-key',
-                privateKey: 'test-private-key',
-            }
-            mocks.generate.mockReturnValueOnce(keysResult)
+        it('should create a party with default operator keys if operator.party is not provided', async () => {
+            await RegistryState.instantiate({ port: 5634 })
+            expect(mocks.create).toHaveBeenCalledWith(
+                defaultConfig.operator.keys.publicKey,
+                {
+                    partyHint: 'operator',
+                }
+            )
 
-            await RegistryState.instantiate({
-                port: 5634,
-            })
-
-            expect(mocks.create).toHaveBeenCalledWith('test-public-key', {
-                partyHint: 'operator',
-            })
-            expect(mocks.sign).toHaveBeenCalledWith('test-private-key')
+            expect(mocks.sign).toHaveBeenCalledWith(
+                defaultConfig.operator.keys.privateKey
+            )
             expect(mocks.execute).toHaveBeenCalled()
+        })
+
+        it('should not write the created party into defaultConfig when instantiated with it', async () => {
+            mocks.execute.mockResolvedValueOnce({ partyId: 'operator::1220' })
+            await RegistryState.instantiate(defaultConfig)
+
+            expect(RegistryState.instance.operator.party).toBe('operator::1220')
+            expect(defaultConfig.operator.party).toBe('')
+            RegistryState.instance.reset()
+
+            expect(RegistryState.instance.operator.party).toBe('')
         })
 
         it('should not create a party if operator.party is already provided', async () => {

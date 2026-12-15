@@ -1,9 +1,10 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { css, html } from 'lit'
-import { customElement, state } from 'lit/decorators.js'
-
+import {
+    type ParsedTransactionInfo,
+    parsePreparedTransaction,
+} from '@canton-network/core-tx-visualizer'
 import {
     BaseElement,
     type PageChangeEvent,
@@ -11,17 +12,15 @@ import {
     handleErrorToast,
     toRelHref,
 } from '@canton-network/core-wallet-ui-components'
-import {
-    type ParsedTransactionInfo,
-    parsePreparedTransaction,
-} from '@canton-network/core-tx-visualizer'
-
-import { createUserClient } from '../rpc-client'
-import { setLocationHref } from '../navigation.js'
-
-import '../index'
-import { stateManager } from '../state-manager'
 import type { Transaction } from '@canton-network/core-wallet-user-rpc-client'
+import { css, html } from 'lit'
+import { customElement, state } from 'lit/decorators.js'
+
+import { setLocationHref } from '../navigation.ts'
+import '../index.ts'
+import { PAGE_HELP } from '../page-help.ts'
+import { createUserClient } from '../rpc-client.ts'
+import { stateManager } from '../state-manager.ts'
 
 @customElement('user-ui-activities')
 export class UserUiActivities extends BaseElement {
@@ -65,10 +64,6 @@ export class UserUiActivities extends BaseElement {
                 opacity: 0.5;
             }
 
-            .page-header {
-                margin-bottom: var(--wg-space-4);
-            }
-
             .pagination-wrap {
                 margin-top: var(--wg-space-8);
                 display: flex;
@@ -79,9 +74,10 @@ export class UserUiActivities extends BaseElement {
 
     protected render() {
         return html`
-            <div class="page-header">
-                <h1 class="h4 fw-semibold mb-0 text-body">Activities</h1>
-            </div>
+            <wg-page-header
+                heading="Activities"
+                .help=${PAGE_HELP.activities}
+            ></wg-page-header>
 
             ${
                 this.loading && !this.transactions.length
@@ -101,6 +97,11 @@ export class UserUiActivities extends BaseElement {
                                             .commandId=${tx.commandId}
                                             .externalTxId=${tx.externalTxId ?? null}
                                             .status=${tx.status}
+                                            .failureReason=${
+                                                tx.status === 'failed'
+                                                    ? (tx.failureReason ?? null)
+                                                    : null
+                                            }
                                             .parsed=${this.parsedTransactions.get(tx.id) || null}
                                             .createdAt=${tx.createdAt ?? null}
                                             .signedAt=${tx.signedAt ?? null}

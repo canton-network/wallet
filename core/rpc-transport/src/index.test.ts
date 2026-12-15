@@ -1,9 +1,10 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { errorCodes, JsonRpcError } from '@canton-network/core-rpc-errors'
-import { HttpTransport, jsonRpcRequest, jsonRpcResponse } from './index.js'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { HttpTransport, jsonRpcRequest, jsonRpcResponse } from './index.ts'
 
 describe('jsonRpc helpers', () => {
     it('builds request and response envelopes', () => {
@@ -83,7 +84,10 @@ describe('HttpTransport', () => {
         [404, errorCodes.rpc.resourceNotFound],
         [413, errorCodes.rpc.limitExceeded],
         [429, errorCodes.rpc.limitExceeded],
+        [408, errorCodes.rpc.resourceUnavailable],
+        [502, errorCodes.rpc.resourceUnavailable],
         [503, errorCodes.rpc.resourceUnavailable],
+        [504, errorCodes.rpc.resourceUnavailable],
     ])(
         'maps HTTP %i without a JSON-RPC body to code %i',
         async (status, code) => {
@@ -96,19 +100,23 @@ describe('HttpTransport', () => {
             await expect(pending).rejects.toMatchObject({
                 code,
                 message: `HTTP ${status}`,
-                data: 'body',
+                data: { status, body: 'body' },
             })
         }
     )
 
-    it('throws network failures as internal JSON-RPC errors', async () => {
-        fetchMock.mockRejectedValue(new TypeError('Failed to fetch'))
+    it('throws network failures as resource unavailable JSON-RPC errors', async () => {
+        const networkError = new TypeError('Failed to fetch')
+        fetchMock.mockRejectedValue(networkError)
 
         const pending = new HttpTransport(url).submit({ method: 'isConnected' })
         await expect(pending).rejects.toBeInstanceOf(JsonRpcError)
         await expect(pending).rejects.toMatchObject({
-            code: errorCodes.rpc.internal,
-            message: 'Failed to fetch',
+            code: errorCodes.rpc.resourceUnavailable,
+            message: networkError.message,
+        })
+        await expect(pending).rejects.toHaveProperty('data', {
+            cause: networkError,
         })
     })
 

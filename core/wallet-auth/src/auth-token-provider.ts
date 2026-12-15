@@ -1,16 +1,17 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import { getLogger, lazy } from '@logtape/logtape'
+
 import type {
     AccessTokenProvider,
     AuthContext,
     ClientCredentials,
-} from './auth-service'
-import { jwtExpired, jwtUserEmail, jwtUserId } from './auth-utils'
-import { clientCredentialsService } from './client-credentials-service'
-import { SelfSignedTokenService } from './self-signed-token-service'
-import type { Auth, Idp } from './config/schema'
-import { getLogger, lazy } from '@logtape/logtape'
+} from './auth-service.ts'
+import { jwtExpired, jwtUserEmail, jwtUserId } from './auth-utils.ts'
+import { clientCredentialsService } from './client-credentials-service.ts'
+import type { Auth, Idp } from './config/schema.ts'
+import { SelfSignedTokenService } from './self-signed-token-service.ts'
 
 export type TokenProviderConfig =
     | {
@@ -125,9 +126,14 @@ export class AuthTokenProvider implements AccessTokenProvider {
             return this.cachedToken
         } else {
             const newToken = await this._fetchToken()
+            if (!newToken) {
+                throw new Error('No access token available')
+            }
             if (jwtExpired(newToken)) {
                 throw new Error(
-                    'Attempted to refresh a token, but it came back expired.'
+                    this.config.method === 'static'
+                        ? 'The access token is expired or not a valid JWT'
+                        : `The access token fetched via ${this.config.method} is expired or not a valid JWT`
                 )
             }
 

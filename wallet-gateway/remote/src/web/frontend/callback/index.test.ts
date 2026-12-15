@@ -1,41 +1,41 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fixture, waitUntil } from '@open-wc/testing-helpers'
 import { html } from 'lit'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const {
     mockRedirectToIntendedOrDefault,
     mockAddUserSession,
     mockAccessTokenSet,
     mockExpirationDateSet,
-    mockNetworkIdGet,
+    mockNetworkIdSet,
     mockHandleErrorToast,
 } = vi.hoisted(() => ({
     mockRedirectToIntendedOrDefault: vi.fn(),
     mockAddUserSession: vi.fn().mockResolvedValue(undefined),
     mockAccessTokenSet: vi.fn(),
     mockExpirationDateSet: vi.fn(),
-    mockNetworkIdGet: vi.fn(() => 'net-1'),
+    mockNetworkIdSet: vi.fn(),
     mockHandleErrorToast: vi.fn(),
 }))
 
-vi.mock('../index.js', () => ({
+vi.mock('../index.ts', () => ({
     redirectToIntendedOrDefault: mockRedirectToIntendedOrDefault,
     addUserSession: mockAddUserSession,
 }))
-vi.mock('../state-manager.js', () => ({
+vi.mock('../state-manager.ts', () => ({
     stateManager: {
         accessToken: { set: mockAccessTokenSet },
         expirationDate: { set: mockExpirationDateSet },
-        networkId: { get: mockNetworkIdGet },
         currentOrigin: {
             get: vi.fn(),
-            poll: vi.fn().mockResolvedValue('browserext'),
+            poll: vi.fn(),
             set: vi.fn(),
             clear: vi.fn(),
         },
+        networkId: { set: mockNetworkIdSet },
     },
 }))
 vi.mock('@canton-network/core-wallet-ui-components', async (importOriginal) => {
@@ -46,8 +46,8 @@ vi.mock('@canton-network/core-wallet-ui-components', async (importOriginal) => {
     return { ...actual, handleErrorToast: mockHandleErrorToast }
 })
 
-import './index.js'
-import type { LoginCallback } from './index.js'
+import './index.ts'
+import type { LoginCallback } from './index.ts'
 
 const oauthState = {
     configUrl: 'https://idp.example/.well-known/openid-configuration',
@@ -135,7 +135,7 @@ describe('LoginCallback', () => {
         mockAddUserSession.mockReset().mockResolvedValue(undefined)
         mockAccessTokenSet.mockReset()
         mockExpirationDateSet.mockReset()
-        mockNetworkIdGet.mockReturnValue('net-1')
+        mockNetworkIdSet.mockReset()
         mockHandleErrorToast.mockReset()
         sessionStorage.clear()
         setCallbackUrl()
@@ -151,6 +151,7 @@ describe('LoginCallback', () => {
     it('renders the loading state', async () => {
         setCallbackUrl('auth-code', oauthState)
         sessionStorage.setItem('oauth-pkce-state-123', 'pkce-verifier')
+        sessionStorage.setItem('oauth-network-state-123', 'net-1')
         vi.stubGlobal(
             'fetch',
             vi.fn(() => new Promise<Response>(() => {}))
@@ -201,6 +202,7 @@ describe('LoginCallback', () => {
     it('shows a recoverable error when the token endpoint returns no access token', async () => {
         setCallbackUrl('auth-code', oauthState)
         sessionStorage.setItem('oauth-pkce-state-123', 'pkce-verifier')
+        sessionStorage.setItem('oauth-network-state-123', 'net-1')
         stubOAuthFetch()
 
         el = await fixture<LoginCallback>(componentFixture)
@@ -215,24 +217,22 @@ describe('LoginCallback', () => {
         await expectRecoverableError(el)
     })
 
-    it('uses an empty network id when none is stored in state', async () => {
-        mockNetworkIdGet.mockReturnValue('')
+    it('shows a recoverable error when no network was stored for the OAuth state', async () => {
         setCallbackUrl('auth-code', oauthState)
         sessionStorage.setItem('oauth-pkce-state-123', 'pkce-verifier')
-
-        const accessToken = tokenWithExpiry()
-        stubOAuthFetch(accessToken)
+        stubOAuthFetch(tokenWithExpiry())
 
         el = await fixture<LoginCallback>(componentFixture)
 
-        await waitUntil(() => mockAddUserSession.mock.calls.length > 0)
-
-        expect(mockAddUserSession).toHaveBeenCalledWith(accessToken, '')
+        await expectRecoverableError(el)
+        expect(fetch).not.toHaveBeenCalled()
+        expect(mockAddUserSession).not.toHaveBeenCalled()
     })
 
     it('exchanges the authorization code and stores the access token', async () => {
         setCallbackUrl('auth-code', oauthState)
         sessionStorage.setItem('oauth-pkce-state-123', 'pkce-verifier')
+        sessionStorage.setItem('oauth-network-state-123', 'net-1')
 
         const accessToken = tokenWithExpiry()
         stubOAuthFetch(accessToken)
@@ -246,11 +246,35 @@ describe('LoginCallback', () => {
             expect.any(String)
         )
         expect(mockExpirationDateSet).toHaveBeenCalled()
+        expect(mockNetworkIdSet).toHaveBeenCalledWith(
+            'net-1',
+            expect.any(String)
+        )
         expect(mockAddUserSession).toHaveBeenCalledWith(accessToken, 'net-1')
         expect(sessionStorage.getItem('oauth-pkce-state-123')).toBeNull()
+        expect(sessionStorage.getItem('oauth-network-state-123')).toBeNull()
         await waitUntil(
             () => mockRedirectToIntendedOrDefault.mock.calls.length > 0
         )
+    })
+
+    it('leaves an unset audience out of the token request', async () => {
+        // oxlint-disable-next-line no-unused-vars
+        const { audience, ...stateWithoutAudience } = oauthState
+        setCallbackUrl('auth-code', stateWithoutAudience)
+        sessionStorage.setItem('oauth-pkce-state-123', 'pkce-verifier')
+        sessionStorage.setItem('oauth-network-state-123', 'net-1')
+        stubOAuthFetch(tokenWithExpiry())
+
+        el = await fixture<LoginCallback>(componentFixture)
+        await waitUntil(() => mockAccessTokenSet.mock.calls.length > 0)
+
+        const tokenRequest = vi
+            .mocked(fetch)
+            .mock.calls.find(([url]) => url === 'https://idp.example/token')!
+        const body = tokenRequest[1]!.body as URLSearchParams
+        expect(body.get('client_id')).toBe('client-id')
+        expect(body.has('audience')).toBe(false)
     })
 
     it('shows a recoverable error when adding the user session fails', async () => {
@@ -258,6 +282,7 @@ describe('LoginCallback', () => {
         mockAddUserSession.mockRejectedValueOnce(error)
         setCallbackUrl('auth-code', oauthState)
         sessionStorage.setItem('oauth-pkce-state-123', 'pkce-verifier')
+        sessionStorage.setItem('oauth-network-state-123', 'net-1')
         stubOAuthFetch(tokenWithExpiry())
 
         el = await fixture<LoginCallback>(componentFixture)

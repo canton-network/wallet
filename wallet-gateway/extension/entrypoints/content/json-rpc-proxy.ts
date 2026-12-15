@@ -1,6 +1,7 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import { ParentWindowOriginManager } from '@canton-network/core-origin-manager'
 import {
     type JsonRpcRequest,
     type JsonRpcResponse,
@@ -8,11 +9,10 @@ import {
     WalletEvent,
     type SpliceMessageEvent,
 } from '@canton-network/core-types'
-
-import { ParentWindowOriginManager } from '@canton-network/core-origin-manager'
 import { createProxyService } from '@webext-core/proxy-service'
-import type { Methods } from '../background/dapp/rpc-gen'
-import type { NotificationRelay } from './notification-relay'
+
+import type { Methods } from '../background/dapp/rpc-gen/index.ts'
+import type { NotificationRelay } from './notification-relay.ts'
 
 /**
  * Proxies JSON-RPC requests, responses, between the dApp page (window message events),

@@ -1,19 +1,32 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { css } from 'lit'
-import { BaseElement } from '../internal/base-element'
-import { cssToString } from '../utils'
 import type {
     BrowserPlatform,
     WalletPickerEntry,
+    WalletPickerError,
     WalletPickerSuggestedEntry,
 } from '@canton-network/core-types'
+import { css } from 'lit'
+
+import { BaseElement } from '../internal/base-element.ts'
+import { cssToString } from '../utils.ts'
 
 export type {
     WalletPickerEntry,
     WalletPickerResult,
 } from '@canton-network/core-types'
+
+/** What the opener tells the picker about the connection to the wallet the user picked */
+export type WalletPickerConnectStatus =
+    | {
+          messageType: 'SPLICE_WALLET_PICKER_CONNECT_STATUS'
+          status: 'connected'
+      }
+    | ({
+          messageType: 'SPLICE_WALLET_PICKER_CONNECT_STATUS'
+          status: 'error'
+      } & WalletPickerError)
 
 /** A remote gateway the user added by URL, as opposed to one from discovery */
 type CustomGatewayEntry = WalletPickerEntry & { url: string }
@@ -23,12 +36,12 @@ const SUBSTITUTABLE_CSS = cssToString([
     css`
         * {
             box-sizing: border-box;
-            font-family: var(--wg-theme-font-family);
-            color: var(--wg-theme-text-color);
+            font-family: var(--wg-font-family);
+            color: var(--wg-text);
         }
 
         .root {
-            background-color: var(--wg-theme-background-color);
+            background-color: var(--wg-bg);
             width: 100%;
             height: 100%;
             display: flex;
@@ -46,7 +59,7 @@ const SUBSTITUTABLE_CSS = cssToString([
             padding: 0 24px;
             display: flex;
             align-items: center;
-            border-bottom: 1px solid var(--wg-theme-border-color);
+            border-bottom: 1px solid var(--wg-border);
         }
 
         .header-logo {
@@ -58,7 +71,7 @@ const SUBSTITUTABLE_CSS = cssToString([
             font-size: 20px;
             font-weight: 600;
             padding: 16px 24px 12px;
-            color: var(--wg-theme-text-color);
+            color: var(--wg-text);
         }
 
         .view-title-row {
@@ -77,7 +90,7 @@ const SUBSTITUTABLE_CSS = cssToString([
             border: none;
             background: transparent;
             padding: 0;
-            color: var(--wg-theme-text-color);
+            color: var(--wg-text);
             text-decoration: none;
             display: inline-flex;
             align-items: center;
@@ -90,11 +103,11 @@ const SUBSTITUTABLE_CSS = cssToString([
         }
 
         .back-link:hover {
-            color: var(--wg-theme-text-color);
+            color: var(--wg-text);
         }
 
         .back-link:focus-visible {
-            outline: 2px solid var(--wg-theme-accent-color);
+            outline: 2px solid var(--wg-accent);
             outline-offset: 2px;
             border-radius: 4px;
         }
@@ -122,8 +135,8 @@ const SUBSTITUTABLE_CSS = cssToString([
             gap: 12px;
             padding: 14px 16px;
             border-radius: 8px;
-            border: 1px solid var(--wg-theme-border-color);
-            background: var(--wg-theme-surface-color);
+            border: 1px solid var(--wg-border);
+            background: var(--wg-surface);
             transition: all 0.15s ease;
             width: 100%;
             text-align: left;
@@ -132,14 +145,14 @@ const SUBSTITUTABLE_CSS = cssToString([
 
         .wallet-suggested-card.wallet-suggested-card-disabled {
             opacity: 0.8;
-            background: var(--wg-theme-border-color);
+            background: var(--wg-border);
         }
 
         .btn-secondary.wallet-install-btn {
             text-decoration: none;
             padding: 2px 4px;
             font-size: 12px;
-            background: var(--wg-theme-surface-color);
+            background: var(--wg-surface);
         }
 
         .wallet-install-buttons
@@ -148,8 +161,8 @@ const SUBSTITUTABLE_CSS = cssToString([
         }
 
         .wallet-install-btn:hover {
-            background: var(--wg-theme-surface-hover);
-            border-color: var(--wg-theme-accent-color);
+            background: var(--wg-surface-hover);
+            border-color: var(--wg-accent);
         }
 
         .wallet-card {
@@ -158,8 +171,8 @@ const SUBSTITUTABLE_CSS = cssToString([
             gap: 12px;
             padding: 14px 16px;
             border-radius: 8px;
-            border: 1px solid var(--wg-theme-border-color);
-            background: var(--wg-theme-surface-color);
+            border: 1px solid var(--wg-border);
+            background: var(--wg-surface);
             cursor: pointer;
             transition: all 0.15s ease;
             width: 100%;
@@ -168,12 +181,12 @@ const SUBSTITUTABLE_CSS = cssToString([
         }
 
         .wallet-card:hover {
-            background: var(--wg-theme-surface-hover);
-            border-color: var(--wg-theme-accent-color);
+            background: var(--wg-surface-hover);
+            border-color: var(--wg-accent);
         }
 
         .wallet-card:focus-visible {
-            outline: 2px solid var(--wg-theme-accent-color);
+            outline: 2px solid var(--wg-accent);
             outline-offset: 2px;
         }
 
@@ -185,7 +198,7 @@ const SUBSTITUTABLE_CSS = cssToString([
             width: 32px;
             height: 32px;
             border-radius: 8px;
-            background: var(--wg-theme-icon-bg);
+            background: var(--wg-icon-bg);
             display: flex;
             align-items: center;
             justify-content: center;
@@ -203,7 +216,7 @@ const SUBSTITUTABLE_CSS = cssToString([
         .wallet-icon svg {
             width: 22px;
             height: 22px;
-            color: var(--wg-theme-text-secondary);
+            color: var(--wg-text-secondary);
         }
 
         .wallet-name {
@@ -241,9 +254,9 @@ const SUBSTITUTABLE_CSS = cssToString([
         }
 
         .wallet-url {
-            font-size: var(--wg-theme-font-size-xs);
+            font-size: var(--wg-font-size-xs);
             line-height: 16px;
-            color: var(--wg-theme-text-secondary);
+            color: var(--wg-text-secondary);
             overflow: hidden;
             text-overflow: ellipsis;
             white-space: nowrap;
@@ -251,16 +264,16 @@ const SUBSTITUTABLE_CSS = cssToString([
 
         .wallet-card-editing {
             cursor: default;
-            border-color: var(--wg-theme-accent-color);
+            border-color: var(--wg-accent);
         }
 
         .wallet-rename-input {
             height: 26px;
             padding: 0 8px;
-            border: 1px solid var(--wg-theme-border-color);
+            border: 1px solid var(--wg-border);
             border-radius: 6px;
-            background: var(--wg-theme-background-color);
-            color: var(--wg-theme-text-color);
+            background: var(--wg-bg);
+            color: var(--wg-text);
             font-size: 15px;
             font-weight: 500;
         }
@@ -268,7 +281,7 @@ const SUBSTITUTABLE_CSS = cssToString([
         .wallet-action-btn {
             border: none;
             background: transparent;
-            color: var(--wg-theme-text-secondary);
+            color: var(--wg-text-secondary);
             display: inline-flex;
             align-items: center;
             justify-content: center;
@@ -283,16 +296,16 @@ const SUBSTITUTABLE_CSS = cssToString([
         }
 
         .wallet-action-btn:hover {
-            color: var(--wg-theme-text-color);
-            background: var(--wg-theme-icon-bg);
+            color: var(--wg-text);
+            background: var(--wg-icon-bg);
         }
 
         .wallet-remove-btn:hover {
-            color: var(--wg-theme-error-color);
+            color: var(--wg-error);
         }
 
         .wallet-action-btn:focus-visible {
-            outline: 2px solid var(--wg-theme-accent-color);
+            outline: 2px solid var(--wg-accent);
         }
 
         .wallet-action-btn svg {
@@ -314,7 +327,7 @@ const SUBSTITUTABLE_CSS = cssToString([
             font-weight: 600;
             text-transform: uppercase;
             letter-spacing: 0.05em;
-            color: var(--wg-theme-text-color);
+            color: var(--wg-text);
             padding: 0 4px 8px;
         }
 
@@ -333,7 +346,7 @@ const SUBSTITUTABLE_CSS = cssToString([
             justify-content: center;
             width: 14px;
             height: 14px;
-            color: var(--wg-theme-text-secondary);
+            color: var(--wg-text-secondary);
             border: none;
             background: transparent;
             padding: 0;
@@ -341,21 +354,26 @@ const SUBSTITUTABLE_CSS = cssToString([
         }
 
         .custom-url-label .info-icon:focus-visible {
-            outline: 2px solid var(--wg-theme-accent-color);
+            outline: 2px solid var(--wg-accent);
             border-radius: 999px;
         }
 
+        /*
+         * Looks and times like wg-tooltip, which the popup can't load because
+         * it only gets this class's source. It fades and grows in after a
+         * short hover, like MUI's tooltip, and hides at once.
+         */
         .info-tooltip {
+            --ease: cubic-bezier(0.4, 0, 0.2, 1);
             position: absolute;
             z-index: 20;
             width: max-content;
-            max-width: min(320px, 90vw);
-            padding: 8px 10px;
+            max-width: min(300px, 90vw);
+            padding: 4px 8px;
             border: none;
-            border-radius: 10px;
-            background: var(--wg-theme-primary-color);
-            color: var(--wg-theme-primary-text-color);
-            box-shadow: 0 10px 24px rgba(15, 23, 42, 0.22);
+            border-radius: var(--wg-radius-sm);
+            background: rgba(66, 66, 66, 0.92);
+            color: #fff;
             font-size: 12px;
             font-weight: 500;
             line-height: 1.4;
@@ -363,20 +381,37 @@ const SUBSTITUTABLE_CSS = cssToString([
             letter-spacing: normal;
             white-space: normal;
             opacity: 0;
+            scale: 0.75 0.5625;
             visibility: hidden;
             pointer-events: none;
-            transition: opacity 0.12s ease;
+            transition:
+                opacity 200ms var(--ease),
+                scale 133ms var(--ease),
+                visibility 0s 200ms;
         }
 
+        /* Above the label, from its start: centred on the icon, it wouldn't fit */
         .custom-url-label .info-tooltip {
             bottom: calc(100% + 8px);
-            left: 50%;
-            transform: translateX(-50%);
+            left: 0;
+            transform-origin: bottom left;
         }
 
-        .info-wrap:hover .info-tooltip {
+        .info-wrap:hover .info-tooltip,
+        .info-wrap:has(:focus-visible) .info-tooltip {
             opacity: 1;
+            scale: 1;
             visibility: visible;
+            transition:
+                opacity 200ms var(--ease) 250ms,
+                scale 133ms var(--ease) 250ms,
+                visibility 0s 250ms;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .info-tooltip {
+                scale: 1;
+            }
         }
 
         .wallet-actions {
@@ -395,6 +430,7 @@ const SUBSTITUTABLE_CSS = cssToString([
             top: 50%;
             right: calc(100% + 8px);
             transform: translateY(-50%);
+            transform-origin: center right;
         }
 
         .custom-url-row {
@@ -406,26 +442,26 @@ const SUBSTITUTABLE_CSS = cssToString([
         .custom-url-input {
             flex: 1;
             padding: 10px 14px;
-            border: 1px solid var(--wg-theme-border-color);
+            border: 1px solid var(--wg-border);
             border-radius: 8px;
             font-size: 14px;
             outline: none;
-            background: var(--wg-theme-surface-color);
-            color: var(--wg-theme-text-color);
+            background: var(--wg-surface);
+            color: var(--wg-text);
         }
 
         .custom-url-input:focus {
-            border-color: var(--wg-theme-accent-color);
-            box-shadow: 0 0 0 2px rgba(124, 58, 237, 0.15);
+            border-color: var(--wg-accent);
+            box-shadow: 0 0 0 2px rgba(var(--wg-accent-rgb), 0.15);
         }
 
         .custom-url-input::placeholder {
-            color: var(--wg-theme-text-secondary);
+            color: var(--wg-text-secondary);
         }
 
         .btn-add {
-            background: var(--wg-theme-primary-color);
-            color: var(--wg-theme-primary-text-color);
+            background: var(--wg-primary);
+            color: var(--wg-primary-text);
             border: none;
             border-radius: 20px;
             padding: 10px 24px;
@@ -437,7 +473,7 @@ const SUBSTITUTABLE_CSS = cssToString([
         }
 
         .btn-add:hover {
-            background: var(--wg-theme-primary-hover);
+            background: var(--wg-primary-hover);
         }
 
         .btn-add:disabled {
@@ -465,14 +501,14 @@ const SUBSTITUTABLE_CSS = cssToString([
         .status-view p {
             margin: 0;
             font-size: 14px;
-            color: var(--wg-theme-text-secondary);
+            color: var(--wg-text-secondary);
         }
 
         .spinner {
             width: 36px;
             height: 36px;
-            border: 3px solid var(--wg-theme-border-color);
-            border-top-color: var(--wg-theme-accent-color);
+            border: 3px solid var(--wg-border);
+            border-top-color: var(--wg-accent);
             border-radius: 50%;
             animation: spin 0.8s linear infinite;
         }
@@ -484,11 +520,16 @@ const SUBSTITUTABLE_CSS = cssToString([
         }
 
         .success-icon {
-            color: var(--wg-theme-success-color);
+            color: var(--wg-success);
         }
 
         .error-icon {
-            color: var(--wg-theme-error-color);
+            color: var(--wg-error);
+        }
+
+        .error-docs-link {
+            font-size: 14px;
+            color: var(--wg-accent);
         }
 
         .btn-row {
@@ -498,8 +539,8 @@ const SUBSTITUTABLE_CSS = cssToString([
         }
 
         .btn-primary {
-            background: var(--wg-theme-primary-color);
-            color: var(--wg-theme-primary-text-color);
+            background: var(--wg-primary);
+            color: var(--wg-primary-text);
             border: none;
             border-radius: 8px;
             padding: 10px 24px;
@@ -510,13 +551,13 @@ const SUBSTITUTABLE_CSS = cssToString([
         }
 
         .btn-primary:hover {
-            background: var(--wg-theme-primary-hover);
+            background: var(--wg-primary-hover);
         }
 
         .btn-secondary {
             background: transparent;
-            color: var(--wg-theme-text-secondary);
-            border: 1px solid var(--wg-theme-border-color);
+            color: var(--wg-text-secondary);
+            border: 1px solid var(--wg-border);
             border-radius: 8px;
             padding: 10px 24px;
             font-size: 14px;
@@ -525,7 +566,7 @@ const SUBSTITUTABLE_CSS = cssToString([
         }
 
         .empty-state {
-            color: var(--wg-theme-text-secondary);
+            color: var(--wg-text-secondary);
         }
     `,
 ])
@@ -576,7 +617,7 @@ export class WalletPicker extends HTMLElement {
     private editingRpcUrl: string | null = null
     private state: 'list' | 'connecting' | 'connected' | 'error' = 'list'
     private selectedEntry: WalletPickerEntry | null = null
-    private errorMessage = ''
+    private error: WalletPickerError | null = null
 
     private wcUri: string | null = null
     private wcQrDataUrl: string | null = null
@@ -584,20 +625,13 @@ export class WalletPicker extends HTMLElement {
     private readonly onOpenerStatusMessage = (event: MessageEvent): void => {
         if (event.origin !== window.location.origin) return
 
-        const data = event.data
+        const data = event.data as WalletPickerConnectStatus | undefined
         if (data?.messageType !== 'SPLICE_WALLET_PICKER_CONNECT_STATUS') return
 
         if (data.status === 'connected') {
             this.setConnected()
-            return
-        }
-
-        if (data.status === 'error') {
-            const message =
-                typeof data.message === 'string' && data.message.length > 0
-                    ? data.message
-                    : 'Failed to connect wallet'
-            this.setError(message)
+        } else {
+            this.setError(data)
         }
     }
 
@@ -802,15 +836,15 @@ export class WalletPicker extends HTMLElement {
         }, 1200)
     }
 
-    public setError(message: string): void {
-        this.errorMessage = message
+    public setError(error: WalletPickerError): void {
+        this.error = error
         this.state = 'error'
         this.render()
     }
 
     private goBackToList(): void {
         this.selectedEntry = null
-        this.errorMessage = ''
+        this.error = null
         this.state = 'list'
         this.render()
     }
@@ -1185,7 +1219,7 @@ export class WalletPicker extends HTMLElement {
 
         const infoTooltip = this.el(
             'div',
-            'Wallet not listed above? Enter its Wallet API. The wallet must support CIP-103.',
+            'Using a remote wallet? Enter its Wallet API URL. The wallet must support CIP-103. If it\'s a Wallet Gateway, you can copy the URL from its menu ("dApp API URL").',
             {
                 class: 'info-tooltip',
                 role: 'tooltip',
@@ -1258,7 +1292,7 @@ export class WalletPicker extends HTMLElement {
             const code = this.el('code', this.wcUri)
             code.style.cssText =
                 'display:block;word-break:break-all;font-size:11px;' +
-                'background:var(--wg-theme-background-color, #111);' +
+                'background:var(--wg-bg);' +
                 'padding:12px;border-radius:6px;margin:8px 0;' +
                 'max-height:120px;overflow:auto;user-select:all;cursor:pointer;'
             view.appendChild(code)
@@ -1267,7 +1301,8 @@ export class WalletPicker extends HTMLElement {
             const copyBtn = this.el('button', 'Copy URI')
             copyBtn.style.cssText =
                 'padding:8px 16px;border-radius:4px;border:none;' +
-                'background:#646cff;color:white;cursor:pointer;font-size:14px;margin-top:4px;'
+                'background:var(--wg-primary);color:var(--wg-primary-text);' +
+                'cursor:pointer;font-size:14px;margin-top:4px;'
             copyBtn.addEventListener('click', () => {
                 void navigator.clipboard.writeText(uri)
                 copyBtn.innerText = 'Copied!'
@@ -1340,8 +1375,21 @@ export class WalletPicker extends HTMLElement {
 
         view.appendChild(this.el('h3', 'Failed to connect'))
         view.appendChild(
-            this.el('p', this.errorMessage || 'An unexpected error occurred')
+            this.el('p', this.error?.message || 'An unexpected error occurred')
         )
+        if (this.error?.hint) {
+            view.appendChild(this.el('p', this.error.hint))
+        }
+        if (this.error?.docsUrl) {
+            view.appendChild(
+                this.el('a', 'Troubleshooting', {
+                    class: 'error-docs-link',
+                    href: this.error.docsUrl,
+                    target: '_blank',
+                    rel: 'noopener',
+                })
+            )
+        }
 
         const btnRow = this.el('div', '', { class: 'btn-row' })
         const retryBtn = this.el('button', 'Try Again', {

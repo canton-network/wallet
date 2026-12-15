@@ -1,20 +1,19 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { useCallback, useMemo, useState } from 'react'
-import { Box } from '@mui/material'
-import {
-    deduplicateTransactionHistory,
-    useTransactionHistoryForParty,
-} from '@hooks/useTransactionHistory'
-import { TransactionHistoryContent } from './transaction-history-content'
-import { TransactionHistoryTabs } from './transaction-history-tabs'
 import {
     createTransactionHistoryEntries,
     FILTER_LABEL_BY_FILTER,
     filterTransactionHistoryEntries,
+    joinHistoryPages,
+    useTransactionHistory,
     type TransactionFilter,
-} from './transaction-history-utils'
+} from '@canton-network/core-wallet-ui-components/react/token'
+import { Box } from '@mui/material'
+import { useCallback, useMemo, useState } from 'react'
+
+import { TransactionHistoryContent } from './transaction-history-content.tsx'
+import { TransactionHistoryTabs } from './transaction-history-tabs.tsx'
 
 interface TransactionHistoryProps {
     walletId: string
@@ -22,9 +21,9 @@ interface TransactionHistoryProps {
 
 export function TransactionHistory({ walletId }: TransactionHistoryProps) {
     const [filter, setFilter] = useState<TransactionFilter>('all')
-    const history = useTransactionHistoryForParty(walletId)
+    const history = useTransactionHistory(walletId)
     const transactions = useMemo(
-        () => deduplicateTransactionHistory(history.data),
+        () => joinHistoryPages(history.data),
         [history.data]
     )
     const entries = useMemo(
@@ -36,7 +35,11 @@ export function TransactionHistory({ walletId }: TransactionHistoryProps) {
         [entries, walletId, filter]
     )
     const handleLoadMore = useCallback(() => {
-        void history.fetchNextPage()
+        // Don't cancel a refresh that started meanwhile.
+        void history.fetchNextPage({ cancelRefetch: false })
+    }, [history])
+    const handleRetry = useCallback(() => {
+        void history.refetch()
     }, [history])
 
     return (
@@ -65,10 +68,18 @@ export function TransactionHistory({ walletId }: TransactionHistoryProps) {
                     walletId={walletId}
                     entries={visibleEntries}
                     totalLoadedTransactions={entries.length}
-                    isLoading={history.isPending && entries.length === 0}
+                    isLoading={history.isLoading && entries.length === 0}
+                    // Offline, the first read pauses instead of loading.
+                    isWaitingForConnection={
+                        history.isPending && history.isPaused
+                    }
+                    clientError={history.clientError}
                     isError={history.isError}
                     error={history.error}
+                    isFetchNextPageError={history.isFetchNextPageError}
+                    onRetry={handleRetry}
                     hasNextPage={history.hasNextPage ?? false}
+                    isFetching={history.isFetching}
                     isFetchingNextPage={history.isFetchingNextPage}
                     onLoadMore={handleLoadMore}
                 />

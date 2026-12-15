@@ -1,12 +1,12 @@
 import { localNetStaticConfig, SDK } from '@canton-network/wallet-sdk'
+
+import { configureLogging } from './utils/configure-logging.ts'
 import {
     TOKEN_NAMESPACE_CONFIG,
     TOKEN_PROVIDER_CONFIG_DEFAULT,
     AMULET_NAMESPACE_CONFIG,
     localNetGlobalSynchronizer,
-} from './utils/index.js'
-
-import { configureLogging } from './utils/configure-logging.js'
+} from './utils/index.ts'
 const logger = await configureLogging()
 
 const sdk = await SDK.create({
@@ -16,7 +16,7 @@ const sdk = await SDK.create({
     token: TOKEN_NAMESPACE_CONFIG,
     amulet: AMULET_NAMESPACE_CONFIG,
 })
-const aliceKeys = sdk.keys.generate()
+const aliceKeys = await sdk.keys.generate({ algorithm: 'ed25519' })
 
 const alice = await sdk.party.external
     .create(aliceKeys.publicKey, {
@@ -25,7 +25,7 @@ const alice = await sdk.party.external
     .sign(aliceKeys.privateKey)
     .execute()
 
-const bobKeys = sdk.keys.generate()
+const bobKeys = await sdk.keys.generate({ algorithm: 'ed25519' })
 
 const bob = await sdk.party.external
     .create(bobKeys.publicKey, {
@@ -94,13 +94,13 @@ await sdk.ledger
 
 logger.info(`buy member traffic for sender (${alice.partyId}) party completed`)
 
-const utxos = await sdk.token.utxos.list({ partyId: alice.partyId })
+const utxos = await sdk.token.v1.utxos.list({ partyId: alice.partyId })
 logger.info(utxos, 'alice utxos')
 
 const sentValue = 2000
 
 const [transferCommand, transferDisclosedContracts] =
-    await sdk.token.transfer.create({
+    await sdk.token.v1.transfer.create({
         sender: alice.partyId,
         recipient: bob.partyId,
         amount: sentValue.toString(),

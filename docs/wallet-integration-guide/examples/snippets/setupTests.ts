@@ -1,5 +1,4 @@
-import { beforeAll } from 'vitest'
-import { PartyId } from '@canton-network/core-types'
+import type { PartyId } from '@canton-network/core-types'
 import {
     localNetStaticConfig,
     SDK,
@@ -10,7 +9,9 @@ import {
     type SynchronizerSelector,
     getValidatorParty,
 } from '@canton-network/wallet-sdk'
-import { localNetGlobalSynchronizer } from '../scripts/utils/index.js'
+import { beforeAll } from 'vitest'
+
+import { localNetGlobalSynchronizer } from '../scripts/utils/index.ts'
 
 declare global {
     var EXISTING_PARTY_1: PartyId
@@ -108,7 +109,9 @@ async function beforeEachSetup() {
 
     // ========= Setup Existing Party 1 =========
 
-    global.EXISTING_PARTY_1_KEYS = sdk.keys.generate()
+    global.EXISTING_PARTY_1_KEYS = await sdk.keys.generate({
+        algorithm: 'ed25519',
+    })
     global.EXISTING_PARTY_1 = (
         await sdk.party.external
             .create(global.EXISTING_PARTY_1_KEYS.publicKey, {})
@@ -117,7 +120,9 @@ async function beforeEachSetup() {
     ).partyId
 
     // ========= Setup Existing Party 2 =========
-    global.EXISTING_PARTY_2_KEYS = sdk.keys.generate()
+    global.EXISTING_PARTY_2_KEYS = await sdk.keys.generate({
+        algorithm: 'ed25519',
+    })
     global.EXISTING_PARTY_2 = (
         await sdk.party.external
             .create(global.EXISTING_PARTY_2_KEYS.publicKey, {})
@@ -162,7 +167,9 @@ async function beforeEachSetup() {
     // ========= Setup Validator Operator Party =========
 
     // ========= Setup Existing Party with Preapproval =========
-    global.EXISTING_PARTY_WITH_PREAPPROVAL_KEYS = sdk.keys.generate()
+    global.EXISTING_PARTY_WITH_PREAPPROVAL_KEYS = await sdk.keys.generate({
+        algorithm: 'ed25519',
+    })
     global.EXISTING_PARTY_WITH_PREAPPROVAL = (
         await sdk.party.external
             .create(global.EXISTING_PARTY_WITH_PREAPPROVAL_KEYS.publicKey, {})
@@ -206,7 +213,7 @@ async function beforeEachSetup() {
             .execute({ partyId: global.EXISTING_PARTY_1 })
 
         const [transferCommand, transferDisclosedContracts] =
-            await sdk.token.transfer.create({
+            await sdk.token.v1.transfer.create({
                 sender: global.EXISTING_PARTY_1,
                 recipient: global.EXISTING_PARTY_2,
                 instrumentId: 'Amulet',

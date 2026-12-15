@@ -7,7 +7,7 @@ approvals live in
 
 ## Quick Start
 
-Requires Node 24 or newer.
+Requires Node 26 or newer.
 
 ```sh
 npm install @canton-network/tool-conformance-cli
@@ -61,6 +61,8 @@ editor; see `ConfigSchema` in
 
 - `provider.type`: `picker` (interactive SDK wallet picker), `remote` (`url`),
   or `extension` (`target`). Use `remote` or `extension` for unattended runs.
+  `target` is the routing key the extension answers `postMessage` requests
+  for, usually its extension id.
 - `wrapper.type`: `manual` (requires `run.headed: true`), `window`, or
   `webhook` (`url`). See
   [core-provider-conformance](../../core/provider-conformance/README.md) for how

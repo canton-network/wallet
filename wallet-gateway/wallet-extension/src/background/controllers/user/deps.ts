@@ -9,18 +9,27 @@ import type {
     INotificationService,
     SigningDrivers,
 } from '@canton-network/core-wallet-services'
-import type { Store } from '@canton-network/core-wallet-store'
-import type { AuthContextStore } from '../../auth-context'
+
+import type { AuthContextStore } from '../../auth-context.ts'
+import type { SitePorts } from '../../notifications.ts'
+import type { ExtensionStore } from '../../store/index.ts'
 
 /** What every area module of the user controller gets. */
 export interface UserControllerDeps {
     /** The wallet store, scoped to the signed-in user. */
-    getStore: () => Promise<Store>
+    getStore: () => Promise<ExtensionStore>
     /** The signed-in user's token and user ID. */
     authContext: AuthContextStore
     /** The wallet-kernel (internal) signing driver. */
     signingDriver: SigningDriverInterface
     notificationService: INotificationService
+    /** Where a transaction's events go: the site that asked for it. */
+    sitePorts: Pick<SitePorts, 'send'>
+    /**
+     * Deletes what the extension keeps for a network outside the wallet
+     * store: its registries and Amulet settings.
+     */
+    forgetNetworkSettings: (networkId: string) => Promise<void>
 }
 
 // TODO(#2498/#2406): use the HD-wallet driver.

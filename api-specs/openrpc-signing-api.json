@@ -119,6 +119,11 @@
                                     "title": "txId",
                                     "type": "string",
                                     "description": "Unique identifier of the signed message given by the Signing Provider. This may not be the same as the internal txId given by the Wallet Gateway. Required when status is pending."
+                                },
+                                "failureReason": {
+                                    "title": "failureReason",
+                                    "type": "string",
+                                    "description": "Human readable reason why the Signing Provider rejected or failed to sign the message."
                                 }
                             },
                             "required": ["status"]
@@ -138,12 +143,15 @@
                     "schema": {
                         "title": "getTransactionParams",
                         "type": "object",
-                        "additionalProperties": true,
+                        "additionalProperties": false,
                         "properties": {
                             "txId": {
                                 "title": "txId",
                                 "type": "string",
                                 "description": "Unique identifier assigned by the Signing Provider of the transaction to retrieve."
+                            },
+                            "extraParams": {
+                                "$ref": "#/components/schemas/ExtraParams"
                             }
                         },
                         "required": ["txId"]
@@ -175,7 +183,7 @@
                     "schema": {
                         "title": "GetTransactionsParams",
                         "type": "object",
-                        "additionalProperties": true,
+                        "additionalProperties": false,
                         "properties": {
                             "txIds": {
                                 "title": "txIds",
@@ -194,6 +202,9 @@
                                     "type": "string"
                                 },
                                 "description": "List of public keys to filter transactions by"
+                            },
+                            "extraParams": {
+                                "$ref": "#/components/schemas/ExtraParams"
                             }
                         },
                         "required": []
@@ -256,12 +267,15 @@
                     "schema": {
                         "title": "createKeyParams",
                         "type": "object",
-                        "additionalProperties": true,
+                        "additionalProperties": false,
                         "properties": {
                             "name": {
                                 "title": "name",
                                 "type": "string",
                                 "description": "A human readable name for the key."
+                            },
+                            "extraParams": {
+                                "$ref": "#/components/schemas/ExtraParams"
                             }
                         },
                         "required": ["name"]
@@ -508,6 +522,11 @@
                         "type": "object",
                         "additionalProperties": true,
                         "description": "Additional metadata about the transaction."
+                    },
+                    "failureReason": {
+                        "title": "failureReason",
+                        "type": "string",
+                        "description": "Human readable reason why the Signing Provider rejected or failed to sign the transaction."
                     }
                 },
                 "required": ["txId", "status"]

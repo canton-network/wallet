@@ -161,7 +161,7 @@ dependencies = [
 requires-dist = [
     { name = "aiohttp-sse-client", specifier = ">=0.2.1" },
     { name = "requests", specifier = ">=2.34.2" },
-    { name = "sseclient-py", specifier = ">=1.9.0" },
+    { name = "sseclient-py", specifier = ">=2.1.1" },
 ]
 
 [[package]]
@@ -419,10 +419,11 @@ wheels = [
 
 [[package]]
 name = "sseclient-py"
-version = "1.9.0"
+version = "2.1.1"
 source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/f6/62/91b36a106e9c9fa790b75222ab6d40ec372eb5c833a3a90808d912087171/sseclient_py-2.1.1.tar.gz", hash = "sha256:20ef79391d0f97c6686ae037249d93f0229a0f6ceb7c3149c144aaffd3f023fb", size = 85563, upload-time = "2026-12-08T05:14:56.466Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/4d/2e/59920f7d66b7f9932a3d83dd0ec53fab001be1e058bf582606fe414a5198/sseclient_py-1.9.0-py3-none-any.whl", hash = "sha256:340062b1587fc2880892811e2ab5b176d98ef3eee98b3672ff3a3ba1e8ed0f6f", size = 8351, upload-time = "2026-01-02T23:39:30.995Z" },
+    { url = "https://files.pythonhosted.org/packages/01/f3/29b9eeecb3b0c72a114b681f1d11e92022c837d2092fd1a3f0e326965f8b/sseclient_py-2.1.1-py3-none-any.whl", hash = "sha256:849352ba313870adbda0714abbabd0df10c94637e9dc6b3d4951310b4f8a3130", size = 9248, upload-time = "2026-12-08T05:14:55.029Z" },
 ]
 
 [[package]]

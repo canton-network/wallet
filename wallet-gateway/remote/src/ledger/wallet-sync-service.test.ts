@@ -1,26 +1,24 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { pino, type Logger } from 'pino'
-import { sink } from 'pino-test'
+import type { LedgerClient } from '@canton-network/core-ledger-client'
+import { InternalSigningDriver } from '@canton-network/core-signing-internal'
 import {
     SigningProvider,
     type SigningDriverInterface,
     type GetKeysResult,
 } from '@canton-network/core-signing-lib'
-import { InternalSigningDriver } from '@canton-network/core-signing-internal'
 import { ParticipantSigningDriver } from '@canton-network/core-signing-participant'
 import {
     StoreSql,
     connection,
     migrator,
 } from '@canton-network/core-signing-store-sql'
+import { WALLET_DISABLED_REASON } from '@canton-network/core-types'
 import type {
     AccessTokenProvider,
     AuthContext,
 } from '@canton-network/core-wallet-auth'
-import type { LedgerClient } from '@canton-network/core-ledger-client'
 import {
     type Wallet,
     type Network,
@@ -30,10 +28,13 @@ import {
     type WalletStatus,
 } from '@canton-network/core-wallet-store'
 import { StoreInternal } from '@canton-network/core-wallet-store-inmemory'
-import { WALLET_DISABLED_REASON } from '@canton-network/core-types'
-import { WalletSyncService } from './wallet-sync-service.js'
-import { PartyAllocationService } from './party-allocation-service.js'
 import { getLogger } from '@logtape/logtape'
+import { pino, type Logger } from 'pino'
+import { sink } from 'pino-test'
+import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest'
+
+import { PartyAllocationService } from './party-allocation-service.ts'
+import { WalletSyncService } from './wallet-sync-service.ts'
 
 type LedgerGet = (path: string, ...rest: unknown[]) => Promise<unknown>
 
@@ -173,7 +174,9 @@ describe('WalletSyncService - resolveSigningProvider', () => {
         const internalDriver = service['signingDrivers'][
             SigningProvider.WALLET_KERNEL
         ] as InternalSigningDriver
-        const controller = internalDriver.controller(authContext.userId)
+        const controller = internalDriver.controller({
+            sub: authContext.userId,
+        })
         const key = await controller.createKey({ name: 'test-key' })
 
         if ('error' in key) {
@@ -182,7 +185,9 @@ describe('WalletSyncService - resolveSigningProvider', () => {
             )
         }
 
-        const namespace = partyAllocator.createFingerprintFromKey(key.publicKey)
+        const namespace = await partyAllocator.createFingerprintFromKey(
+            key.publicKey
+        )
 
         const differentParticipantNamespace = 'different-participant-namespace'
 
@@ -208,11 +213,12 @@ describe('WalletSyncService - resolveSigningProvider', () => {
         const normalizedKey = partyAllocator.normalizePublicKeyToBase64(
             fireblocksPublicKeyHex
         )
-        const namespace = partyAllocator.createFingerprintFromKey(
+        const namespace = await partyAllocator.createFingerprintFromKey(
             normalizedKey!
         )
 
         const mockFireblocksDriver = {
+            requiredClaims: ['sub'],
             controller: vi.fn().mockReturnValue({
                 getKeys: vi
                     .fn<() => Promise<GetKeysResult>>()
@@ -255,6 +261,50 @@ describe('WalletSyncService - resolveSigningProvider', () => {
                 expect(result.publicKey).toBe(fireblocksPublicKeyHex)
             }
         }
+    })
+
+    it('skips a provider key it cannot fingerprint and matches the others', async () => {
+        const fireblocksPublicKeyHex =
+            '02fefbcc9aebc8a479f211167a9f564df53aefd603a8662d9449a98c1ead2eba'
+        const namespace = await partyAllocator.createFingerprintFromKey(
+            partyAllocator.normalizePublicKeyToBase64(fireblocksPublicKeyHex)!
+        )
+        const driver = {
+            requiredClaims: ['sub'],
+            controller: () => ({
+                getKeys: async (): Promise<GetKeysResult> => ({
+                    keys: [
+                        {
+                            id: 'malformed',
+                            name: 'bad',
+                            publicKey: 'not base64!',
+                        },
+                        {
+                            id: '44-6767-1-0-0',
+                            name: 'test-vault',
+                            publicKey: fireblocksPublicKeyHex,
+                        },
+                    ],
+                }),
+            }),
+            partyMode: 'EXTERNAL' as const,
+            signingProvider: SigningProvider.FIREBLOCKS,
+        } as unknown as SigningDriverInterface
+        const serviceWithFireblocks = new TestableWalletSyncService(
+            store,
+            ledgerClient,
+            authContext,
+            mockLogger,
+            { [SigningProvider.FIREBLOCKS]: driver },
+            partyAllocator
+        )
+
+        const result = await serviceWithFireblocks.resolveSigningProvider(
+            namespace,
+            'different-participant-namespace'
+        )
+
+        expect(result?.signingProviderId).toBe(SigningProvider.FIREBLOCKS)
     })
 
     it('returns unmatched and defaults to participant when no signing provider match is found', async () => {
@@ -1053,7 +1103,7 @@ describe('WalletSyncService - multi-network features', () => {
                 new StoreSql(db, authContext)
             )
             const key = await internalDriver
-                .controller(authContext.userId)
+                .controller({ sub: authContext.userId })
                 .createKey({ name: 'test-key' })
             if ('error' in key) {
                 throw new Error(
@@ -1071,7 +1121,7 @@ describe('WalletSyncService - multi-network features', () => {
             return {
                 kernelService,
                 publicKey: key.publicKey,
-                namespace: partyAllocator.createFingerprintFromKey(
+                namespace: await partyAllocator.createFingerprintFromKey(
                     key.publicKey
                 ),
             }
@@ -1169,6 +1219,7 @@ describe('WalletSyncService - multi-network features', () => {
                 keys: [],
             }))
             const driver = {
+                requiredClaims: ['sub'],
                 controller: () => ({ getKeys }),
             } as unknown as SigningDriverInterface
             const keyService = new WalletSyncService(
@@ -1470,6 +1521,165 @@ describe('WalletSyncService - multi-network features', () => {
         })
     })
 
+    describe('Wallet sync - lost and restored rights', () => {
+        const mockRights = (...parties: string[]) =>
+            mockLedgerGets({
+                '/v2/parties/participant-id': {
+                    participantId: 'participant1::namespace',
+                },
+                '/v2/users/{user-id}/rights': {
+                    rights: parties.map((party) => ({
+                        kind: { CanActAs: { value: { party } } },
+                    })),
+                },
+            })
+
+        const findWallet = async (partyId: string) =>
+            (await store.getWallets()).find((w) => w.partyId === partyId)
+
+        beforeEach(async () => {
+            await store.addNetwork(createNetwork('network1'))
+            await setSession('network1')
+        })
+
+        it('syncWallets restores an initialized wallet in place when its party regains rights', async () => {
+            const original = {
+                ...createWallet(
+                    'party1::namespace',
+                    'network1',
+                    false,
+                    'initialized'
+                ),
+                rights: [],
+            }
+            await store.addWallet(original)
+            mockRights('party1::namespace')
+            const addWalletSpy = vi.spyOn(store, 'addWallet')
+
+            const result = await service.syncWallets()
+
+            expect(addWalletSpy).not.toHaveBeenCalled()
+            expect(await findWallet('party1::namespace')).toMatchObject({
+                status: 'allocated',
+                disabled: false,
+                primary: true,
+                rights: [PartyLevelRight.CanActAs],
+                hint: original.hint,
+                namespace: original.namespace,
+                publicKey: original.publicKey,
+                signingProviderId: original.signingProviderId,
+            })
+            expect(result).toEqual({
+                added: [],
+                updated: ['party1::namespace'],
+                disabled: [],
+            })
+            expect(await service.isWalletSyncNeeded()).toBe(false)
+        })
+
+        it('isWalletSyncNeeded is true when an initialized wallet regains rights', async () => {
+            await store.addWallet({
+                ...createWallet(
+                    'party1::namespace',
+                    'network1',
+                    false,
+                    'initialized'
+                ),
+                rights: [],
+            })
+            mockRights('party1::namespace')
+
+            await expect(service.isWalletSyncNeeded()).resolves.toBe(true)
+        })
+
+        it('syncWallets survives a revoke and restore cycle and moves primary to a usable wallet', async () => {
+            await store.addWallet(createWallet('a::namespace', 'network1'))
+            await store.addWallet(createWallet('b::namespace', 'network1'))
+            await store.setPrimaryWallet('a::namespace')
+            mockRights('a::namespace')
+            await service.syncWallets()
+            expect(await findWallet('a::namespace')).toMatchObject({
+                status: 'allocated',
+                primary: true,
+            })
+            expect(await findWallet('b::namespace')).toMatchObject({
+                status: 'initialized',
+                primary: false,
+                rights: [],
+            })
+            mockRights('b::namespace')
+            const addWalletSpy = vi.spyOn(store, 'addWallet')
+
+            const result = await service.syncWallets()
+
+            expect(addWalletSpy).not.toHaveBeenCalled()
+            expect(await findWallet('a::namespace')).toMatchObject({
+                status: 'initialized',
+                primary: false,
+                rights: [],
+            })
+            expect(await findWallet('b::namespace')).toMatchObject({
+                status: 'allocated',
+                disabled: false,
+                primary: true,
+                rights: [PartyLevelRight.CanActAs],
+            })
+            expect(result.added).toEqual([])
+            expect(result.disabled).toEqual([])
+            expect([...result.updated].sort()).toEqual([
+                'a::namespace',
+                'b::namespace',
+            ])
+            expect((await store.getWallets()).length).toBe(2)
+            expect(await service.isWalletSyncNeeded()).toBe(false)
+        })
+
+        it('syncWallets restores both wallets when all rights come back', async () => {
+            for (const partyId of ['a::namespace', 'b::namespace']) {
+                await store.addWallet({
+                    ...createWallet(partyId, 'network1', false, 'initialized'),
+                    rights: [],
+                })
+            }
+            mockRights('a::namespace', 'b::namespace')
+
+            const result = await service.syncWallets()
+
+            const wallets = await store.getWallets()
+            expect(wallets).toHaveLength(2)
+            expect(wallets.every((w) => w.status === 'allocated')).toBe(true)
+            expect(wallets.filter((w) => w.primary)).toHaveLength(1)
+            expect(result.added).toEqual([])
+            expect([...result.updated].sort()).toEqual([
+                'a::namespace',
+                'b::namespace',
+            ])
+        })
+
+        it('syncWallets does not insert a duplicate for a disabled wallet whose party has rights', async () => {
+            await store.addWallet({
+                ...createWallet(
+                    'party1::namespace',
+                    'network1',
+                    true,
+                    'initialized'
+                ),
+                rights: [],
+                reason: WALLET_DISABLED_REASON.PARTICIPANT_NAMESPACE_CHANGED,
+            })
+            mockRights('party1::namespace')
+            const addWalletSpy = vi.spyOn(store, 'addWallet')
+
+            await expect(service.syncWallets()).resolves.toEqual({
+                added: [],
+                updated: [],
+                disabled: [],
+            })
+            expect(addWalletSpy).not.toHaveBeenCalled()
+            expect((await findWallet('party1::namespace'))?.disabled).toBe(true)
+        })
+    })
+
     describe('self-issued auth party', () => {
         const selfIssuedAuth = {
             method: 'self_issued' as const,
@@ -1718,7 +1928,8 @@ describe('WalletSyncService - multi-network features', () => {
         it('syncAuthParty stores only the matched party and ignores other parties in the rights response', async () => {
             await useSelfIssuedNetwork()
             const publicKey = Buffer.alloc(32, 7).toString('base64')
-            const namespace = partyAllocator.createFingerprintFromKey(publicKey)
+            const namespace =
+                await partyAllocator.createFingerprintFromKey(publicKey)
             const partyId = `auth::${namespace}`
             const getKeys = vi.fn().mockResolvedValue({
                 keys: [{ id: 'key-1', name: 'auth', publicKey }],
@@ -1730,6 +1941,7 @@ describe('WalletSyncService - multi-network features', () => {
                 mockLogger,
                 {
                     [SigningProvider.WALLET_KERNEL]: {
+                        requiredClaims: ['sub'],
                         controller: () => ({ getKeys }),
                     },
                 } as never,

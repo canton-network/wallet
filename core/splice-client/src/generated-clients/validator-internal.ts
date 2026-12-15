@@ -213,7 +213,12 @@ export interface paths {
         get?: never
         put?: never
         /**
-         * @description Creates a root namespace topology transaction, which will create the party and sets the public key
+         * @deprecated
+         * @description Deprecated, will be removed in Splice 0.12.0. Only supports a single Ed25519 signing key.
+         *     Allocate external parties through the Ledger API's `PartyManagementService` instead
+         *     (`GenerateExternalPartyTopology` and `AllocateExternalParty`).
+         *
+         *     Creates a root namespace topology transaction, which will create the party and sets the public key
          *     controlling the party namespace,
          *     a party to participant mapping topology transaction, which hosts the party on the participant with Confirmation rights,
          *     and a party to key mapping topology transaction, which sets the key to authorize daml transactions.
@@ -237,7 +242,12 @@ export interface paths {
         get?: never
         put?: never
         /**
-         * @description Constructs a SignedTopologyTransaction and writes the topology transactions to the authorized store.
+         * @deprecated
+         * @description Deprecated, will be removed in Splice 0.12.0. Only supports a single Ed25519 signing key.
+         *     Allocate external parties through the Ledger API's `PartyManagementService` instead
+         *     (`GenerateExternalPartyTopology` and `AllocateExternalParty`).
+         *
+         *     Constructs a SignedTopologyTransaction and writes the topology transactions to the authorized store.
          *     The input will consist of the unchanged topology transaction and the signed hash from the /v0/external-party-topology/generate endpoint
          */
         post: operations['submitExternalPartyTopology']
@@ -258,9 +268,11 @@ export interface paths {
         get: operations['listExternalPartySetupProposals']
         put?: never
         /**
-         * @description Create the ExternalPartySetupProposal contract as the validator operator
-         *     which then has to be accepted by the external party using /v0/admin/external-party/setup-proposal/prepare-accept
-         *     and /v0/admin/external-party/setup-proposal/submit-accept
+         * @description Create the ExternalPartySetupProposal contract as the validator operator.
+         *     The validator operator pays the fee for the transfer preapproval.
+         *     The external party then accepts it by exercising the `ExternalPartySetupProposal_Accept` choice,
+         *     through an interactive submission (prepare and execute) on the Ledger API.
+         *     This creates a `TransferPreapproval` and a `ValidatorRight` for the external party.
          */
         post: operations['createExternalPartySetupProposal']
         delete?: never
@@ -279,7 +291,11 @@ export interface paths {
         get?: never
         put?: never
         /**
-         * @description Given a contract id of an ExternalPartySetupProposal, prepare the transaction
+         * @deprecated
+         * @description Deprecated, will be removed in Splice 0.12.0. Instead, accept the proposal by preparing and executing
+         *     the `ExternalPartySetupProposal_Accept` choice through an interactive submission on the Ledger API.
+         *
+         *     Given a contract id of an ExternalPartySetupProposal, prepare the transaction
          *     to accept it such that it can be signed externally and then submitted using
          *     /v0/admin/external-party/setup-proposal/submit-accept
          */
@@ -300,7 +316,12 @@ export interface paths {
         get?: never
         put?: never
         /**
-         * @description Submit a transaction prepared using /v0/admin/external-party/setup-proposal/prepare-accept
+         * @deprecated
+         * @description Deprecated, will be removed in Splice 0.12.0. Only supports a single Ed25519 signing key.
+         *     Instead, accept the proposal by preparing and executing the `ExternalPartySetupProposal_Accept` choice
+         *     through an interactive submission on the Ledger API.
+         *
+         *     Submit a transaction prepared using /v0/admin/external-party/setup-proposal/prepare-accept
          *     together with its signature.
          */
         post: operations['submitAcceptExternalPartySetupProposal']
@@ -317,7 +338,13 @@ export interface paths {
             path?: never
             cookie?: never
         }
-        /** @description Get the balance of an external party. */
+        /**
+         * @deprecated
+         * @description Deprecated, will be removed in Splice 0.12.0. Read the external party's token standard holdings
+         *     through the Ledger API instead.
+         *
+         *     Get the balance of an external party.
+         */
         get: operations['getExternalPartyBalance']
         put?: never
         post?: never
@@ -510,56 +537,6 @@ export interface components {
         }
         LookupTransferPreapprovalByPartyResponse: {
             transfer_preapproval: components['schemas']['ContractWithState']
-        }
-        PrepareTransferPreapprovalSendRequest: {
-            sender_party_id: string
-            receiver_party_id: string
-            amount: number
-            /** Format: date-time */
-            expires_at: string
-            /**
-             * Format: int64
-             * @description The expected value of the counter that is used to order and deduplicate TransferCommands. Starts at 0 and  increases
-             *     by 1 for each executed TransferCommand (independent of whether is succeeded or not). The most recent value can be read from scan
-             *     through /v0/transfer-command-counter/{party}
-             */
-            nonce: number
-            /**
-             * @description When true, the response will contain additional details on how the transaction was encoded and hashed.
-             *     This can be useful for troubleshooting of hash mismatches. Should only be used for debugging.
-             * @default false
-             */
-            verbose_hashing: boolean
-            description?: string
-        }
-        PrepareTransferPreapprovalSendResponse: {
-            /**
-             * @description base64-encoded transaction. The transaction corresponds to
-             *     the protobuf definition of a `PreparedTransaction`
-             *     https://github.com/digital-asset/canton/blob/main/community/ledger-api/src/main/protobuf/com/daml/ledger/api/v2/interactive_submission_data.proto#L18
-             *     and can be decoded using standard protobuf libraries.
-             */
-            transaction: string
-            /** @description Hex-encoded hash of the transaction */
-            tx_hash: string
-            /**
-             * @description Prefix of the ContractId of the created TransferCommand. Matches the contract id of the corresponding `Create` node in the prepared transaction which
-             *     also only contains the prefix. The final transaction observed on the update stream or in the result of looking up the transfer command status on Scan
-             *     adds an additional suffix to the contract id.
-             */
-            transfer_command_contract_id_prefix: string
-            /**
-             * @description Optional additional details on how the transaction was encoded and hashed. Only set if verbose_hashing=true in the request.
-             *     Note that there are no guarantees on the stability of the format or content of this field.
-             *     Its content should NOT be parsed and should only be used for troubleshooting purposes.
-             */
-            hashing_details?: string
-        }
-        SubmitTransferPreapprovalSendRequest: {
-            submission: components['schemas']['ExternalPartySubmission']
-        }
-        SubmitTransferPreapprovalSendResponse: {
-            update_id: string
         }
         ExternalPartySubmission: {
             party_id: string

@@ -11,7 +11,7 @@ same operations from a script or backend, see
 
 <Note>
 
-The **dApp API** is separate. dApps call it through the [dApp SDK](../../dapp-sdk/overview.mdx)
+The **dApp API** is separate. A dApp calls it through the [dApp SDK](../../dapp-sdk/overview.mdx)
 when a user connects a wallet; users never call it directly. See
 [dApp API](../reference/dapp-api.mdx).
 
@@ -61,16 +61,17 @@ signing provider.
 
 1. Navigate to the **Parties** list
 2. Choose **+ New** 
-3. Provide the **Party ID** (or hint) for the wallet.
-4. Select the **network** the wallet belongs to.
-5. Select the **signing provider** that will hold the key and sign transactions for this
+3. Provide the **Party hint**. It becomes the start of the party ID, for example `alice::1220…`.
+4. Select the **Signing provider** that will hold the key and sign transactions for this
    wallet. See [Signing providers](../operate/signing-providers.mdx).
 
 <img src="images/addWallet.png" alt="add a new party" style={{ display: 'block', margin: '0 auto', maxWidth: '50%', height: 'auto' }} />
 
 
-6. Optionally mark it as your **primary** wallet.
-7. Choose **Create party**
+5. Optionally check **Set as primary wallet**.
+6. Choose **Create party**
+
+The party is created on the network you're logged in to.
 
 Each wallet is tied to exactly one network and one signing provider, so you can keep different
 parties on different networks or custody providers side by side in the same Wallet Gateway.
@@ -83,9 +84,9 @@ By the Parties header, you may click the refresh icon to reload your party list.
 
 ## Set the primary party
 
-You can mark one wallet as **primary**. dApps that request your primary account receive this
+You can mark one wallet as **primary**. A dApp that requests your primary account receives this
 wallet by default, so set it to the party you transact with most. Change it at any time on the
-**parties** page.
+**Parties** page.
 
 1. Locate the desired party card (newer party cards located at the bottom of the list)
 2. Select **Set as primary**
@@ -98,6 +99,65 @@ wallet by default, so set it to the party you transact with most. Change it at a
 Changing your primary wallet changes which party dApps default to. Connected dApps are notified
 through the `accountsChanged` event and should re-read the primary account rather than caching
 it. See [dApp API](../reference/dapp-api.mdx).
+
+</Warning>
+
+## Change the signing key of a wallet
+
+You can change the **signing provider** and the **public key** of an existing wallet. This
+changes the key the Wallet Gateway uses to sign transactions for the wallet's party. The
+party ID itself stays the same.
+
+A typical reason is a party allocated with a **namespace root key** that you no longer want to
+use for day-to-day signing, for example because the root key should stay in cold storage. If
+the party's namespace is delegated to a second key, select that delegated key here. The party
+keeps its root-key namespace, and from then on the Wallet Gateway signs transactions with the
+delegated key.
+
+<Note>
+
+This is about the key that signs **transactions**. To log in with a different wallet or
+gateway, see [Changing wallet providers](#changing-wallet-providers).
+
+</Note>
+
+### Before you start
+
+- **The ledger authorizes the new key for the party.** A namespace delegation (a topology
+  transaction) from the party's root key to the new key must exist on the synchronizer. You
+  set this up outside the Wallet Gateway with Canton's topology management tooling. See the
+    Canton documentation on [namespace delegation mapping](https://docs.canton.network/appdev/deep-dives/external-signing-topology#4-namespace-delegation-mapping).
+- **A configured signing provider holds the new key.** The key must appear in that provider's
+  key list. See [Signing providers](../operate/signing-providers.mdx).
+
+### Change the key
+
+1. Open the **Parties** page and find the party card.
+2. Choose **Edit** on the card. This opens the **Edit party** page.
+3. Under **Signing provider**, select the provider that holds the delegated key.
+   **Participant** can't be selected as a target.
+4. Under **Public key**, select the delegated key. The list shows the keys of the selected
+   provider.
+5. Choose **Edit** to save. You return to **Parties**, and a confirmation is shown.
+
+Wallets whose signing provider is **Participant** have no **Edit** button, unless the wallet is
+disabled. Disabled wallets always show **Edit**. One example is a party created outside the
+Wallet Gateway whose root key isn't held by any configured signing provider: the Wallet
+Gateway disables it during sync. Selecting the delegated key re-enables the wallet.
+
+### Verify the change
+
+- Open **Edit** on the party card again. It shows the new signing provider and public key.
+- Submit a test transaction. A successful execution confirms that the ledger accepts
+  signatures from the delegated key.
+
+<Warning>
+
+The Wallet Gateway checks only that the selected provider holds the key. It doesn't check
+whether the key is authorized for the party on the ledger. If the delegation is missing or
+points to a different key, the Wallet Gateway still saves the change, but the ledger rejects
+the signatures when a transaction executes. To recover, set up the delegation, or switch the
+wallet back to a key the ledger accepts.
 
 </Warning>
 

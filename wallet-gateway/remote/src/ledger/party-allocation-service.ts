@@ -5,7 +5,7 @@ import {
     type GenerateTransactionResponse,
     LedgerClient,
 } from '@canton-network/core-ledger-client'
-import { createHash } from 'node:crypto'
+import { fingerprint } from '@canton-network/core-signing-scheme'
 import type { AccessTokenProvider } from '@canton-network/core-wallet-auth'
 
 export type AllocatedParty = {
@@ -40,59 +40,92 @@ export class PartyAllocationService {
     }
 
     /**
-     * Allocates an internal participant party for a user.
-     * @param userId The ID of the user.
+     * Allocates an internal participant party.
      * @param hint A hint for the party ID.
      */
-    async allocateParty(userId: string, hint: string): Promise<AllocatedParty>
+    async allocateParty(hint: string): Promise<AllocatedParty>
 
     /**
-     * Allocates an externally signed party for a user.
-     * @param userId The ID of the user.
+     * Allocates an externally signed party.
      * @param hint A hint for the party ID.
-     * @param publicKey The public key of the user.
+     * @param publicKey The public key of the party.
      * @param signingCallback A callback function that asynchronously signs the onboarding request hash.
      */
     async allocateParty(
-        userId: string,
         hint: string,
         publicKey: string,
         signingCallback: SigningCbFn
     ): Promise<AllocatedParty>
 
     async allocateParty(
+        hint: string,
+        publicKey?: string,
+        signingCallback?: SigningCbFn
+    ): Promise<AllocatedParty> {
+        if (publicKey !== undefined && signingCallback !== undefined) {
+            return this.allocateExternalParty(hint, publicKey, signingCallback)
+        }
+        return this.allocateInternalParty(hint)
+    }
+
+    /**
+     * Allocates an internal participant party and grants a user rights to it.
+     * @param userId The ID of the user.
+     * @param hint A hint for the party ID.
+     */
+    async allocatePartyAndGrantRights(
+        userId: string,
+        hint: string
+    ): Promise<AllocatedParty>
+
+    /**
+     * Allocates an externally signed party and grants a user rights to it.
+     * @param userId The ID of the user.
+     * @param hint A hint for the party ID.
+     * @param publicKey The public key of the party.
+     * @param signingCallback A callback function that asynchronously signs the onboarding request hash.
+     */
+    async allocatePartyAndGrantRights(
+        userId: string,
+        hint: string,
+        publicKey: string,
+        signingCallback: SigningCbFn
+    ): Promise<AllocatedParty>
+
+    async allocatePartyAndGrantRights(
         userId: string,
         hint: string,
         publicKey?: string,
         signingCallback?: SigningCbFn
     ): Promise<AllocatedParty> {
         if (publicKey !== undefined && signingCallback !== undefined) {
-            return this.allocateExternalParty(
-                userId,
+            const party = await this.allocateExternalParty(
                 hint,
                 publicKey,
                 signingCallback
             )
-        } else {
-            return this.allocateInternalParty(userId, hint)
+            await this.grantUserRights(userId, party.partyId)
+            return party
         }
+        return this.allocateInternalParty(hint, userId)
     }
 
     /**
-     * Create fingerprint
+     * Grants a user rights to act as a party.
+     * @param userId The ID of the user.
+     * @param partyId The ID of the party.
+     */
+    async grantUserRights(userId: string, partyId: string): Promise<void> {
+        await this.ledgerClient.waitForPartyAndGrantUserRights(userId, partyId)
+    }
+
+    /**
+     * Returns Canton's fingerprint of a public key, which also names the
+     * namespace of a party the key owns.
      * @param publicKey The public key of the user (in base64 format).
      */
-    createFingerprintFromKey(publicKey: string): string {
-        // Hash purpose codes can be looked up in the Canton codebase:
-        //  https://github.com/DACH-NY/canton/blob/62e9ccd3f1743d2c9422d863cfc2ca800405c71b/community/base/src/main/scala/com/digitalasset/canton/crypto/HashPurpose.scala#L52
-        const hashPurpose = 12 // For `PublicKeyFingerprint`
-        const keyBytes = Buffer.from(publicKey, 'base64')
-        const hashInput = Buffer.alloc(4 + keyBytes.length)
-        hashInput.writeUInt32BE(hashPurpose, 0)
-        Buffer.from(keyBytes).copy(hashInput, 4)
-        const hash = createHash('sha256').update(hashInput).digest()
-        const multiprefix = Buffer.from([0x12, 0x20])
-        return Buffer.concat([multiprefix, hash]).toString('hex')
+    createFingerprintFromKey(publicKey: string): Promise<string> {
+        return fingerprint(publicKey)
     }
 
     /**
@@ -147,24 +180,21 @@ export class PartyAllocationService {
     }
 
     /**
-     * Allocate party with wallet
-     * @param namespace The namespace of wallet.
-     * @param transactions There are topology transactions.
-     * @param signature A transaction signature from signingProviderId
-     * @param userId The ID of the user.
+     * Allocates a party using topology transactions signed by an existing wallet.
+     * @param namespace The namespace of the wallet.
+     * @param transactions The topology transactions.
+     * @param signature A transaction signature from the signing provider.
      */
     async allocatePartyWithExistingWallet(
         namespace: string,
         transactions: string[],
-        signature: string,
-        userId: string
+        signature: string
     ): Promise<string>
 
     async allocatePartyWithExistingWallet(
         namespace: string,
         transactions: string[],
-        signature: string,
-        userId: string
+        signature: string
     ): Promise<string> {
         const synchronizerId =
             this.synchronizerId ?? (await this.ledgerClient.getSynchronizerId())
@@ -183,16 +213,39 @@ export class PartyAllocationService {
             ]
         )
 
-        await this.ledgerClient.waitForPartyAndGrantUserRights(
-            userId,
-            res.partyId
-        )
         return res.partyId
     }
 
+    /**
+     * Allocates a party using topology transactions signed by an existing
+     * wallet and grants user rights to it.
+     * @param namespace The namespace of the wallet.
+     * @param transactions The topology transactions.
+     * @param signature A transaction signature from the signing provider.
+     * @param userId The ID of the user.
+     */
+    async allocatePartyWithExistingWalletAndGrantRights(
+        namespace: string,
+        transactions: string[],
+        signature: string,
+        userId: string
+    ): Promise<string> {
+        const partyId = await this.allocatePartyWithExistingWallet(
+            namespace,
+            transactions,
+            signature
+        )
+        await this.grantUserRights(userId, partyId)
+        return partyId
+    }
+
+    /**
+     * @param hint A hint for the party ID.
+     * @param userId If set, the participant grants this user act-as rights as part of the allocation.
+     */
     private async allocateInternalParty(
-        userId: string,
-        hint: string
+        hint: string,
+        userId?: string
     ): Promise<AllocatedParty> {
         const { participantId } = await this.ledgerClient.getWithRetry(
             '/v2/parties/participant-id'
@@ -212,29 +265,23 @@ export class PartyAllocationService {
             synchronizerId:
                 this.synchronizerId ??
                 (await this.ledgerClient.getSynchronizerId()),
-            userId,
+            ...(userId && { userId }),
         })
 
         if (!res.partyDetails?.party) {
             throw new Error('Failed to allocate party')
         }
-        await this.ledgerClient.waitForPartyAndGrantUserRights(
-            userId,
-            res.partyDetails.party
-        )
-
         return { hint, namespace, partyId: res.partyDetails.party }
     }
 
     private async allocateExternalParty(
-        userId: string,
         hint: string,
         publicKey: string,
         signingCallback: SigningCbFn
     ): Promise<AllocatedParty> {
         const synchronizerId =
             this.synchronizerId ?? (await this.ledgerClient.getSynchronizerId())
-        const namespace = this.createFingerprintFromKey(publicKey)
+        const namespace = await this.createFingerprintFromKey(publicKey)
 
         const transactions = await this.generateTopologyTransactions(
             hint,
@@ -258,10 +305,6 @@ export class PartyAllocationService {
             ]
         )
 
-        await this.ledgerClient.waitForPartyAndGrantUserRights(
-            userId,
-            res.partyId
-        )
         return { hint, partyId: res.partyId, namespace }
     }
 }

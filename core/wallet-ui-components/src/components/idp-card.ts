@@ -1,12 +1,16 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { customElement, property } from 'lit/decorators.js'
-import { BaseElement } from '../internal/base-element'
-import { css, html } from 'lit'
 import type { Idp } from '@canton-network/core-wallet-user-rpc-client'
-import { cardStyles } from '../styles/card'
-import './copy-button.js'
+import { css, html } from 'lit'
+import { customElement, property } from 'lit/decorators.js'
+
+import { BaseElement } from '../internal/base-element.ts'
+import { cardStyles } from '../styles/card.ts'
+import { IDP_TYPE_LABELS } from './idp-type.ts'
+import './copy-button.ts'
+import './tooltip.ts'
+import './readonly-badge.ts'
 
 /** Emitted when the user clicks an IDP card to review it */
 export class IdpCardReviewEvent extends Event {
@@ -34,6 +38,7 @@ export
 class IdpCard extends BaseElement {
     @property({ type: Object }) accessor idp: Idp | null = null
     @property({ type: Boolean }) accessor readonly = false
+    @property({ type: Boolean }) accessor configManaged = false
 
     static styles = [
         BaseElement.styles,
@@ -58,8 +63,16 @@ class IdpCard extends BaseElement {
                 box-shadow: var(--wg-shadow-md);
             }
 
+            .card-header {
+                display: flex;
+                align-items: center;
+                gap: var(--wg-space-2);
+            }
+
             .card-title {
                 margin: 0;
+                min-width: 0;
+                overflow-wrap: anywhere;
                 font-size: var(--wg-font-size-base);
                 font-weight: var(--wg-font-weight-bold);
                 color: var(--wg-text);
@@ -134,12 +147,23 @@ class IdpCard extends BaseElement {
                 class="wg-card idp-card${this.readonly ? ' readonly' : ''}"
                 @click=${this._onClick}
             >
-                <p class="card-title">${this.idp.id}</p>
+                <div class="card-header">
+                    <p class="card-title">${this.idp.id}</p>
+                    ${
+                        this.configManaged
+                            ? html`<wg-readonly-badge
+                                  section="idps"
+                              ></wg-readonly-badge>`
+                            : ''
+                    }
+                </div>
 
                 <div class="meta">
                     <div class="meta-row">
                         <p class="meta-title">Type</p>
-                        <p class="meta-value">${this.idp.type}</p>
+                        <p class="meta-value">
+                            ${IDP_TYPE_LABELS[this.idp.type]}
+                        </p>
                     </div>
 
                     ${
@@ -147,11 +171,10 @@ class IdpCard extends BaseElement {
                             ? html`
                                   <div class="meta-row meta-row--copy">
                                       <p class="meta-title">Issuer</p>
-                                      <p
-                                          class="meta-value"
-                                          title=${this.idp.issuer}
-                                      >
-                                          ${this.idp.issuer}
+                                      <p class="meta-value">
+                                          <wg-tooltip truncate
+                                              >${this.idp.issuer}</wg-tooltip
+                                          >
                                       </p>
                                       <wg-copy-button
                                           .value=${this.idp.issuer}
@@ -166,11 +189,10 @@ class IdpCard extends BaseElement {
                             ? html`
                                   <div class="meta-row meta-row--copy">
                                       <p class="meta-title">Config URL</p>
-                                      <p
-                                          class="meta-value"
-                                          title=${this.idp.configUrl}
-                                      >
-                                          ${this.idp.configUrl}
+                                      <p class="meta-value">
+                                          <wg-tooltip truncate
+                                              >${this.idp.configUrl}</wg-tooltip
+                                          >
                                       </p>
                                       <wg-copy-button
                                           .value=${this.idp.configUrl}
