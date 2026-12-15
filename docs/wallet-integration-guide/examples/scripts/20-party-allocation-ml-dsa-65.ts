@@ -45,7 +45,7 @@ const onlineResult = await sdk.ledger
         commands: senderPingCommand,
         disclosedContracts: [],
     })
-    .sign(senderKeys.privateKey, { publicKey: senderKeys.publicKey })
+    .sign(senderKeys)
     .execute({ partyId: sender.partyId })
 
 logger.info(
@@ -55,7 +55,7 @@ logger.info(
 
 /**
  * Offline signing example: sign prepared tx hash without chaining the commands,
- * then pass public key to fromSignature() so execute() labels signature ML-DSA-65
+ * then pass the signature and the signer's public key to fromSignature() so execute() submits it as an ML-DSA-65 signature
  * This simulates offline signing where the private key is held out of script, for example through a signing provider
  */
 

@@ -292,14 +292,18 @@ describe('Party namespace', () => {
 
             preparedParty = new PreparedPartyCreationService(
                 ctx,
-                Promise.resolve(partyTransaction)
+                Promise.resolve(partyTransaction),
+                undefined,
+                publicKey
             )
             signedParty = new SignedPartyCreationService(
                 ctx,
                 Promise.resolve({
                     party: partyTransaction,
                     signature: 'defaultSignature',
-                })
+                }),
+                undefined,
+                publicKey
             )
         })
 

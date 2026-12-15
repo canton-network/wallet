@@ -17,8 +17,8 @@ export class PreparedPartyCreationService {
     constructor(
         private readonly ctx: SDKContext,
         private readonly partyCreationPromise: Promise<GenerateTransactionResponse>,
-        private readonly createPartyOptions?: CreatePartyOptions,
-        private readonly publicKey?: PublicKey
+        private readonly createPartyOptions: CreatePartyOptions | undefined,
+        private readonly publicKey: PublicKey
     ) {}
 
     /**
@@ -30,11 +30,10 @@ export class PreparedPartyCreationService {
         const signedPartyPromise = this.partyCreationPromise.then(
             async (transactionResponse) => ({
                 party: transactionResponse,
-                signature: await signHash(
-                    transactionResponse.multiHash,
+                signature: await signHash(transactionResponse.multiHash, {
+                    publicKey: this.publicKey,
                     privateKey,
-                    this.publicKey
-                ),
+                }),
             })
         )
         this.ctx.logger.debug('Signed party successfully.')

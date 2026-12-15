@@ -33,8 +33,8 @@ export class SignedPartyCreationService {
     constructor(
         private readonly ctx: SDKContext,
         private readonly signedPartyPromise: Promise<ExecuteOptions>,
-        private readonly createPartyOptions?: CreatePartyOptions,
-        private readonly publicKey?: PublicKey,
+        private readonly createPartyOptions: CreatePartyOptions | undefined,
+        private readonly publicKey: PublicKey,
         private readonly privateKey?: PrivateKey
     ) {
         this.ledger = new LedgerNamespace(ctx)

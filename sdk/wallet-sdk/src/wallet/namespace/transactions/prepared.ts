@@ -2,7 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import type { Ops } from '@canton-network/core-provider-ledger'
-import type { PrivateKey, PublicKey } from '@canton-network/core-signing-scheme'
+import {
+    getPublicKeyFromPrivate,
+    type KeyPair,
+    type PrivateKey,
+} from '@canton-network/core-signing-scheme'
 import { decodePreparedTransaction } from '@canton-network/core-tx-visualizer'
 
 import type { SDKContext } from '../../init/types/context.ts'
@@ -20,38 +24,33 @@ export class PreparedTransaction {
     ) {}
 
     /**
+     * Signs the prepared tx hash wtih the submitting party's key pair.
+     * The signing algorithm (Ed25519 or ML-DSA-65) is derived from `keyPair.publicKey`
      *
-     * @param privateKey The private key of the submitting party
-     * @param options The party's public key. It selects the signing algorithm since the private key alone
-     * does not indicate which algorithm. Required for ML-DSA-65 parties. Without it, the transaction is
-     * signed with Ed25519
-     * @returns A SignedTransaction. Call `execute()` on it to submit.
-     *
-     * @example
-     * await sdk.ledger
-     *      .prepare({ partyId, commands })
-     *      .sign(keys.privateKey, { publicKey: keys.publicKey })
-     *      .execute({partyId})
+     * @param keyPair The key pair of the submitting party, as returned by `sdk.keys.generate()`
+     * @returns a Signed transaction. Call `execute() on to submit
      */
-    sign(
-        privateKey: PrivateKey,
-        options?: { publicKey?: PublicKey }
-    ): SignedTransaction {
-        const publicKey = options?.publicKey
+    sign(keyPair: KeyPair): SignedTransaction
+    /** Signs prepared tx hash with an Ed25519 private key.*/
+    sign(privateKey: PrivateKey): SignedTransaction
+    sign(key: KeyPair | PrivateKey): SignedTransaction {
+        const keyPair: KeyPair =
+            typeof key === 'string'
+                ? { privateKey: key, publicKey: getPublicKeyFromPrivate(key) }
+                : key
         const signedPromise = this.preparedPromise.then(async (response) => ({
             response,
             signature: await signHash(
                 response.preparedTransactionHash,
-                privateKey,
-                publicKey
+                keyPair
             ),
         }))
         return new SignedTransaction(
             this.ctx,
             signedPromise,
-            this._execute,
-            publicKey
-        ) // pass execute function for online signing workflows
+            this._execute, // pass execute function for online signing workflows
+            keyPair.publicKey
+        )
     }
 
     async toJSON() {

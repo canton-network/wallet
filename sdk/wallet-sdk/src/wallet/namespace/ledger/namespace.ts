@@ -4,12 +4,19 @@
 import { ACSReader } from '@canton-network/core-acs-reader'
 import type { LedgerCommonSchemas } from '@canton-network/core-ledger-client-types'
 import type { Ops } from '@canton-network/core-provider-ledger'
+import {
+    cantonSigningSpecs,
+    fingerprint as fingerprintOf,
+} from '@canton-network/core-signing-scheme'
 
 import { SynchronizerResolver } from '../../init/synchronizer.ts'
 import type { SDKContext } from '../../init/types/context.ts'
 import { PreparedTransaction } from '../transactions/prepared.ts'
 import { SignedTransaction } from '../transactions/signed.ts'
-import { ledgerSigningSpecsOf } from '../utils/signing.ts'
+import {
+    signingAlgorithmOfSignature,
+    signingAlgorithmOfSignatureBy,
+} from '../utils/signing.ts'
 import { DarNamespace } from './dar/index.ts'
 import { InternalLedgerNamespace } from './internal/index.ts'
 import type {
@@ -112,10 +119,15 @@ export class LedgerNamespace {
         Ops.PostV2InteractiveSubmissionExecuteAndWait['ledgerApi']['result']
     > {
         const { submissionId, partyId } = options
-        const { signatureFormat, signingAlgorithmSpec } = ledgerSigningSpecsOf(
-            signed.publicKey
-        )
+
         const signedResponse = await signed.response()
+        const signature = await signed.signature()
+        const { signatureFormat, signingAlgorithmSpec } =
+            cantonSigningSpecs[
+                signed.publicKey === undefined
+                    ? signingAlgorithmOfSignature(signature)
+                    : signingAlgorithmOfSignatureBy(signature, signed.publicKey)
+            ]
         if (signedResponse.preparedTransaction === undefined) {
             this.sdkContext.error.throw({
                 message: 'preparedTransaction is undefined',
@@ -127,6 +139,20 @@ export class LedgerNamespace {
         const replaceableSubmissionId = submissionId ?? crypto.randomUUID()
 
         const fingerprint = partyId.split('::')[1]
+        const signerFingerprint =
+            signed.publicKey === undefined
+                ? undefined
+                : await fingerprintOf(signed.publicKey)
+
+        if (
+            signerFingerprint !== undefined &&
+            signerFingerprint !== fingerprint
+        ) {
+            this.sdkContext.logger.warn(
+                { partyId, signerFingerprint },
+                `The signing key does not match the key of party ${partyId}. For an ML-DSA-65 party, sign with the key pair: sign(keyPair)`
+            )
+        }
 
         const request = {
             userId: this.sdkContext.userId,

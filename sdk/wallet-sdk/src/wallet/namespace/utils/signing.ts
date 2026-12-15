@@ -2,61 +2,74 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {
+    cantonSigningSpecs,
     signingAlgorithmOf,
     signingScheme,
     signTransactionHash,
-    type PrivateKey,
+    type KeyPair,
     type PublicKey,
     type SigningAlgorithm,
 } from '@canton-network/core-signing-scheme'
+import { base64ToBytes } from '@canton-network/core-types'
 
-export const LEDGER_SIGNING_SPECS = {
-    ed25519: {
-        keySpec: 'SIGNING_KEY_SPEC_EC_CURVE25519',
-        signatureFormat: 'SIGNATURE_FORMAT_CONCAT',
-        signingAlgorithmSpec: 'SIGNING_ALGORITHM_SPEC_ED25519',
-    },
-    'ml-dsa-65': {
-        keySpec: 'SIGNING_KEY_SPEC_ML_DSA_65',
-        signatureFormat: 'SIGNATURE_FORMAT_CONCAT',
-        signingAlgorithmSpec: 'SIGNING_ALGORITHM_SPEC_ML_DSA_65',
-    },
-} as const satisfies Record<
-    SigningAlgorithm,
-    {
-        keySpec: string
-        signatureFormat: string
-        signingAlgorithmSpec: string
+/** The Ledger API key and signature specs of a public key's signing algorithm. */
+export const ledgerSigningSpecsOf = (publicKey: PublicKey) =>
+    cantonSigningSpecs[signingAlgorithmOf(publicKey)]
+
+/** Byte length of a signature of each algorithm. Both are fixed, so they tell the algorithms apart. */
+const SIGNATURE_LENGTHS = {
+    ed25519: 64,
+    'ml-dsa-65': 3309,
+} as const satisfies Record<SigningAlgorithm, number>
+
+/**
+ * The signing algorithm of a base64 signature, from its length: 64 bytes for
+ * Ed25519 and 3309 bytes for ML-DSA-65 (FIPS 204).
+ */
+export const signingAlgorithmOfSignature = (
+    signature: string
+): SigningAlgorithm => {
+    const length = base64ToBytes(signature).length
+    const algorithm = (
+        Object.keys(SIGNATURE_LENGTHS) as SigningAlgorithm[]
+    ).find((alg) => SIGNATURE_LENGTHS[alg] === length)
+    if (algorithm === undefined) {
+        throw new Error(
+            `A signature of ${length} bytes is not a signature of a supported signing algorithm`
+        )
     }
->
+    return algorithm
+}
 
 /**
- *
- * The signing algorithm of a party's raw or SPKI public key.
- * Ed25519 when no key is given.
+ * The signing algorithm of a signature made with the private key of `publicKey`.
+ * Throws if the signature is not of that key's algorithm, for example an Ed25519
+ * signature for an ML-DSA-65 key, so the mismatch fails before the ledger rejects it.
  */
-export const signingAlgorithmOfParty = (
-    publicKey: PublicKey | undefined
-): SigningAlgorithm =>
-    publicKey === undefined ? 'ed25519' : signingAlgorithmOf(publicKey)
-/**
- *
- * The Ledger API key and signature specs of a party's public key
- */
-export const ledgerSigningSpecsOf = (publicKey: PublicKey | undefined) =>
-    LEDGER_SIGNING_SPECS[signingAlgorithmOfParty(publicKey)]
+export const signingAlgorithmOfSignatureBy = (
+    signature: string,
+    publicKey: PublicKey
+): SigningAlgorithm => {
+    const keyAlgorithm = signingAlgorithmOf(publicKey)
+    const signatureAlgorithm = signingAlgorithmOfSignature(signature)
+    if (signatureAlgorithm !== keyAlgorithm) {
+        throw new Error(
+            `The signature is a ${signatureAlgorithm} signature, but the public key is a ${keyAlgorithm} key`
+        )
+    }
+    return keyAlgorithm
+}
 
 /**
- *
- * Signs a base64 transaction or topology hash with the algorithm of `publicKey`
- * The private key alone does not indicate which algorithm to use.
+ * Signs a base64 transaction or topology hash with the algorithm of the key pair's
+ * public key. The private key alone does not tell the algorithm, since every
+ * algorithm uses a 32-byte seed.
  */
 export const signHash = async (
     hash: string,
-    privateKey: PrivateKey,
-    publicKey: PublicKey | undefined
+    { publicKey, privateKey }: KeyPair
 ): Promise<string> => {
-    const algorithm = signingAlgorithmOfParty(publicKey)
+    const algorithm = signingAlgorithmOf(publicKey)
     switch (algorithm) {
         case 'ed25519':
             return signTransactionHash(hash, privateKey)
