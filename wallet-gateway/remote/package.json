@@ -7,7 +7,6 @@
         "url": "https://github.com/canton-network/wallet/issues"
     },
     "license": "Apache-2.0",
-    "author": "Alex Matson <alex.matson@digitalasset.com>",
     "repository": {
         "type": "git",
         "url": "git+https://github.com/canton-network/wallet.git",
@@ -56,6 +55,7 @@
         "@canton-network/core-signing-internal": "workspace:",
         "@canton-network/core-signing-lib": "workspace:",
         "@canton-network/core-signing-participant": "workspace:",
+        "@canton-network/core-signing-scheme": "workspace:",
         "@canton-network/core-signing-securosys": "workspace:",
         "@canton-network/core-signing-store-sql": "workspace:",
         "@canton-network/core-tx-visualizer": "workspace:",

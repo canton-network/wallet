@@ -276,6 +276,22 @@ export const Delete: Story = {
     },
 }
 
+export const DeleteDescription: Story = {
+    args: {
+        mode: 'review',
+        network: makeNetwork(),
+        deleteDescription: 'Deleting this network signs you out.',
+    },
+    play: async ({ canvasElement }) => {
+        await expect(
+            await findByShadowText(
+                canvasElement,
+                'Deleting this network signs you out.'
+            )
+        ).toBeInTheDocument()
+    },
+}
+
 export const ReplacesMissingIdp: Story = {
     args: {
         mode: 'review',

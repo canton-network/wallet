@@ -138,6 +138,9 @@
             "path": "./core/signing-lib"
         },
         {
+            "path": "./core/signing-scheme"
+        },
+        {
             "path": "./core/wallet-auth"
         },
         {

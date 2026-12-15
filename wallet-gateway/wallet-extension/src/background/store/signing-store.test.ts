@@ -1,11 +1,11 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import {
-    createKeyPair,
-    type SigningKey,
-    type SigningTransaction,
+import type {
+    SigningKey,
+    SigningTransaction,
 } from '@canton-network/core-signing-lib'
+import { createKeyPair } from '@canton-network/core-signing-scheme'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { fakeBrowser } from 'wxt/testing/fake-browser'
 

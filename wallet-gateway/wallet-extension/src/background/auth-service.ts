@@ -16,6 +16,7 @@ import { logger } from '@/shared/logger.ts'
 import type { UserControllerDeps } from './controllers/user/index.ts'
 import { sessions } from './controllers/user/sessions.ts'
 import {
+    SignInFailedError,
     signInWithAuthorizationCode,
     type AuthorizationCodeParams,
 } from './oauth.ts'
@@ -60,14 +61,17 @@ export function createAuthService({
         if (vault.status() !== 'unlocked') throw new VaultLockedError()
     }
 
-    // Cancel any ongoing sign-in if the vault gets locked.
-    let lockSignal = new AbortController()
-    vault.onLock(() => {
-        lockSignal.abort(
+    // Locking or signing out cancels any ongoing sign-in.
+    let cancelSignal = new AbortController()
+    function cancelSignIns(reason: Error): void {
+        cancelSignal.abort(reason)
+        cancelSignal = new AbortController()
+    }
+    vault.onLock(() =>
+        cancelSignIns(
             new VaultLockedError('The vault was locked during sign-in.')
         )
-        lockSignal = new AbortController()
-    })
+    )
 
     let commitQueue: Promise<unknown> = Promise.resolve()
 
@@ -102,7 +106,7 @@ export function createAuthService({
             networkId: string,
             credentials: ConnectCredentials = {}
         ): Promise<void> {
-            const signal = lockSignal.signal // "cancelled if the vault locks"
+            const signal = cancelSignal.signal // "cancelled on lock or sign-out"
             await assertUnlocked()
             // Networks and IdPs aren't per user, so this works signed out.
             const store = await getStore()
@@ -174,6 +178,16 @@ export function createAuthService({
             })
             log.info('Connected to {networkId}', { networkId })
         },
+
+        async disconnect(): Promise<void> {
+            await assertUnlocked()
+            // A sign-in still waiting for its IdP would otherwise sign the
+            // user back in once it finishes.
+            cancelSignIns(new SignInFailedError('Signed out during sign-in.'))
+            // Queued behind a connect that is already committing.
+            await serialized(() => sessions(deps).removeSession())
+            log.info('Signed out')
+        },
     }
 }
 
@@ -202,5 +216,9 @@ export function registerAuthService(deps: AuthServiceDeps): void {
         assertTrusted(type, sender)
         const { networkId, ...credentials } = data
         await service.connect(networkId, credentials)
+    })
+    authMessenger.onMessage('auth.disconnect', async ({ type, sender }) => {
+        assertTrusted(type, sender)
+        await service.disconnect()
     })
 }

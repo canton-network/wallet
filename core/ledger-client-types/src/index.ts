@@ -1,24 +1,24 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-export type * as v3_7 from './generated-clients/openapi-3.7.6.ts'
-export type * as v3_8 from './generated-clients/openapi-3.8.0.ts'
-export * as v3_7_async from './generated-clients/asyncapi-3.7.6.ts'
-export * as v3_8_async from './generated-clients/asyncapi-3.8.0.ts'
-import * as asyncapi_v3_7 from './generated-clients/asyncapi-3.7.6.ts'
-import * as asyncapi_v3_8 from './generated-clients/asyncapi-3.8.0.ts'
+export type * as v3_7 from './generated-clients/openapi-3.7.7.ts'
+export type * as v3_8 from './generated-clients/openapi-3.8.1.ts'
+export * as v3_7_async from './generated-clients/asyncapi-3.7.7.ts'
+export * as v3_8_async from './generated-clients/asyncapi-3.8.1.ts'
+import * as asyncapi_v3_7 from './generated-clients/asyncapi-3.7.7.ts'
+import * as asyncapi_v3_8 from './generated-clients/asyncapi-3.8.1.ts'
 import {
     getPaths as getPaths_v3_7,
     postPaths as postPaths_v3_7,
-} from './generated-clients/openapi-3.7.6-paths.ts'
-import type * as V3_7_provider from './generated-clients/openapi-3.7.6-provider-types.ts'
-import type * as openapi_v3_7 from './generated-clients/openapi-3.7.6.ts'
+} from './generated-clients/openapi-3.7.7-paths.ts'
+import type * as V3_7_provider from './generated-clients/openapi-3.7.7-provider-types.ts'
+import type * as openapi_v3_7 from './generated-clients/openapi-3.7.7.ts'
 import {
     getPaths as getPaths_v3_8,
     postPaths as postPaths_v3_8,
-} from './generated-clients/openapi-3.8.0-paths.ts'
-import type * as V3_8_provider from './generated-clients/openapi-3.8.0-provider-types.ts'
-import type * as openapi_v3_8 from './generated-clients/openapi-3.8.0.ts'
+} from './generated-clients/openapi-3.8.1-paths.ts'
+import type * as V3_8_provider from './generated-clients/openapi-3.8.1-provider-types.ts'
+import type * as openapi_v3_8 from './generated-clients/openapi-3.8.1.ts'
 
 export * from './utils.ts'
 
@@ -94,7 +94,7 @@ export type LedgerApiResultFor<P extends LedgerApiCallParams> = P extends {
       >['ledgerApi']['result']
     : never
 
-export type * as Provider from './generated-clients/openapi-3.8.0-provider-types.ts'
+export type * as Provider from './generated-clients/openapi-3.8.1-provider-types.ts'
 export type { V3_7_provider as V3_7Provider }
 export type { V3_8_provider as V3_8Provider }
 

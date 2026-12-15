@@ -4,7 +4,7 @@
 import {
     signTransactionHash,
     verifySignedTxHash,
-} from '@canton-network/core-signing-lib'
+} from '@canton-network/core-signing-scheme'
 import { describe, it, expect } from 'vitest'
 
 import { KeysNamespace } from './index.ts'
