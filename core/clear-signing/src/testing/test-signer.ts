@@ -1,11 +1,12 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import { createKeyPair } from '@canton-network/core-signing-scheme'
+
 import { createCantonPreparedTransactionDescriber } from '../describers/canton-prepared-transaction/index.ts'
 import type { DescriberRegistry } from '../describers/describer.ts'
 import { createDescriberRegistry } from '../describers/registry.ts'
 import {
-    ed25519PublicKey,
     SIGNATURE_SCHEME,
     signDescriptor,
     type TrustedKey,
@@ -27,16 +28,12 @@ export interface TestSigner {
  * holds no private key.
  */
 export async function createTestSigner(): Promise<TestSigner> {
-    const pair = await crypto.subtle.generateKey({ name: 'Ed25519' }, true, [
-        'sign',
-        'verify',
-    ])
-    const privateKey = await crypto.subtle.exportKey('jwk', pair.privateKey)
+    const { publicKey, privateKey } = createKeyPair()
     const trustedKeys: readonly TrustedKey[] = [
         {
             name: 'test',
             scheme: SIGNATURE_SCHEME,
-            publicKey: ed25519PublicKey(privateKey),
+            publicKey,
         },
     ]
     return {

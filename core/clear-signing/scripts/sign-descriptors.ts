@@ -13,12 +13,10 @@ import { readdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { createKeyPair } from '@canton-network/core-signing-scheme'
+
 import { parseJsonStrict } from '../src/json/strict-json.ts'
-import {
-    ed25519PublicKey,
-    SIGNATURE_SCHEME,
-    signDescriptor,
-} from '../src/signature/signature.ts'
+import { SIGNATURE_SCHEME, signDescriptor } from '../src/signature/signature.ts'
 
 const root = dirname(fileURLToPath(import.meta.url))
 const directories = [
@@ -33,11 +31,7 @@ const trustedKeysFile = join(
     'trusted-keys.json'
 )
 
-const pair = await crypto.subtle.generateKey({ name: 'Ed25519' }, true, [
-    'sign',
-    'verify',
-])
-const privateKey = await crypto.subtle.exportKey('jwk', pair.privateKey)
+const { publicKey, privateKey } = createKeyPair()
 
 for (const directory of directories) {
     const names = (await readdir(directory)).filter((name) =>
@@ -67,7 +61,7 @@ const trusted = {
         {
             name: 'examples',
             scheme: SIGNATURE_SCHEME,
-            publicKey: ed25519PublicKey(privateKey),
+            publicKey,
         },
     ],
 }

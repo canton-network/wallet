@@ -1,7 +1,13 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { fromBase64, toBase64 } from '../bytes.ts'
+import {
+    getPublicKeyFromPrivate,
+    signingScheme,
+} from '@canton-network/core-signing-scheme'
+import { bytesToBase64 } from '@canton-network/core-types'
+
+import { fromBase64 } from '../bytes.ts'
 import { canonicalize, CanonicalizeError } from '../json/canonical-json.ts'
 
 /** The only signature scheme a v1 descriptor can name. */
@@ -55,18 +61,19 @@ const SIGNATURE_FIELDS = new Set([
  * RFC 8785 form.
  */
 export function signingMessage(json: unknown): Uint8Array {
-    return new TextEncoder().encode(canonicalize(withoutSignatures(json)))
+    return new TextEncoder().encode(canonicalMessage(json))
 }
 
 /**
  * Appends an Ed25519 signature to `json`. An existing `signatures` array is kept, and each entry
  * still covers the descriptor with that array removed.
  *
- * `privateKey` is an Ed25519 JWK. WebCrypto does not import a raw Ed25519 private key.
+ * `privateKey` is a private key of `@canton-network/core-signing-scheme`: base64 of the 32-byte
+ * seed, as `signingScheme('ed25519').createKeyPair()` returns it.
  */
 export async function signDescriptor(
     json: unknown,
-    privateKey: JsonWebKey
+    privateKey: string
 ): Promise<Record<string, unknown>> {
     if (!isJsonObject(json)) {
         throw new CanonicalizeError('descriptor must be a JSON object')
@@ -75,42 +82,18 @@ export async function signDescriptor(
     if (existing !== undefined && !Array.isArray(existing)) {
         throw new CanonicalizeError('signatures must be an array')
     }
-    const message = signingMessage(json)
-    const key = await crypto.subtle.importKey(
-        'jwk',
-        privateKey,
-        { name: 'Ed25519' },
-        false,
-        ['sign']
-    )
-    const signature = new Uint8Array(
-        await crypto.subtle.sign(
-            { name: 'Ed25519' },
-            key,
-            bufferSource(message)
-        )
-    )
     const entry: DescriptorSignature = {
         scheme: SIGNATURE_SCHEME,
-        signature: toBase64(signature),
-        publicKey: ed25519PublicKey(privateKey),
+        signature: await signingScheme(SIGNATURE_SCHEME).signMessage(
+            canonicalMessage(json),
+            privateKey
+        ),
+        publicKey: getPublicKeyFromPrivate(privateKey),
     }
     return {
         ...json,
         signatures: [...(existing ?? []), entry],
     }
-}
-
-/**
- * The standard-base64 Ed25519 public key carried by a private JWK.
- *
- * @throws CanonicalizeError when `jwk` is not an Ed25519 private key
- */
-export function ed25519PublicKey(jwk: JsonWebKey): string {
-    if (jwk.kty !== 'OKP' || jwk.crv !== 'Ed25519' || jwk.x === undefined) {
-        throw new CanonicalizeError('private key must be an Ed25519 JWK')
-    }
-    return toBase64(base64UrlToBytes(jwk.x))
 }
 
 /**
@@ -141,9 +124,9 @@ export async function verifySignatures(
         return { ok: false, problems: ['descriptor has no signatures'] }
     }
 
-    let raw: Uint8Array
+    let message: string
     try {
-        raw = signingMessage(json)
+        message = bytesToBase64(signingMessage(json))
     } catch (err) {
         const message = err instanceof Error ? err.message : String(err)
         return {
@@ -161,34 +144,19 @@ export async function verifySignatures(
             problems.push(...parsed.problems)
             continue
         }
-        const publicKey = decodeFixed(
-            parsed.entry.publicKey,
-            ED25519_PUBLIC_KEY_PATTERN,
-            32
-        )
-        const signature = decodeFixed(
-            parsed.entry.signature,
-            ED25519_SIGNATURE_PATTERN,
-            64
-        )
-        if (publicKey === undefined || signature === undefined) {
+        if (
+            !isCanonical(parsed.entry.publicKey, ED25519_PUBLIC_KEY_PATTERN) ||
+            !isCanonical(parsed.entry.signature, ED25519_SIGNATURE_PATTERN)
+        ) {
             problems.push(`${where}: signature could not be decoded`)
             continue
         }
         let verified = false
         try {
-            const key = await crypto.subtle.importKey(
-                'raw',
-                bufferSource(publicKey),
-                { name: 'Ed25519' },
-                false,
-                ['verify']
-            )
-            verified = await crypto.subtle.verify(
-                { name: 'Ed25519' },
-                key,
-                bufferSource(signature),
-                bufferSource(raw)
+            verified = await signingScheme(SIGNATURE_SCHEME).verifySignedTxHash(
+                message,
+                parsed.entry.publicKey,
+                parsed.entry.signature
             )
         } catch {
             verified = false
@@ -253,42 +221,40 @@ function parseEntry(
     }
 }
 
+/**
+ * The name of the trusted key that is `publicKey`. Canonical base64 has one encoding per key, so
+ * the keys are compared as text. A trusted entry that is not canonical base64 of 32 bytes matches
+ * nothing.
+ */
 function trustedName(
     trusted: readonly TrustedKey[],
     publicKey: string
 ): string | undefined {
-    const bytes = decodeFixed(publicKey, ED25519_PUBLIC_KEY_PATTERN, 32)
-    if (bytes === undefined) return undefined
-    for (const key of trusted) {
-        if (key.scheme !== SIGNATURE_SCHEME) continue
-        // A trusted entry that is not canonical base64 of 32 bytes matches nothing.
-        const candidate = decodeFixed(
-            key.publicKey,
-            ED25519_PUBLIC_KEY_PATTERN,
-            32
-        )
-        if (candidate === undefined) continue
-        let same = true
-        for (let i = 0; i < bytes.length; i++) {
-            if (candidate[i] !== bytes[i]) same = false
-        }
-        if (same) return key.name
-    }
-    return undefined
+    return trusted.find(
+        (key) =>
+            key.scheme === SIGNATURE_SCHEME &&
+            key.publicKey === publicKey &&
+            isEd25519PublicKey(key.publicKey)
+    )?.name
 }
 
-function decodeFixed(
-    value: string,
-    pattern: RegExp,
-    bytes: number
-): Uint8Array | undefined {
-    if (!pattern.test(value)) return undefined
+/** Whether `value` is canonical standard base64 of a 32-byte Ed25519 public key. */
+export function isEd25519PublicKey(value: string): boolean {
+    return isCanonical(value, ED25519_PUBLIC_KEY_PATTERN)
+}
+
+function isCanonical(value: string, pattern: RegExp): boolean {
+    if (!pattern.test(value)) return false
     try {
-        const decoded = fromBase64(value)
-        return decoded.length === bytes ? decoded : undefined
+        fromBase64(value)
+        return true
     } catch {
-        return undefined
+        return false
     }
+}
+
+function canonicalMessage(json: unknown): string {
+    return canonicalize(withoutSignatures(json))
 }
 
 function withoutSignatures(json: unknown): unknown {
@@ -305,23 +271,4 @@ function withoutSignatures(json: unknown): unknown {
 
 function isJsonObject(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-/**
- * A copy whose backing store is an ArrayBuffer. WebCrypto's parameter types reject a
- * Uint8Array that TypeScript types as a view of SharedArrayBuffer.
- */
-function bufferSource(bytes: Uint8Array): ArrayBuffer {
-    const copy = new ArrayBuffer(bytes.byteLength)
-    new Uint8Array(copy).set(bytes)
-    return copy
-}
-
-function base64UrlToBytes(value: string): Uint8Array {
-    const standard = value.replace(/-/g, '+').replace(/_/g, '/')
-    const padded =
-        standard.length % 4 === 0
-            ? standard
-            : standard + '='.repeat(4 - (standard.length % 4))
-    return fromBase64(padded)
 }
