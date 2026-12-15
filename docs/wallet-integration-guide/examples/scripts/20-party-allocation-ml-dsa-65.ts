@@ -97,4 +97,6 @@ logger.info(
     { updateId: offlineResult.updateId },
     `Ping command submitted with offline ml-dsa-65 signing`
 )
+
+// Forcefully exit to prevent floating ledger retries from crashing the event loop
 process.exit(0)
