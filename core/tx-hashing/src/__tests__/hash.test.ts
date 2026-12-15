@@ -319,6 +319,5 @@ it('exports only the public API', async () =>
         'computePreparedTransactionHash',
         'computeSha256CantonHash',
         'computeTopologyMultiHash',
-        'decodeBase64',
         'hashPreparedTransaction',
     ]))

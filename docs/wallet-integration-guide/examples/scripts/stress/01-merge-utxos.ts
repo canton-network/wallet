@@ -19,7 +19,7 @@ const sdk = await SDK.create({
     amulet: AMULET_NAMESPACE_CONFIG,
 })
 
-const aliceKeys = sdk.keys.generate()
+const aliceKeys = await sdk.keys.generate({ algorithm: 'ed25519' })
 
 const alice = await sdk.party.external
     .create(aliceKeys.publicKey, {

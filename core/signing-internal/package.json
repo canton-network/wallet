@@ -38,7 +38,8 @@
         "flatpack": "pnpm pack --pack-destination \"$FLATPACK_OUTDIR\""
     },
     "dependencies": {
-        "@canton-network/core-signing-lib": "workspace:"
+        "@canton-network/core-signing-lib": "workspace:",
+        "@canton-network/core-signing-scheme": "workspace:"
     },
     "devDependencies": {
         "@canton-network/core-signing-store-sql": "workspace:",
@@ -47,7 +48,6 @@
         "@vitest/coverage-v8": "catalog:",
         "tsdown": "catalog:",
         "tweetnacl": "catalog:",
-        "tweetnacl-util": "catalog:",
         "typescript": "catalog:",
         "vitest": "catalog:"
     }

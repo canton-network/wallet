@@ -1528,7 +1528,7 @@ export const userController = ({
                 )
             }
             const namespace =
-                partyAllocator.createFingerprintFromKey(normalizedKey)
+                await partyAllocator.createFingerprintFromKey(normalizedKey)
 
             await store.updateWallet({
                 partyId,

@@ -4,8 +4,8 @@
 import type { HashingSchemeVersion as SchemeName } from '@canton-network/core-clear-signing-lib'
 import { HashingSchemeVersion } from '@canton-network/core-ledger-proto'
 import { computePreparedTransactionHash } from '@canton-network/core-tx-hashing'
+import { bytesToBase64 } from '@canton-network/core-types'
 
-import { toBase64 } from '../../bytes.ts'
 import { ClearSignError, causeMessage } from '../../errors.ts'
 
 type SupportedScheme =
@@ -62,5 +62,5 @@ export async function hashesTo(
             err
         )
     }
-    return toBase64(digest) === expectedHash
+    return bytesToBase64(digest) === expectedHash
 }
