@@ -253,6 +253,25 @@ describe('LoginCallback', () => {
         )
     })
 
+    it('leaves an unset audience out of the token request', async () => {
+        // oxlint-disable-next-line no-unused-vars
+        const { audience, ...stateWithoutAudience } = oauthState
+        setCallbackUrl('auth-code', stateWithoutAudience)
+        sessionStorage.setItem('oauth-pkce-state-123', 'pkce-verifier')
+        sessionStorage.setItem('oauth-network-state-123', 'net-1')
+        stubOAuthFetch(tokenWithExpiry())
+
+        el = await fixture<LoginCallback>(componentFixture)
+        await waitUntil(() => mockAccessTokenSet.mock.calls.length > 0)
+
+        const tokenRequest = vi
+            .mocked(fetch)
+            .mock.calls.find(([url]) => url === 'https://idp.example/token')!
+        const body = tokenRequest[1]!.body as URLSearchParams
+        expect(body.get('client_id')).toBe('client-id')
+        expect(body.has('audience')).toBe(false)
+    })
+
     it('shows a recoverable error when adding the user session fails', async () => {
         const error = new Error('addSession failed')
         mockAddUserSession.mockRejectedValueOnce(error)

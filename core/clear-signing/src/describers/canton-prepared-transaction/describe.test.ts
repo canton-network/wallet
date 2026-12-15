@@ -7,6 +7,7 @@ import {
     PreparedTransaction,
     type Value,
 } from '@canton-network/core-ledger-proto'
+import { createKeyPair } from '@canton-network/core-signing-scheme'
 import { describe, expect, it } from 'vitest'
 
 import pingJson from '../../../descriptors/canton-internal/ping.json'
@@ -911,14 +912,9 @@ describe('clearSign', () => {
         })
         expect(op).not.toHaveProperty('descriptor')
 
-        const pair = await crypto.subtle.generateKey(
-            { name: 'Ed25519' },
-            true,
-            ['sign', 'verify']
-        )
         const foreign = await signDescriptor(
             unsigned,
-            await crypto.subtle.exportKey('jwk', pair.privateKey)
+            createKeyPair().privateKey
         )
         const [untrusted] = (
             await clearSign({

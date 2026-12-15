@@ -32,7 +32,7 @@ await basicSdk.ledger.dar.upload(
     true
 )
 
-const adminKeys = basicSdk.keys.generate()
+const adminKeys = await basicSdk.keys.generate({ algorithm: 'ed25519' })
 const admin = await basicSdk.party.external
     .create(adminKeys.publicKey, {
         partyHint: 'admin',
@@ -60,7 +60,7 @@ const sdk = await basicSdk.extend({
     },
 })
 
-const senderKeys = sdk.keys.generate()
+const senderKeys = await sdk.keys.generate({ algorithm: 'ed25519' })
 
 const sender = await sdk.party.external
     .create(senderKeys.publicKey, {
@@ -69,7 +69,7 @@ const sender = await sdk.party.external
     .sign(senderKeys.privateKey)
     .execute()
 
-const receiverKeys = sdk.keys.generate()
+const receiverKeys = await sdk.keys.generate({ algorithm: 'ed25519' })
 
 const receiver = await sdk.party.external
     .create(receiverKeys.publicKey, {

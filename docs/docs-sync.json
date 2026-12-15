@@ -48,6 +48,7 @@
     "docs/dapp-sdk/guides/connect-and-sessions.mdx": "docs-main/sdks-tools/sdks/dapp-sdk/guides/connect-and-sessions.mdx",
     "docs/dapp-sdk/guides/handle-events.mdx": "docs-main/sdks-tools/sdks/dapp-sdk/guides/handle-events.mdx",
     "docs/dapp-sdk/guides/parties-and-transactions.mdx": "docs-main/sdks-tools/sdks/dapp-sdk/guides/parties-and-transactions.mdx",
+    "docs/dapp-sdk/guides/react.mdx": "docs-main/sdks-tools/sdks/dapp-sdk/guides/react.mdx",
     "docs/dapp-sdk/guides/wallet-discovery.mdx": "docs-main/sdks-tools/sdks/dapp-sdk/guides/wallet-discovery.mdx",
     "docs/dapp-sdk/overview.mdx": "docs-main/sdks-tools/sdks/dapp-sdk/overview.mdx",
     "docs/dapp-sdk/quickstart.mdx": "docs-main/sdks-tools/sdks/dapp-sdk/quickstart.mdx",

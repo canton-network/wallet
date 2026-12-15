@@ -164,6 +164,23 @@ function stubOAuthConfigFetch(
     )
 }
 
+async function authorizationRequestParams(
+    el: LoginUI,
+    network = oauthNetwork,
+    idp = oauthIdp
+): Promise<URLSearchParams> {
+    await waitUntil(() => el.networks.length === 1)
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    stubOAuthConfigFetch()
+
+    dispatchConnect(el, network, idp, 'oauth-client-id')
+    await waitUntil(() => el.connectingMessage.includes('Redirecting to'))
+    vi.advanceTimersByTime(250)
+
+    const redirectUrl = setLocationHref.mock.calls[0]![0] as string
+    return new URL(redirectUrl).searchParams
+}
+
 describe('LoginUI', () => {
     let el: LoginUI
     const componentFixture = html`<user-ui-login></user-ui-login>`
@@ -518,5 +535,19 @@ describe('LoginUI', () => {
             'net-oauth'
         )
         expect(mockRedirectToIntendedOrDefault).not.toHaveBeenCalled()
+        const search = new URL(redirectUrl).searchParams
+        expect(search.get('scope')).toBe('openid profile')
+        expect(search.get('audience')).toBe('audience')
+    })
+
+    it('leaves unset scope and audience out of the authorization request', async () => {
+        const search = await authorizationRequestParams(el, {
+            ...oauthNetwork,
+            scope: '',
+            audience: '',
+        })
+
+        expect(search.has('scope')).toBe(false)
+        expect(search.has('audience')).toBe(false)
     })
 })

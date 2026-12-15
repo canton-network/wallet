@@ -1,13 +1,14 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import { createKeyPair } from '@canton-network/core-signing-scheme'
+import { bytesToBase64 } from '@canton-network/core-types'
 import { describe, expect, it } from 'vitest'
 
 import ping from '../../descriptors/canton-internal/ping.json'
-import { fromBase64, toBase64 } from '../bytes.ts'
+import { fromBase64 } from '../bytes.ts'
 import { canonicalize } from '../json/canonical-json.ts'
 import {
-    ed25519PublicKey,
     signDescriptor,
     signingMessage,
     verifySignatures,
@@ -30,23 +31,20 @@ const descriptor = {
     display: { formats: { create: { intent: 'Create it' } } },
 }
 
-async function newKey(): Promise<JsonWebKey> {
-    const pair = await crypto.subtle.generateKey({ name: 'Ed25519' }, true, [
-        'sign',
-        'verify',
-    ])
-    return crypto.subtle.exportKey('jwk', pair.privateKey)
-}
-
 // A key made for this run. The repository holds no key that can sign a descriptor.
-const signerKey = await newKey()
+const signer = createKeyPair()
+const signerKey = signer.privateKey
 const trusted: TrustedKey[] = [
     {
         name: 'test',
         scheme: SIGNATURE_SCHEME,
-        publicKey: ed25519PublicKey(signerKey),
+        publicKey: signer.publicKey,
     },
 ]
+
+function newKey(): string {
+    return createKeyPair().privateKey
+}
 
 function signaturesOf(json: Record<string, unknown>): DescriptorSignature[] {
     return json.signatures as DescriptorSignature[]
@@ -107,7 +105,7 @@ describe('descriptor signatures', () => {
         bytes[0] = bytes[0]! ^ 0xff
         const tampered = {
             ...signed,
-            signatures: [{ ...entry, signature: toBase64(bytes) }],
+            signatures: [{ ...entry, signature: bytesToBase64(bytes) }],
         }
         const verified = await verifySignatures(tampered, trusted)
         expect(verified).toEqual({
@@ -134,7 +132,7 @@ describe('descriptor signatures', () => {
         const verified = await verifySignatures(
             {
                 ...signed,
-                signatures: [{ ...entry, signature: toBase64(bytes) }],
+                signatures: [{ ...entry, signature: bytesToBase64(bytes) }],
             },
             trusted
         )
@@ -170,7 +168,7 @@ describe('descriptor signatures', () => {
     })
 
     it('rejects a key that is not trusted, and accepts it when no list is given', async () => {
-        const signed = await signDescriptor(descriptor, await newKey())
+        const signed = await signDescriptor(descriptor, newKey())
         const untrusted = await verifySignatures(signed, trusted)
         expect(untrusted).toEqual({
             ok: false,
@@ -187,7 +185,7 @@ describe('descriptor signatures', () => {
 
     it('requires every signature to verify and every key to be trusted', async () => {
         const signed = await signDescriptor(descriptor, signerKey)
-        const foreign = await signDescriptor(signed, await newKey())
+        const foreign = await signDescriptor(signed, newKey())
         const verified = await verifySignatures(foreign, trusted)
         expect(verified.ok).toBe(false)
         if (!verified.ok) {

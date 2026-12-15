@@ -68,20 +68,22 @@ export class LoginCallback extends LitElement {
                 window.location.origin
             ).toString()
 
+            const body = new URLSearchParams({
+                grant_type: 'authorization_code',
+                code,
+                redirect_uri: redirectUri,
+                client_id: state.clientId,
+                code_verifier: pkceVerifier,
+            })
+            if (state.audience) body.set('audience', state.audience)
+
             const res = await fetch(config.token_endpoint, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/x-www-form-urlencoded',
                     Accept: 'application/json',
                 },
-                body: new URLSearchParams({
-                    grant_type: 'authorization_code',
-                    code,
-                    redirect_uri: redirectUri,
-                    client_id: state.clientId,
-                    audience: state.audience,
-                    code_verifier: pkceVerifier,
-                }),
+                body,
             })
 
             if (!res.ok) {

@@ -22,12 +22,14 @@
     "types": "dist/index.d.ts",
     "exports": {
         ".": {
+            "@canton-network/source": "./src/index.ts",
             "types": "./dist/index.d.ts",
             "import": "./dist/index.js",
             "require": "./dist/index.cjs",
             "default": "./dist/index.js"
         },
         "./testing": {
+            "@canton-network/source": "./src/testing/index.ts",
             "types": "./dist/testing/index.d.ts",
             "import": "./dist/testing/index.js",
             "require": "./dist/testing/index.cjs",
@@ -46,7 +48,9 @@
     "dependencies": {
         "@canton-network/core-clear-signing-lib": "workspace:",
         "@canton-network/core-ledger-proto": "workspace:",
+        "@canton-network/core-signing-scheme": "workspace:",
         "@canton-network/core-tx-hashing": "workspace:",
+        "@canton-network/core-types": "workspace:",
         "canonicalize": "catalog:",
         "lossless-json": "catalog:",
         "zod": "catalog:"

@@ -3,9 +3,9 @@
 
 import { z } from 'zod'
 
-import { fromBase64 } from '../bytes.ts'
 import {
     ED25519_PUBLIC_KEY_PATTERN,
+    isEd25519PublicKey,
     SIGNATURE_SCHEME,
     type TrustedKey,
 } from './signature.ts'
@@ -50,8 +50,7 @@ export function loadTrustedKeys(json: unknown): readonly TrustedKey[] {
     const keys = new Set<string>()
     const loaded: TrustedKey[] = []
     for (const [index, entry] of result.data.trustedKeys.entries()) {
-        const bytes = decodeKey(entry.publicKey)
-        if (bytes === undefined) {
+        if (!isEd25519PublicKey(entry.publicKey)) {
             throw new TrustedKeysError(
                 `trustedKeys.${index}.publicKey is not canonical base64 of 32 bytes`
             )
@@ -59,14 +58,14 @@ export function loadTrustedKeys(json: unknown): readonly TrustedKey[] {
         if (names.has(entry.name)) {
             throw new TrustedKeysError(`name '${entry.name}' is listed twice`)
         }
-        const hex = toHex(bytes)
-        if (keys.has(hex)) {
+        // Canonical base64 has one encoding per key, so equal keys are equal text.
+        if (keys.has(entry.publicKey)) {
             throw new TrustedKeysError(
                 `trustedKeys.${index}.publicKey is listed twice`
             )
         }
         names.add(entry.name)
-        keys.add(hex)
+        keys.add(entry.publicKey)
         loaded.push(Object.freeze({ ...entry }))
     }
     return Object.freeze(loaded)
@@ -77,17 +76,3 @@ export function loadTrustedKeys(json: unknown): readonly TrustedKey[] {
  * there is how a signature from it stops being accepted. v1 has no expiry and no revocation record.
  */
 export const TRUSTED_KEYS: readonly TrustedKey[] = loadTrustedKeys(config)
-
-function decodeKey(publicKey: string): Uint8Array | undefined {
-    if (!ED25519_PUBLIC_KEY_PATTERN.test(publicKey)) return undefined
-    try {
-        const bytes = fromBase64(publicKey)
-        return bytes.length === 32 ? bytes : undefined
-    } catch {
-        return undefined
-    }
-}
-
-function toHex(bytes: Uint8Array): string {
-    return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
-}

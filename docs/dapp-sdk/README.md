@@ -13,6 +13,7 @@ For **dApp developers** integrating `@canton-network/dapp-sdk` to discover walle
     - [Connect & sessions](guides/connect-and-sessions.mdx)
     - [Parties & transactions](guides/parties-and-transactions.mdx)
     - [Handle events](guides/handle-events.mdx)
+    - [Use the dApp SDK in React](guides/react.mdx)
 - [SDK methods](reference/sdk-methods.mdx)
 - [Provider API](reference/provider-api.mdx)
 - Wallet providers

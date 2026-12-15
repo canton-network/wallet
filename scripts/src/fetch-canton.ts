@@ -35,7 +35,7 @@ async function main(network: Network) {
     const archiveUrl = `https://www.canton.io/releases/canton-open-source-${cantonVersions.version}.tar.gz`
     const cantonDownloadPath = path.join(CANTON_PATH, cantonVersions.version)
 
-    console.log(cantonDownloadPath)
+    console.log(`Downloading to ${cantonDownloadPath}`)
     await downloadAndUnpackTarball(archiveUrl, tarfile, cantonDownloadPath, {
         hash: cantonVersions.hash,
         strip: 1,
@@ -91,6 +91,12 @@ async function main(network: Network) {
     }
 
     pruneStaleApiSpecs('ledger-api')
+
+    const cantonSymlinkPath = path.join(CANTON_PATH, network)
+    // rmSync does not follow symlinks, so this also removes dangling links
+    fs.rmSync(cantonSymlinkPath, { force: true })
+    fs.symlinkSync(cantonDownloadPath, cantonSymlinkPath)
+    console.log(`Created symlink at ${cantonSymlinkPath}`)
 }
 
 main(getNetworkArg()).catch((e) => {

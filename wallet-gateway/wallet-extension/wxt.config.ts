@@ -33,8 +33,9 @@ export default defineConfig({
         description: 'Wallet Browser Extension',
         permissions: ['identity', 'storage'],
         // Networks and IDPs are user-configured, so their origins are unknown
-        // at build time. The UI requests the specific ledger/IDP origins via
-        // `browser.permissions.request()` when a network is added.
+        // at build time. The UI requests the ledger API's origin when a
+        // network is saved, and the OAuth config URL's origin when an IDP is
+        // saved, via `browser.permissions.request()`.
         optional_host_permissions: [
             'https://*/*',
             'http://localhost/*',

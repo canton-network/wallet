@@ -20,8 +20,8 @@ import {
     type Rollback,
 } from '@canton-network/core-ledger-proto'
 import { computePreparedTransactionHash } from '@canton-network/core-tx-hashing'
+import { bytesToBase64 } from '@canton-network/core-types'
 
-import { toBase64 } from '../../../bytes.ts'
 import { clearSign as clearSignWith } from '../../../clear-sign.ts'
 import { createTestSigner } from '../../../testing/test-signer.ts'
 import { type Descriptor, parseDescriptor, SCHEMA_ID } from '../descriptor.ts'
@@ -71,7 +71,7 @@ export function vectorDescriptor(
 
 /** A prepared transaction as the base64 the parser takes. */
 export function encode(tx: PreparedTransaction): string {
-    return toBase64(PreparedTransaction.toBinary(tx))
+    return bytesToBase64(PreparedTransaction.toBinary(tx))
 }
 
 // Named here because the ledger proto does not export `Node`, and its node-type union names
@@ -109,7 +109,7 @@ export async function payloadOf(tx: string): Promise<SigningPayload> {
     for (const [name, scheme] of SCHEMES) {
         try {
             const digest = await computePreparedTransactionHash(tx, scheme)
-            return payloadClaiming(tx, toBase64(digest), name)
+            return payloadClaiming(tx, bytesToBase64(digest), name)
         } catch (err) {
             last = err
         }

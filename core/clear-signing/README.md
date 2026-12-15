@@ -140,7 +140,7 @@ The format has no limit on length, size or nesting, as ERC-7730 has none. The ca
 - `signature`, required. The Ed25519 signature, standard base64 of 64 bytes.
 - `publicKey`, required. The Ed25519 public key, standard base64 of 32 bytes.
 
-Both must be canonical base64, as `decodeBase64` of `@canton-network/core-tx-hashing` accepts it: padded, and with the unused bits of the last character zero. Another encoding of the same bytes does not decode, and the signature is reported as `could not be decoded`.
+Both must be canonical base64: padded, and with the unused bits of the last character zero, so the same bytes have one encoding only. Another encoding of the same bytes does not decode, and the signature is reported as `could not be decoded`.
 
 No other field is allowed. The entries are independent, so their order does not matter.
 
@@ -170,7 +170,7 @@ Formats depend on the algorithm in question.
 
 Keys and signatures are canonical base64, as described under [`signatures`](#signatures).
 
-`signDescriptor(json, privateKey)` signs with any Ed25519 private key, given as a JWK, and appends the entry. `signingMessage` returns the bytes that are signed. `signWithReferenceKey`, from `@canton-network/core-clear-signing/testing`, signs with the reference key. [scripts/sign-descriptors.ts](scripts/sign-descriptors.ts) uses it to sign every file in [descriptors](descriptors).
+`signDescriptor(json, privateKey)` signs with any Ed25519 private key of `@canton-network/core-signing-scheme` (base64 of the 32-byte seed, as `createKeyPair` returns it) and appends the entry. `signingMessage` returns the bytes that are signed. [scripts/sign-descriptors.ts](scripts/sign-descriptors.ts) signs every file in [descriptors](descriptors) with a new key.
 
 ### Verification
 

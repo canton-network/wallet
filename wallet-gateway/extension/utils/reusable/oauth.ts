@@ -40,9 +40,9 @@ const createPkcePair = async (): Promise<{
 interface OAuthAuthorizeParams {
     configUrl: string
     clientId: string
-    audience: string
+    audience?: string | undefined
     redirectUri: string
-    scope: string
+    scope?: string | undefined
 }
 
 export const buildAuthorization = async (
@@ -70,12 +70,12 @@ export const buildAuthorization = async (
         client_id: clientId,
         redirect_uri: redirectUri,
         nonce: crypto.randomUUID(),
-        scope,
-        audience,
         state: btoa(JSON.stringify(statePayload)),
         code_challenge: challenge,
         code_challenge_method: 'S256',
     })
+    if (scope) urlParams.set('scope', scope)
+    if (audience) urlParams.set('audience', audience)
 
     return `${config.authorization_endpoint}?${urlParams.toString()}`
 }
@@ -110,20 +110,22 @@ export const fetchToken = async (
         throw new Error('OIDC discovery document has no token_endpoint')
     }
 
+    const body = new URLSearchParams({
+        grant_type: 'authorization_code',
+        code,
+        redirect_uri: redirectUri,
+        client_id: state.clientId,
+        code_verifier: pkceVerifier,
+    })
+    if (state.audience) body.set('audience', state.audience)
+
     const res = await fetch(config.token_endpoint, {
         method: 'POST',
         headers: {
             'Content-Type': 'application/x-www-form-urlencoded',
             Accept: 'application/json',
         },
-        body: new URLSearchParams({
-            grant_type: 'authorization_code',
-            code,
-            redirect_uri: redirectUri,
-            client_id: state.clientId,
-            audience: state.audience,
-            code_verifier: pkceVerifier,
-        }),
+        body,
     })
 
     if (!res.ok) {

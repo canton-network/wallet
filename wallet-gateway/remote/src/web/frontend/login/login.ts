@@ -242,12 +242,16 @@ export class LoginUI extends BaseElement {
                         client_id: selectedNetwork.clientId || '',
                         redirect_uri: redirectUri,
                         nonce: crypto.randomUUID(),
-                        scope: selectedNetwork.scope || '',
-                        audience: selectedNetwork.audience || '',
                         state: btoa(JSON.stringify(statePayload)),
                         code_challenge: challenge,
                         code_challenge_method: 'S256',
                     })
+                    if (selectedNetwork.scope) {
+                        params.set('scope', selectedNetwork.scope)
+                    }
+                    if (selectedNetwork.audience) {
+                        params.set('audience', selectedNetwork.audience)
+                    }
 
                     this.connectingMessage = `Redirecting to ${selectedNetwork.name}...`
 

@@ -55,7 +55,7 @@ Create the SDK with an auth configuration and the URL of the ledger API, generat
 
 - `auth` tells the SDK how to get an access token. `self_signed` is for local development only. For a real validator use OAuth (`client_credentials`), as shown in the commented block and in [Configuration](wallet-sdk-configuration/index.mdx).
 - `localNetStaticConfig` holds the default endpoints of a Splice LocalNet.
-- `sdk.keys.generate()` creates the key pair. Keep the private key safe: it signs everything the party does.
+- `await sdk.keys.generate({ algorithm: 'ed25519' })` creates the key pair. Keep the private key safe: it signs everything the party does.
 - The `partyHint` makes the party easier to recognize. It is optional but recommended.
 
 ## Next steps

@@ -8,9 +8,9 @@
 import type { OperationDescription } from '@canton-network/core-clear-signing-lib'
 import { HashingSchemeVersion } from '@canton-network/core-ledger-proto'
 import { computePreparedTransactionHash } from '@canton-network/core-tx-hashing'
+import { bytesToBase64 } from '@canton-network/core-types'
 import { describe, expect, it } from 'vitest'
 
-import { toBase64 } from '../../bytes.ts'
 import v1Allocate from './__tests__/fixtures/token-standard/amulet-v1-allocation-factory-allocate.json'
 import {
     described,
@@ -62,7 +62,7 @@ describe('captured fixtures', () => {
                 fixture.hashingSchemeVersion === 'HASHING_SCHEME_VERSION_V3'
                     ? HashingSchemeVersion.V3
                     : HashingSchemeVersion.V2
-            const hash = toBase64(
+            const hash = bytesToBase64(
                 await computePreparedTransactionHash(
                     fixture.preparedTransaction,
                     scheme

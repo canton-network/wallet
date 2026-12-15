@@ -4,7 +4,6 @@
     "private": true,
     "description": "A reference extension based wallet implementation",
     "license": "Apache-2.0",
-    "author": "Fayi Femi-Balogun <fayimora.femibalogun@digitalasset.com>",
     "type": "module",
     "scripts": {
         "dev": "wxt",
@@ -22,6 +21,7 @@
         "@canton-network/core-rpc-errors": "workspace:",
         "@canton-network/core-signing-internal": "workspace:",
         "@canton-network/core-signing-lib": "workspace:",
+        "@canton-network/core-signing-scheme": "workspace:",
         "@canton-network/core-token-standard": "workspace:",
         "@canton-network/core-token-standard-service": "workspace:",
         "@canton-network/core-token-standard-v2": "workspace:",

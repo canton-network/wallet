@@ -213,7 +213,12 @@ export interface paths {
         get?: never
         put?: never
         /**
-         * @description Creates a root namespace topology transaction, which will create the party and sets the public key
+         * @deprecated
+         * @description Deprecated, will be removed in Splice 0.12.0. Only supports a single Ed25519 signing key.
+         *     Allocate external parties through the Ledger API's `PartyManagementService` instead
+         *     (`GenerateExternalPartyTopology` and `AllocateExternalParty`).
+         *
+         *     Creates a root namespace topology transaction, which will create the party and sets the public key
          *     controlling the party namespace,
          *     a party to participant mapping topology transaction, which hosts the party on the participant with Confirmation rights,
          *     and a party to key mapping topology transaction, which sets the key to authorize daml transactions.
@@ -237,7 +242,12 @@ export interface paths {
         get?: never
         put?: never
         /**
-         * @description Constructs a SignedTopologyTransaction and writes the topology transactions to the authorized store.
+         * @deprecated
+         * @description Deprecated, will be removed in Splice 0.12.0. Only supports a single Ed25519 signing key.
+         *     Allocate external parties through the Ledger API's `PartyManagementService` instead
+         *     (`GenerateExternalPartyTopology` and `AllocateExternalParty`).
+         *
+         *     Constructs a SignedTopologyTransaction and writes the topology transactions to the authorized store.
          *     The input will consist of the unchanged topology transaction and the signed hash from the /v0/external-party-topology/generate endpoint
          */
         post: operations['submitExternalPartyTopology']
@@ -258,9 +268,11 @@ export interface paths {
         get: operations['listExternalPartySetupProposals']
         put?: never
         /**
-         * @description Create the ExternalPartySetupProposal contract as the validator operator
-         *     which then has to be accepted by the external party using /v0/admin/external-party/setup-proposal/prepare-accept
-         *     and /v0/admin/external-party/setup-proposal/submit-accept
+         * @description Create the ExternalPartySetupProposal contract as the validator operator.
+         *     The validator operator pays the fee for the transfer preapproval.
+         *     The external party then accepts it by exercising the `ExternalPartySetupProposal_Accept` choice,
+         *     through an interactive submission (prepare and execute) on the Ledger API.
+         *     This creates a `TransferPreapproval` and a `ValidatorRight` for the external party.
          */
         post: operations['createExternalPartySetupProposal']
         delete?: never
@@ -279,7 +291,11 @@ export interface paths {
         get?: never
         put?: never
         /**
-         * @description Given a contract id of an ExternalPartySetupProposal, prepare the transaction
+         * @deprecated
+         * @description Deprecated, will be removed in Splice 0.12.0. Instead, accept the proposal by preparing and executing
+         *     the `ExternalPartySetupProposal_Accept` choice through an interactive submission on the Ledger API.
+         *
+         *     Given a contract id of an ExternalPartySetupProposal, prepare the transaction
          *     to accept it such that it can be signed externally and then submitted using
          *     /v0/admin/external-party/setup-proposal/submit-accept
          */
@@ -300,7 +316,12 @@ export interface paths {
         get?: never
         put?: never
         /**
-         * @description Submit a transaction prepared using /v0/admin/external-party/setup-proposal/prepare-accept
+         * @deprecated
+         * @description Deprecated, will be removed in Splice 0.12.0. Only supports a single Ed25519 signing key.
+         *     Instead, accept the proposal by preparing and executing the `ExternalPartySetupProposal_Accept` choice
+         *     through an interactive submission on the Ledger API.
+         *
+         *     Submit a transaction prepared using /v0/admin/external-party/setup-proposal/prepare-accept
          *     together with its signature.
          */
         post: operations['submitAcceptExternalPartySetupProposal']
@@ -317,7 +338,13 @@ export interface paths {
             path?: never
             cookie?: never
         }
-        /** @description Get the balance of an external party. */
+        /**
+         * @deprecated
+         * @description Deprecated, will be removed in Splice 0.12.0. Read the external party's token standard holdings
+         *     through the Ledger API instead.
+         *
+         *     Get the balance of an external party.
+         */
         get: operations['getExternalPartyBalance']
         put?: never
         post?: never

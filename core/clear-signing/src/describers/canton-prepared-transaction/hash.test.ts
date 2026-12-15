@@ -3,9 +3,10 @@
 
 import { HashingSchemeVersion } from '@canton-network/core-ledger-proto'
 import { computePreparedTransactionHash } from '@canton-network/core-tx-hashing'
+import { bytesToBase64 } from '@canton-network/core-types'
 import { describe, expect, it } from 'vitest'
 
-import { fromBase64, toBase64 } from '../../bytes.ts'
+import { fromBase64 } from '../../bytes.ts'
 import glLockCreate from './__tests__/fixtures/splice/gl-lock-create.json'
 import createAndExercise from './__tests__/fixtures/v2-create-and-exercise.json'
 import { hashesTo, hashingScheme } from './hash.ts'
@@ -15,7 +16,7 @@ function hexToBase64(hex: string): string {
     for (let i = 0; i < bytes.length; i++) {
         bytes[i] = Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16)
     }
-    return toBase64(bytes)
+    return bytesToBase64(bytes)
 }
 
 // Protobuf field 999, wire type varint, value 1. Concatenated messages decode as one.
@@ -49,7 +50,7 @@ describe('hashesTo', () => {
                 HashingSchemeVersion.V3
             )
         ).resolves.toBe(false)
-        const v3Hash = toBase64(
+        const v3Hash = bytesToBase64(
             await computePreparedTransactionHash(
                 createAndExercise.preparedTransaction,
                 HashingSchemeVersion.V3
@@ -76,7 +77,7 @@ describe('hashesTo', () => {
     })
 
     it('refuses a transaction with an unknown field', async () => {
-        const tx = toBase64(
+        const tx = bytesToBase64(
             Uint8Array.from([
                 ...fromBase64(createAndExercise.preparedTransaction),
                 ...UNKNOWN_FIELD,
