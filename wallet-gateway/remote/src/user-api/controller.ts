@@ -1490,7 +1490,11 @@ export const userController = ({
                     publicKeysEqual(key.publicKey, publicKey)
                 )
             )
-            if (!keyMatches.includes(true))
+            // The caller may pass the key in another format than the provider
+            // lists it. Keep the provider's value, which its driver looks up.
+            const providerKey =
+                signingProviderKeys.keys[keyMatches.indexOf(true)]
+            if (!providerKey)
                 throw new Error(
                     `provided publicKey does not belong to ${signingProviderId}`
                 )
@@ -1511,13 +1515,14 @@ export const userController = ({
                 accessTokenProvider: adminTokenProvider,
                 httpLedgerUrl: network.ledgerApi.baseUrl,
             })
-            const namespace =
-                await partyAllocator.createFingerprintFromKey(publicKey)
+            const namespace = await partyAllocator.createFingerprintFromKey(
+                providerKey.publicKey
+            )
 
             await store.updateWallet({
                 partyId,
                 signingProviderId,
-                publicKey,
+                publicKey: providerKey.publicKey,
                 namespace,
                 reason: '',
                 disabled: false,
