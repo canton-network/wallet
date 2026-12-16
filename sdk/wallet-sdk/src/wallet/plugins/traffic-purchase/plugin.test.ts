@@ -123,6 +123,13 @@ describe('TrafficPurchasePlugin', () => {
         expect(Array.isArray(disclosed)).toBe(true)
     })
 
+    it('looks up the registries once', async () => {
+        await plugin.purchaseTraffic(params)
+        await plugin.purchaseTraffic(params)
+
+        expect(tokenStandardService.registriesToAssets).toHaveBeenCalledOnce()
+    })
+
     it.each(['0', '-5', '1.5', '007', '1e6'])(
         'rejects trafficAmount %s',
         async (trafficAmount) => {

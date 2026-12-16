@@ -8,7 +8,10 @@ import {
     type InstrumentId,
     type Transfer,
 } from '@canton-network/core-token-standard'
-import { TokenStandardService } from '@canton-network/core-token-standard-service'
+import {
+    TokenStandardService,
+    type AssetBody,
+} from '@canton-network/core-token-standard-service'
 import {
     TrafficPurchaser,
     type TrafficPurchaser_PurchaseCredits,
@@ -60,6 +63,8 @@ type TransferFactoryCid = TrafficPurchaser_PurchaseCredits['transferFactoryCid']
 export class TrafficPurchasePlugin extends SDKPlugin<'trafficPurchase'> {
     private readonly tokenStandardService: TokenStandardService
     private readonly registryUrls: ParsedURL[]
+    /** The configured registries' assets, looked up on the first purchase. */
+    private assets: AssetBody[] | undefined
 
     constructor(ctx: SDKPluginContext, config: TrafficPurchaseConfig) {
         super('trafficPurchase', ctx)
@@ -181,7 +186,7 @@ export class TrafficPurchasePlugin extends SDKPlugin<'trafficPurchase'> {
         instrumentId: string,
         registryUrl: PurchaseTrafficParams['registryUrl']
     ) {
-        const assets = parseAssets(
+        this.assets ??= parseAssets(
             this.ctx,
             await this.tokenStandardService.registriesToAssets(
                 this.registryUrls
@@ -189,7 +194,7 @@ export class TrafficPurchasePlugin extends SDKPlugin<'trafficPurchase'> {
         )
 
         return findAsset(
-            assets,
+            this.assets,
             instrumentId,
             this.ctx.error,
             new ParsedURL(this.ctx, registryUrl)
