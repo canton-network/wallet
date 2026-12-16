@@ -51,7 +51,7 @@ await sdk.ledger
         commands: amuletTapCommand,
         disclosedContracts: amuletTapDisclosedContracts,
     })
-    .sign(senderKeys.privateKey)
+    .sign(senderKeys)
     .execute({ partyId: sender.partyId })
 
 const senderUtxos = await sdk.token.v1.utxos.list({ partyId: sender.partyId })

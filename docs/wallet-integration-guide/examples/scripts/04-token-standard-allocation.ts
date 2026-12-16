@@ -96,7 +96,7 @@ await sdk.ledger
         commands: amuletTapCommand,
         disclosedContracts: amuletTapDisclosedContracts,
     })
-    .sign(sender.keyPair.privateKey)
+    .sign(sender.keyPair)
     .execute({ partyId: sender.partyId })
 
 // Mint holdings for bob
@@ -110,7 +110,7 @@ await sdk.ledger
         commands: amuletTapCommandBob,
         disclosedContracts: amuletTapDisclosedContractsBob,
     })
-    .sign(recipient.keyPair.privateKey)
+    .sign(recipient.keyPair)
     .execute({ partyId: recipient.partyId })
 
 //Alice creates OTCTradeProposal
@@ -156,7 +156,7 @@ await sdk.ledger
         commands: createProposal,
         disclosedContracts: [],
     })
-    .sign(sender.keyPair.privateKey)
+    .sign(sender.keyPair)
     .execute({ partyId: sender.partyId })
 
 logger.info(
@@ -196,7 +196,7 @@ await sdk.ledger
         commands: acceptCmd,
         disclosedContracts: [],
     })
-    .sign(recipient.keyPair.privateKey)
+    .sign(recipient.keyPair)
     .execute({ partyId: recipient.partyId })
 
 logger.info('Bob accepted OTCTradeProposal')
@@ -235,7 +235,7 @@ await sdk.ledger
         commands: initiateSettlementCmd,
         disclosedContracts: [],
     })
-    .sign(venue.keyPair.privateKey)
+    .sign(venue.keyPair)
     .execute({ partyId: venue.partyId })
 
 logger.info('Venue initated settlement of OTCTradeProposal')
@@ -290,7 +290,7 @@ await sdk.ledger
         commands: allocateCmdAlice,
         disclosedContracts: allocateDisclosedAlice,
     })
-    .sign(sender.keyPair.privateKey)
+    .sign(sender.keyPair)
     .execute({ partyId: sender.partyId })
 
 logger.info('Alice created Allocation for her TransferLeg')
@@ -333,7 +333,7 @@ await sdk.ledger
         commands: allocateCmdBob,
         disclosedContracts: allocateDisclosedBlice,
     })
-    .sign(recipient.keyPair.privateKey)
+    .sign(recipient.keyPair)
     .execute({ partyId: recipient.partyId })
 
 logger.info('Bob created Allocation for his TransferLeg')
@@ -409,7 +409,7 @@ await sdk.ledger
         commands: settleCmd,
         disclosedContracts: uniqueDisclosedContracts,
     })
-    .sign(venue.keyPair.privateKey)
+    .sign(venue.keyPair)
     .execute({ partyId: venue.partyId })
 
 logger.info(

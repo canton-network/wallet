@@ -46,6 +46,6 @@ export default async function () {
         keys.privateKey
     )
 
-    const signed = sdk.ledger.fromSignature(response, signature)
+    const signed = sdk.ledger.fromSignature(response, signature, keys.publicKey)
     await sdk.ledger.execute(signed, { partyId: myParty })
 }
