@@ -32,9 +32,7 @@ test('creates and approves a Ping contract with the Wallet Extension', async ({
 
     await test.step('connect Ping to the installed extension', async () => {
         await ping.expectDisconnected()
-        await ping.connectToExtension(extensionId, () =>
-            extension.approveSite()
-        )
+        await ping.connectToExtension(() => extension.approveSite())
     })
 
     await test.step('Ping lists the extension primary party', async () => {

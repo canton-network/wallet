@@ -6,6 +6,9 @@ import type { Page } from '@playwright/test'
 
 import { expect } from '../fixtures.ts'
 
+// The provider ID in the extension's `status`, not its runtime ID.
+const CANTON_WALLET_GATEWAY_ID = 'browser:ext:canton-wallet'
+
 export class PingPage {
     constructor(private readonly page: Page) {}
 
@@ -21,10 +24,7 @@ export class PingPage {
      * Picks the extension in the wallet picker. The dApp's `connect` waits
      * for the user to approve the site, so `approve` runs in the meantime.
      */
-    async connectToExtension(
-        extensionId: string,
-        approve: () => Promise<void>
-    ): Promise<void> {
+    async connectToExtension(approve: () => Promise<void>): Promise<void> {
         const picker = await openWalletPicker(
             this.page,
             this.page.getByTestId('connect-wallet')
@@ -56,7 +56,7 @@ export class PingPage {
             ).toBe(true)
             expect(
                 await this.page.getByTestId('connected-gateway').textContent()
-            ).toBe(`browser:ext:${extensionId}`)
+            ).toBe(CANTON_WALLET_GATEWAY_ID)
             expect(await this.page.locator('p.error').count()).toBe(0)
         }).toPass({ timeout: 10_000 })
     }
