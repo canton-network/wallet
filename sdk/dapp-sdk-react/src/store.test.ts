@@ -43,6 +43,27 @@ describe('createDappStore', () => {
             })
         })
 
+        it('treats a structural unauthorized error as no session', async () => {
+            const fake = fakeSdk()
+            fake.mocks.status.mockRejectedValue({ code: 4100 })
+            const { store } = await startedStore(fake)
+            expect(store.getState()).toMatchObject({
+                isInitialized: true,
+                status: undefined,
+                error: undefined,
+            })
+        })
+
+        it('does not swallow a string-valued unauthorized code', async () => {
+            const fake = fakeSdk()
+            const error = Object.assign(new Error('Invalid code'), {
+                code: '4100',
+            })
+            fake.mocks.status.mockRejectedValue(error)
+            const { store } = await startedStore(fake)
+            expect(store.getState().error).toBe(error)
+        })
+
         it('reads the status and accounts of a restored session', async () => {
             const fake = fakeSdk()
             fake.restoreSession()

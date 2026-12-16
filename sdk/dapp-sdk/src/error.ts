@@ -6,6 +6,8 @@ import {
     JsonRpcError as RpcJsonRpcError,
 } from '@canton-network/core-rpc-errors'
 
+export { isJsonRpcErrorLike } from '@canton-network/core-rpc-errors'
+
 // errorCodes and JsonRpcError are typed here instead of re-exported, so the published declarations
 // don't reference @metamask/utils, whose types fail strict consumers (skipLibCheck: false).
 
