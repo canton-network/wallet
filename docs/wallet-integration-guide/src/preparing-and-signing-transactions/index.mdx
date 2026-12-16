@@ -575,13 +575,12 @@ Below shows an example in the Wallet SDK and using cURL commands:
 
 ### Signing with an ML-DSA-65 key
 
-For a party whose key is ML-DSA-65, give the SDK the party's public key along with the private key.
+Pass the party's key to the SDK whenever you sign: the key pair for online signing, the public key for offline signing. The SDK derives the signing algorithm (Ed25519 or ML-DSA-65) from the public key, since the private key alone does not tell it.
 
-- **Online signing:** `prepared.sign(privateKey, { publicKey })`
-- **Offline signing:** sign the hash with `signingScheme('ml-dsa-65').signTransactionHash(hash, privateKey)`, then pass the public key as the third argument of `sdk.ledger.fromSignature(response, signature, publicKey)`.
+- **Online signing:** `prepared.sign(keyPair)`, with the key pair returned by `sdk.keys.generate()`
+- **Offline signing:** sign the hash with `signingScheme('ml-dsa-65').signTransactionHash(hash, privateKey)`, or with your signing provider, then pass the signature with the signer's public key: `sdk.ledger.fromSignature(response, signature, publicKey)`.
 
-Both are shown in [ML-DSA-65 example script](../party-management/index.mdx#using-an-ml-dsa-65-key). Ed25519 parties need no changes, both arguments are optional and default to Ed25519.
-
+Both are shown in [ML-DSA-65 example script](../party-management/index.mdx#using-an-ml-dsa-65-key). The older forms without the key, `sign(privateKey)` and `fromSignature(response, signature)` are deprecated. `sign(privateKey)` always signs with Ed25519, so the ledger rejects it for an ML-DSA-65 party. The SDK logs a warning when the signing key does not match the party's/
 
 ### Sign a transaction in an offline environment
 

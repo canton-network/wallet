@@ -62,9 +62,9 @@ To create a party with a post-quantum key, generate an ML-DSA-65 key pair instea
 
 The rest of party creation is the same as for Ed25519: the SDK reads the algorithm from the public key, and sends the matching key spec and signature specs to the ledger. Keep in mind:
 
-- **Canton version.** The participant must accept ML-DSA-65 signatures from external parties. Canton 3.7.x and 3.8.1 do; 3.8.0 does not. See the [announcement](https://github.com/digital-asset/canton/releases) for details.
-- **Key size.** The ML-DSA-65 public keys are much larger than the Ed25519 ones, and so are signatures. Private keys are 32-byte seeds for both algorithms, so the seed alone does not tell them apart: pass the public key whenever the SDK signs a transaction for the party (see [Signing with an ML-DSA-65 key](../preparing-and-signing-transactions/index.mdx#signing-with-an-ml-dsa-65-key)).
-- **Mnemonic phrases.** The BIP-0039 example below derives Ed25519 keys only.
+- **Canton version.** The participant must accept ML-DSA-65 signatures from external parties. Canton 3.7.7 and 3.8.1 do; 3.8.0 does not. See the [announcement](https://github.com/digital-asset/canton/releases) for details.
+- **Key size.** The ML-DSA-65 public keys are much larger than the Ed25519 ones, and so are signatures. Private keys are 32-byte seeds for both algorithms, so the seed alone does not tell them apart: sign the party's transactions with its key pair, not only its private key (see [Signing with an ML-DSA-65 key](../preparing-and-signing-transactions/index.mdx#signing-with-an-ml-dsa-65-key)).
+- **Mnemonic phrases.** The BIP-0039 example below derives Ed25519 keys only.- **Mnemonic phrases.** The BIP-0039 example below derives Ed25519 keys only.
 
 The script below allocates an ML-DSA-65 party and submits transactions with both online and offline signing:
 
