@@ -19,6 +19,7 @@ import Canton.Api.Traffic.CreditV1
   , TrafficCreditReporter_PublishCreditResult(..)
   )
 import DA.Foldable (forA_)
+import DA.Numeric qualified as Numeric
 import DA.Text qualified as T
 import Splice.Api.Token.HoldingV1 (Holding, HoldingView(..), InstrumentId)
 import Splice.Api.Token.MetadataV1 (ExtraArgs, emptyMetadata)
@@ -66,7 +67,9 @@ data ValidatedAssets = ValidatedAssets with
 assetNeededFor : Int -> Decimal -> Decimal
 assetNeededFor traffic rate
   | rate <= 0.0 = error "conversion rate must be positive"
-  | otherwise = intToDecimal traffic / rate
+  | otherwise =
+      Numeric.roundCeiling @10
+        (Numeric.div @37 (intToDecimal traffic) rate)
 
 -- | Validate `value` as a TEA account id: at most 255 characters, matching
 -- `^[A-Za-z0-9@^$.!`\-#+'~_|:() ]+(?:/[A-Za-z0-9@^$.!`\-#+'~_|:() ]+)*$`, i.e.
@@ -89,7 +92,10 @@ validateAccountIdSegment segment
   | otherwise =
       Left ("Account id segments must only contain [A-Za-z0-9@^$.!`#+'~_|:() -], found " <> show segment)
   where
-    isSegmentChar c = T.isAlphaNum c || c `elem` segmentPunctuation
+    isSegmentChar c = c `elem` segmentAlphaNumeric || c `elem` segmentPunctuation
+
+segmentAlphaNumeric : [Text]
+segmentAlphaNumeric = T.explode "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
 
 segmentPunctuation : [Text]
 segmentPunctuation = T.explode "@^$.!`-#+'~_|:() "

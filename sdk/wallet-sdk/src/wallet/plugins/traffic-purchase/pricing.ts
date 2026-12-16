@@ -42,12 +42,13 @@ function assertPositiveRate(rate: Numeric): Decimal {
 
 /**
  * Calculates the asset amount needed for `traffic` bytes at `rate` bytes per unit.
- * Matches Daml's 10-decimal, half-even rounding.
+ * Matches Daml's 10-decimal ceiling rounding so the payment never under-covers
+ * the requested traffic.
  */
 export function assetNeededFor(traffic: Numeric, rate: Numeric): Numeric {
     return parseAsDamlDecimal(traffic, 'traffic amount')
         .dividedBy(assertPositiveRate(rate))
-        .toDecimalPlaces(DAML_DECIMAL_PLACES, Decimal.ROUND_HALF_EVEN)
+        .toDecimalPlaces(DAML_DECIMAL_PLACES, Decimal.ROUND_CEIL)
         .toFixed()
 }
 
