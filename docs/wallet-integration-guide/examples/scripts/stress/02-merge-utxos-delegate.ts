@@ -58,14 +58,7 @@ const alice = await sdk.party.external
     .sign(aliceKeys.privateKey)
     .execute()
 
-const totalSum = await batchTap(
-    115,
-    10,
-    sdk,
-    alice.partyId,
-    aliceKeys.privateKey,
-    logger
-)
+const totalSum = await batchTap(115, 10, sdk, alice.partyId, aliceKeys, logger)
 logger.info(
     `All taps successfully parsed with totalTapped: ${totalSum.toString()}`
 )
@@ -84,7 +77,7 @@ const mergeDelegationProposalResult = await sdk.ledger
         partyId: alice.partyId,
         commands: mergeDelegationProposalCommand,
     })
-    .sign(aliceKeys.privateKey)
+    .sign(aliceKeys)
     .execute({
         partyId: alice.partyId,
     })

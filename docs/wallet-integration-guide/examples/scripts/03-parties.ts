@@ -87,7 +87,7 @@ const pingResult = await sdk.ledger
         partyId: charlie.partyId,
         commands: charliePingCommand,
     })
-    .sign(charlieKeys.privateKey)
+    .sign(charlieKeys)
     .execute({
         partyId: charlie.partyId,
     })
@@ -125,7 +125,7 @@ const observingPingResult = await sdk.ledger
         partyId: observingCharlie.partyId,
         commands: observingConradPingCommand,
     })
-    .sign(observingCharlieKeys.privateKey)
+    .sign(observingCharlieKeys)
     .execute({
         partyId: observingCharlie.partyId,
     })

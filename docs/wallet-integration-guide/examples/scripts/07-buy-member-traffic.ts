@@ -45,7 +45,7 @@ await sdk.ledger
         partyId: bob.partyId,
         commands: createPreapprovalCommand,
     })
-    .sign(bobKeys.privateKey)
+    .sign(bobKeys)
     .execute({
         partyId: bob.partyId,
     })
@@ -63,7 +63,7 @@ await sdk.ledger
         commands: amuletTapCommand,
         disclosedContracts: amuletTapDisclosedContracts,
     })
-    .sign(aliceKeys.privateKey)
+    .sign(aliceKeys)
     .execute({ partyId: alice.partyId })
 
 logger.info(`Tapped holdings for alice`)
@@ -89,7 +89,7 @@ await sdk.ledger
         commands: buyTrafficCommand,
         disclosedContracts: buyTrafficDisclosedContracts,
     })
-    .sign(aliceKeys.privateKey)
+    .sign(aliceKeys)
     .execute({ partyId: alice.partyId })
 
 logger.info(`buy member traffic for sender (${alice.partyId}) party completed`)
@@ -114,7 +114,7 @@ await sdk.ledger
         commands: transferCommand,
         disclosedContracts: transferDisclosedContracts,
     })
-    .sign(aliceKeys.privateKey)
+    .sign(aliceKeys)
     .execute({ partyId: alice.partyId })
 
 //TODO: This does not work when we run multiple code snippets parallel

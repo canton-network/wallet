@@ -9,13 +9,13 @@ export default async function () {
     })
 
     const partyId = EXISTING_PARTY_1
-    const privateKey = EXISTING_PARTY_1_KEYS.privateKey
+    const myKeys = EXISTING_PARTY_1_KEYS
 
     const [commands, disclosedContracts] = await sdk.amulet.tap(partyId, '200')
 
     // ledger namespace is immediately available
     await sdk.ledger
         .prepare({ partyId, commands, disclosedContracts })
-        .sign(privateKey)
+        .sign(myKeys)
         .execute({ partyId })
 }

@@ -48,7 +48,7 @@ export default async (
             commands: transferCommand,
             disclosedContracts: transferDisclosedContracts,
         })
-        .sign(treasuryKeys.privateKey)
+        .sign(treasuryKeys)
         .execute({
             partyId: treasury.partyId,
         })
@@ -86,7 +86,7 @@ export default async (
             disclosedContracts:
                 withdrawTransferInstructionProxyDisclosedContracts,
         })
-        .sign(treasuryKeys.privateKey)
+        .sign(treasuryKeys)
         .execute({
             partyId: treasury.partyId,
         })

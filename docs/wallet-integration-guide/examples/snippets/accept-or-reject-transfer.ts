@@ -8,6 +8,7 @@ export default async function () {
         token: global.TOKEN_NAMESPACE_CONFIG,
     })
     const myParty = global.EXISTING_PARTY_2
+    const myKeys = global.EXISTING_PARTY_2_KEYS
     const myPrivateKey = global.EXISTING_PARTY_2_KEYS.privateKey
     const Reject = true
 
@@ -28,7 +29,7 @@ export default async function () {
                 commands: rejectTransferCommand,
                 disclosedContracts: disclosedContracts,
             })
-            .sign(myPrivateKey)
+            .sign(myKeys)
             .execute({ partyId: myParty })
     } else {
         //accept the transaction
@@ -44,7 +45,7 @@ export default async function () {
                 commands: acceptTransferCommand,
                 disclosedContracts: disclosedContracts,
             })
-            .sign(myPrivateKey)
+            .sign(myKeys)
             .execute({ partyId: myParty })
     }
 }

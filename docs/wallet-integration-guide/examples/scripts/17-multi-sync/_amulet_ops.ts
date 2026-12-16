@@ -25,7 +25,7 @@ export async function mintAmuletForAlice(
             disclosedContracts: aliceTapCreateDisclosedContracts,
             synchronizerId: globalSynchronizerId,
         })
-        .sign(alice.keyPair.privateKey)
+        .sign(alice.keyPair)
         .execute({ partyId: alice.partyId })
 
     logger.info(
@@ -100,7 +100,7 @@ export async function allocateAmuletForAlice(
             disclosedContracts,
             synchronizerId: globalSynchronizerId,
         })
-        .sign(alice.keyPair.privateKey)
+        .sign(alice.keyPair)
         .execute({ partyId: alice.partyId })
 
     logger.info('Alice: Amulet allocated for leg-0 (global synchronizer)')

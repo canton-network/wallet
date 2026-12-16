@@ -43,9 +43,7 @@ const { response: preparedTapCommandResponse } =
 if (!preparedTapCommandResponse.preparedTransaction)
     throw Error('prepared tx not found')
 
-await preparedTapCommand
-    .sign(senderKeys.privateKey)
-    .execute({ partyId: sender.partyId })
+await preparedTapCommand.sign(senderKeys).execute({ partyId: sender.partyId })
 
 const calculatedTxHash = await sdk.utils.hash.preparedTransaction(
     preparedTapCommandResponse.preparedTransaction

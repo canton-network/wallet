@@ -32,7 +32,7 @@ const setupParty = async () => {
             commands: pingCommand,
             partyId,
         })
-        .sign(keys.privateKey)
+        .sign(keys)
         .execute({
             partyId,
         })

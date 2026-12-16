@@ -68,7 +68,7 @@ export async function allocateTokenForBob(
             disclosedContracts,
             synchronizerId: appSynchronizerId,
         })
-        .sign(bob.keyPair.privateKey)
+        .sign(bob.keyPair)
         .execute({ partyId: bob.partyId })
 
     logger.info(

@@ -50,7 +50,7 @@ await sdk.ledger
         commands: amuletTapCommand,
         disclosedContracts: amuletTapDisclosedContracts,
     })
-    .sign(aliceKeys.privateKey)
+    .sign(aliceKeys)
     .execute({ partyId: alice.partyId })
 
 const bobKeys = await sdk.keys.generate({ algorithm: 'ed25519' })
@@ -97,7 +97,7 @@ await sdk.ledger
         partyId: bob.partyId,
         commands: createPreapprovalCommand,
     })
-    .sign(bobKeys.privateKey)
+    .sign(bobKeys)
     .execute({
         partyId: bob.partyId,
     })
@@ -146,7 +146,7 @@ await sdk.ledger
         commands: transferCommand,
         disclosedContracts: transferDisclosedContracts,
     })
-    .sign(aliceKeys.privateKey)
+    .sign(aliceKeys)
     .execute({ partyId: alice.partyId })
 
 logger.info({ sentValue }, 'Executed transfer from Alice to Bob with value:')
@@ -254,7 +254,7 @@ await sdk.ledger
         commands: cancelPreapprovalCommand,
         disclosedContracts: cancelDisclosedContracts,
     })
-    .sign(bobKeys.privateKey)
+    .sign(bobKeys)
     .execute({
         partyId: bob.partyId,
     })
@@ -290,7 +290,7 @@ await sdk.ledger
         commands: amuletTapCommand2,
         disclosedContracts: amuletTapDisclosedContracts2,
     })
-    .sign(aliceKeys.privateKey)
+    .sign(aliceKeys)
     .execute({ partyId: alice.partyId })
 
 logger.info(`Tapped holdings for alice`)
@@ -316,7 +316,7 @@ await sdk.ledger
         commands: buyTrafficCommand,
         disclosedContracts: buyTrafficDisclosedContracts,
     })
-    .sign(aliceKeys.privateKey)
+    .sign(aliceKeys)
     .execute({ partyId: alice.partyId })
 
 logger.info(`buy member traffic for sender (${alice.partyId}) party completed`)

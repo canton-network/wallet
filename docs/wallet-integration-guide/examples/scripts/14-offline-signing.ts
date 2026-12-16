@@ -180,7 +180,8 @@ offlineLogger.info('Signed tap transaction hash')
 
 const signed = onlineSDK.ledger.fromSignature(
     preparedTapCommandResponse,
-    signatureTapCommand
+    signatureTapCommand,
+    keyPairSender.publicKey
 )
 
 onlineLogger.info(
@@ -242,7 +243,8 @@ offlineLogger.info('Signed create transfer transaction hash')
 
 const signedTransferHash = onlineSDK.ledger.fromSignature(
     preparedTransferResponse,
-    signatureTransferCommand
+    signatureTransferCommand,
+    keyPairSender.publicKey
 )
 
 onlineLogger.info(
@@ -318,7 +320,8 @@ offlineLogger.info('Signed accept transfer transaction hash')
 
 const signedAcceptTransferHash = onlineSDK.ledger.fromSignature(
     preparedTransferAcceptResponse,
-    signatureAcceptTransfer
+    signatureAcceptTransfer,
+    keyPairReceiver.publicKey
 )
 
 onlineLogger.info(

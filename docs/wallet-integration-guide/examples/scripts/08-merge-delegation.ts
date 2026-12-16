@@ -66,7 +66,7 @@ const tapPromises = Array.from({ length: 15 }).map(async () => {
             commands: amuletTapCommand,
             disclosedContracts: amuletTapDisclosedContracts,
         })
-        .sign(aliceKeys.privateKey)
+        .sign(aliceKeys)
         .execute({ partyId: alice.partyId })
 })
 await Promise.all(tapPromises)
@@ -87,7 +87,7 @@ const mergeDelegationProposalResult = await sdk.ledger
         partyId: alice.partyId,
         commands: mergeDelegationProposalCommand,
     })
-    .sign(aliceKeys.privateKey)
+    .sign(aliceKeys)
     .execute({
         partyId: alice.partyId,
     })
