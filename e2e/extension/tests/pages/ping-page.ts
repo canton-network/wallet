@@ -86,10 +86,14 @@ export class PingPage {
         await expect(createButton).toBeEnabled()
         await createButton.click()
 
-        const events = this.txChangedEvents()
+        // Each event renders as its JSON and then the parsed transaction, and
+        // only the event carries a command ID.
+        const events = this.txChangedEvents().filter({
+            hasText: '"commandId"',
+        })
         await expect(events.first()).toBeVisible({ timeout: 30_000 })
         const { commandId } = JSON.parse(
-            (await events.last().textContent()) ?? '{}'
+            (await events.first().textContent()) ?? '{}'
         ) as { commandId?: string }
         if (!commandId) {
             throw new Error('No txChanged event carried a command ID')
