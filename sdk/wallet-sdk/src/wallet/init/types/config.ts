@@ -7,7 +7,7 @@ import type { URLInput } from '../../namespace/utils/url.ts'
 
 export type RegistryAuth = TokenProviderConfig | 'none'
 
-type RegistryAuthConfig = {
+export type RegistryAuthConfig = {
     /**
      * Authentication for token-standard registry requests.
      * Use 'none' for public registries. When omitted, defaults to auth.
@@ -39,7 +39,4 @@ export type EventsConfig = {
     auth: TokenProviderConfig
 }
 
-export type TrafficConfig = RegistryAuthConfig & {
-    auth: TokenProviderConfig
-    registries: URLInput[]
-}
+export type TrafficConfig = Record<string, never>
