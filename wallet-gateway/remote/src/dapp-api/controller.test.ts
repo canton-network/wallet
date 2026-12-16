@@ -26,6 +26,7 @@ import {
 
 import type { KernelInfo } from '../config/Config.ts'
 import { dappController, type DappControllerDeps } from './controller.ts'
+import type { SignMessageParams } from './rpc-gen/typings.ts'
 
 const ledgerMocks = vi.hoisted(() => ({
     getWithRetry: vi.fn(),
@@ -744,6 +745,104 @@ describe('dappController', () => {
             await expect(
                 controller.signMessage({ message: '' })
             ).rejects.toThrow('Message is required')
+        })
+
+        it.each<[string, unknown]>([
+            [
+                'a signingPayloadKind',
+                {
+                    message: 'hello',
+                    signingPayloadKind: 'canton-prepared-transaction',
+                },
+            ],
+            [
+                'the eip712 signingPayloadKind',
+                {
+                    message: {
+                        types: {
+                            EIP712Domain: [{ name: 'name', type: 'string' }],
+                            CantonTopologyTransactions: [
+                                { name: 'transactions', type: 'bytes[]' },
+                            ],
+                        },
+                        primaryType: 'CantonTopologyTransactions',
+                        domain: { name: 'Canton' },
+                        message: { transactions: ['0x00'] },
+                    },
+                    signingPayloadKind: 'eip712',
+                },
+            ],
+            [
+                'an unknown signingPayloadKind',
+                { message: 'hello', signingPayloadKind: 'unknown' },
+            ],
+            [
+                'an empty signingPayloadKind',
+                { message: 'hello', signingPayloadKind: '' },
+            ],
+        ])('rejects %s', async (_, params) => {
+            const store = await createStore(logger, auth)
+            const controller = createController(
+                store,
+                notificationService,
+                logger,
+                auth
+            )
+
+            await expect(
+                controller.signMessage(params as SignMessageParams)
+            ).rejects.toMatchObject({
+                code: -32602,
+                message: expect.stringContaining(
+                    'Unsupported signingPayloadKind'
+                ),
+            })
+        })
+
+        it('rejects a hashingSchemeVersion without a signingPayloadKind', async () => {
+            const store = await createStore(logger, auth)
+            const controller = createController(
+                store,
+                notificationService,
+                logger,
+                auth
+            )
+
+            await expect(
+                controller.signMessage({
+                    message: 'hello',
+                    hashingSchemeVersion: 'HASHING_SCHEME_VERSION_V3',
+                })
+            ).rejects.toMatchObject({
+                code: -32602,
+                message: expect.stringContaining('needs a signingPayloadKind'),
+            })
+        })
+
+        it('rejects typed data without a signingPayloadKind', async () => {
+            const store = await createStore(logger, auth)
+            const controller = createController(
+                store,
+                notificationService,
+                logger,
+                auth
+            )
+
+            await expect(
+                controller.signMessage({
+                    message: {
+                        types: { EIP712Domain: [] },
+                        primaryType: 'EIP712Domain',
+                        domain: {},
+                        message: {},
+                    },
+                })
+            ).rejects.toMatchObject({
+                code: -32602,
+                message: expect.stringContaining(
+                    'Typed data needs a signingPayloadKind of eip712'
+                ),
+            })
         })
 
         it('throws when auth context is missing', async () => {

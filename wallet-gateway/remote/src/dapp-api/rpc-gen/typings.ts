@@ -139,12 +139,91 @@ export type PackageId = string
  *
  */
 export type PackageIdSelectionPreference = PackageId[]
+export type MessageText = string
 /**
  *
- * The message to sign.
+ * The field name.
  *
  */
-export type Message = string
+export type TypedDataFieldName = string
+/**
+ *
+ * The field's EIP-712 type, such as string or bytes[].
+ *
+ */
+export type TypedDataFieldType = string
+export interface TypedDataField {
+    name: TypedDataFieldName
+    type: TypedDataFieldType
+}
+/**
+ *
+ * The fields of one struct type, in order.
+ *
+ */
+export type TypedDataFields = TypedDataField[]
+/**
+ *
+ * The struct types, by name, each a list of its fields. Must equal the standard definition of primaryType, including EIP712Domain.
+ *
+ */
+export interface Types {
+    [key: string]: any
+}
+/**
+ *
+ * The operation: names the struct type of message and the Canton signing rule the wallet applies, e.g. CantonTopologyTransactions.
+ *
+ */
+export type PrimaryType = string
+/**
+ *
+ * The EIP712Domain values.
+ *
+ */
+export interface Domain {
+    [key: string]: any
+}
+/**
+ *
+ * The operation's values, as a struct of primaryType.
+ *
+ */
+export interface TypedMessage {
+    [key: string]: any
+}
+/**
+ *
+ * EIP-712 typed data: the type system of EIP-712 describing one operation, as eth_signTypedData_v4 takes it. Only valid with the eip712 signingPayloadKind. The wallet signs only primaryTypes it implements, each with its own Canton signing rule; it never signs the EIP-712 digest.
+ *
+ */
+export interface TypedData {
+    types: Types
+    primaryType: PrimaryType
+    domain: Domain
+    message: TypedMessage
+}
+/**
+ *
+ * The message to sign: a UTF-8 string without a signingPayloadKind, a base64 prepared transaction for canton-prepared-transaction, or typed data for eip712.
+ *
+ */
+export type Message = MessageText | TypedData
+/**
+ *
+ * The kind of payload the message carries. canton-prepared-transaction is the kind of that name in @canton-network/core-clear-signing-lib. eip712 is EIP-712 typed data whose primaryType names a Canton operation, signed under that operation's own Canton signing rule. Either way, the wallet decodes the payload, displays it, signs the hash it computes itself and submits nothing.
+ *
+ */
+export type SigningPayloadKind = 'canton-prepared-transaction' | 'eip712'
+/**
+ *
+ * The hashing scheme a prepared transaction was hashed under, as the prepare response returns it. Optional, and only valid with the canton-prepared-transaction signingPayloadKind. When omitted, the wallet uses its configured hashing scheme (HASHING_SCHEME_VERSION_V2 by default).
+ *
+ */
+export type HashingSchemeVersion =
+    | 'HASHING_SCHEME_VERSION_V2'
+    | 'HASHING_SCHEME_VERSION_V3'
+    | 'HASHING_SCHEME_VERSION_V4'
 export type RequestMethod = 'get' | 'post' | 'patch' | 'put' | 'delete'
 export type Resource = string
 export interface Body {
@@ -561,6 +640,8 @@ export interface PrepareExecuteParams {
  */
 export interface SignMessageParams {
     message: Message
+    signingPayloadKind?: SigningPayloadKind
+    hashingSchemeVersion?: HashingSchemeVersion
 }
 /**
  *

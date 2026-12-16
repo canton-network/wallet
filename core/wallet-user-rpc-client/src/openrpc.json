@@ -2533,8 +2533,22 @@
                     },
                     "message": {
                         "title": "message",
+                        "description": "The message to sign: a UTF-8 string without a signingPayloadKind, a base64 prepared transaction for canton-prepared-transaction, or typed data for eip712.",
+                        "oneOf": [
+                            {
+                                "title": "messageText",
+                                "type": "string"
+                            },
+                            {
+                                "$ref": "api-specs/openrpc-user-api.json#/components/schemas/TypedData"
+                            }
+                        ]
+                    },
+                    "signingPayloadKind": {
+                        "title": "signingPayloadKind",
                         "type": "string",
-                        "description": "The message to sign."
+                        "enum": ["canton-prepared-transaction", "eip712"],
+                        "description": "The kind of payload the message carries."
                     },
                     "origin": {
                         "title": "origin",
@@ -2578,6 +2592,60 @@
                     "message",
                     "createdAt"
                 ]
+            },
+            "TypedData": {
+                "title": "TypedData",
+                "type": "object",
+                "description": "EIP-712 typed data: the type system of EIP-712 describing one operation, as eth_signTypedData_v4 takes it. Only valid with the eip712 signingPayloadKind. The wallet signs only primaryTypes it implements, each with its own Canton signing rule; it never signs the EIP-712 digest.",
+                "additionalProperties": false,
+                "properties": {
+                    "types": {
+                        "title": "types",
+                        "type": "object",
+                        "description": "The struct types, by name, each a list of its fields. Must equal the standard definition of primaryType, including EIP712Domain.",
+                        "additionalProperties": {
+                            "title": "TypedDataFields",
+                            "type": "array",
+                            "description": "The fields of one struct type, in order.",
+                            "items": {
+                                "title": "TypedDataField",
+                                "type": "object",
+                                "additionalProperties": false,
+                                "properties": {
+                                    "name": {
+                                        "title": "typedDataFieldName",
+                                        "type": "string",
+                                        "description": "The field name."
+                                    },
+                                    "type": {
+                                        "title": "typedDataFieldType",
+                                        "type": "string",
+                                        "description": "The field's EIP-712 type, such as string or bytes[]."
+                                    }
+                                },
+                                "required": ["name", "type"]
+                            }
+                        }
+                    },
+                    "primaryType": {
+                        "title": "primaryType",
+                        "type": "string",
+                        "description": "The operation: names the struct type of message and the Canton signing rule the wallet applies, e.g. CantonTopologyTransactions."
+                    },
+                    "domain": {
+                        "title": "domain",
+                        "type": "object",
+                        "description": "The EIP712Domain values.",
+                        "additionalProperties": true
+                    },
+                    "message": {
+                        "title": "typedMessage",
+                        "type": "object",
+                        "description": "The operation's values, as a struct of primaryType.",
+                        "additionalProperties": true
+                    }
+                },
+                "required": ["types", "primaryType", "domain", "message"]
             },
             "MessageId": {
                 "title": "MessageId",
