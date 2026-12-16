@@ -142,21 +142,10 @@ export class LedgerNamespace {
         const transaction: string = signedResponse.preparedTransaction
         const replaceableSubmissionId = submissionId ?? crypto.randomUUID()
 
-        const fingerprint = partyId.split('::')[1]
-        const signerFingerprint =
+        const signedBy =
             signedPublicKey === undefined
-                ? undefined
+                ? partyId.split('::')[1]
                 : await fingerprintOf(signedPublicKey)
-
-        if (
-            signerFingerprint !== undefined &&
-            signerFingerprint !== fingerprint
-        ) {
-            this.sdkContext.logger.warn(
-                { partyId, signerFingerprint },
-                `The signing key does not match the key of party ${partyId}. For an ML-DSA-65 party, sign with the key pair: sign(keyPair)`
-            )
-        }
 
         const request = {
             userId: this.sdkContext.userId,
@@ -174,7 +163,7 @@ export class LedgerNamespace {
                         signatures: [
                             {
                                 signature,
-                                signedBy: fingerprint,
+                                signedBy: signedBy,
                                 format: signatureFormat,
                                 signingAlgorithmSpec: signingAlgorithmSpec,
                             },

@@ -269,23 +269,6 @@ describe('Ledger Namespace', () => {
         }
     )
 
-    it("should warn when the signing key is not the party's key", async () => {
-        ledgerProvider.request.mockResolvedValueOnce({
-            updateId: 'updateId',
-            completionOffset: 90,
-        })
-        vi.mocked(ctx.logger.warn).mockClear()
-        const { publicKey } = createKeyPair()
-
-        await ledger.execute(
-            new MockSignedTransaction(ctx, defaultSignature, publicKey),
-            { partyId: 'party::123' }
-        )
-
-        expect(ctx.logger.warn).toHaveBeenCalledOnce()
-        expect(ledgerProvider.request).toHaveBeenCalled()
-    })
-
     it('should tell the algorithm from the signature length without a public key (deprecated fromSignature)', async () => {
         ledgerProvider.request.mockResolvedValueOnce({
             updateId: 'updateId',
