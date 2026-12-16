@@ -65,24 +65,4 @@ describe('TrafficAccountNamespace', () => {
             expect(result).toBe(updated)
         })
     })
-
-    describe('unimplemented operations', () => {
-        it('purchaseTraffic throws an unsupported error', async () => {
-            await namespace.purchaseTraffic()
-
-            expect(mock.ctx.error.throw).toHaveBeenCalledWith({
-                message: 'traffic.purchaseTraffic is not implemented yet',
-                type: 'SDKOperationUnsupported',
-            })
-        })
-
-        it('setup throws an unsupported error', async () => {
-            await namespace.setup()
-
-            expect(mock.ctx.error.throw).toHaveBeenCalledWith({
-                message: 'traffic.setup is not implemented yet',
-                type: 'SDKOperationUnsupported',
-            })
-        })
-    })
 })

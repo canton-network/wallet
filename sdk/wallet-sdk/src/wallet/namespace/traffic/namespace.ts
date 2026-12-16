@@ -72,18 +72,4 @@ export class TrafficAccountNamespace {
 
         return updated.response
     }
-
-    public async purchaseTraffic(): Promise<never> {
-        this.ctx.error.throw({
-            message: 'traffic.purchaseTraffic is not implemented yet',
-            type: 'SDKOperationUnsupported',
-        })
-    }
-
-    public async setup(): Promise<never> {
-        this.ctx.error.throw({
-            message: 'traffic.setup is not implemented yet',
-            type: 'SDKOperationUnsupported',
-        })
-    }
 }
