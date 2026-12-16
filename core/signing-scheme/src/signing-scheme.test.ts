@@ -16,6 +16,7 @@ import {
     signingAlgorithmOf,
     signingScheme,
     type SigningAlgorithm,
+    type SigningScheme,
 } from './signing-scheme.ts'
 
 const TX_HASH = 'iL6weD45T2EoaZutQpBjdKtkGX0mDbBbsM/utRi6OsI='
@@ -41,27 +42,49 @@ afterEach(() => {
 const ALGORITHMS: {
     algorithm: SigningAlgorithm
     spkiPublicKeyLength: number
+    pkcs8PrivateKeyLength: number
     signatureLength: number
 }[] = [
-    { algorithm: 'ed25519', spkiPublicKeyLength: 44, signatureLength: 64 },
+    {
+        algorithm: 'ed25519',
+        spkiPublicKeyLength: 44,
+        pkcs8PrivateKeyLength: 48,
+        signatureLength: 64,
+    },
     {
         algorithm: 'ml-dsa-65',
         spkiPublicKeyLength: 1974,
+        pkcs8PrivateKeyLength: 54,
         signatureLength: 3309,
     },
 ]
 
+/** The PKCS#8 private key of a scheme with a seed of 32 `byte`s. */
+const privateKeyOf = async (scheme: SigningScheme, byte: number) => {
+    const { privateKey } = await scheme.createKeyPair()
+    const prefix = base64ToBytes(privateKey).subarray(0, -32)
+    return bytesToBase64(
+        Uint8Array.from([...prefix, ...new Uint8Array(32).fill(byte)])
+    )
+}
+
 describe.each(ALGORITHMS)(
     '$algorithm',
-    ({ algorithm, spkiPublicKeyLength, signatureLength }) => {
+    ({
+        algorithm,
+        spkiPublicKeyLength,
+        pkcs8PrivateKeyLength,
+        signatureLength,
+    }) => {
         const scheme = signingScheme(algorithm)
 
         describe.each(IMPLEMENTATIONS)('%s', (_name, setUp) => {
             beforeEach(setUp)
 
             it('derives an SPKI public key', async () => {
-                const seed = bytesToBase64(new Uint8Array(32).fill(3))
-                const publicKey = await scheme.getPublicKeyFromPrivate(seed)
+                const publicKey = await scheme.getPublicKeyFromPrivate(
+                    await privateKeyOf(scheme, 3)
+                )
 
                 expect(base64ToBytes(publicKey)).toHaveLength(
                     spkiPublicKeyLength
@@ -75,7 +98,9 @@ describe.each(ALGORITHMS)(
                     privateKey
                 )
 
-                expect(base64ToBytes(privateKey)).toHaveLength(32)
+                expect(base64ToBytes(privateKey)).toHaveLength(
+                    pkcs8PrivateKeyLength
+                )
                 expect(base64ToBytes(signature)).toHaveLength(signatureLength)
                 expect(await scheme.getPublicKeyFromPrivate(privateKey)).toBe(
                     publicKey
@@ -200,12 +225,12 @@ describe.each(ALGORITHMS)(
 
         describe('WebCrypto and pure-JS interoperability', () => {
             it('derive the same public key from a seed', async () => {
-                const seed = bytesToBase64(new Uint8Array(32).fill(42))
+                const privateKey = await privateKeyOf(scheme, 42)
                 const webCryptoPublicKey =
-                    await scheme.getPublicKeyFromPrivate(seed)
+                    await scheme.getPublicKeyFromPrivate(privateKey)
 
                 useFallback()
-                expect(await scheme.getPublicKeyFromPrivate(seed)).toBe(
+                expect(await scheme.getPublicKeyFromPrivate(privateKey)).toBe(
                     webCryptoPublicKey
                 )
             })
@@ -299,6 +324,31 @@ describe.each(IMPLEMENTATIONS)(
     }
 )
 
+describe('a bare ML-DSA-65 seed', () => {
+    it('is not accepted', async () => {
+        await expect(
+            signingScheme('ml-dsa-65').signTransactionHash(
+                TX_HASH,
+                bytesToBase64(new Uint8Array(32).fill(1))
+            )
+        ).rejects.toThrow('Not a PKCS#8 ML-DSA-65 private key')
+    })
+})
+
+describe('a PKCS#8 private key of another algorithm', () => {
+    it.each<[SigningAlgorithm, SigningAlgorithm]>([
+        ['ed25519', 'ml-dsa-65'],
+        ['ml-dsa-65', 'ed25519'],
+    ])('is rejected by %s', async (algorithm, otherAlgorithm) => {
+        const { privateKey } =
+            await signingScheme(otherAlgorithm).createKeyPair()
+
+        await expect(
+            signingScheme(algorithm).signTransactionHash(TX_HASH, privateKey)
+        ).rejects.toThrow()
+    })
+})
+
 describe('a raw ML-DSA-65 public key', () => {
     it('is not accepted', async () => {
         const scheme = signingScheme('ml-dsa-65')
@@ -329,9 +379,10 @@ describe('fingerprint', () => {
 
     it('hashes an ML-DSA-65 key as given', async () => {
         // Expected value computed with Node's SHA-256 over purpose 12 and the SPKI key
-        const publicKey = await signingScheme(
-            'ml-dsa-65'
-        ).getPublicKeyFromPrivate(bytesToBase64(new Uint8Array(32).fill(7)))
+        const scheme = signingScheme('ml-dsa-65')
+        const publicKey = await scheme.getPublicKeyFromPrivate(
+            await privateKeyOf(scheme, 7)
+        )
 
         expect(await fingerprint(publicKey)).toBe(
             '12205678e58538a33e1c2230bde5ad931bf84ae473accd321e6cf4a9922d37d1b1e9'
