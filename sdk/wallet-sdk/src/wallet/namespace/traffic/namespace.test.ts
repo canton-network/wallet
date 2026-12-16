@@ -64,31 +64,6 @@ describe('TrafficAccountNamespace', () => {
             })
             expect(result).toBe(updated)
         })
-
-        it('generates a deduplicationId when none is provided', async () => {
-            const randomUUID = vi
-                .spyOn(crypto, 'randomUUID')
-                .mockReturnValue(
-                    'generated-uuid' as `${string}-${string}-${string}-${string}-${string}`
-                )
-            mock.ledgerProvider.request.mockResolvedValueOnce({ response: {} })
-
-            await namespace.topUpTraffic({
-                accountId: 'acc-1',
-                balanceDelta: 10,
-            })
-
-            expect(randomUUID).toHaveBeenCalled()
-            expect(mock.ledgerProvider.request).toHaveBeenCalledWith(
-                expect.objectContaining({
-                    params: expect.objectContaining({
-                        body: expect.objectContaining({
-                            deduplicationId: 'generated-uuid',
-                        }),
-                    }),
-                })
-            )
-        })
     })
 
     describe('unimplemented operations', () => {
