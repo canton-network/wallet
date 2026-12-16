@@ -4,21 +4,8 @@
 /**
  * The `Tea.TrafficPurchase` model, as `dpm codegen-js` renders it.
  *
- * The generated packages are gitignored, so this only resolves after
- * `pnpm generate:traffic-purchase` -- which this package's `build` runs first.
- *
- * Entities are re-exported from the module by name rather than through the
- * generated barrel. Each one is a *merged* declaration -- a `type` and a `const`
- * companion of the same name -- and bundling the barrel keeps only the value
- * side (`typeof X`), which would leave `X` usable as a value but not as a type.
- * Naming them here is what makes the choice arguments type-checkable by a
- * consumer, which is the point of shipping the codegen at all.
- */
-
-/**
- * The two templates, exported as values so they carry both meanings: the payload
- * type, and the companion holding the template id and its choice names -- which
- * a command builder would otherwise have to spell by hand.
+ * Entities are re-exported by name so each keeps both its payload type and its
+ * template companion (template id and choice names).
  */
 export {
     ConversionRate,

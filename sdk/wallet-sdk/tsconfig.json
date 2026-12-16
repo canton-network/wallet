@@ -18,10 +18,10 @@
             "path": "../../core/tx-parser"
         },
         {
-            "path": "../../core/traffic-purchase"
+            "path": "../../core/tx-hashing"
         },
         {
-            "path": "../../core/tx-hashing"
+            "path": "../../core/traffic-purchase"
         },
         {
             "path": "../../core/token-standard-v2"
