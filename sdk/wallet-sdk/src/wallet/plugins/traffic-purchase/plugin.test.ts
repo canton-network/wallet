@@ -12,6 +12,7 @@ import type { PurchaseTrafficParams } from './types.ts'
 // A token namespace that answers just enough for the purchase path: it hands
 // back a holding to spend and settles the payment as a one-step transfer.
 const token = {
+    find: vi.fn(),
     v1: {
         transfer: { factory: vi.fn() },
         utxos: { list: vi.fn() },
@@ -64,6 +65,7 @@ describe('TrafficPurchasePlugin', () => {
             context: { values: { k: 'v' } },
             disclosedContracts: [],
         })
+        token.find.mockResolvedValue({ id: 'Amulet', admin: 'dso::1' })
         plugin = new TrafficPurchasePlugin(pluginCtx)
     })
 
@@ -139,26 +141,28 @@ describe('TrafficPurchasePlugin', () => {
         }
     )
 
+    const holding = (
+        contractId: string,
+        amount: string,
+        { owner = 'buyer::1', admin = 'dso::1' } = {}
+    ) => ({
+        contractId,
+        interfaceViewValue: {
+            owner,
+            amount,
+            instrumentId: { id: 'Amulet', admin },
+        },
+    })
+
     it('spends the named holdings in full when no trafficAmount is given', async () => {
         token.v1.utxos.list.mockResolvedValue([
-            {
-                contractId: 'holding-1',
-                interfaceViewValue: {
-                    amount: '5',
-                    instrumentId: { id: 'Amulet', admin: 'dso::1' },
-                },
-            },
-            {
-                contractId: 'holding-2',
-                interfaceViewValue: {
-                    amount: '7',
-                    instrumentId: { id: 'Amulet', admin: 'dso::1' },
-                },
-            },
+            holding('holding-1', '5'),
+            holding('holding-2', '7'),
         ])
 
         const [command] = await plugin.purchaseTraffic(spendAllParams)
 
+        expect(token.find).toHaveBeenCalledWith('Amulet', 'http://example.com')
         expect(token.v1.transfer.factory).toHaveBeenCalledWith(
             expect.objectContaining({ amount: '5', inputUtxos: ['holding-1'] })
         )
@@ -167,6 +171,23 @@ describe('TrafficPurchasePlugin', () => {
                 // null tells the choice to spend the holdings in full.
                 requestedTrafficAmount: null,
             })
+        )
+    })
+
+    it('leaves out named holdings of another registry or owner when spending in full', async () => {
+        token.v1.utxos.list.mockResolvedValue([
+            holding('holding-1', '5'),
+            holding('holding-2', '7', { admin: 'other-registry::1' }),
+            holding('holding-3', '11', { owner: 'someone-else::1' }),
+        ])
+
+        await plugin.purchaseTraffic({
+            ...spendAllParams,
+            inputUtxos: ['holding-1', 'holding-2', 'holding-3'],
+        })
+
+        expect(token.v1.transfer.factory).toHaveBeenCalledWith(
+            expect.objectContaining({ amount: '5', inputUtxos: ['holding-1'] })
         )
     })
 

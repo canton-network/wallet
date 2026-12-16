@@ -178,7 +178,12 @@ export class TrafficPurchasePlugin extends SDKPlugin<
 
         // Locked holdings are left out. `ConversionRate_ValidateAssets` accepts
         // a lock that has expired, but only the ledger knows the time that is
-        // judged against. The model re-checks the instrument's admin.
+        // judged against. Holdings of another instrument or owner would make
+        // the model reject the whole purchase, so they are left out too.
+        const { admin } = await this.ctx.namespace.token.find(
+            params.instrumentId,
+            params.registryUrl
+        )
         const spendable = (
             await this.ctx.namespace.token.v1.utxos.list({
                 partyId: params.purchaser,
@@ -186,8 +191,10 @@ export class TrafficPurchasePlugin extends SDKPlugin<
         ).filter(
             (holding) =>
                 requested.includes(holding.contractId) &&
+                holding.interfaceViewValue.owner === params.purchaser &&
                 holding.interfaceViewValue.instrumentId.id ===
-                    params.instrumentId
+                    params.instrumentId &&
+                holding.interfaceViewValue.instrumentId.admin === admin
         )
         if (spendable.length === 0) {
             this.ctx.error.throw({
