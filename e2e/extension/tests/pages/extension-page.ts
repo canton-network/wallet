@@ -153,7 +153,11 @@ export class ExtensionPage {
         ).toBeVisible()
         await expect(prompt.getByText(commandId, { exact: true })).toBeVisible()
         await expect(prompt.getByText(PING_TEMPLATE)).toBeVisible()
-        await expect(prompt.getByText(partyId, { exact: true })).toBeVisible()
+        // The party shows in the prompt's own field and in the transaction
+        // detail, so match the first.
+        await expect(
+            prompt.getByText(partyId, { exact: true }).first()
+        ).toBeVisible()
 
         const approve = prompt.getByRole('button', { name: 'Approve' })
         await expect(approve).toBeEnabled()
