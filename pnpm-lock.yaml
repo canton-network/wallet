@@ -1901,10 +1901,10 @@ importers:
       '@canton-network/core-ledger-proto':
         specifier: 'workspace:'
         version: link:../ledger-proto
-    devDependencies:
       '@canton-network/core-tx-hashing':
         specifier: 'workspace:'
         version: link:../tx-hashing
+    devDependencies:
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.11
@@ -2078,6 +2078,12 @@ importers:
       '@canton-network/core-signing-lib':
         specifier: 'workspace:'
         version: link:../signing-lib
+      '@canton-network/core-tx-hashing':
+        specifier: 'workspace:'
+        version: link:../tx-hashing
+      '@canton-network/core-types':
+        specifier: 'workspace:'
+        version: link:../types
       '@canton-network/core-wallet-auth':
         specifier: 'workspace:'
         version: link:../wallet-auth
@@ -2287,6 +2293,9 @@ importers:
 
   core/wallet-ui-components:
     dependencies:
+      '@canton-network/core-clear-signing-lib':
+        specifier: 'workspace:'
+        version: link:../clear-signing-lib
       '@canton-network/core-rpc-errors':
         specifier: 'workspace:'
         version: link:../rpc-errors

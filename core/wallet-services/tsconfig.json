@@ -15,6 +15,12 @@
             "path": "../wallet-auth"
         },
         {
+            "path": "../tx-hashing"
+        },
+        {
+            "path": "../types"
+        },
+        {
             "path": "../signing-lib"
         },
         {
