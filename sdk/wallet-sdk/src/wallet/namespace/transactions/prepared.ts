@@ -24,7 +24,7 @@ export class PreparedTransaction {
     ) {}
 
     /**
-     * Signs the prepared tx hash wtih the submitting party's key pair.
+     * Signs the prepared tx hash with the submitting party's key pair.
      * The signing algorithm (Ed25519 or ML-DSA-65) is derived from `keyPair.publicKey`
      *
      * @param keyPair The key pair of the submitting party, as returned by `sdk.keys.generate()`

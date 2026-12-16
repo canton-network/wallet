@@ -580,7 +580,7 @@ Pass the party's key to the SDK whenever you sign: the key pair for online signi
 - **Online signing:** `prepared.sign(keyPair)`, with the key pair returned by `sdk.keys.generate()`
 - **Offline signing:** sign the hash with `signingScheme('ml-dsa-65').signTransactionHash(hash, privateKey)`, or with your signing provider, then pass the signature with the signer's public key: `sdk.ledger.fromSignature(response, signature, publicKey)`.
 
-Both are shown in [ML-DSA-65 example script](../party-management/index.mdx#using-an-ml-dsa-65-key). The older forms without the key, `sign(privateKey)` and `fromSignature(response, signature)` are deprecated. `sign(privateKey)` always signs with Ed25519, so the ledger rejects it for an ML-DSA-65 party. The SDK logs a warning when the signing key does not match the party's/
+Both are shown in [ML-DSA-65 example script](../party-management/index.mdx#using-an-ml-dsa-65-key). The older forms without the key, `sign(privateKey)` and `fromSignature(response, signature)` are deprecated. `sign(privateKey)` always signs with Ed25519, so the ledger rejects it for an ML-DSA-65 party. The SDK logs a warning when the signing key does not match the party's.
 
 ### Sign a transaction in an offline environment
 

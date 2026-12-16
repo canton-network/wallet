@@ -9,7 +9,6 @@ export default async function () {
     })
     const myParty = global.EXISTING_PARTY_2
     const myKeys = global.EXISTING_PARTY_2_KEYS
-    const myPrivateKey = global.EXISTING_PARTY_2_KEYS.privateKey
     const Reject = true
 
     const myPendingTransaction = await sdk.token.v1.transfer.pending(myParty)

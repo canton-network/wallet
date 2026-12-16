@@ -11,7 +11,7 @@ export default async function () {
 
     const sender = global.EXISTING_PARTY_1
     const receiver = global.EXISTING_PARTY_2
-    const senderPrivateKeys = global.EXISTING_PARTY_1_KEYS
+    const senderKeys = global.EXISTING_PARTY_1_KEYS
 
     const [transferCommand, transferDisclosedContracts] =
         await sdk.token.v1.transfer.create({
@@ -28,6 +28,6 @@ export default async function () {
             commands: transferCommand,
             disclosedContracts: transferDisclosedContracts,
         })
-        .sign(senderPrivateKeys)
+        .sign(senderKeys)
         .execute({ partyId: sender })
 }
