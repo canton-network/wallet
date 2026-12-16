@@ -9,7 +9,7 @@ import { ed25519, toRaw, type KeyPair } from './signing-scheme.ts'
 // The functions below accept Ed25519 keys in every format the signing scheme does, and
 // behave like signingScheme('ed25519'), but synchronously.
 
-/** Key pair of a 32-byte seed or a 64-byte private key. */
+/** Key pair of an Ed25519 private key in any format the signing scheme accepts. */
 const keyPairOf = (privateKey: string) =>
     nacl.sign.keyPair.fromSeed(
         ed25519.seedFromPrivateKey(base64ToBytes(privateKey))
@@ -33,7 +33,7 @@ export const verifySignedTxHash = (
     )
 }
 
-/** Signs a base64 transaction hash with an Ed25519 seed or 64-byte private key. */
+/** Signs a base64 transaction hash with an Ed25519 private key in any format the signing scheme accepts. */
 export const signTransactionHash = (
     txHash: string,
     privateKey: string
@@ -44,7 +44,7 @@ export const signTransactionHash = (
     )
 }
 
-/** Signs the UTF-8 encoding of a message with an Ed25519 seed or 64-byte private key. */
+/** Signs the UTF-8 encoding of a message with an Ed25519 private key in any format the signing scheme accepts. */
 export const signMessage = (message: string, privateKey: string): string =>
     bytesToBase64(
         nacl.sign.detached(
@@ -53,7 +53,7 @@ export const signMessage = (message: string, privateKey: string): string =>
         )
     )
 
-/** Returns the raw public key of an Ed25519 seed or 64-byte private key. */
+/** Returns the raw public key of an Ed25519 private key in any format the signing scheme accepts. */
 export const getPublicKeyFromPrivate = (privateKeyBase64: string): string =>
     bytesToBase64(keyPairOf(privateKeyBase64).publicKey)
 

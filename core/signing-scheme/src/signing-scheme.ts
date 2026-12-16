@@ -10,6 +10,13 @@ import nacl from 'tweetnacl'
  * API creates those. The signing scheme returns SPKI keys and accepts both.
  */
 export type PublicKey = string
+/**
+ * A base64 private key: DER PKCS#8 PrivateKeyInfo, Canton's
+ * `DER_PKCS8_PRIVATE_KEY_INFO`, holding only the seed: the v1 form of RFC 8410
+ * for Ed25519, and the seed-only form of RFC 9881 for ML-DSA. Ed25519 also
+ * accepts the keys of the synchronous API: a 32-byte seed, or 64 bytes of seed
+ * followed by public key.
+ */
 export type PrivateKey = string
 
 export interface KeyPair {
@@ -23,21 +30,18 @@ export type SigningAlgorithm = 'ed25519' | 'ml-dsa-65'
 /**
  * Key generation, signing and verification with one signing algorithm.
  *
- * Keys and signatures are base64; see {@link PublicKey} for the public key
- * formats.
- * The private key is the 32-byte seed the key pair is derived from; Ed25519
- * also accepts the 64-byte private key of the synchronous API (seed followed by
- * public key).
+ * Keys and signatures are base64; see {@link PublicKey} and {@link PrivateKey}
+ * for their formats.
  */
 export interface SigningScheme {
     /** Creates a random key pair. */
     createKeyPair(): Promise<KeyPair>
     /** Derives the public key from a private key. */
-    getPublicKeyFromPrivate(privateKey: string): Promise<PublicKey>
+    getPublicKeyFromPrivate(privateKey: PrivateKey): Promise<PublicKey>
     /** Signs a base64 transaction hash. */
-    signTransactionHash(txHash: string, privateKey: string): Promise<string>
+    signTransactionHash(txHash: string, privateKey: PrivateKey): Promise<string>
     /** Signs the UTF-8 encoding of a message. */
-    signMessage(message: string, privateKey: string): Promise<string>
+    signMessage(message: string, privateKey: PrivateKey): Promise<string>
     /** Verifies a signature of a base64 transaction hash. */
     verifySignedTxHash(
         txHash: string,
@@ -74,6 +78,8 @@ interface Algorithm {
     readonly acceptsRawPublicKey: boolean
     /** DER prefix of a SubjectPublicKeyInfo holding the key; the raw key follows it. */
     readonly spkiPrefix: Uint8Array
+    /** DER prefix of a PKCS#8 PrivateKeyInfo holding the key; the seed follows it. */
+    readonly pkcs8Prefix: Uint8Array
     /** Throws unless the private key is supported; returns its seed. */
     readonly seedFromPrivateKey: (privateKey: Uint8Array) => Uint8Array
     /** Pure-JS implementation, used when WebCrypto does not support the algorithm. */
@@ -90,11 +96,14 @@ const concat = (a: Uint8Array, b: Uint8Array): Uint8Array => {
 const toSpki = (algorithm: Algorithm, rawPublicKey: Uint8Array) =>
     concat(algorithm.spkiPrefix, rawPublicKey)
 
+/** Whether `bytes` are `prefix` followed by `length` more bytes. */
+const hasPrefix = (prefix: Uint8Array, length: number, bytes: Uint8Array) =>
+    bytes.length === prefix.length + length &&
+    prefix.every((byte, i) => byte === bytes[i])
+
 /** Whether a public key is a SubjectPublicKeyInfo of the algorithm. */
 const isSpki = (algorithm: Algorithm, publicKey: Uint8Array) =>
-    publicKey.length ===
-        algorithm.spkiPrefix.length + algorithm.publicKeyLength &&
-    algorithm.spkiPrefix.every((byte, i) => byte === publicKey[i])
+    hasPrefix(algorithm.spkiPrefix, algorithm.publicKeyLength, publicKey)
 
 const isRaw = (algorithm: Algorithm, publicKey: Uint8Array) =>
     algorithm.acceptsRawPublicKey &&
@@ -116,39 +125,45 @@ export const toRaw = (
     )
 }
 
-const checkSeedLength = (name: string, seed: Uint8Array) => {
-    if (seed.length !== SEED_LENGTH) {
+/** Returns the seed of a PKCS#8 private key. */
+const seedOf = (
+    name: string,
+    pkcs8Prefix: Uint8Array,
+    privateKey: Uint8Array
+) => {
+    if (!hasPrefix(pkcs8Prefix, SEED_LENGTH, privateKey)) {
         throw new Error(
-            `${name} seed must be ${SEED_LENGTH} bytes, got ${seed.length}`
+            `Not a supported ${name} private key (${privateKey.length} bytes): expected PKCS#8 holding only the seed`
         )
     }
+    return privateKey.slice(pkcs8Prefix.length)
 }
+
+const ED25519_PKCS8_PREFIX = Uint8Array.from([
+    0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70,
+    0x04, 0x22, 0x04, 0x20,
+])
 
 /** Ed25519 (RFC 8032, RFC 8410). */
 export const ed25519: Algorithm = {
     name: 'Ed25519',
     privateKeyImport: (seed) => ({
         format: 'pkcs8',
-        keyData: concat(
-            Uint8Array.from([
-                0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b,
-                0x65, 0x70, 0x04, 0x22, 0x04, 0x20,
-            ]),
-            seed
-        ),
+        keyData: concat(ED25519_PKCS8_PREFIX, seed),
     }),
     publicKeyLength: nacl.sign.publicKeyLength,
     acceptsRawPublicKey: true,
     spkiPrefix: Uint8Array.from([
         0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00,
     ]),
+    pkcs8Prefix: ED25519_PKCS8_PREFIX,
     seedFromPrivateKey: (privateKey) => {
-        // The synchronous API's private key: seed followed by public key
+        // The synchronous API's keys: a seed, or a seed followed by the public key
+        if (privateKey.length === SEED_LENGTH) return privateKey
         if (privateKey.length === nacl.sign.secretKeyLength) {
             return privateKey.slice(0, SEED_LENGTH)
         }
-        checkSeedLength('Ed25519', privateKey)
-        return privateKey
+        return seedOf('Ed25519', ED25519_PKCS8_PREFIX, privateKey)
     },
     fallback: async () => ({
         publicKeyFromSeed: async (seed) =>
@@ -165,40 +180,46 @@ export const ed25519: Algorithm = {
     }),
 }
 
-/** ML-DSA (FIPS 204, RFC 9881). */
+/** ML-DSA (FIPS 204, RFC 9881); private keys are PKCS#8 of the seed-only form. */
 const mlDsa = ({
     name,
     noble,
     publicKeyLength,
     spkiPrefix,
+    pkcs8Prefix,
 }: {
     name: string
     noble: 'ml_dsa65'
     publicKeyLength: number
     spkiPrefix: number[]
-}): Algorithm => ({
-    name,
-    privateKeyImport: (seed) => ({ format: 'raw-seed', keyData: seed }),
-    publicKeyLength,
-    acceptsRawPublicKey: false,
-    spkiPrefix: Uint8Array.from(spkiPrefix),
-    seedFromPrivateKey: (privateKey) => {
-        checkSeedLength(name, privateKey)
-        return privateKey
-    },
-    fallback: async () => {
-        const scheme = (await import('@noble/post-quantum/ml-dsa.js'))[noble]
-        return {
-            publicKeyFromSeed: async (seed) => scheme.keygen(seed).publicKey,
-            sign: async (message, seed) =>
-                scheme.sign(message, scheme.keygen(seed).secretKey),
-            // noble throws on a signature of the wrong length, WebCrypto returns false
-            verify: async (signature, message, publicKey) =>
-                signature.length === scheme.lengths.signature &&
-                scheme.verify(signature, message, publicKey),
-        }
-    },
-})
+    pkcs8Prefix: number[]
+}): Algorithm => {
+    const pkcs8 = Uint8Array.from(pkcs8Prefix)
+    return {
+        name,
+        privateKeyImport: (seed) => ({ format: 'raw-seed', keyData: seed }),
+        publicKeyLength,
+        acceptsRawPublicKey: false,
+        spkiPrefix: Uint8Array.from(spkiPrefix),
+        pkcs8Prefix: pkcs8,
+        seedFromPrivateKey: (privateKey) => seedOf(name, pkcs8, privateKey),
+        fallback: async () => {
+            const scheme = (await import('@noble/post-quantum/ml-dsa.js'))[
+                noble
+            ]
+            return {
+                publicKeyFromSeed: async (seed) =>
+                    scheme.keygen(seed).publicKey,
+                sign: async (message, seed) =>
+                    scheme.sign(message, scheme.keygen(seed).secretKey),
+                // noble throws on a signature of the wrong length, WebCrypto returns false
+                verify: async (signature, message, publicKey) =>
+                    signature.length === scheme.lengths.signature &&
+                    scheme.verify(signature, message, publicKey),
+            }
+        },
+    }
+}
 
 const ALGORITHMS: Record<SigningAlgorithm, Algorithm> = {
     ed25519,
@@ -209,6 +230,11 @@ const ALGORITHMS: Record<SigningAlgorithm, Algorithm> = {
         spkiPrefix: [
             0x30, 0x82, 0x07, 0xb2, 0x30, 0x0b, 0x06, 0x09, 0x60, 0x86, 0x48,
             0x01, 0x65, 0x03, 0x04, 0x03, 0x12, 0x03, 0x82, 0x07, 0xa1, 0x00,
+        ],
+        // RFC 9881: the seed in a [0] context-specific tag
+        pkcs8Prefix: [
+            0x30, 0x34, 0x02, 0x01, 0x00, 0x30, 0x0b, 0x06, 0x09, 0x60, 0x86,
+            0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x12, 0x04, 0x22, 0x80, 0x20,
         ],
     }),
 }
@@ -337,7 +363,7 @@ export const signingScheme = (algorithm: SigningAlgorithm): SigningScheme => {
             )
             return {
                 publicKey: await publicKeyFromSeed(seed),
-                privateKey: bytesToBase64(seed),
+                privateKey: bytesToBase64(concat(alg.pkcs8Prefix, seed)),
             }
         },
         getPublicKeyFromPrivate: async (privateKey) =>
@@ -389,8 +415,7 @@ export const fingerprint = async (publicKey: PublicKey): Promise<string> => {
 
 /**
  * Returns the signing algorithm of a public key, for example to pick the
- * signing scheme of a stored key pair, whose private key alone does not tell
- * (every algorithm uses a 32-byte seed).
+ * signing scheme of a stored key pair.
  */
 export const signingAlgorithmOf = (publicKey: PublicKey): SigningAlgorithm => {
     const key = base64ToBytes(publicKey)

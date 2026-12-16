@@ -62,8 +62,7 @@ export const signingAlgorithmOfSignatureBy = (
 
 /**
  * Signs a base64 transaction or topology hash with the algorithm of the key pair's
- * public key. The private key alone does not tell the algorithm, since every
- * algorithm uses a 32-byte seed.
+ * public key.
  */
 export const signHash = async (
     hash: string,
