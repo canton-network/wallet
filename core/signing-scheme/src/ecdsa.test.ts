@@ -24,6 +24,11 @@ describe.each<{
         spkiPublicKeyLength: 91,
         maxSignatureLength: 72,
     },
+    {
+        algorithm: 'ecdsa-p384',
+        spkiPublicKeyLength: 120,
+        maxSignatureLength: 104,
+    },
 ])('$algorithm', ({ algorithm, spkiPublicKeyLength, maxSignatureLength }) => {
     const scheme = signingScheme(algorithm)
 

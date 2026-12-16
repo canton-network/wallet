@@ -25,7 +25,11 @@ export interface KeyPair {
 }
 
 /** Signing algorithms. ML-DSA (FIPS 204) is post-quantum. */
-export type SigningAlgorithm = 'ed25519' | 'ml-dsa-65' | 'ecdsa-p256'
+export type SigningAlgorithm =
+    | 'ed25519'
+    | 'ml-dsa-65'
+    | 'ecdsa-p256'
+    | 'ecdsa-p384'
 
 /**
  * Key generation, signing and verification with one signing algorithm.
@@ -255,6 +259,18 @@ const ALGORITHMS: Record<SigningAlgorithm, Algorithm | EcdsaAlgorithm> = {
             0x07, 0x03, 0x42, 0x00,
         ]),
         curve: { namedCurve: 'P-256', hash: 'SHA-256', size: 32 },
+    },
+    'ecdsa-p384': {
+        name: 'ECDSA P-384',
+        publicKeyLength: 97,
+        acceptsRawPublicKey: false,
+        // id-ecPublicKey, secp384r1 (RFC 5480)
+        spkiPrefix: Uint8Array.from([
+            0x30, 0x76, 0x30, 0x10, 0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d,
+            0x02, 0x01, 0x06, 0x05, 0x2b, 0x81, 0x04, 0x00, 0x22, 0x03, 0x62,
+            0x00,
+        ]),
+        curve: { namedCurve: 'P-384', hash: 'SHA-384', size: 48 },
     },
 }
 

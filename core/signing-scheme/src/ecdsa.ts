@@ -8,9 +8,9 @@ import type { PrivateKey, SigningScheme } from './signing-scheme.ts'
 /** An ECDSA curve and the hash Canton signs with on it. */
 export interface EcdsaCurve {
     /** WebCrypto name of the curve. */
-    readonly namedCurve: 'P-256'
-    /** Hash of the message: SHA-256 for Canton's `EC_DSA_SHA_256`. */
-    readonly hash: 'SHA-256'
+    readonly namedCurve: 'P-256' | 'P-384'
+    /** Hash of the message, as in Canton's `EC_DSA_SHA_256` and `EC_DSA_SHA_384`. */
+    readonly hash: 'SHA-256' | 'SHA-384'
     /** Byte length of the integers r and s of a signature. */
     readonly size: number
 }
