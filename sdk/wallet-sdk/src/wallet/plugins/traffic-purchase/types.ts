@@ -28,7 +28,8 @@ export type ContractIdString = string
 /**
  * Specifies how much traffic to buy:
  * - `trafficAmount`: buy that many bytes and return any change; requires a rate.
- * - Omitted: spend all offered holdings; the rate is not needed.
+ * - Omitted: spend the holdings named in `inputUtxos` in full; the rate is not
+ *   needed.
  */
 export type PurchaseTrafficAmount =
     | {
@@ -55,7 +56,15 @@ export type PurchaseTrafficAmount =
            */
           conversionRate: Numeric
       }
-    | { trafficAmount?: never; conversionRate?: never }
+    | {
+          trafficAmount?: never
+          conversionRate?: never
+          /**
+           * The holdings to spend in full. Required here so a purchase never
+           * spends holdings the caller did not pick.
+           */
+          inputUtxos: ContractIdString[]
+      }
 
 /** What `purchaseTraffic` takes. */
 export type PurchaseTrafficParams = {
@@ -112,9 +121,10 @@ export type PurchaseTrafficParams = {
      * Contract ids of the `Splice.Api.Token.HoldingV1:Holding` contracts to
      * spend. Must be owned by `purchaser` and of `instrumentId`.
      *
-     * Left out, enough of the purchaser's unlocked holdings are selected to
-     * cover the cost. Named `inputUtxos` for consistency with
-     * `token.transfer.create`.
+     * With `trafficAmount` and no `inputUtxos`, enough of the purchaser's
+     * unlocked holdings are selected to cover the cost. Without
+     * `trafficAmount`, the named holdings are spent in full. Named `inputUtxos`
+     * for consistency with `token.transfer.create`.
      */
     inputUtxos?: ContractIdString[]
     /** The deadline the registry must settle by. Ten minutes out when left out. */

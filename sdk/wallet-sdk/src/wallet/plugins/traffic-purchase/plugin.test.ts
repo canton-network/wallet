@@ -36,8 +36,7 @@ const config: TrafficPurchaseConfig = {
 
 const pluginCtx: SDKPluginContext = { ...mock.ctx, namespace: {} as never }
 
-// Without trafficAmount/conversionRate, i.e. "spend the holdings in full".
-const spendAllParams: PurchaseTrafficParams = {
+const baseParams = {
     purchaser: 'buyer::1',
     trafficPurchaserCid: 'tp-cid',
     conversionRateCid: 'cr-cid',
@@ -48,9 +47,15 @@ const spendAllParams: PurchaseTrafficParams = {
 }
 
 const params: PurchaseTrafficParams = {
-    ...spendAllParams,
+    ...baseParams,
     trafficAmount: '1048576',
     conversionRate: '1048576',
+}
+
+// Without trafficAmount/conversionRate, i.e. "spend the holdings in full".
+const spendAllParams: PurchaseTrafficParams = {
+    ...baseParams,
+    inputUtxos: ['holding-1'],
 }
 
 describe('TrafficPurchasePlugin', () => {
@@ -128,7 +133,16 @@ describe('TrafficPurchasePlugin', () => {
             expect.objectContaining({
                 // null tells the choice to spend the holdings in full.
                 requestedTrafficAmount: null,
+                holdingCids: ['holding-1'],
             })
+        )
+    })
+
+    it('refuses to spend in full without named holdings', async () => {
+        await plugin.purchaseTraffic({ ...spendAllParams, inputUtxos: [] })
+
+        expect(mock.ctx.error.throw).toHaveBeenCalledWith(
+            expect.objectContaining({ type: 'BadRequest' })
         )
     })
 })

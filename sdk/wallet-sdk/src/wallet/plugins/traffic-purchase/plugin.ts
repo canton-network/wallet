@@ -14,7 +14,7 @@ import {
     type TrafficPurchaser_PurchaseCredits,
 } from '@canton-network/core-traffic-purchase'
 import type { PrettyContract } from '@canton-network/core-tx-parser'
-import type { Numeric } from '@canton-network/core-types'
+import type { Numeric, PartyId } from '@canton-network/core-types'
 import { AuthTokenProvider } from '@canton-network/core-wallet-auth'
 import { Decimal } from 'decimal.js'
 
@@ -236,14 +236,26 @@ export class TrafficPurchasePlugin extends SDKPlugin<'trafficPurchase'> {
             return { holdingCids, assetAmount }
         }
 
-        const spendable = await this.spendableHoldings(params, instrumentId)
+        const requested = params.inputUtxos ?? []
+        if (requested.length === 0) {
+            this.ctx.error.throw({
+                message:
+                    'Spending holdings in full needs inputUtxos: name the holdings ' +
+                    'to spend, or pass a trafficAmount.',
+                type: 'BadRequest',
+            })
+        }
+
+        const spendable = await this.spendableHoldings(
+            params.purchaser,
+            requested,
+            instrumentId
+        )
         if (spendable.length === 0) {
             this.ctx.error.throw({
-                message: params.inputUtxos?.length
-                    ? `None of the holdings named in inputUtxos are spendable ${instrumentId.id} ` +
-                      `holdings owned by ${params.purchaser}.`
-                    : `${params.purchaser} owns no spendable ${instrumentId.id} holdings to ` +
-                      'pay with.',
+                message:
+                    `None of the holdings named in inputUtxos are spendable ${instrumentId.id} ` +
+                    `holdings owned by ${params.purchaser}.`,
                 type: 'NotFound',
             })
         }
@@ -263,8 +275,8 @@ export class TrafficPurchasePlugin extends SDKPlugin<'trafficPurchase'> {
     }
 
     /**
-     * The purchaser's unlocked holdings of one instrument, narrowed to the ones
-     * the caller named.
+     * The holdings the caller named that are the purchaser's unlocked holdings
+     * of the instrument.
      *
      * Locked holdings are ignored. `ConversionRate_ValidateAssets` accepts a
      * lock that has expired, but only the ledger knows the time that is judged
@@ -272,33 +284,27 @@ export class TrafficPurchasePlugin extends SDKPlugin<'trafficPurchase'> {
      * needed.
      */
     private async spendableHoldings(
-        params: PurchaseTrafficParams,
+        purchaser: PartyId,
+        requested: string[],
         instrumentId: InstrumentId
     ): Promise<PrettyContract<HoldingView>[]> {
         const now = new Date()
         const holdings =
             await this.tokenStandardService.listContractsByInterface<HoldingView>(
                 HOLDING_INTERFACE_ID,
-                params.purchaser
+                purchaser
             )
 
         // `CoreService` is internal to core-token-standard-service, so this
         // duplicates its instrument filter rather than using the package.
-        const unlockedHoldings = holdings.filter(
+        return holdings.filter(
             (holding) =>
+                requested.includes(holding.contractId) &&
                 !TokenStandardService.isHoldingLocked(holding, now) &&
                 holding.interfaceViewValue.instrumentId.id ===
                     instrumentId.id &&
                 holding.interfaceViewValue.instrumentId.admin ===
                     instrumentId.admin
-        )
-
-        const requested = params.inputUtxos
-        if (requested === undefined || requested.length === 0) {
-            return unlockedHoldings
-        }
-        return unlockedHoldings.filter((holding) =>
-            requested.includes(holding.contractId)
         )
     }
 
