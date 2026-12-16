@@ -360,12 +360,14 @@ export const signingScheme = (algorithm: SigningAlgorithm): SigningScheme => {
 }
 
 /**
- * Returns Canton's hex fingerprint of a public key of any algorithm, which also
- * names the namespace of a party the key owns. Canton hashes the key as given,
- * except the raw key of an Ed25519 SPKI key, to keep the fingerprints of keys from
- * before it stored them as SPKI (`getDataForFingerprint` in `Signing.scala`).
+ * Returns Canton's hex fingerprint of a public key, which also names the
+ * namespace of a party the key owns. Canton hashes the key as given, except the
+ * raw key of an Ed25519 SPKI key, to keep the fingerprints of keys from before it
+ * stored them as SPKI (`getDataForFingerprint` in `Signing.scala`). Throws unless
+ * the key is of a supported signing algorithm, before hashing anything.
  */
 export const fingerprint = async (publicKey: PublicKey): Promise<string> => {
+    signingAlgorithmOf(publicKey) // throws unless a supported key, before hashing
     const key = base64ToBytes(publicKey)
     const data = isSpki(ed25519, key)
         ? key.subarray(ed25519.spkiPrefix.length)

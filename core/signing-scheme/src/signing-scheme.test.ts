@@ -340,6 +340,14 @@ describe('fingerprint', () => {
             '12205678e58538a33e1c2230bde5ad931bf84ae473accd321e6cf4a9922d37d1b1e9'
         )
     })
+    it('throws for a value that is not a key of a supported algorithm', async () => {
+        for (const bytes of [16, 33, 1952, 1024 * 1024]) {
+            await expect(
+                fingerprint(bytesToBase64(new Uint8Array(bytes)))
+            ).rejects.toThrow('is not a key of a supported signing algorithm')
+        }
+        await expect(fingerprint('not base64!')).rejects.toThrow()
+    })
 })
 
 describe('signingAlgorithmOf', () => {
