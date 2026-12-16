@@ -7,6 +7,7 @@ import type { Ops } from '@canton-network/core-provider-ledger'
 import {
     cantonSigningSpecs,
     fingerprint as fingerprintOf,
+    type PublicKey,
 } from '@canton-network/core-signing-scheme'
 
 import { SynchronizerResolver } from '../../init/synchronizer.ts'
@@ -169,7 +170,7 @@ export class LedgerNamespace {
                         party: partyId,
                         signatures: [
                             {
-                                signature: await signed.signature(),
+                                signature,
                                 signedBy: fingerprint,
                                 format: signatureFormat,
                                 signingAlgorithmSpec: signingAlgorithmSpec,
@@ -200,15 +201,31 @@ export class LedgerNamespace {
     /**
      * For offline signing workflows, construct a SignedTransaction from an externally produced signature.
      * @param response The prepare response from a previous prepare call
-     * @param signature The externally produced signature
-     * @param publicKey Signer's public key which tells execute() the signing algorithm.
-     * Required for ML-DSA-65 signatures. Ed25519 when no public key is passed.
+     * @param signature The externally produced base64 signature
+     * @param publicKey The signer's public key, which gives the signing algorithm (Ed25519 or ML-DSA-65)
      * @returns A SignedTransaction that can be passed to execute()
      */
     public fromSignature(
         response: Ops.PostV2InteractiveSubmissionPrepare['ledgerApi']['result'],
         signature: string,
-        publicKey?: string
+        publicKey: PublicKey
+    ): SignedTransaction
+    /**
+     * For offline signing workflows, construct a SignedTransaction from an externally produced signature.
+     * @deprecated Pass the signer's public key too: `fromSignature(response, signature, publicKey)`.
+     * Without it, the signing algorithm is inferred from the signature's length.
+     * @param response The prepare response from a previous prepare call
+     * @param signature The externally produced base64 signature
+     * @returns A SignedTransaction that can be passed to execute()
+     */
+    public fromSignature(
+        response: Ops.PostV2InteractiveSubmissionPrepare['ledgerApi']['result'],
+        signature: string
+    ): SignedTransaction
+    public fromSignature(
+        response: Ops.PostV2InteractiveSubmissionPrepare['ledgerApi']['result'],
+        signature: string,
+        publicKey?: PublicKey
     ): SignedTransaction {
         const signPromise = Promise.resolve({
             response,
