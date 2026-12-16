@@ -31,7 +31,13 @@ export class PreparedTransaction {
      * @returns a Signed transaction. Call `execute() on to submit
      */
     sign(keyPair: KeyPair): SignedTransaction
-    /** Signs prepared tx hash with an Ed25519 private key.*/
+    /**
+     * Signs prepared tx hash with Ed25519 private key
+     * @deprecated Pass the key pair instead: `sign(keyPair)`. A private key alone does not specify the signing algorithm,
+     * so this form always signs with an Ed25519 key and the ledger rejects the transaction of a party with another key, such as ML-DSA-65
+     * @param privateKey Ed25519 private key of submitting party
+     * @returns  a Signed transaction. Call `execute() on to submit
+     */
     sign(privateKey: PrivateKey): SignedTransaction
     sign(key: KeyPair | PrivateKey): SignedTransaction {
         const keyPair: KeyPair =
