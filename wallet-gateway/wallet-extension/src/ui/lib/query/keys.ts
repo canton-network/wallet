@@ -23,6 +23,8 @@ export const queryKeys = {
     networks: {
         all: ['networks'] as const,
         list: () => ['networks', 'list'] as const,
+        detail: (id: string) => ['networks', 'detail', id] as const,
+        usingIdp: (idpId: string) => ['networks', 'usingIdp', idpId] as const,
     },
 
     idps: {
@@ -53,8 +55,9 @@ export const queryKeys = {
     },
 
     // Under the shared token keys, so that clearing `tokenQueryKeys.all`
-    // also drops the previous network's assets.
+    // also drops the previous network's instruments and registries.
     token: {
-        assets: () => [...tokenQueryKeys.all, 'assets'] as const,
+        instruments: () => [...tokenQueryKeys.all, 'instruments'] as const,
+        registries: () => [...tokenQueryKeys.all, 'registries'] as const,
     },
 }

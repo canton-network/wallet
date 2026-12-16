@@ -17,8 +17,24 @@ function clientWith({
 }) {
     return {
         token: {
-            v1: { utxos: { list: vi.fn().mockResolvedValue(v1) } },
-            v2: { utxos: { list: vi.fn().mockReturnValue(v2) } },
+            instruments: vi.fn(),
+            transfer: {
+                create: vi.fn(),
+                withdraw: vi.fn(),
+                accept: vi.fn(),
+                reject: vi.fn(),
+            },
+            allocation: { create: vi.fn(), withdraw: vi.fn() },
+            history: { page: vi.fn() },
+            v1: {
+                utxos: { list: vi.fn().mockResolvedValue(v1) },
+                transfer: { pending: vi.fn() },
+                allocation: { pending: vi.fn(), request: { pending: vi.fn() } },
+            },
+            v2: {
+                utxos: { list: vi.fn().mockReturnValue(v2) },
+                transfer: { pending: vi.fn() },
+            },
         },
     } satisfies TokenClient
 }

@@ -138,6 +138,9 @@
             "path": "./core/signing-lib"
         },
         {
+            "path": "./core/signing-scheme"
+        },
+        {
             "path": "./core/wallet-auth"
         },
         {
@@ -160,6 +163,9 @@
         },
         {
             "path": "./sdk/dapp-sdk"
+        },
+        {
+            "path": "./sdk/dapp-sdk-react"
         },
         {
             "path": "./mock-oauth2"

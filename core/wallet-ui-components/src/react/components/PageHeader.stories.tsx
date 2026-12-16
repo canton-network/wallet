@@ -28,9 +28,7 @@ export const Default: Story = {
 export const WithActions: Story = {
     render: (args) => (
         <PageHeader {...args}>
-            <button type="button" slot="title-suffix">
-                Refresh
-            </button>
+            <button type="button">Refresh</button>
             <button type="button">New</button>
         </PageHeader>
     ),

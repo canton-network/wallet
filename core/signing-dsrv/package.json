@@ -1,6 +1,6 @@
 {
     "name": "@canton-network/core-signing-dsrv",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "description": "Wallet Gateway signing driver for the DSRV signing API",
     "homepage": "https://github.com/canton-network/wallet/tree/main/core/signing-dsrv#readme",
     "bugs": {

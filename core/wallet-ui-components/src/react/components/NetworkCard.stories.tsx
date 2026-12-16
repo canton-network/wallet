@@ -119,6 +119,23 @@ export const ActiveSession: Story = {
     },
 }
 
+export const ActiveSessionWithoutToken: Story = {
+    args: { activeSession: true, showAccessToken: false },
+    play: async ({ canvasElement }) => {
+        await expect(
+            await findByShadowText(canvasElement, 'CONNECTED')
+        ).toBeInTheDocument()
+        await expect(
+            queryByShadowText(canvasElement, 'Access Token')
+        ).not.toBeInTheDocument()
+        await expect(
+            queryByShadowRole(canvasElement, 'button', {
+                name: 'Copy access token',
+            })
+        ).not.toBeInTheDocument()
+    },
+}
+
 export const ReadOnly: Story = {
     args: { readonly: true },
     play: async ({ args, canvasElement, userEvent }) => {

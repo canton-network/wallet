@@ -115,9 +115,10 @@ export class LoginUI extends BaseElement {
                     const authUrl = await buildAuthorization({
                         configUrl: selectedIdp.configUrl || '',
                         clientId: selectedNetwork.clientId || '',
-                        audience: selectedNetwork.audience || '',
-                        scope: selectedNetwork.scope || '',
+                        audience: selectedNetwork.audience,
+                        scope: selectedNetwork.scope,
                         redirectUri,
+                        prompt: selectedIdp.prompt,
                     })
 
                     logger.info('Launching web auth flow with URL: ' + authUrl)

@@ -105,6 +105,12 @@ export function resolveAuthIdentityProviderId(
         : networkIdentityProviderId
 }
 
+// https://openid.net/specs/openid-connect-core-1_0.html#AuthRequest
+// Without `none`, which fails every login without an existing IdP session
+export const oauthPromptSchema = z.enum(['login', 'consent', 'select_account'])
+
+export type OAuthPrompt = z.infer<typeof oauthPromptSchema>
+
 export const idpSchema = z.discriminatedUnion('type', [
     z.object({
         id: z.string(),
@@ -122,6 +128,10 @@ export const idpSchema = z.discriminatedUnion('type', [
         type: z.literal('oauth'),
         issuer: z.string(),
         configUrl: z.url(),
+        prompt: oauthPromptSchema.optional().meta({
+            description:
+                'OpenID Connect `prompt` sent with the authorization request. Unset leaves it out, so the IdP decides. Support varies by IdP.',
+        }),
     }),
 ])
 

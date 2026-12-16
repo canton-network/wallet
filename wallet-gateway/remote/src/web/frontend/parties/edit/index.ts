@@ -16,8 +16,9 @@ import { html } from 'lit'
 import { customElement, state } from 'lit/decorators.js'
 
 import { detectCurrentOrigin } from '../../listeners.ts'
-import '../../index.ts'
 import { setLocationHref } from '../../navigation.ts'
+import '../../index.ts'
+import { PAGE_HELP } from '../../page-help.ts'
 import { createUserClient } from '../../rpc-client.ts'
 import { stateManager } from '../../state-manager.ts'
 import { UserUiAddOrEditParty } from '../common.ts'
@@ -30,6 +31,7 @@ export class UserUiEditParty extends UserUiAddOrEditParty {
     @state() accessor selectedPublicKey = ''
 
     protected readonly pageTitle = 'Edit party'
+    protected readonly help = PAGE_HELP.editParty
     protected readonly showToast = true
 
     private get partyId() {

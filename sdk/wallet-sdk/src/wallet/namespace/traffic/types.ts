@@ -14,13 +14,12 @@ export type TrafficAccount =
 type UpdateAccountBody =
     Ops.PostV2TrafficAccounts['ledgerApi']['params']['body']
 
-export type TopUpTrafficParams = Omit<
+export type TopUpTrafficParams = Pick<
     UpdateAccountBody,
-    'balanceDelta' | 'deduplicationId'
+    'accountId' | 'deduplicationId'
 > & {
     /** Bytes to add to the balance. A negative value subtracts. */
     balanceDelta: number
-    deduplicationId?: string
 }
 
 /**

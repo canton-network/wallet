@@ -742,7 +742,7 @@ export class WalletGateway {
     ): Promise<void> {
         const clientId = credentials?.clientId
         if (clientId !== undefined) {
-            const clientIdInput = page.getByLabel('Client ID')
+            const clientIdInput = page.getByLabel('Client ID', { exact: true })
             await expect(
                 clientIdInput,
                 'Client ID was provided but the login form has no Client ID input'
@@ -752,7 +752,9 @@ export class WalletGateway {
 
         const clientSecret = credentials?.clientSecret
         if (clientSecret !== undefined) {
-            const clientSecretInput = page.getByLabel('Client Secret')
+            const clientSecretInput = page.getByLabel('Client Secret', {
+                exact: true,
+            })
             await expect(
                 clientSecretInput,
                 'Client Secret was provided but the login form has no Client Secret input'
@@ -786,7 +788,7 @@ export class WalletGateway {
         await expect(
             page.getByTestId('network-status-connected'),
             `the wallet gateway should be connected to ${networkId}`
-        ).toHaveAttribute('title', networkId)
+        ).toHaveText(networkId)
     }
 
     // Holds the first navigation away from the gateway until `whileAtIdp` ran
@@ -927,7 +929,7 @@ export class WalletGateway {
             await newButton.click()
 
             await expect(
-                popup.getByRole('heading', { name: 'Add a new network' }),
+                popup.getByRole('heading', { name: 'Add network' }),
                 'clicking New should open the network form'
             ).toBeVisible()
 
@@ -992,7 +994,7 @@ export class WalletGateway {
         await firstCard.click()
 
         await expect(
-            popup.getByRole('heading', { name: 'Review network' }),
+            popup.getByRole('heading', { name: 'Edit network' }),
             'clicking a read-only network card should not open the review form'
         ).toHaveCount(0)
         await expect(
@@ -1007,7 +1009,7 @@ export class WalletGateway {
 
         const popup = await this.page()
         await expect(
-            popup.getByRole('heading', { name: 'Review network' }),
+            popup.getByRole('heading', { name: 'Edit network' }),
             `clicking the card for ${networkId} should open its review form`
         ).toBeVisible()
     }
@@ -1022,10 +1024,9 @@ export class WalletGateway {
             'Synchronizer ID',
             network.synchronizerId
         )
-        await this.fillNetworkFormField(
-            'Identity provider ID',
-            network.identityProviderId
-        )
+        await popup
+            .getByRole('combobox', { name: /^Identity provider\s*\*?$/ })
+            .selectOption(network.identityProviderId)
         await this.fillNetworkFormField(
             'Ledger API base URL',
             network.ledgerApi
@@ -1176,7 +1177,7 @@ export class WalletGateway {
 
             await expect(
                 popup.getByRole('heading', {
-                    name: 'Add a new identity provider',
+                    name: 'Add identity provider',
                 }),
                 'clicking New should open the identity provider form'
             ).toBeVisible()
@@ -1241,7 +1242,7 @@ export class WalletGateway {
 
             await expect(
                 popup.getByRole('heading', {
-                    name: 'Review Identity Provider',
+                    name: 'Edit identity provider',
                 }),
                 'clicking a read-only identity provider card should not open the review form'
             ).toHaveCount(0)
@@ -1258,7 +1259,7 @@ export class WalletGateway {
 
         const popup = await this.page()
         await expect(
-            popup.getByRole('heading', { name: 'Review Identity Provider' }),
+            popup.getByRole('heading', { name: 'Edit identity provider' }),
             `clicking the card for ${idpId} should open its review form`
         ).toBeVisible()
     }

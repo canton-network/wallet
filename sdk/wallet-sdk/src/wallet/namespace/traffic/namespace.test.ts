@@ -85,29 +85,6 @@ describe('TrafficAccountNamespace', () => {
             expect(result).toBe(updated)
         })
 
-        it('generates a deduplicationId when none is provided', async () => {
-            const generated = '00000000-0000--0000-0000-000000000004'
-            const randomUUID = vi
-                .spyOn(crypto, 'randomUUID')
-                .mockReturnValue(generated)
-            mock.ledgerProvider.request.mockResolvedValueOnce({ response: {} })
-
-            await namespace.topUpTraffic({
-                accountId: 'acc-1',
-                balanceDelta: 10,
-            })
-
-            expect(randomUUID).toHaveBeenCalled()
-            expect(mock.ledgerProvider.request).toHaveBeenCalledWith(
-                expect.objectContaining({
-                    params: expect.objectContaining({
-                        body: expect.objectContaining({
-                            deduplicationId: generated,
-                        }),
-                    }),
-                })
-            )
-        })
     })
 
     describe('purchaseTraffic', () => {
@@ -214,17 +191,6 @@ describe('TrafficAccountNamespace', () => {
                     requestedTrafficAmount: null,
                 })
             )
-        })
-    })
-
-    describe('setup', () => {
-        it('throws an unsupported error', async () => {
-            await namespace.setup()
-
-            expect(mock.ctx.error.throw).toHaveBeenCalledWith({
-                message: 'traffic.setup is not implemented yet',
-                type: 'SDKOperationUnsupported',
-            })
         })
     })
 })

@@ -6,13 +6,18 @@ import { PartyLevelRight, type Wallet } from '@canton-network/core-wallet-store'
 import { css, html, nothing } from 'lit'
 import { customElement, property } from 'lit/decorators.js'
 
+import { docsSiteUrl } from '../docs.ts'
 import { BaseElement } from '../internal/base-element.ts'
 import {
+    signingProviderDocsUrl,
+    signingProviderHint,
     signingProviderLabel,
     type SigningProviderOption,
 } from '../signing-providers.ts'
 import { cardStyles } from '../styles/card.ts'
 import './copy-button.ts'
+import './info-tip.ts'
+import './tooltip.ts'
 
 export class WalletSetPrimaryEvent extends Event {
     constructor(public wallet: Wallet) {
@@ -38,6 +43,11 @@ export class WalletCardSelectEvent extends Event {
     }
 }
 
+const PERMISSIONS_DOCS_URL = docsSiteUrl(
+    '/appdev/deep-dives/authorization',
+    'access-tokens-and-rights'
+)
+
 export
 @customElement('wg-wallet-card')
 class WgWalletCard extends BaseElement {
@@ -61,7 +71,6 @@ class WgWalletCard extends BaseElement {
             .party-card {
                 padding: var(--wg-space-3);
                 gap: var(--wg-space-3);
-                min-height: 13em;
             }
 
             .badge {
@@ -123,8 +132,9 @@ class WgWalletCard extends BaseElement {
                 align-items: start;
             }
 
-            .meta-row wg-copy-button {
-                justify-self: end;
+            .meta-row wg-copy-button,
+            .meta-row wg-info-tip {
+                justify-self: center;
                 align-self: center;
             }
 
@@ -158,8 +168,15 @@ class WgWalletCard extends BaseElement {
                 white-space: normal;
             }
 
+            .party-id-text {
+                min-width: 0;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+
             .party-id-value {
                 max-width: min(15rem, 100%);
+                justify-self: end;
             }
 
             .meta-value-wrap {
@@ -257,8 +274,10 @@ class WgWalletCard extends BaseElement {
                     }
                 >
                     <p class="meta-title">Party hint</p>
-                    <p class="meta-value" title=${this.wallet.hint || '-'}>
-                        ${this.wallet.hint || '-'}
+                    <p class="meta-value">
+                        <wg-tooltip truncate
+                            >${this.wallet.hint || '-'}</wg-tooltip
+                        >
                     </p>
                     ${
                         this.wallet.hint
@@ -274,11 +293,12 @@ class WgWalletCard extends BaseElement {
 
                 <div class="meta-row meta-row--copy">
                     <p class="meta-title">Party ID</p>
-                    <p
-                        class="meta-value party-id-value"
-                        title=${this.wallet.partyId}
-                    >
-                        ${excerptedPartyId}
+                    <p class="meta-value party-id-value">
+                        <wg-tooltip .text=${this.wallet.partyId}
+                            ><span class="party-id-text"
+                                >${excerptedPartyId}</span
+                            ></wg-tooltip
+                        >
                     </p>
                     <wg-copy-button
                         .value=${this.wallet.partyId}
@@ -288,16 +308,28 @@ class WgWalletCard extends BaseElement {
 
                 <div class="meta-row">
                     <p class="meta-title">Signing provider</p>
-                    <p
-                        class="meta-value"
-                        title=${this.wallet.signingProviderId}
-                    >
-                        ${signingProviderLabel(
-                            this.wallet.signingProviderId,
-                            this.walletType,
-                            this.signingProviders
-                        )}
+                    <p class="meta-value">
+                        <wg-tooltip truncate
+                            >${signingProviderLabel(
+                                this.wallet.signingProviderId,
+                                this.walletType,
+                                this.signingProviders
+                            )}</wg-tooltip
+                        >
                     </p>
+                    <wg-info-tip
+                        label="About the signing provider"
+                        .text=${signingProviderHint(
+                            this.wallet.signingProviderId,
+                            this.walletType
+                        )}
+                        .docsUrl=${
+                            signingProviderDocsUrl(
+                                this.wallet.signingProviderId,
+                                this.walletType
+                            ) ?? ''
+                        }
+                    ></wg-info-tip>
                 </div>
 
                 ${
@@ -317,9 +349,10 @@ class WgWalletCard extends BaseElement {
                                               ? 'meta-value meta-value-wrap'
                                               : 'meta-value'
                                       }
-                                      title=${this.wallet.reason}
                                   >
-                                      ${this.wallet.reason}
+                                      <wg-tooltip truncate
+                                          >${this.wallet.reason}</wg-tooltip
+                                      >
                                   </p>
                               </div>
                           `
@@ -333,6 +366,11 @@ class WgWalletCard extends BaseElement {
                                   <p class="meta-value meta-value--badges">
                                       ${this.renderRightsBadges()}
                                   </p>
+                                  <wg-info-tip
+                                      label="About permissions"
+                                      text="Your ledger rights for this party."
+                                      .docsUrl=${PERMISSIONS_DOCS_URL}
+                                  ></wg-info-tip>
                               </div>
                           `
                         : null

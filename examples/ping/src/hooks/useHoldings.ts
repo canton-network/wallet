@@ -1,58 +1,59 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import * as sdk from '@canton-network/dapp-sdk'
+import { useAccounts, useConnection } from '@canton-network/dapp-sdk-react'
 import * as walletSDK from '@canton-network/wallet-sdk'
 import { useContext, useEffect, useState } from 'react'
 
 import { ErrorContext } from '../ErrorContext.ts'
 
-export function useHoldings(
-    connectResult?: sdk.dappAPI.ConnectResult,
-    validatorUrl?: URL,
-    registryUrl?: URL
-) {
+export function useHoldings(validatorUrl?: URL, registryUrl?: URL) {
     // oxlint-disable-next-line typescript/no-explicit-any
     const [holdings, setHoldings] = useState<any[]>()
     const { setErrorMsg } = useContext(ErrorContext)
+    const { status, isConnected } = useConnection()
+    const { primaryAccount } = useAccounts()
+    const accessToken = status?.session?.accessToken ?? ''
+    const partyId = primaryAccount?.partyId
 
     useEffect(() => {
-        if (connectResult?.isConnected && validatorUrl && registryUrl) {
-            const ledgerProvider = window.canton
-
-            if (!ledgerProvider) {
-                return
-            }
-
-            const listHoldings = async () => {
-                try {
-                    const status = await sdk.dappSDK.status()
-                    const accounts = await sdk.dappSDK.listAccounts()
-                    const wallet = await walletSDK.SDK.create({
-                        ledgerProvider,
-                        token: {
-                            validatorUrl,
-                            auth: {
-                                method: 'static',
-                                token: status.session?.accessToken ?? '',
-                            },
-                            registries: [new URL(registryUrl)],
-                        },
-                    })
-                    const primaryAcc = accounts.find((p) => p.primary)!
-
-                    return await wallet.token.v1.utxos.list({
-                        partyId: primaryAcc.partyId,
-                    })
-                } catch (err) {
-                    setErrorMsg('Failed to fetch holdings')
-                    console.error(err)
-                }
-            }
-
-            void listHoldings().then((h) => h && setHoldings(h))
+        const ledgerProvider = window.canton
+        if (
+            !isConnected ||
+            !partyId ||
+            !validatorUrl ||
+            !registryUrl ||
+            !ledgerProvider
+        ) {
+            return
         }
-    }, [connectResult, validatorUrl, registryUrl, setErrorMsg])
+
+        const listHoldings = async () => {
+            try {
+                const wallet = await walletSDK.SDK.create({
+                    ledgerProvider,
+                    token: {
+                        validatorUrl,
+                        auth: { method: 'static', token: accessToken },
+                        registries: [new URL(registryUrl)],
+                    },
+                })
+                return await wallet.token.v1.utxos.list({ partyId })
+            } catch (err) {
+                setErrorMsg('Failed to fetch holdings')
+                console.error(err)
+            }
+        }
+
+        void listHoldings().then((h) => h && setHoldings(h))
+    }, [
+        isConnected,
+        accessToken,
+        partyId,
+        validatorUrl,
+        registryUrl,
+        setErrorMsg,
+    ])
 
     return holdings
 }

@@ -52,8 +52,8 @@
                 }
             },
             "dapp-sdk": {
-                "projects": ["sdk/dapp-sdk"],
-                "projectsRelationship": "independent"
+                "projects": ["sdk/dapp-sdk", "sdk/dapp-sdk-react"],
+                "projectsRelationship": "fixed"
             },
             "wallet-sdk": {
                 "projects": ["sdk/wallet-sdk"],
@@ -196,6 +196,7 @@
                 "layers": {
                     "core/*": "core",
                     "sdk/*": "sdk",
+                    "sdk/dapp-sdk-react": "sdk-binding",
                     "wallet-gateway/*": "wallet",
                     "e2e/*": "e2e",
                     "examples/*": "app",
@@ -233,6 +234,13 @@
                             "onlyDependOnProjectsWithTags": ["layer:core"]
                         },
                         {
+                            "sourceTag": "layer:sdk-binding",
+                            "onlyDependOnProjectsWithTags": [
+                                "layer:core",
+                                "layer:sdk"
+                            ]
+                        },
+                        {
                             "sourceTag": "layer:wallet",
                             "onlyDependOnProjectsWithTags": [
                                 "layer:core",
@@ -244,6 +252,7 @@
                             "onlyDependOnProjectsWithTags": [
                                 "layer:core",
                                 "layer:sdk",
+                                "layer:sdk-binding",
                                 "layer:app"
                             ]
                         },
@@ -252,6 +261,7 @@
                             "onlyDependOnProjectsWithTags": [
                                 "layer:core",
                                 "layer:sdk",
+                                "layer:sdk-binding",
                                 "layer:app"
                             ]
                         },

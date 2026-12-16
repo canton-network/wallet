@@ -19,6 +19,7 @@ This guide provides tailored information and examples to wallet providers and ex
 - [Quickstart](./quickstart.mdx)
 - [Configuration](./wallet-sdk-configuration/index.mdx)
 - [Registering Plugins](./wallet-sdk-configuration/registering-plugins.mdx)
+- [Token Standard V2 Support](./wallet-sdk-token-standard-v2-support/index.mdx)
 
 ### Guides
 

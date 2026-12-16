@@ -51,6 +51,23 @@ const config: TokenNamespaceConfig = {
     validatorParty: 'validatorParty::123',
 }
 
+const mockAssets = [
+    {
+        admin: 'admin-a',
+        displayName: 'Amulet',
+        id: 'Amulet',
+        registryUrl: 'http://registry.com',
+        symbol: 'CC',
+    },
+    {
+        admin: 'admin-b',
+        displayName: 'TestToken',
+        id: 'TestToken',
+        registryUrl: 'http://registry2.com',
+        symbol: 'TestToken',
+    },
+]
+
 describe('token transfer namespace', () => {
     const mockCreateCommandResponse = [
         { ExerciseCommand: { choice: 'MockedChoice', contractId: 'cid1' } },
@@ -220,5 +237,69 @@ describe('token transfer namespace', () => {
             },
             parsedRegistryUrl
         )
+    })
+
+    it("forwards the optional params under the service's names", async () => {
+        mockTokenStandard.registriesToAssets.mockResolvedValue(mockAssets)
+        mockTokenStandard.v2.transfer.createTransfer.mockResolvedValue(
+            mockCreateCommandResponse
+        )
+
+        const expirationDate = new Date('2026-12-10T15:00:00.000Z')
+        await transfer.create({
+            sender: toBasicAccount('alice::abc'),
+            recipient: toBasicAccount('bob::def'),
+            amount: '100',
+            instrumentId: 'Amulet',
+            registryUrl,
+            memo: 'test-memo',
+            expirationDate,
+            inputUtxos: ['cid-123'],
+            actors: ['carol::123'],
+            meta: { values: { type: 'checking' } },
+        })
+
+        expect(
+            mockTokenStandard.v2.transfer.createTransfer
+        ).toHaveBeenCalledExactlyOnceWith(
+            {
+                sender: toBasicAccount('alice::abc'),
+                receiver: toBasicAccount('bob::def'),
+                amount: '100',
+                instrumentAdmin: 'admin-a',
+                instrumentId: 'Amulet',
+                memo: 'test-memo',
+                expiryDate: expirationDate,
+                inputUtxos: ['cid-123'],
+                actors: ['carol::123'],
+                meta: { values: { type: 'checking' } },
+            },
+            parsedRegistryUrl
+        )
+    })
+
+    it('leaves out options that are missing or empty, so the service defaults apply', async () => {
+        mockTokenStandard.registriesToAssets.mockResolvedValue(mockAssets)
+        mockTokenStandard.v2.transfer.createTransfer.mockResolvedValue(
+            mockCreateCommandResponse
+        )
+
+        await transfer.create({
+            sender: toBasicAccount('alice::abc'),
+            recipient: toBasicAccount('bob::def'),
+            amount: '100',
+            instrumentId: 'Amulet',
+            registryUrl,
+            inputUtxos: [],
+            actors: [],
+        })
+
+        const [args] =
+            mockTokenStandard.v2.transfer.createTransfer.mock.calls[0]
+        expect(args).not.toHaveProperty('expiryDate')
+        expect(args).not.toHaveProperty('inputUtxos')
+        expect(args).not.toHaveProperty('actors')
+        expect(args).not.toHaveProperty('meta')
+        expect(args).not.toHaveProperty('memo')
     })
 })

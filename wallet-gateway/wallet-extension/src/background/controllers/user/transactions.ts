@@ -3,7 +3,6 @@
 
 import { LedgerClient } from '@canton-network/core-ledger-client'
 import { errorCodes } from '@canton-network/core-rpc-errors'
-import type { HashingScheme } from '@canton-network/core-tx-hashing'
 import {
     assertConnected,
     type AuthContext,
@@ -15,6 +14,7 @@ import type { Session, Store } from '@canton-network/core-wallet-store'
 import { logger } from '@/shared/logger.ts'
 
 import { siteNotifier } from '../../notifications.ts'
+import { HASHING_SCHEME } from '../../transactions/prepare.ts'
 import type { TxChangedFailedEvent } from '../dapp/rpc-gen/typings.ts'
 import { toSigningDrivers, type UserControllerDeps } from './deps.ts'
 import type { Methods } from './rpc-gen/index.ts'
@@ -25,13 +25,6 @@ import type {
     GetTransactionResult,
     SignParams,
 } from './rpc-gen/typings.ts'
-
-/**
- * The hashing scheme `prepareExecute` asks the ledger to prepare with, the
- * approval verifies the hash with, and execution submits with.
- */
-export const HASHING_SCHEME =
-    'HASHING_SCHEME_VERSION_V3' satisfies HashingScheme
 
 async function requireSession(
     store: Store,

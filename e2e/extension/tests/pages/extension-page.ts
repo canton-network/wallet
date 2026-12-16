@@ -58,8 +58,8 @@ export class ExtensionPage {
             .locator('wg-wallet-card, [data-testid="wallet-card"]')
             .filter({ hasText: partyHint })
         await expect(card).toHaveCount(1)
-        await expect(card.getByText('PRIMARY')).toBeVisible()
-        await expect(card.getByText('CanActAs')).toBeVisible()
+        await expect(card.getByText('PRIMARY', { exact: true })).toBeVisible()
+        await expect(card.getByText('CanActAs', { exact: true })).toBeVisible()
 
         const partyId = await card.getAttribute('party-id')
         if (!partyId?.startsWith(`${partyHint}::`)) {
@@ -86,7 +86,7 @@ export class ExtensionPage {
         commandId: string
     ): Promise<void> {
         await expect(
-            this.page.getByRole('heading', { name: 'Activity Details' })
+            this.page.getByRole('heading', { name: 'Activity details' })
         ).toBeVisible()
         await expect(
             this.page.getByText('pending', { exact: true })

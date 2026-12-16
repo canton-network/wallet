@@ -104,12 +104,14 @@ export class TrafficAccountNamespace {
      *
      * Admin-only, and off-ledger: this moves the participant's own accounting,
      * so nothing about it is recorded on the ledger.
+     *
+     * `deduplicationId` identifies this top-up: retry a failed call with the
+     * same id, because a new id applies the delta again.
      */
     public async topUpTraffic(
         params: TopUpTrafficParams
     ): Promise<TrafficAccount> {
-        const { accountId, balanceDelta } = params
-        const deduplicationId = params.deduplicationId ?? crypto.randomUUID()
+        const { accountId, balanceDelta, deduplicationId } = params
 
         this.logger.debug(
             { accountId, balanceDelta, deduplicationId },
@@ -212,13 +214,6 @@ export class TrafficAccountNamespace {
                 ...factory.disclosedContracts,
             ]),
         ]
-    }
-
-    public async setup(): Promise<never> {
-        this.ctx.error.throw({
-            message: 'traffic.setup is not implemented yet',
-            type: 'SDKOperationUnsupported',
-        })
     }
 
     private withErrorHandling<T>(compute: () => T): T {

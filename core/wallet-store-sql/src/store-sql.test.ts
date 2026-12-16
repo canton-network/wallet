@@ -1458,6 +1458,27 @@ implementations.forEach(([name, StoreImpl]) => {
             expect(await store.listIdps()).toHaveLength(1)
         })
 
+        test('should reject deleting an idp that a client_credentials auth overrides with', async () => {
+            const store = new StoreImpl(db, authContextMock)
+            await store.addIdp(idp)
+            await store.addIdp(idp2)
+            await store.addNetwork({
+                ...network,
+                adminAuth: {
+                    method: 'client_credentials',
+                    identityProviderId: 'idp2',
+                    audience: 'aud',
+                    scope: 'scope',
+                    clientId: 'admin',
+                    clientSecret: 'secret',
+                },
+            })
+
+            await expect(store.removeIdp('idp2')).rejects.toThrow(
+                'Cannot delete IDP idp2 as it is in use'
+            )
+        })
+
         test('should store a null issuer for self_issued idps', async () => {
             const store = new StoreImpl(db, authContextMock)
             const selfIssuedIdp = {

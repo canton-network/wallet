@@ -10,7 +10,6 @@ import {
     WalletsSync,
 } from '@canton-network/core-wallet-ui-components/react'
 import { useToast } from '@canton-network/core-wallet-ui-components/react'
-import AccountBalanceWalletOutlined from '@mui/icons-material/AccountBalanceWalletOutlined'
 import Add from '@mui/icons-material/Add'
 import Alert from '@mui/material/Alert'
 import { useQuery } from '@tanstack/react-query'
@@ -65,18 +64,10 @@ export function PartiesPage({ createPartyStatus }: PartiesPageProps) {
         <>
             <PageHeader heading="Parties">
                 <WalletsSync
-                    slot="title-suffix"
                     syncNeeded={syncNeeded.data === true}
                     syncing={sync.isPending}
                     onWalletsSync={() => sync.mutate()}
                 />
-                <ButtonLink
-                    to="/assets"
-                    size="small"
-                    startIcon={<AccountBalanceWalletOutlined />}
-                >
-                    Assets
-                </ButtonLink>
                 <ButtonLink
                     to="/parties/add"
                     variant="contained"

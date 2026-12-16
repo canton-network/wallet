@@ -27,13 +27,14 @@ const TRANSACTION: Transaction = {
 
 function setup() {
     const memory: Memory = new Map()
-    const inner = new StoreInternal(defaultConfig(), logger, CONTEXT, memory)
+    const config = defaultConfig()
+    const inner = new StoreInternal(config, logger, CONTEXT, memory)
     const access = {
         assertOpen: vi.fn(),
         write: vi.fn((change: () => Promise<unknown>) => change()),
     }
     // The cast is needed because vi.fn() loses write()'s type parameter.
-    const store = persistent(inner, access as StoreAccess)
+    const store = persistent(inner, access as StoreAccess, config, memory)
     return { memory, inner, access, store }
 }
 

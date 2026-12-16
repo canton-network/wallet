@@ -4,7 +4,10 @@
 import { WalletType } from '@canton-network/core-types'
 import { describe, expect, it } from 'vitest'
 
-import { signingProviderLabel } from './signing-providers.ts'
+import {
+    signingProviderDocsUrl,
+    signingProviderLabel,
+} from './signing-providers.ts'
 
 const providers = [
     { id: 'participant', label: 'Participant Node' },
@@ -40,5 +43,28 @@ describe('signingProviderLabel', () => {
             signingProviderLabel('custom-hsm', WalletType.Remote, providers)
         ).toBe('custom-hsm')
         expect(signingProviderLabel('bitgo', WalletType.Remote)).toBe('bitgo')
+    })
+})
+
+describe('signingProviderDocsUrl', () => {
+    it('links to the section of the provider', () => {
+        expect(signingProviderDocsUrl('bitgo', WalletType.Remote)).toMatch(
+            /\/signing-providers#bitgo$/
+        )
+        expect(
+            signingProviderDocsUrl('wallet-kernel', WalletType.Remote)
+        ).toMatch(/\/signing-providers#internal$/)
+    })
+
+    it('links to the page for providers without a section', () => {
+        expect(signingProviderDocsUrl('custom-hsm', WalletType.Remote)).toMatch(
+            /\/signing-providers$/
+        )
+    })
+
+    it('has no docs for the extension', () => {
+        expect(
+            signingProviderDocsUrl('wallet-kernel', WalletType.Extension)
+        ).toBeUndefined()
     })
 })

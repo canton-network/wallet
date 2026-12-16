@@ -25,6 +25,36 @@ describe('createRegistryStore', () => {
         ).resolves.toEqual([])
     })
 
+    it('restores the defaults and keeps the added registries', async () => {
+        const vault = createVault({ iterations: 1000 })
+        await vault.create('abcde1')
+        const registries = createRegistryStore(vault)
+
+        await registries.add('canton:localnet', 'https://scan.example.com')
+        await registries.remove('canton:localnet', 'http://scan.localhost:4000')
+        await registries.restoreDefaults('canton:localnet')
+
+        await expect(registries.forNetwork('canton:localnet')).resolves.toEqual(
+            ['https://scan.example.com', 'http://scan.localhost:4000']
+        )
+    })
+
+    it('keeps both of two concurrent adds', async () => {
+        const vault = createVault({ iterations: 1000 })
+        await vault.create('abcde1')
+        const registries = createRegistryStore(vault)
+
+        await Promise.all([
+            registries.add('canton:devnet', 'https://a.example'),
+            registries.add('canton:devnet', 'https://b.example'),
+        ])
+
+        await expect(registries.forNetwork('canton:devnet')).resolves.toEqual([
+            'https://a.example',
+            'https://b.example',
+        ])
+    })
+
     it('rejects while the vault is locked', async () => {
         const vault = createVault({ iterations: 1000 })
         await vault.ready
