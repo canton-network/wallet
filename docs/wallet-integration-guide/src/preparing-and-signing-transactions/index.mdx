@@ -578,7 +578,7 @@ Below shows an example in the Wallet SDK and using cURL commands:
 Pass the party's key to the SDK whenever you sign: the key pair for online signing, the public key for offline signing. The SDK derives the signing algorithm (Ed25519 or ML-DSA-65) from the public key.
 
 - **Online signing:** `prepared.sign(keyPair)`, with the key pair returned by `sdk.keys.generate()`
-- **Offline signing:** sign the hash with `signingScheme('ml-dsa-65').signTransactionHash(hash, privateKey)`, or with your signing provider, then pass the signature with the signer's public key: `sdk.ledger.fromSignature(response, signature, publicKey)`.
+- **Offline signing:** sign the hash with `signingScheme('ml-dsa-65').signTransactionHash(hash, privateKey)`, or with your signing provider, then pass the signature with the signer's public key: `sdk.ledger.fromSignature(response, signature, publicKey)`. ECDSA keys (P-256, P-384, secp256k1) work for offline signing only, with DER signatures.
 
 Both are shown in [ML-DSA-65 example script](../party-management/index.mdx#using-an-ml-dsa-65-key). The older forms without the key, `sign(privateKey)` and `fromSignature(response, signature)` are deprecated. `sign(privateKey)` takes only Ed25519 private keys, and throws for an ML-DSA-65 key.
 

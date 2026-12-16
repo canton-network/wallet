@@ -26,6 +26,8 @@ const { keySpec, signingAlgorithmSpec, signatureFormat } =
 
 Each algorithm uses the platform's WebCrypto API if it supports the algorithm, and a pure-JS implementation (tweetnacl, `@noble/post-quantum`) otherwise.
 
+ECDSA public keys (P-256, P-384, secp256k1; SPKI with uncompressed points) are only recognised, for keys that signing providers such as KMSs hold: `signingAlgorithmOf`, `fingerprint`, `toSpkiPublicKey` and `cantonSigningSpecs` handle them, but `signingScheme` takes only a `LocalSigningAlgorithm`.
+
 The synchronous functions `createKeyPair`, `getPublicKeyFromPrivate`, `signTransactionHash`, `signMessage` and `verifySignedTxHash` cover Ed25519 only.
 
 Signing drivers implement the interface in [core/signing-lib](../signing-lib); this package is independent of it.

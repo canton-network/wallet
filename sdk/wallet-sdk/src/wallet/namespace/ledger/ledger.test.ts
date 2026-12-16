@@ -287,6 +287,33 @@ describe('Ledger Namespace', () => {
         ).toBe('SIGNING_ALGORITHM_SPEC_ML_DSA_65')
     })
 
+    it('should execute an ECDSA P-256 signature as DER with EC_DSA_SHA_256', async () => {
+        ledgerProvider.request.mockResolvedValueOnce({
+            updateId: 'updateId',
+            completionOffset: 90,
+        })
+        // A signing provider, such as a KMS, holds the key and signs
+        const publicKey =
+            'MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEJOnYLrCwiPzjnvprHp9yEszNvQlfcO+HyThdAQwNDepImVNBeWlp2d3mPVF1Z2rHVlObdmhOxku7fx0yKluXYw=='
+        const partyFingerprint = await fingerprint(publicKey)
+        const signature = signatureOfLength(71)
+
+        await ledger.execute(
+            new MockSignedTransaction(ctx, signature, publicKey),
+            { partyId: `party::${partyFingerprint}` }
+        )
+
+        expect(
+            ledgerProvider.request.mock.lastCall?.[0].params.body
+                .partySignatures.signatures[0].signatures[0]
+        ).toEqual({
+            signature,
+            signedBy: partyFingerprint,
+            format: 'SIGNATURE_FORMAT_DER',
+            signingAlgorithmSpec: 'SIGNING_ALGORITHM_SPEC_EC_DSA_SHA_256',
+        })
+    })
+
     it('should reject a signature of no supported signing algorithm before submitting', async () => {
         ledgerProvider.request.mockClear()
 

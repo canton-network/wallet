@@ -3,6 +3,7 @@
 
 import {
     cantonSigningSpecs,
+    isLocalSigningAlgorithm,
     signingAlgorithmOf,
     signingScheme,
     signTransactionHash,
@@ -16,26 +17,38 @@ import { base64ToBytes } from '@canton-network/core-types'
 export const ledgerSigningSpecsOf = (publicKey: PublicKey) =>
     cantonSigningSpecs[signingAlgorithmOf(publicKey)]
 
-/** Byte length of a signature of each algorithm. Both are fixed, so they tell the algorithms apart. */
+/** Algorithms whose signatures have a fixed length. ECDSA signatures are DER, of varying length. */
+type FixedLengthSignatureAlgorithm = Exclude<
+    SigningAlgorithm,
+    `ecdsa-${string}`
+>
+
+/** Byte length of a signature of each algorithm with fixed-length signatures, which tells them apart. */
 const SIGNATURE_LENGTHS = {
     ed25519: 64,
     'ml-dsa-65': 3309,
-} as const satisfies Record<SigningAlgorithm, number>
+} as const satisfies Record<FixedLengthSignatureAlgorithm, number>
+
+const hasFixedLengthSignatures = (
+    algorithm: SigningAlgorithm
+): algorithm is FixedLengthSignatureAlgorithm =>
+    Object.hasOwn(SIGNATURE_LENGTHS, algorithm)
 
 /**
  * The signing algorithm of a base64 signature, from its length: 64 bytes for
- * Ed25519 and 3309 bytes for ML-DSA-65 (FIPS 204).
+ * Ed25519 and 3309 bytes for ML-DSA-65 (FIPS 204). An ECDSA signature does not
+ * tell its algorithm: use {@link signingAlgorithmOfSignatureBy} with the public key.
  */
 export const signingAlgorithmOfSignature = (
     signature: string
-): SigningAlgorithm => {
+): FixedLengthSignatureAlgorithm => {
     const length = base64ToBytes(signature).length
     const algorithm = (
-        Object.keys(SIGNATURE_LENGTHS) as SigningAlgorithm[]
+        Object.keys(SIGNATURE_LENGTHS) as FixedLengthSignatureAlgorithm[]
     ).find((alg) => SIGNATURE_LENGTHS[alg] === length)
     if (algorithm === undefined) {
         throw new Error(
-            `A signature of ${length} bytes is not a signature of a supported signing algorithm`
+            `A signature of ${length} bytes is not a signature of a supported signing algorithm; an ECDSA signature needs the public key that signed it`
         )
     }
     return algorithm
@@ -51,10 +64,13 @@ export const signingAlgorithmOfSignatureBy = (
     publicKey: PublicKey
 ): SigningAlgorithm => {
     const keyAlgorithm = signingAlgorithmOf(publicKey)
-    const signatureAlgorithm = signingAlgorithmOfSignature(signature)
-    if (signatureAlgorithm !== keyAlgorithm) {
+    if (!hasFixedLengthSignatures(keyAlgorithm)) {
+        return keyAlgorithm
+    }
+    const length = base64ToBytes(signature).length
+    if (length !== SIGNATURE_LENGTHS[keyAlgorithm]) {
         throw new Error(
-            `The signature is a ${signatureAlgorithm} signature, but the public key is a ${keyAlgorithm} key`
+            `The signature has ${length} bytes, but the public key is a ${keyAlgorithm} key, whose signatures have ${SIGNATURE_LENGTHS[keyAlgorithm]} bytes`
         )
     }
     return keyAlgorithm
@@ -69,19 +85,12 @@ export const signHash = async (
     { publicKey, privateKey }: KeyPair
 ): Promise<string> => {
     const algorithm = signingAlgorithmOf(publicKey)
-    switch (algorithm) {
-        case 'ed25519':
-            return signTransactionHash(hash, privateKey)
-        case 'ml-dsa-65':
-            return signingScheme(algorithm).signTransactionHash(
-                hash,
-                privateKey
-            )
-        default: {
-            const unsupported: never = algorithm
-            throw new Error(
-                `Unsupported signing algorithm ${String(unsupported)}`
-            )
-        }
+    if (!isLocalSigningAlgorithm(algorithm)) {
+        throw new Error(
+            `Cannot sign with ${algorithm} keys here: sign with the signing provider that holds the key`
+        )
     }
+    return algorithm === 'ed25519'
+        ? signTransactionHash(hash, privateKey)
+        : signingScheme(algorithm).signTransactionHash(hash, privateKey)
 }

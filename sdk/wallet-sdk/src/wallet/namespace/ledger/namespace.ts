@@ -194,7 +194,7 @@ export class LedgerNamespace {
      * For offline signing workflows, construct a SignedTransaction from an externally produced signature.
      * @param response The prepare response from a previous prepare call
      * @param signature The externally produced base64 signature
-     * @param publicKey The signer's public key, which gives the signing algorithm (Ed25519 or ML-DSA-65)
+     * @param publicKey The signer's public key, which gives the signing algorithm (Ed25519, ML-DSA-65 or ECDSA). An ECDSA signature must be DER, and needs this key
      * @returns A SignedTransaction that can be passed to execute()
      */
     public fromSignature(
