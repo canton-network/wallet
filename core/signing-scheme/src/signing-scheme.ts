@@ -4,6 +4,8 @@
 import { base64ToBytes, bytesToBase64 } from '@canton-network/core-types'
 import nacl from 'tweetnacl'
 
+import { ecdsaScheme, type EcdsaCurve } from './ecdsa.ts'
+
 /**
  * A base64 public key: DER X.509 SubjectPublicKeyInfo (SPKI), Canton's
  * `DER_X509_SUBJECT_PUBLIC_KEY_INFO`. Raw Ed25519 keys, as the synchronous API
@@ -23,7 +25,7 @@ export interface KeyPair {
 }
 
 /** Signing algorithms. ML-DSA (FIPS 204) is post-quantum. */
-export type SigningAlgorithm = 'ed25519' | 'ml-dsa-65'
+export type SigningAlgorithm = 'ed25519' | 'ml-dsa-65' | 'ecdsa-p256'
 
 /**
  * Key generation, signing and verification with one signing algorithm.
@@ -64,7 +66,18 @@ interface Implementation {
     ): Promise<boolean>
 }
 
-interface Algorithm {
+/** The public keys of an algorithm. */
+interface PublicKeyFormat {
+    readonly name: string
+    readonly publicKeyLength: number
+    /** Whether a raw public key is accepted as input, as for the Ed25519 keys of the synchronous API. */
+    readonly acceptsRawPublicKey: boolean
+    /** DER prefix of a SubjectPublicKeyInfo holding the key; the raw key follows it. */
+    readonly spkiPrefix: Uint8Array
+}
+
+/** An algorithm whose key pairs derive from a 32-byte seed. */
+interface Algorithm extends PublicKeyFormat {
     /** WebCrypto algorithm name. */
     readonly name: string
     /** How WebCrypto imports the private key. */
@@ -72,11 +85,6 @@ interface Algorithm {
         format: 'pkcs8' | 'raw-seed'
         keyData: Uint8Array
     }
-    readonly publicKeyLength: number
-    /** Whether a raw public key is accepted as input, as for the Ed25519 keys of the synchronous API. */
-    readonly acceptsRawPublicKey: boolean
-    /** DER prefix of a SubjectPublicKeyInfo holding the key; the raw key follows it. */
-    readonly spkiPrefix: Uint8Array
     /** DER prefix of a PKCS#8 PrivateKeyInfo holding the key; the seed follows it. */
     readonly pkcs8Prefix: Uint8Array
     /** Throws unless the private key is supported; returns its seed. */
@@ -92,7 +100,7 @@ const concat = (a: Uint8Array, b: Uint8Array): Uint8Array => {
     return result
 }
 
-const toSpki = (algorithm: Algorithm, rawPublicKey: Uint8Array) =>
+const toSpki = (algorithm: PublicKeyFormat, rawPublicKey: Uint8Array) =>
     concat(algorithm.spkiPrefix, rawPublicKey)
 
 /** Whether `bytes` are `prefix` followed by `length` more bytes. */
@@ -101,16 +109,16 @@ const hasPrefix = (prefix: Uint8Array, length: number, bytes: Uint8Array) =>
     prefix.every((byte, i) => byte === bytes[i])
 
 /** Whether a public key is a SubjectPublicKeyInfo of the algorithm. */
-const isSpki = (algorithm: Algorithm, publicKey: Uint8Array) =>
+const isSpki = (algorithm: PublicKeyFormat, publicKey: Uint8Array) =>
     hasPrefix(algorithm.spkiPrefix, algorithm.publicKeyLength, publicKey)
 
-const isRaw = (algorithm: Algorithm, publicKey: Uint8Array) =>
+const isRaw = (algorithm: PublicKeyFormat, publicKey: Uint8Array) =>
     algorithm.acceptsRawPublicKey &&
     publicKey.length === algorithm.publicKeyLength
 
 /** Returns the raw public key of an SPKI public key, or of an accepted raw one. */
 export const toRaw = (
-    algorithm: Algorithm,
+    algorithm: PublicKeyFormat,
     publicKey: Uint8Array
 ): Uint8Array => {
     if (isRaw(algorithm, publicKey)) {
@@ -215,7 +223,12 @@ const mlDsa = ({
     },
 })
 
-const ALGORITHMS: Record<SigningAlgorithm, Algorithm> = {
+/** ECDSA (FIPS 186-5) with WebCrypto; public keys are uncompressed points. */
+interface EcdsaAlgorithm extends PublicKeyFormat {
+    readonly curve: EcdsaCurve
+}
+
+const ALGORITHMS: Record<SigningAlgorithm, Algorithm | EcdsaAlgorithm> = {
     ed25519,
     'ml-dsa-65': mlDsa({
         name: 'ML-DSA-65',
@@ -231,6 +244,18 @@ const ALGORITHMS: Record<SigningAlgorithm, Algorithm> = {
             0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x12, 0x04, 0x22, 0x80, 0x20,
         ],
     }),
+    'ecdsa-p256': {
+        name: 'ECDSA P-256',
+        publicKeyLength: 65,
+        acceptsRawPublicKey: false,
+        // id-ecPublicKey, prime256v1 (RFC 5480)
+        spkiPrefix: Uint8Array.from([
+            0x30, 0x59, 0x30, 0x13, 0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d,
+            0x02, 0x01, 0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01,
+            0x07, 0x03, 0x42, 0x00,
+        ]),
+        curve: { namedCurve: 'P-256', hash: 'SHA-256', size: 32 },
+    },
 }
 
 /**
@@ -332,11 +357,19 @@ const implementation = (algorithm: Algorithm): Promise<Implementation> =>
         : algorithm.fallback()
 
 /**
- * Returns the signing scheme of an algorithm. It uses the platform's WebCrypto API
- * if it supports the algorithm, and a pure-JS implementation otherwise.
+ * Returns the signing scheme of an algorithm. Ed25519 and ML-DSA use the
+ * platform's WebCrypto API if it supports the algorithm, and a pure-JS
+ * implementation otherwise. ECDSA uses WebCrypto.
  */
 export const signingScheme = (algorithm: SigningAlgorithm): SigningScheme => {
+    if (!Object.hasOwn(ALGORITHMS, algorithm)) {
+        throw new Error(`Unsupported signing algorithm: ${String(algorithm)}`)
+    }
     const alg = ALGORITHMS[algorithm]
+    return 'curve' in alg ? ecdsaScheme(alg.curve) : seedScheme(alg)
+}
+
+const seedScheme = (alg: Algorithm): SigningScheme => {
     const publicKeyFromSeed = async (seed: Uint8Array) =>
         bytesToBase64(
             toSpki(

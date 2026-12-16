@@ -71,6 +71,25 @@ describe('Keys namespace', () => {
         expect(base64ToBytes(keyPair.privateKey)).toHaveLength(54)
     })
 
+    it('should generate ECDSA P-256 keys in the format Canton accepts', async () => {
+        const keys = new KeysNamespace()
+        const keyPair = await keys.generate({ algorithm: 'ecdsa-p256' })
+        const scheme = signingScheme('ecdsa-p256')
+        const signature = await scheme.signTransactionHash(
+            messageToSign,
+            keyPair.privateKey
+        )
+
+        expect(base64ToBytes(keyPair.publicKey)).toHaveLength(91)
+        expect(
+            await scheme.verifySignedTxHash(
+                messageToSign,
+                keyPair.publicKey,
+                signature
+            )
+        ).toBe(true)
+    })
+
     it('should generate Ed25519 keys that the synchronous signing API accepts', async () => {
         const keys = new KeysNamespace()
         const keyPair = await keys.generate({ algorithm: 'ed25519' })

@@ -16,15 +16,19 @@ import { base64ToBytes } from '@canton-network/core-types'
 export const ledgerSigningSpecsOf = (publicKey: PublicKey) =>
     cantonSigningSpecs[signingAlgorithmOf(publicKey)]
 
-/** Byte length of a signature of each algorithm. Both are fixed, so they tell the algorithms apart. */
-const SIGNATURE_LENGTHS = {
+/**
+ * Byte length of a signature of the algorithms whose signatures have a fixed
+ * length, which tells them apart. ECDSA signatures are DER, of varying length.
+ */
+const SIGNATURE_LENGTHS: Partial<Record<SigningAlgorithm, number>> = {
     ed25519: 64,
     'ml-dsa-65': 3309,
-} as const satisfies Record<SigningAlgorithm, number>
+}
 
 /**
  * The signing algorithm of a base64 signature, from its length: 64 bytes for
- * Ed25519 and 3309 bytes for ML-DSA-65 (FIPS 204).
+ * Ed25519 and 3309 bytes for ML-DSA-65 (FIPS 204). An ECDSA signature does not
+ * tell its algorithm: use {@link signingAlgorithmOfSignatureBy} with the public key.
  */
 export const signingAlgorithmOfSignature = (
     signature: string
@@ -35,7 +39,7 @@ export const signingAlgorithmOfSignature = (
     ).find((alg) => SIGNATURE_LENGTHS[alg] === length)
     if (algorithm === undefined) {
         throw new Error(
-            `A signature of ${length} bytes is not a signature of a supported signing algorithm`
+            `A signature of ${length} bytes is not a signature of a supported signing algorithm; an ECDSA signature needs the public key that signed it`
         )
     }
     return algorithm
@@ -51,6 +55,9 @@ export const signingAlgorithmOfSignatureBy = (
     publicKey: PublicKey
 ): SigningAlgorithm => {
     const keyAlgorithm = signingAlgorithmOf(publicKey)
+    if (SIGNATURE_LENGTHS[keyAlgorithm] === undefined) {
+        return keyAlgorithm
+    }
     const signatureAlgorithm = signingAlgorithmOfSignature(signature)
     if (signatureAlgorithm !== keyAlgorithm) {
         throw new Error(
@@ -69,19 +76,7 @@ export const signHash = async (
     { publicKey, privateKey }: KeyPair
 ): Promise<string> => {
     const algorithm = signingAlgorithmOf(publicKey)
-    switch (algorithm) {
-        case 'ed25519':
-            return signTransactionHash(hash, privateKey)
-        case 'ml-dsa-65':
-            return signingScheme(algorithm).signTransactionHash(
-                hash,
-                privateKey
-            )
-        default: {
-            const unsupported: never = algorithm
-            throw new Error(
-                `Unsupported signing algorithm ${String(unsupported)}`
-            )
-        }
-    }
+    return algorithm === 'ed25519'
+        ? signTransactionHash(hash, privateKey)
+        : signingScheme(algorithm).signTransactionHash(hash, privateKey)
 }

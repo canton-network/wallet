@@ -287,6 +287,53 @@ describe('Ledger Namespace', () => {
         ).toBe('SIGNING_ALGORITHM_SPEC_ML_DSA_65')
     })
 
+    it('should execute an ECDSA P-256 signature as DER with EC_DSA_SHA_256', async () => {
+        ledgerProvider.request.mockResolvedValueOnce({
+            updateId: 'updateId',
+            completionOffset: 90,
+        })
+        const scheme = signingScheme('ecdsa-p256')
+        const { publicKey, privateKey } = await scheme.createKeyPair()
+        const partyFingerprint = await fingerprint(publicKey)
+        const signature = await scheme.signTransactionHash(
+            'EiAbC9+Qc4sRfwZLpRB7+ZtCgLHYiIhiENMoM6DsFhcFHQ==',
+            privateKey
+        )
+
+        await ledger.execute(
+            new MockSignedTransaction(ctx, signature, publicKey),
+            { partyId: `party::${partyFingerprint}` }
+        )
+
+        expect(
+            ledgerProvider.request.mock.lastCall?.[0].params.body
+                .partySignatures.signatures[0].signatures[0]
+        ).toEqual({
+            signature,
+            signedBy: partyFingerprint,
+            format: 'SIGNATURE_FORMAT_DER',
+            signingAlgorithmSpec: 'SIGNING_ALGORITHM_SPEC_EC_DSA_SHA_256',
+        })
+    })
+
+    it('should reject an ECDSA signature without its public key before submitting', async () => {
+        ledgerProvider.request.mockClear()
+        const { privateKey } = await signingScheme('ecdsa-p256').createKeyPair()
+        const signature = await signingScheme('ecdsa-p256').signTransactionHash(
+            'EiAbC9+Qc4sRfwZLpRB7+ZtCgLHYiIhiENMoM6DsFhcFHQ==',
+            privateKey
+        )
+
+        await expect(
+            ledger.execute(new MockSignedTransaction(ctx, signature), {
+                partyId: 'party::123',
+            })
+        ).rejects.toThrow(
+            'an ECDSA signature needs the public key that signed it'
+        )
+        expect(ledgerProvider.request).not.toHaveBeenCalled()
+    })
+
     it('should reject a signature of no supported signing algorithm before submitting', async () => {
         ledgerProvider.request.mockClear()
 

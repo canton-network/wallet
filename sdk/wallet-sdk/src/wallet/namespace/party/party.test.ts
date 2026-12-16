@@ -626,6 +626,42 @@ describe('Party namespace', () => {
                 ).toBe(true)
             })
 
+            it('should sign and allocate an ECDSA P-256 party with DER signatures', async () => {
+                const scheme = signingScheme('ecdsa-p256')
+                const { publicKey, privateKey } = await scheme.createKeyPair()
+                const multiHash = btoa(
+                    String.fromCharCode(0x12, 0x20, ...new Uint8Array(32))
+                )
+
+                ledgerProvider.request
+                    .mockResolvedValueOnce({ partyDetails: [] })
+                    .mockResolvedValueOnce({ partyId: 'partyId' })
+
+                await new PreparedPartyCreationService(
+                    ctx,
+                    Promise.resolve({ ...partyTransaction, multiHash }),
+                    undefined,
+                    publicKey
+                )
+                    .sign(privateKey)
+                    .execute({ grantUserRights: false })
+
+                const signature = allocateSignatureOf()
+                expect(signature).toMatchObject({
+                    format: 'SIGNATURE_FORMAT_DER',
+                    signedBy: partyTransaction.publicKeyFingerprint,
+                    signingAlgorithmSpec:
+                        'SIGNING_ALGORITHM_SPEC_EC_DSA_SHA_256',
+                })
+                expect(
+                    await scheme.verifySignedTxHash(
+                        multiHash,
+                        publicKey,
+                        signature.signature
+                    )
+                ).toBe(true)
+            })
+
             it('should allocate an offline-signed ML-DSA-65 party with ML-DSA-65', async () => {
                 const { publicKey: mlDsaPublicKey } =
                     await signingScheme('ml-dsa-65').createKeyPair()

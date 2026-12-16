@@ -26,6 +26,11 @@ describe('cantonSigningSpecs', () => {
                 signingAlgorithmSpec: 'SIGNING_ALGORITHM_SPEC_ML_DSA_65',
                 signatureFormat: 'SIGNATURE_FORMAT_CONCAT',
             },
+            'ecdsa-p256': {
+                keySpec: 'SIGNING_KEY_SPEC_EC_P256',
+                signingAlgorithmSpec: 'SIGNING_ALGORITHM_SPEC_EC_DSA_SHA_256',
+                signatureFormat: 'SIGNATURE_FORMAT_DER',
+            },
         })
     })
 
@@ -42,7 +47,7 @@ describe('cantonSigningSpecs', () => {
         ).toExtend<SignatureFormat>()
     })
 
-    it.each(['ed25519', 'ml-dsa-65'] as const)(
+    it.each(['ed25519', 'ml-dsa-65', 'ecdsa-p256'] as const)(
         'gives the specs of a %s public key through signingAlgorithmOf',
         async (algorithm) => {
             const { publicKey } = await signingScheme(algorithm).createKeyPair()

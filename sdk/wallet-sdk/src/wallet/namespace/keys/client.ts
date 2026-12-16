@@ -14,7 +14,7 @@ export class KeysNamespace {
     /**
      * Generates a key pair asynchronously using the specified signing algorithm.
      *
-     * @param options.algorithm `ed25519` or `ml-dsa-65`, signing algorithm for key pair.
+     * @param options.algorithm `ed25519`, `ml-dsa-65` or `ecdsa-p256`, signing algorithm for key pair.
      * @returns A Promise resolving to a base64-encoded key pair: a DER X.509
      *   SubjectPublicKeyInfo (SPKI) public key and a DER PKCS#8 private key,
      *   the formats Canton uses for keys.
@@ -35,20 +35,11 @@ export class KeysNamespace {
         if (options === undefined) {
             return createKeyPair()
         }
-        switch (options.algorithm) {
-            case 'ed25519':
-                return signingScheme('ed25519').createKeyPair()
-            case 'ml-dsa-65':
-                return signingScheme('ml-dsa-65').createKeyPair()
-            default: {
-                const unsupported: never = options.algorithm
-                return Promise.reject(
-                    new Error(
-                        `Unsupported signing algorithm: ${String(unsupported)}`
-                    )
-                )
-            }
-        }
+        return this.generateAsync(options.algorithm)
+    }
+
+    private async generateAsync(algorithm: SigningAlgorithm): Promise<KeyPair> {
+        return signingScheme(algorithm).createKeyPair()
     }
 
     /**
@@ -60,12 +51,12 @@ export class KeysNamespace {
      *   SubjectPublicKeyInfo (SPKI) key, as created by
      *   `generate({ algorithm: 'ed25519' })`, is unwrapped to the raw key first, so
      *   both formats give the same fingerprint, which is the one Canton computes.
-     * - **ML-DSA-65**: the DER X.509 SPKI key is hashed as given, as created by
-     *   `generate({ algorithm: 'ml-dsa-65' })`.
+     * - **ML-DSA-65 and ECDSA**: the DER X.509 SPKI key is hashed as given, as
+     *   created by `generate({ algorithm })`.
      *
      *
      * @param publicKey base64-encoded public key, as returned by `generate()`.
-     *   Ed25519 keys may be raw or SPKI. ML-DSA-65 keys must be SPKI.
+     *   Ed25519 keys may be raw or SPKI. Keys of other algorithms must be SPKI.
      * @returns hex-encoded fingerprint, for example `1220…` for SHA-256
      */
     public async fingerprint(publicKey: PublicKey) {
