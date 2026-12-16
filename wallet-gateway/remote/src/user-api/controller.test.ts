@@ -29,7 +29,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { KernelInfo } from '../config/Config.ts'
 import type { ConfigManagedIds } from '../config/ConfigUtils.ts'
-import { PartyAllocationService } from '../ledger/party-allocation-service.ts'
 import { ServerNotices } from '../notices/server-notices.ts'
 import { ServerStatusService } from '../notices/server-status-service.ts'
 import { GATEWAY_VERSION } from '../version.ts'
@@ -463,11 +462,6 @@ describe('userController', () => {
         const rawPublicKey = Buffer.alloc(32, 7).toString('base64')
 
         beforeEach(() => {
-            vi.mocked(PartyAllocationService).mockImplementation(
-                function PartyAllocationServiceMock() {
-                    return { createFingerprintFromKey: fingerprint }
-                } as unknown as typeof PartyAllocationService
-            )
             walletAllocationMocks.getKeys.mockResolvedValue({
                 keys: [{ id: 'key-1', name: 'key-1', publicKey: rawPublicKey }],
             })

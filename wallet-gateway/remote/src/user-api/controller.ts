@@ -12,7 +12,10 @@ import {
     rpcErrors,
 } from '@canton-network/core-rpc-errors'
 import type { SigningProvider } from '@canton-network/core-signing-lib'
-import { publicKeysEqual } from '@canton-network/core-signing-scheme'
+import {
+    fingerprint,
+    publicKeysEqual,
+} from '@canton-network/core-signing-scheme'
 import {
     assertConnected,
     type AuthContext,
@@ -1498,26 +1501,7 @@ export const userController = ({
                 throw new Error(
                     `provided publicKey does not belong to ${signingProviderId}`
                 )
-            const network = await store.getCurrentNetwork()
-            if (network === undefined) {
-                throw new Error('No network session found')
-            }
-            if (!network.adminAuth) {
-                throw new Error('No admin auth configured')
-            }
-            const idp = await getIdpForAuth(network, network.adminAuth)
-            const adminTokenProvider = AuthTokenProvider.fromGatewayConfig(
-                idp,
-                network.adminAuth
-            )
-            const partyAllocator = new PartyAllocationService({
-                synchronizerId: network.synchronizerId,
-                accessTokenProvider: adminTokenProvider,
-                httpLedgerUrl: network.ledgerApi.baseUrl,
-            })
-            const namespace = await partyAllocator.createFingerprintFromKey(
-                providerKey.publicKey
-            )
+            const namespace = await fingerprint(providerKey.publicKey)
 
             await store.updateWallet({
                 partyId,
