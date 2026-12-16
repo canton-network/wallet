@@ -1,51 +1,20 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import type { LedgerCommonSchemas } from '@canton-network/core-ledger-client-types'
-import {
-    HOLDING_INTERFACE_ID,
-    type HoldingView,
-    type InstrumentId,
-    type Transfer,
-} from '@canton-network/core-token-standard'
-import {
-    TokenStandardService,
-    type AssetBody,
-} from '@canton-network/core-token-standard-service'
 import {
     TrafficPurchaser,
     type TrafficPurchaser_PurchaseCredits,
 } from '@canton-network/core-traffic-purchase'
-import type { PrettyContract } from '@canton-network/core-tx-parser'
-import type { Numeric, PartyId } from '@canton-network/core-types'
-import { AuthTokenProvider } from '@canton-network/core-wallet-auth'
-import { Decimal } from 'decimal.js'
+import type { Numeric } from '@canton-network/core-types'
 
 import { SDKPlugin, type SDKPluginContext } from '../../init/plugin.ts'
-import { resolveAuth } from '../../init/registryAuth.ts'
-import { findAsset } from '../../namespace/asset/index.ts'
 import type { PreparedCommand } from '../../namespace/transactions/types.ts'
 import { dedupeDisclosedContracts } from '../../namespace/utils/disclosedContracts.ts'
-import { ParsedURL, parseAssets } from '../../namespace/utils/url.ts'
 import { assetNeededFor, sumAmounts } from './pricing.ts'
-import type { PurchaseTrafficParams, TrafficPurchaseConfig } from './types.ts'
+import type { PurchaseTrafficParams } from './types.ts'
 
 /** Allowed delay of execute after prepare operation */
 const DEFAULT_EXECUTE_BEFORE_MS = 10 * 60 * 1000
-
-/**
- * Sets the registry request's requestedAt to 60 seconds before now,
- * allowing for clock differences with the participant.
- *
- * The ledger transfer uses ledger time, so this offset only affects the registry request
- */
-const REQUESTED_AT_SKEW_MS = 60_000
-
-/**
- * The registry's choice context, as the choice expects it.
- *
- */
-type TransferExtraArgs = TrafficPurchaser_PurchaseCredits['transferExtraArgs']
 
 type HoldingCids = TrafficPurchaser_PurchaseCredits['holdingCids']
 
@@ -57,28 +26,16 @@ type TransferFactoryCid = TrafficPurchaser_PurchaseCredits['transferFactoryCid']
  * Buys traffic from a paymaster on-ledger, paying with token-standard holdings.
  *
  * A plugin rather than a namespace: it needs the paymaster's
- * `traffic-purchase-models` DAR vetted on the participant. Register it with
- * `trafficPurchasePlugin`.
+ * `traffic-purchase-models` DAR vetted on the participant. It pays through the
+ * SDK's token namespace, so register it on an SDK extended with `token`:
+ * `sdk.registerPlugins([TrafficPurchasePlugin])`.
  */
-export class TrafficPurchasePlugin extends SDKPlugin<'trafficPurchase'> {
-    private readonly tokenStandardService: TokenStandardService
-    private readonly registryUrls: ParsedURL[]
-    /** The configured registries' assets, looked up on the first purchase. */
-    private assets: AssetBody[] | undefined
-
-    constructor(ctx: SDKPluginContext, config: TrafficPurchaseConfig) {
+export class TrafficPurchasePlugin extends SDKPlugin<
+    'trafficPurchase',
+    'token'
+> {
+    constructor(ctx: SDKPluginContext<'token'>) {
         super('trafficPurchase', ctx)
-        this.tokenStandardService = new TokenStandardService(
-            ctx.ledgerProvider,
-            resolveAuth(
-                config.registryAuth,
-                new AuthTokenProvider(config.auth)
-            ),
-            false
-        )
-        this.registryUrls = config.registries.map(
-            (input) => new ParsedURL(ctx, input)
-        )
     }
 
     /**
@@ -92,19 +49,7 @@ export class TrafficPurchasePlugin extends SDKPlugin<'trafficPurchase'> {
             params.executeBefore ??
             new Date(Date.now() + DEFAULT_EXECUTE_BEFORE_MS)
 
-        const asset = await this.resolveAsset(
-            params.instrumentId,
-            params.registryUrl
-        )
-        const instrumentId: InstrumentId = {
-            admin: asset.admin,
-            id: asset.id,
-        }
-
-        const { holdingCids, assetAmount } = await this.priceThePurchase(
-            params,
-            instrumentId
-        )
+        const { inputUtxos, assetAmount } = await this.priceThePurchase(params)
 
         this.ctx.logger.debug(
             {
@@ -112,19 +57,33 @@ export class TrafficPurchasePlugin extends SDKPlugin<'trafficPurchase'> {
                 targetAccount: params.targetAccount,
                 assetAmount,
                 trafficAmount: params.trafficAmount,
-                holdings: holdingCids.length,
             },
             'Pricing a traffic purchase'
         )
 
-        const factory = await this.resolveTransferFactory({
-            params,
-            instrumentId,
-            registryUrl: new ParsedURL(this.ctx, asset.registryUrl),
-            holdingCids,
-            assetAmount,
-            executeBefore,
+        // The registry prices the same transfer `TrafficPurchaser_PurchaseCredits`
+        // makes: no memo, as the model's `emptyMetadata`.
+        const factory = await this.ctx.namespace.token.v1.transfer.factory({
+            sender: params.purchaser,
+            recipient: params.paymasterReceiver,
+            amount: assetAmount,
+            instrumentId: params.instrumentId,
+            registryUrl: params.registryUrl,
+            ...(inputUtxos && { inputUtxos }),
+            expirationDate: executeBefore,
         })
+
+        if (factory.transferKind === 'offer') {
+            this.ctx.error.throw({
+                message:
+                    `The registry at ${params.registryUrl} would settle this payment as an offer ` +
+                    'rather than a transfer, so it would not be paid in one step and the ' +
+                    'purchase would be rejected. The receiver ' +
+                    `${params.paymasterReceiver} needs to pre-approve direct transfers of ` +
+                    `${params.instrumentId}.`,
+                type: 'BadRequest',
+            })
+        }
 
         const conversionRateCid = params.conversionRateCid as ConversionRateCid
 
@@ -134,14 +93,14 @@ export class TrafficPurchasePlugin extends SDKPlugin<'trafficPurchase'> {
             // (at most 255 characters, non-empty `/`-separated segments).
             targetAccount: params.targetAccount,
             conversionRateCid,
-            holdingCids,
-            transferFactoryCid: factory.factoryId,
+            holdingCids: factory.transfer.inputHoldingCids as HoldingCids,
+            transferFactoryCid: factory.factoryId as TransferFactoryCid,
             // A Daml `Optional` is the value itself, or null for `None`;
             // `None` is what tells the choice to spend the holdings in full.
             requestedTrafficAmount: params.trafficAmount ?? null,
             executeBefore: executeBefore.toISOString(),
             transferExtraArgs: {
-                context: { values: factory.contextValues },
+                context: factory.context,
                 meta: { values: {} },
             },
         }
@@ -181,33 +140,14 @@ export class TrafficPurchasePlugin extends SDKPlugin<'trafficPurchase'> {
         }
     }
 
-    /** Resolve the instrument's AssetBody. */
-    private async resolveAsset(
-        instrumentId: string,
-        registryUrl: PurchaseTrafficParams['registryUrl']
-    ) {
-        this.assets ??= parseAssets(
-            this.ctx,
-            await this.tokenStandardService.registriesToAssets(
-                this.registryUrls
-            )
-        )
-
-        return findAsset(
-            this.assets,
-            instrumentId,
-            this.ctx.error,
-            new ParsedURL(this.ctx, registryUrl)
-        )
-    }
-
     /**
-     * The holdings to spend and cost for a given traffic amount.
+     * The cost of the purchase, and the holdings to pay with when the caller
+     * picks them. With a `trafficAmount` and no `inputUtxos`, the token
+     * namespace selects the holdings.
      */
     private async priceThePurchase(
-        params: PurchaseTrafficParams,
-        instrumentId: InstrumentId
-    ): Promise<{ holdingCids: HoldingCids; assetAmount: Numeric }> {
+        params: PurchaseTrafficParams
+    ): Promise<{ inputUtxos?: string[]; assetAmount: Numeric }> {
         if (params.trafficAmount !== undefined) {
             const { trafficAmount, conversionRate } = params
 
@@ -218,22 +158,12 @@ export class TrafficPurchasePlugin extends SDKPlugin<'trafficPurchase'> {
                 })
             }
 
-            const assetAmount = this.withErrorHandling(() =>
-                assetNeededFor(trafficAmount, conversionRate)
-            )
-            // With `inputUtxos` named this returns them as given -- unfiltered
-            // and unchecked against the cost, the way `token.transfer.create`
-            // also behaves. The model re-validates ownership, instrument and
-            // sufficiency, so `prepare` is what rejects a bad selection.
-            const holdingCids =
-                (await this.tokenStandardService.core.getInputHoldingsCids({
-                    sender: params.purchaser,
-                    instrumentAdmin: instrumentId.admin,
-                    instrumentId: instrumentId.id,
-                    inputUtxos: params.inputUtxos ?? [],
-                    amount: new Decimal(assetAmount),
-                })) as HoldingCids
-            return { holdingCids, assetAmount }
+            return {
+                ...(params.inputUtxos && { inputUtxos: params.inputUtxos }),
+                assetAmount: this.withErrorHandling(() =>
+                    assetNeededFor(trafficAmount, conversionRate)
+                ),
+            }
         }
 
         const requested = params.inputUtxos ?? []
@@ -246,24 +176,30 @@ export class TrafficPurchasePlugin extends SDKPlugin<'trafficPurchase'> {
             })
         }
 
-        const spendable = await this.spendableHoldings(
-            params.purchaser,
-            requested,
-            instrumentId
+        // Locked holdings are left out. `ConversionRate_ValidateAssets` accepts
+        // a lock that has expired, but only the ledger knows the time that is
+        // judged against. The model re-checks the instrument's admin.
+        const spendable = (
+            await this.ctx.namespace.token.v1.utxos.list({
+                partyId: params.purchaser,
+            })
+        ).filter(
+            (holding) =>
+                requested.includes(holding.contractId) &&
+                holding.interfaceViewValue.instrumentId.id ===
+                    params.instrumentId
         )
         if (spendable.length === 0) {
             this.ctx.error.throw({
                 message:
-                    `None of the holdings named in inputUtxos are spendable ${instrumentId.id} ` +
+                    `None of the holdings named in inputUtxos are spendable ${params.instrumentId} ` +
                     `holdings owned by ${params.purchaser}.`,
                 type: 'NotFound',
             })
         }
 
         return {
-            holdingCids: spendable.map(
-                (holding) => holding.contractId
-            ) as HoldingCids,
+            inputUtxos: spendable.map((holding) => holding.contractId),
             assetAmount: this.withErrorHandling(() =>
                 sumAmounts(
                     spendable.map(
@@ -271,124 +207,6 @@ export class TrafficPurchasePlugin extends SDKPlugin<'trafficPurchase'> {
                     )
                 )
             ),
-        }
-    }
-
-    /**
-     * The holdings the caller named that are the purchaser's unlocked holdings
-     * of the instrument.
-     *
-     * Locked holdings are ignored. `ConversionRate_ValidateAssets` accepts a
-     * lock that has expired, but only the ledger knows the time that is judged
-     * against, so offering one risks a rejection for a holding that was never
-     * needed.
-     */
-    private async spendableHoldings(
-        purchaser: PartyId,
-        requested: string[],
-        instrumentId: InstrumentId
-    ): Promise<PrettyContract<HoldingView>[]> {
-        const now = new Date()
-        const holdings =
-            await this.tokenStandardService.listContractsByInterface<HoldingView>(
-                HOLDING_INTERFACE_ID,
-                purchaser
-            )
-
-        // `CoreService` is internal to core-token-standard-service, so this
-        // duplicates its instrument filter rather than using the package.
-        return holdings.filter(
-            (holding) =>
-                requested.includes(holding.contractId) &&
-                !TokenStandardService.isHoldingLocked(holding, now) &&
-                holding.interfaceViewValue.instrumentId.id ===
-                    instrumentId.id &&
-                holding.interfaceViewValue.instrumentId.admin ===
-                    instrumentId.admin
-        )
-    }
-
-    /**
-     * The registry checks the same transfer that `TrafficPurchaser_PurchaseCredits`
-     * will use, so it prices the right context. We build the choice arguments here
-     * because the token-standard builder adds a memo that `emptyMetadata` doesn't include.
-     */
-    private async resolveTransferFactory(options: {
-        params: PurchaseTrafficParams
-        instrumentId: InstrumentId
-        registryUrl: ParsedURL
-        holdingCids: Transfer['inputHoldingCids']
-        assetAmount: Numeric
-        executeBefore: Date
-    }): Promise<{
-        factoryId: TransferFactoryCid
-        contextValues: TransferExtraArgs['context']['values']
-        disclosedContracts: LedgerCommonSchemas['DisclosedContract'][]
-    }> {
-        const {
-            params,
-            instrumentId,
-            registryUrl,
-            holdingCids,
-            assetAmount,
-            executeBefore,
-        } = options
-        const transfer: Transfer = {
-            sender: params.purchaser,
-            receiver: params.paymasterReceiver,
-            amount: assetAmount,
-            instrumentId,
-            requestedAt: new Date(
-                Date.now() - REQUESTED_AT_SKEW_MS
-            ).toISOString(),
-            executeBefore: executeBefore.toISOString(),
-            inputHoldingCids: holdingCids,
-            meta: { values: {} },
-        }
-
-        const { factoryId, transferKind, choiceContext } =
-            await this.tokenStandardService.transfer.fetchTransferFactoryChoiceContext(
-                registryUrl,
-                {
-                    expectedAdmin: instrumentId.admin,
-                    transfer,
-                    extraArgs: {
-                        context: { values: {} },
-                        meta: { values: {} },
-                    },
-                }
-            )
-
-        if (transferKind === 'offer') {
-            this.ctx.error.throw({
-                message:
-                    `The registry at ${registryUrl} would settle this payment as an offer ` +
-                    'rather than a transfer, so it would not be paid in one step and the ' +
-                    'purchase would be rejected. The receiver ' +
-                    `${params.paymasterReceiver} needs to pre-approve direct transfers of ` +
-                    `${instrumentId.id}.`,
-                type: 'BadRequest',
-            })
-        }
-
-        return {
-            factoryId: factoryId as TransferFactoryCid,
-            contextValues: choiceContext.choiceContextData.values ?? {},
-            disclosedContracts: choiceContext.disclosedContracts,
-        }
-    }
-}
-
-/**
- * The `trafficPurchase` plugin, paying through the given registries:
- * `sdk.registerPlugins([trafficPurchasePlugin({ auth, registries })])`.
- */
-export function trafficPurchasePlugin(
-    config: TrafficPurchaseConfig
-): new (ctx: SDKPluginContext) => TrafficPurchasePlugin {
-    return class extends TrafficPurchasePlugin {
-        constructor(ctx: SDKPluginContext) {
-            super(ctx, config)
         }
     }
 }

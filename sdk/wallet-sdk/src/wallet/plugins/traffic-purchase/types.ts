@@ -3,16 +3,8 @@
 
 import type { LedgerCommonSchemas } from '@canton-network/core-ledger-client-types'
 import type { Numeric, PartyId } from '@canton-network/core-types'
-import type { TokenProviderConfig } from '@canton-network/core-wallet-auth'
 
-import type { RegistryAuthConfig } from '../../init/types/config.ts'
 import type { URLInput } from '../../namespace/utils/url.ts'
-
-/** What `trafficPurchasePlugin` takes: the registries to pay through. */
-export type TrafficPurchaseConfig = RegistryAuthConfig & {
-    auth: TokenProviderConfig
-    registries: URLInput[]
-}
 
 /**
  * A ledger contract id, as the Ledger API renders it.
@@ -101,7 +93,8 @@ export type PurchaseTrafficParams = {
      * The instrument to pay with, by its token-standard instrument id -- the
      * registry's own symbol for it, e.g. `'Amulet'`, **not** a contract id and
      * not the `{ admin, id }` pair. It is looked up against the registries the
-     * plugin was configured with, which is where the admin party comes from.
+     * SDK's token namespace was extended with, which is where the admin party
+     * comes from.
      */
     instrumentId: string
     /** Base URL of the registry's off-ledger API, e.g. scan's. */

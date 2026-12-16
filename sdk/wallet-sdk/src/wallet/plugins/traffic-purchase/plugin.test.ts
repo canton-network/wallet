@@ -1,40 +1,27 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest'
 
 import * as mock from '../../__tests__/mocks.ts'
-import { SDK } from '../../index.ts'
+import type { SDKInterface } from '../../index.ts'
 import type { SDKPluginContext } from '../../init/plugin.ts'
-import { TrafficPurchasePlugin, trafficPurchasePlugin } from './plugin.ts'
-import type { PurchaseTrafficParams, TrafficPurchaseConfig } from './types.ts'
+import { TrafficPurchasePlugin } from './plugin.ts'
+import type { PurchaseTrafficParams } from './types.ts'
 
-// A registry stub that answers just enough for the purchase path: it lists one
-// asset, hands back a holding to spend, and settles the payment as a one-step
-// transfer.
-const tokenStandardService = vi.hoisted(() => ({
-    registriesToAssets: vi.fn(),
-    listContractsByInterface: vi.fn(),
-    core: { getInputHoldingsCids: vi.fn() },
-    transfer: { fetchTransferFactoryChoiceContext: vi.fn() },
-}))
-
-vi.mock('@canton-network/core-token-standard-service', async (original) => ({
-    ...(await original()),
-    TokenStandardService: class {
-        static isHoldingLocked = () => false
-        constructor() {
-            return tokenStandardService
-        }
+// A token namespace that answers just enough for the purchase path: it hands
+// back a holding to spend and settles the payment as a one-step transfer.
+const token = {
+    v1: {
+        transfer: { factory: vi.fn() },
+        utxos: { list: vi.fn() },
     },
-}))
-
-const config: TrafficPurchaseConfig = {
-    auth: mock.tokenProviderConfig,
-    registries: ['http://example.com'],
 }
 
-const pluginCtx: SDKPluginContext = { ...mock.ctx, namespace: {} as never }
+const pluginCtx = {
+    ...mock.ctx,
+    namespace: { token },
+} as unknown as SDKPluginContext<'token'>
 
 const baseParams = {
     purchaser: 'buyer::1',
@@ -70,45 +57,42 @@ describe('TrafficPurchasePlugin', () => {
 
     beforeEach(() => {
         vi.clearAllMocks()
-        tokenStandardService.registriesToAssets.mockResolvedValue([
-            {
-                id: 'Amulet',
-                admin: 'dso::1',
-                registryUrl: 'http://example.com',
-            },
-        ])
-        tokenStandardService.core.getInputHoldingsCids.mockResolvedValue([
-            'holding-1',
-        ])
-        tokenStandardService.transfer.fetchTransferFactoryChoiceContext.mockResolvedValue(
-            {
-                factoryId: 'factory-1',
-                transferKind: 'transfer',
-                choiceContext: {
-                    choiceContextData: { values: { k: 'v' } },
-                    disclosedContracts: [],
-                },
-            }
-        )
-        plugin = new TrafficPurchasePlugin(pluginCtx, config)
+        token.v1.transfer.factory.mockResolvedValue({
+            factoryId: 'factory-1',
+            transferKind: 'direct',
+            transfer: { inputHoldingCids: ['holding-1'] },
+            context: { values: { k: 'v' } },
+            disclosedContracts: [],
+        })
+        plugin = new TrafficPurchasePlugin(pluginCtx)
     })
 
-    it('registers as sdk.trafficPurchase', async () => {
-        mock.ledgerProvider.request.mockResolvedValueOnce({
-            user: { id: 'test-user-id' },
-        })
-        const sdk = await SDK.create({
-            ledgerProvider: mock.ledgerProvider as never,
-        })
+    it('registers only on an SDK extended with token', () => {
+        // Only type-checked, never called.
+        const register = (
+            plain: SDKInterface,
+            withToken: SDKInterface<'token'>
+        ) => {
+            // @ts-expect-error the plugin pays through the token namespace
+            plain.registerPlugins([TrafficPurchasePlugin])
+            return withToken.registerPlugins([TrafficPurchasePlugin])
+                .trafficPurchase
+        }
 
-        const extended = sdk.registerPlugins([trafficPurchasePlugin(config)])
-
-        expect(extended.trafficPurchase).toBeInstanceOf(TrafficPurchasePlugin)
+        expectTypeOf(register).returns.toEqualTypeOf<TrafficPurchasePlugin>()
     })
 
     it('builds the PurchaseCredits exercise command', async () => {
         const [command, disclosed] = await plugin.purchaseTraffic(params)
 
+        expect(token.v1.transfer.factory).toHaveBeenCalledWith(
+            expect.objectContaining({
+                sender: 'buyer::1',
+                recipient: 'pm::1',
+                amount: '1',
+                instrumentId: 'Amulet',
+            })
+        )
         expect(command.ExerciseCommand.choice).toBe(
             'TrafficPurchaser_PurchaseCredits'
         )
@@ -118,16 +102,27 @@ describe('TrafficPurchasePlugin', () => {
                 purchaser: 'buyer::1',
                 requestedTrafficAmount: '1048576',
                 transferFactoryCid: 'factory-1',
+                holdingCids: ['holding-1'],
+                transferExtraArgs: {
+                    context: { values: { k: 'v' } },
+                    meta: { values: {} },
+                },
             })
         )
         expect(Array.isArray(disclosed)).toBe(true)
     })
 
-    it('looks up the registries once', async () => {
-        await plugin.purchaseTraffic(params)
-        await plugin.purchaseTraffic(params)
+    it('rejects a registry that would settle as an offer', async () => {
+        token.v1.transfer.factory.mockResolvedValueOnce({
+            factoryId: 'factory-1',
+            transferKind: 'offer',
+            transfer: { inputHoldingCids: [] },
+            context: { values: {} },
+            disclosedContracts: [],
+        })
+        rejectOnError()
 
-        expect(tokenStandardService.registriesToAssets).toHaveBeenCalledOnce()
+        await expect(plugin.purchaseTraffic(params)).rejects.toThrow('rejected')
     })
 
     it.each(['0', '-5', '1.5', '007', '1e6'])(
@@ -144,8 +139,8 @@ describe('TrafficPurchasePlugin', () => {
         }
     )
 
-    it('spends the offered holdings in full when no trafficAmount is given', async () => {
-        tokenStandardService.listContractsByInterface.mockResolvedValue([
+    it('spends the named holdings in full when no trafficAmount is given', async () => {
+        token.v1.utxos.list.mockResolvedValue([
             {
                 contractId: 'holding-1',
                 interfaceViewValue: {
@@ -153,15 +148,24 @@ describe('TrafficPurchasePlugin', () => {
                     instrumentId: { id: 'Amulet', admin: 'dso::1' },
                 },
             },
+            {
+                contractId: 'holding-2',
+                interfaceViewValue: {
+                    amount: '7',
+                    instrumentId: { id: 'Amulet', admin: 'dso::1' },
+                },
+            },
         ])
 
         const [command] = await plugin.purchaseTraffic(spendAllParams)
 
+        expect(token.v1.transfer.factory).toHaveBeenCalledWith(
+            expect.objectContaining({ amount: '5', inputUtxos: ['holding-1'] })
+        )
         expect(command.ExerciseCommand.choiceArgument).toEqual(
             expect.objectContaining({
                 // null tells the choice to spend the holdings in full.
                 requestedTrafficAmount: null,
-                holdingCids: ['holding-1'],
             })
         )
     })
@@ -172,7 +176,6 @@ describe('TrafficPurchasePlugin', () => {
         await expect(
             plugin.purchaseTraffic({ ...spendAllParams, inputUtxos: [] })
         ).rejects.toThrow('rejected')
-
         expect(mock.ctx.error.throw).toHaveBeenCalledWith(
             expect.objectContaining({ type: 'BadRequest' })
         )

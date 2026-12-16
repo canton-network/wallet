@@ -7,7 +7,7 @@ import type { URLInput } from '../../namespace/utils/url.ts'
 
 export type RegistryAuth = TokenProviderConfig | 'none'
 
-export type RegistryAuthConfig = {
+type RegistryAuthConfig = {
     /**
      * Authentication for token-standard registry requests.
      * Use 'none' for public registries. When omitted, defaults to auth.
