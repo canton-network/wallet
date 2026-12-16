@@ -41,14 +41,6 @@ function assertPositiveRate(rate: Numeric): Decimal {
 }
 
 /**
- * Traffic is measured in whole bytes, so fractional amounts are rounded down.
- * The model accepts only whole numbers; rounding up could grant unpaid traffic.
- */
-export function wholeBytes(amount: Numeric): Numeric {
-    return parseAsDamlDecimal(amount, 'the traffic amount').floor().toFixed()
-}
-
-/**
  * Calculates the asset amount needed for `traffic` bytes at `rate` bytes per unit.
  * Matches Daml's 10-decimal, half-even rounding.
  */

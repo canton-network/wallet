@@ -58,6 +58,13 @@ const spendAllParams: PurchaseTrafficParams = {
     inputUtxos: ['holding-1'],
 }
 
+// The shared error handler mock only records calls; make the next one throw
+// so a rejected call stops where production code would.
+const rejectOnError = () =>
+    vi.mocked(mock.ctx.error.throw).mockImplementationOnce(() => {
+        throw new Error('rejected')
+    })
+
 describe('TrafficPurchasePlugin', () => {
     let plugin: TrafficPurchasePlugin
 
@@ -116,6 +123,20 @@ describe('TrafficPurchasePlugin', () => {
         expect(Array.isArray(disclosed)).toBe(true)
     })
 
+    it.each(['0', '-5', '1.5', '007', '1e6'])(
+        'rejects trafficAmount %s',
+        async (trafficAmount) => {
+            rejectOnError()
+
+            await expect(
+                plugin.purchaseTraffic({ ...params, trafficAmount })
+            ).rejects.toThrow('rejected')
+            expect(mock.ctx.error.throw).toHaveBeenCalledWith(
+                expect.objectContaining({ type: 'BadRequest' })
+            )
+        }
+    )
+
     it('spends the offered holdings in full when no trafficAmount is given', async () => {
         tokenStandardService.listContractsByInterface.mockResolvedValue([
             {
@@ -139,7 +160,11 @@ describe('TrafficPurchasePlugin', () => {
     })
 
     it('refuses to spend in full without named holdings', async () => {
-        await plugin.purchaseTraffic({ ...spendAllParams, inputUtxos: [] })
+        rejectOnError()
+
+        await expect(
+            plugin.purchaseTraffic({ ...spendAllParams, inputUtxos: [] })
+        ).rejects.toThrow('rejected')
 
         expect(mock.ctx.error.throw).toHaveBeenCalledWith(
             expect.objectContaining({ type: 'BadRequest' })

@@ -24,7 +24,7 @@ import { findAsset } from '../../namespace/asset/index.ts'
 import type { PreparedCommand } from '../../namespace/transactions/types.ts'
 import { dedupeDisclosedContracts } from '../../namespace/utils/disclosedContracts.ts'
 import { ParsedURL, parseAssets } from '../../namespace/utils/url.ts'
-import { assetNeededFor, sumAmounts, wholeBytes } from './pricing.ts'
+import { assetNeededFor, sumAmounts } from './pricing.ts'
 import type { PurchaseTrafficParams, TrafficPurchaseConfig } from './types.ts'
 
 /** Allowed delay of execute after prepare operation */
@@ -206,14 +206,9 @@ export class TrafficPurchasePlugin extends SDKPlugin<'trafficPurchase'> {
         if (params.trafficAmount !== undefined) {
             const { trafficAmount, conversionRate } = params
 
-            if (
-                this.withErrorHandling(() => wholeBytes(trafficAmount)) !==
-                trafficAmount
-            ) {
+            if (!/^[1-9]\d*$/.test(trafficAmount)) {
                 this.ctx.error.throw({
-                    message:
-                        `${trafficAmount} is not a whole number of bytes. Traffic is ` +
-                        'counted in whole bytes, and the model rejects a fractional request.',
+                    message: `trafficAmount must be a positive whole number of bytes, got "${trafficAmount}".`,
                     type: 'BadRequest',
                 })
             }
