@@ -1,0 +1,78 @@
+{
+    "$schema": "https://raw.githubusercontent.com/canton-network/wallet/main/api-specs/clear-signing/0.1.0/canton-clear-signing.schema.json",
+    "context": {
+        "preparedTransaction": {
+            "template": {
+                "packageId": "15cf1eaaf35b3736d95bc5c260d3da5507cbd1edc5680f2d55d98de04e34d545",
+                "moduleName": "Utility.Registry.App.V0.Model.Mint",
+                "entityName": "MintRequest"
+            }
+        }
+    },
+    "metadata": {
+        "version": "1.0.0",
+        "publisher": "Blockdaemon",
+        "name": "Utility registry mint request"
+    },
+    "display": {
+        "formats": {
+            "exercises": [
+                {
+                    "choice": "MintRequest_Cancel",
+                    "intent": "Cancel a mint request",
+                    "interpolatedIntent": "Cancel the mint request of {@.contract.mint.amount} {@.contract.mint.instrumentId.id} to {@.contract.mint.holder}, reference {@.contract.mint.reference}",
+                    "fields": [
+                        {
+                            "path": "@.contract.mint.amount",
+                            "label": "Amount",
+                            "format": "number"
+                        },
+                        {
+                            "path": "@.contract.mint.instrumentId.id",
+                            "label": "Instrument",
+                            "format": "string"
+                        },
+                        {
+                            "path": "@.contract.mint.instrumentId.admin",
+                            "label": "Instrument admin",
+                            "format": "party"
+                        },
+                        {
+                            "path": "@.contract.mint.holder",
+                            "label": "Holder",
+                            "format": "party"
+                        },
+                        {
+                            "path": "@.contract.mint.reference",
+                            "label": "Reference",
+                            "format": "string"
+                        },
+                        {
+                            "path": "@.contract.mint.executeBefore",
+                            "label": "Execute before",
+                            "format": "dateTime"
+                        },
+                        {
+                            "path": "@.contract.mint.meta.values",
+                            "label": "Metadata",
+                            "format": "raw"
+                        },
+                        {
+                            "path": "#.extraArgs.context.values",
+                            "label": "Context",
+                            "format": "raw",
+                            "optional": true
+                        }
+                    ]
+                }
+            ]
+        }
+    },
+    "signatures": [
+        {
+            "scheme": "ed25519",
+            "signature": "YeQrXB7E4/y6OwAJ/6WXwmVVVgYog8BTdoGuU5U5EVm1hf8yLreJnUvZErDYGWX8JVO91wJLVMXXz6sZIPf1Bg==",
+            "publicKey": "V/A31yyGvlKLPcxUQJC6r7kAiFzO8WKeYGO8CYteR1M="
+        }
+    ]
+}

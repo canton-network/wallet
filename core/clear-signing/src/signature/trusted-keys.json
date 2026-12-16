@@ -1,0 +1,10 @@
+{
+    "$comment": "Public keys whose descriptor signatures clearSign accepts. The file is bundled into the module at build time, so changing it means rebuilding. 'examples' signed the example descriptors, and its private half was dropped right after, so it cannot sign anything else. A deployment replaces this list with its own keys.",
+    "trustedKeys": [
+        {
+            "name": "examples",
+            "scheme": "ed25519",
+            "publicKey": "V/A31yyGvlKLPcxUQJC6r7kAiFzO8WKeYGO8CYteR1M="
+        }
+    ]
+}

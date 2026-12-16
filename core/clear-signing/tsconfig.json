@@ -1,0 +1,32 @@
+{
+    "extends": "../../tsconfig.web.json",
+    "compilerOptions": {
+        "resolveJsonModule": true,
+        "types": ["node"]
+    },
+    "include": [
+        "src",
+        "src/**/*.json",
+        "descriptors/**/*.json",
+        "examples",
+        "examples/**/*.json",
+        "scripts"
+    ],
+    "references": [
+        {
+            "path": "../ledger-proto"
+        },
+        {
+            "path": "../clear-signing-lib"
+        },
+        {
+            "path": "../signing-scheme"
+        },
+        {
+            "path": "../tx-hashing"
+        },
+        {
+            "path": "../types"
+        }
+    ]
+}
