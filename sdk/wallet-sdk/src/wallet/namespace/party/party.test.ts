@@ -662,6 +662,25 @@ describe('Party namespace', () => {
                 ).toBe(true)
             })
 
+            it('should not sign with an ECDSA secp256k1 key', async () => {
+                // A signing provider holds such keys
+                const secp256k1PublicKey =
+                    'MFYwEAYHKoZIzj0CAQYFK4EEAAoDQgAEsdneI+QIGhYpsIUnWEBJJvHrEM1D/U5c5bmHoHhG80DqjR7VZzVXfVwcu3w3VRgvMqkMVb7QJX1yWWdSaxdj+g=='
+                ledgerProvider.request.mockClear()
+
+                await expect(
+                    new PreparedPartyCreationService(
+                        ctx,
+                        Promise.resolve(partyTransaction),
+                        undefined,
+                        secp256k1PublicKey
+                    )
+                        .sign('privateKey')
+                        .execute({ grantUserRights: false })
+                ).rejects.toThrow('Cannot sign with ecdsa-secp256k1 keys here')
+                expect(ledgerProvider.request).not.toHaveBeenCalled()
+            })
+
             it('should allocate an offline-signed ML-DSA-65 party with ML-DSA-65', async () => {
                 const { publicKey: mlDsaPublicKey } =
                     await signingScheme('ml-dsa-65').createKeyPair()

@@ -12,14 +12,14 @@ import {
 import { base64ToBytes, bytesToBase64 } from '@canton-network/core-types'
 import { describe, expect, it } from 'vitest'
 
-import { signingScheme, type SigningAlgorithm } from './signing-scheme.ts'
+import { signingScheme, type LocalSigningAlgorithm } from './signing-scheme.ts'
 
 const TX_HASH = 'iL6weD45T2EoaZutQpBjdKtkGX0mDbBbsM/utRi6OsI='
 
 const der = (base64: string) => Buffer.from(base64ToBytes(base64))
 
 // Node's OpenSSL checks the key and signature formats, and the signatures
-describe.each<[SigningAlgorithm, string, string]>([
+describe.each<[LocalSigningAlgorithm, string, string]>([
     ['ecdsa-p256', 'prime256v1', 'sha256'],
     ['ecdsa-p384', 'secp384r1', 'sha384'],
 ])('%s', (algorithm, namedCurve, hash) => {

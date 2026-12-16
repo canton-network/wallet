@@ -3,6 +3,7 @@
 
 import {
     cantonSigningSpecs,
+    isLocalSigningAlgorithm,
     signingAlgorithmOf,
     signingScheme,
     signTransactionHash,
@@ -76,6 +77,11 @@ export const signHash = async (
     { publicKey, privateKey }: KeyPair
 ): Promise<string> => {
     const algorithm = signingAlgorithmOf(publicKey)
+    if (!isLocalSigningAlgorithm(algorithm)) {
+        throw new Error(
+            `Cannot sign with ${algorithm} keys here: sign with the signing provider that holds the key`
+        )
+    }
     return algorithm === 'ed25519'
         ? signTransactionHash(hash, privateKey)
         : signingScheme(algorithm).signTransactionHash(hash, privateKey)

@@ -24,12 +24,25 @@ export interface KeyPair {
     privateKey: PrivateKey
 }
 
-/** Signing algorithms. ML-DSA (FIPS 204) is post-quantum. */
+/** Signing algorithms Canton supports. ML-DSA (FIPS 204) is post-quantum. */
 export type SigningAlgorithm =
     | 'ed25519'
     | 'ml-dsa-65'
     | 'ecdsa-p256'
     | 'ecdsa-p384'
+    | 'ecdsa-secp256k1'
+
+/**
+ * Signing algorithms this package creates keys and signs with. It only recognises
+ * secp256k1 public keys ({@link signingAlgorithmOf}, {@link fingerprint}), as
+ * WebCrypto lacks the curve: signing providers hold such keys and sign with them.
+ */
+export type LocalSigningAlgorithm = Exclude<SigningAlgorithm, 'ecdsa-secp256k1'>
+
+/** Whether this package creates keys and signs with an algorithm. */
+export const isLocalSigningAlgorithm = (
+    algorithm: SigningAlgorithm
+): algorithm is LocalSigningAlgorithm => Object.hasOwn(ALGORITHMS, algorithm)
 
 /**
  * Key generation, signing and verification with one signing algorithm.
@@ -232,7 +245,7 @@ interface EcdsaAlgorithm extends PublicKeyFormat {
     readonly curve: EcdsaCurve
 }
 
-const ALGORITHMS: Record<SigningAlgorithm, Algorithm | EcdsaAlgorithm> = {
+const ALGORITHMS: Record<LocalSigningAlgorithm, Algorithm | EcdsaAlgorithm> = {
     ed25519,
     'ml-dsa-65': mlDsa({
         name: 'ML-DSA-65',
@@ -271,6 +284,22 @@ const ALGORITHMS: Record<SigningAlgorithm, Algorithm | EcdsaAlgorithm> = {
             0x00,
         ]),
         curve: { namedCurve: 'P-384', hash: 'SHA-384', size: 48 },
+    },
+}
+
+/** The public keys of every algorithm, including those only recognised. */
+const PUBLIC_KEY_FORMATS: Record<SigningAlgorithm, PublicKeyFormat> = {
+    ...ALGORITHMS,
+    'ecdsa-secp256k1': {
+        name: 'ECDSA secp256k1',
+        publicKeyLength: 65,
+        acceptsRawPublicKey: false,
+        // id-ecPublicKey, secp256k1 (RFC 5480)
+        spkiPrefix: Uint8Array.from([
+            0x30, 0x56, 0x30, 0x10, 0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d,
+            0x02, 0x01, 0x06, 0x05, 0x2b, 0x81, 0x04, 0x00, 0x0a, 0x03, 0x42,
+            0x00,
+        ]),
     },
 }
 
@@ -377,8 +406,10 @@ const implementation = (algorithm: Algorithm): Promise<Implementation> =>
  * platform's WebCrypto API if it supports the algorithm, and a pure-JS
  * implementation otherwise. ECDSA uses WebCrypto.
  */
-export const signingScheme = (algorithm: SigningAlgorithm): SigningScheme => {
-    if (!Object.hasOwn(ALGORITHMS, algorithm)) {
+export const signingScheme = (
+    algorithm: LocalSigningAlgorithm
+): SigningScheme => {
+    if (!isLocalSigningAlgorithm(algorithm)) {
         throw new Error(`Unsupported signing algorithm: ${String(algorithm)}`)
     }
     const alg = ALGORITHMS[algorithm]
@@ -460,8 +491,12 @@ export const fingerprint = async (publicKey: string): Promise<string> => {
  */
 export const signingAlgorithmOf = (publicKey: string): SigningAlgorithm => {
     const key = base64ToBytes(publicKey)
-    const algorithm = (Object.keys(ALGORITHMS) as SigningAlgorithm[]).find(
-        (name) => isRaw(ALGORITHMS[name], key) || isSpki(ALGORITHMS[name], key)
+    const algorithm = (
+        Object.keys(PUBLIC_KEY_FORMATS) as SigningAlgorithm[]
+    ).find(
+        (name) =>
+            isRaw(PUBLIC_KEY_FORMATS[name], key) ||
+            isSpki(PUBLIC_KEY_FORMATS[name], key)
     )
     if (algorithm === undefined) {
         throw new Error(
@@ -477,7 +512,7 @@ export const signingAlgorithmOf = (publicKey: string): SigningAlgorithm => {
  * `CRYPTO_KEY_FORMAT_DER_X509_SUBJECT_PUBLIC_KEY_INFO`.
  */
 export const toSpkiPublicKey = (publicKey: string): string => {
-    const algorithm = ALGORITHMS[signingAlgorithmOf(publicKey)]
+    const algorithm = PUBLIC_KEY_FORMATS[signingAlgorithmOf(publicKey)]
     const key = base64ToBytes(publicKey)
     return isSpki(algorithm, key)
         ? publicKey

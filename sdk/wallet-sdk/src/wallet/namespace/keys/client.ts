@@ -7,7 +7,7 @@ import {
     signingScheme,
     type KeyPair,
     type PublicKey,
-    type SigningAlgorithm,
+    type LocalSigningAlgorithm,
 } from '@canton-network/core-signing-scheme'
 
 export class KeysNamespace {
@@ -19,7 +19,9 @@ export class KeysNamespace {
      *   SubjectPublicKeyInfo (SPKI) public key and a DER PKCS#8 private key,
      *   the formats Canton uses for keys.
      */
-    public generate(options: { algorithm: SigningAlgorithm }): Promise<KeyPair>
+    public generate(options: {
+        algorithm: LocalSigningAlgorithm
+    }): Promise<KeyPair>
     /**
      * Generates an Ed25519 key pair synchronously.
      *
@@ -30,7 +32,7 @@ export class KeysNamespace {
     public generate(): KeyPair
 
     public generate(options?: {
-        algorithm: SigningAlgorithm
+        algorithm: LocalSigningAlgorithm
     }): KeyPair | Promise<KeyPair> {
         if (options === undefined) {
             return createKeyPair()
@@ -38,7 +40,9 @@ export class KeysNamespace {
         return this.generateAsync(options.algorithm)
     }
 
-    private async generateAsync(algorithm: SigningAlgorithm): Promise<KeyPair> {
+    private async generateAsync(
+        algorithm: LocalSigningAlgorithm
+    ): Promise<KeyPair> {
         return signingScheme(algorithm).createKeyPair()
     }
 

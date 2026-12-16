@@ -26,6 +26,8 @@ const { keySpec, signingAlgorithmSpec, signatureFormat } =
 
 Ed25519 and ML-DSA use the platform's WebCrypto API if it supports the algorithm, and a pure-JS implementation (tweetnacl, `@noble/post-quantum`) otherwise. ECDSA uses WebCrypto, which every browser and Node support for the NIST curves; its signatures are DER, as Canton's `SIGNATURE_FORMAT_DER` expects.
 
+WebCrypto lacks secp256k1, so `ecdsa-secp256k1` is only recognised: `signingAlgorithmOf`, `fingerprint` and `cantonSigningSpecs` handle its SPKI public keys, for keys a signing provider holds, but `signingScheme` takes only a `LocalSigningAlgorithm`, the algorithms this package creates keys and signs with.
+
 The synchronous functions `createKeyPair`, `getPublicKeyFromPrivate`, `signTransactionHash`, `signMessage` and `verifySignedTxHash` cover Ed25519 only.
 
 Signing drivers implement the interface in [core/signing-lib](../signing-lib); this package is independent of it.

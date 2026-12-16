@@ -15,7 +15,7 @@ import {
     fingerprint,
     signingAlgorithmOf,
     signingScheme,
-    type SigningAlgorithm,
+    type LocalSigningAlgorithm,
     type SigningScheme,
 } from './signing-scheme.ts'
 
@@ -40,7 +40,7 @@ afterEach(() => {
 })
 
 const ALGORITHMS: {
-    algorithm: SigningAlgorithm
+    algorithm: LocalSigningAlgorithm
     spkiPublicKeyLength: number
     pkcs8PrivateKeyLength: number
     signatureLength: number
@@ -336,7 +336,7 @@ describe('a bare ML-DSA-65 seed', () => {
 })
 
 describe('a PKCS#8 private key of another algorithm', () => {
-    it.each<[SigningAlgorithm, SigningAlgorithm]>([
+    it.each<[LocalSigningAlgorithm, LocalSigningAlgorithm]>([
         ['ed25519', 'ml-dsa-65'],
         ['ml-dsa-65', 'ed25519'],
     ])('is rejected by %s', async (algorithm, otherAlgorithm) => {

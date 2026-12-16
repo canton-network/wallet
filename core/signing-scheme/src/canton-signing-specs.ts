@@ -9,6 +9,7 @@ export type SigningKeySpec =
     | 'SIGNING_KEY_SPEC_ML_DSA_65'
     | 'SIGNING_KEY_SPEC_EC_P256'
     | 'SIGNING_KEY_SPEC_EC_P384'
+    | 'SIGNING_KEY_SPEC_EC_SECP256K1'
 
 /** Canton's name of a signing algorithm spec */
 export type SigningAlgorithmSpec =
@@ -40,6 +41,11 @@ export const cantonSigningSpecs = {
     'ecdsa-p384': {
         keySpec: 'SIGNING_KEY_SPEC_EC_P384',
         signingAlgorithmSpec: 'SIGNING_ALGORITHM_SPEC_EC_DSA_SHA_384',
+        signatureFormat: 'SIGNATURE_FORMAT_DER',
+    },
+    'ecdsa-secp256k1': {
+        keySpec: 'SIGNING_KEY_SPEC_EC_SECP256K1',
+        signingAlgorithmSpec: 'SIGNING_ALGORITHM_SPEC_EC_DSA_SHA_256',
         signatureFormat: 'SIGNATURE_FORMAT_DER',
     },
 } as const satisfies Record<

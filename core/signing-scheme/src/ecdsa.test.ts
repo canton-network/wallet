@@ -7,15 +7,18 @@ import { describe, expect, it } from 'vitest'
 import { fromDerSignature, toDerSignature } from './ecdsa.ts'
 import {
     fingerprint,
+    isLocalSigningAlgorithm,
     signingAlgorithmOf,
     signingScheme,
+    toSpkiPublicKey,
+    type LocalSigningAlgorithm,
     type SigningAlgorithm,
 } from './signing-scheme.ts'
 
 const TX_HASH = 'iL6weD45T2EoaZutQpBjdKtkGX0mDbBbsM/utRi6OsI='
 
 describe.each<{
-    algorithm: SigningAlgorithm
+    algorithm: LocalSigningAlgorithm
     spkiPublicKeyLength: number
     maxSignatureLength: number
 }>([
@@ -218,5 +221,36 @@ describe('an ecdsa-p256 PKCS#8 private key without its public key', () => {
         expect(
             await scheme.verifySignedTxHash(TX_HASH, publicKey, signature)
         ).toBe(true)
+    })
+})
+
+describe('an ecdsa-secp256k1 public key', () => {
+    // Created and fingerprinted with Node's crypto
+    const publicKey =
+        'MFYwEAYHKoZIzj0CAQYFK4EEAAoDQgAEsdneI+QIGhYpsIUnWEBJJvHrEM1D/U5c5bmHoHhG80DqjR7VZzVXfVwcu3w3VRgvMqkMVb7QJX1yWWdSaxdj+g=='
+
+    it('is recognised', async () => {
+        expect(signingAlgorithmOf(publicKey)).toBe('ecdsa-secp256k1')
+        expect(toSpkiPublicKey(publicKey)).toBe(publicKey)
+        expect(await fingerprint(publicKey)).toBe(
+            '1220ddb99c3f480ea5ce10d368f9cf69b72e54b2fa40ab22369737a50adaf7ddf0f9'
+        )
+    })
+
+    it('has no signing scheme here', () => {
+        const algorithm: SigningAlgorithm = 'ecdsa-secp256k1'
+
+        expect(isLocalSigningAlgorithm(algorithm)).toBe(false)
+        expect(() => signingScheme(algorithm as LocalSigningAlgorithm)).toThrow(
+            'Unsupported signing algorithm: ecdsa-secp256k1'
+        )
+    })
+
+    it('is not a raw key', () => {
+        expect(() =>
+            signingAlgorithmOf(
+                bytesToBase64(base64ToBytes(publicKey).subarray(-65))
+            )
+        ).toThrow()
     })
 })
