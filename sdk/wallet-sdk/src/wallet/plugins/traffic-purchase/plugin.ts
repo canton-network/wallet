@@ -17,7 +17,6 @@ import type { PrettyContract } from '@canton-network/core-tx-parser'
 import type { Numeric } from '@canton-network/core-types'
 import { AuthTokenProvider } from '@canton-network/core-wallet-auth'
 import { Decimal } from 'decimal.js'
-import { z } from 'zod'
 
 import { SDKPlugin, type SDKPluginContext } from '../../init/plugin.ts'
 import { resolveAuth } from '../../init/registryAuth.ts'
@@ -368,7 +367,7 @@ export class TrafficPurchasePlugin extends SDKPlugin<'trafficPurchase'> {
 
         return {
             factoryId: factoryId as TransferFactoryCid,
-            contextValues: contextValuesOf(choiceContext.choiceContextData),
+            contextValues: choiceContext.choiceContextData.values ?? {},
             disclosedContracts: choiceContext.disclosedContracts,
         }
     }
@@ -386,18 +385,4 @@ export function trafficPurchasePlugin(
             super(ctx, config)
         }
     }
-}
-
-const choiceContextSchema = z.object({
-    values: z.record(
-        z.string(),
-        z.custom<TransferExtraArgs['context']['values'][string]>()
-    ),
-})
-
-function contextValuesOf(
-    choiceContextData: unknown
-): TransferExtraArgs['context']['values'] {
-    const parsed = choiceContextSchema.safeParse(choiceContextData)
-    return parsed.success ? parsed.data.values : {}
 }
