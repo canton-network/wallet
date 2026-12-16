@@ -42,9 +42,6 @@
             "path": "../../../core/splice-codegen"
         },
         {
-            "path": "../../../core/signing-lib"
-        },
-        {
             "path": "../../../core/ledger-client-types"
         },
         {

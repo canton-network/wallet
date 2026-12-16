@@ -6,8 +6,9 @@ import { getLogger, lazy } from '@logtape/logtape'
 import type { ClientCredentials } from './auth-service.ts'
 import {
     fetchOidcDiscovery,
-    oidcTokenResponseSchema,
+    oauthTokenResponseSchema,
     parseIdpResponse,
+    tokenEndpointError,
     type OidcDiscovery,
 } from './auth-utils.ts'
 
@@ -36,7 +37,7 @@ export class ClientCredentialsService {
                 credentials
             )
             const json = parseIdpResponse(
-                oidcTokenResponseSchema,
+                oauthTokenResponseSchema,
                 await res.json(),
                 'token endpoint response'
             )
@@ -64,11 +65,11 @@ export class ClientCredentialsService {
         tokenEndpoint: string,
         credentials: ClientCredentials
     ): Promise<Response> {
-        const params = new URLSearchParams({
-            grant_type: 'client_credentials',
-            scope: credentials.scope ?? '',
-            audience: credentials.audience ?? '',
-        })
+        const params = new URLSearchParams({ grant_type: 'client_credentials' })
+        // An empty scope is not a valid scope token (RFC 6749 §3.3), and
+        // IDPs such as Keycloak reject it with invalid_scope
+        if (credentials.scope) params.set('scope', credentials.scope)
+        if (credentials.audience) params.set('audience', credentials.audience)
 
         const password = toClientPassword(
             credentials.clientId,
@@ -91,9 +92,7 @@ export class ClientCredentialsService {
                 statusText: res.statusText,
             })
 
-            throw new Error(
-                `Token endpoint error: ${res.status} ${res.statusText}`
-            )
+            throw await tokenEndpointError(res)
         }
 
         return res

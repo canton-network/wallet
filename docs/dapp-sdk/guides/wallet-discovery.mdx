@@ -185,6 +185,17 @@ await sdk.init({
 })
 ```
 
+When you approve a single wallet, add `skipPicker: true` to connect to it without showing the
+picker. The SDK then registers no default remote wallets, suggested wallets or announced
+extensions, so users can't connect to another wallet.
+
+- `init()` rejects with `invalidParams` unless `defaultAdapters` holds exactly one adapter and
+  `additionalAdapters` is empty.
+- `connect()` rejects when the adapter is not detected, and with the wallet's error when the
+  wallet answers `connect` with an error. There is no picker to retry from. A wallet that
+  isn't connected, for example because it's locked, resolves with `isConnected: false` and a
+  reason, as without `skipPicker`.
+
 ## Next steps
 
 - [Wallet Providers](../wallet-providers/integration-overview.mdx) — How wallets make themselves discoverable.

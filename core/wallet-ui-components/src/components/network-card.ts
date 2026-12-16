@@ -38,6 +38,8 @@ class NetworkCard extends BaseElement {
     @property({ type: Object }) accessor network: PublicNetwork | null = null
     @property({ type: Boolean }) accessor activeSession = false
     @property({ type: String }) accessor accessToken = ''
+    /** Whether an active session shows the access token row with its copy button */
+    @property({ type: Boolean }) accessor showAccessToken = true
     @property({ type: Boolean }) accessor readonly = false
     @property({ type: Boolean }) accessor configManaged = false
 
@@ -198,7 +200,7 @@ class NetworkCard extends BaseElement {
                     </div>
 
                     ${
-                        this.activeSession
+                        this.activeSession && this.showAccessToken
                             ? html`
                                   <div class="meta-row meta-row--copy">
                                       <p class="meta-title">Access Token</p>

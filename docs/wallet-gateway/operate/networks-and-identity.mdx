@@ -39,6 +39,10 @@ Integrates with an external OAuth 2.0 / OpenID Connect provider to obtain tokens
 - `issuer` (required): the `iss` claim value, matching your provider's configuration.
 - `configUrl` (required): the OpenID Connect discovery endpoint, typically
   `${OAuthServerURL}/.well-known/openid-configuration`.
+- `prompt` (optional): the OpenID Connect
+  [`prompt`](https://openid.net/specs/openid-connect-core-1_0.html#AuthRequest) sent when a user
+  logs in: `"login"`, `"consent"` or `"select_account"`. If unset, the Wallet Gateway doesn't
+  send it. See [Login prompt](#login-prompt).
 
 ```json
 {
@@ -52,6 +56,18 @@ Integrates with an external OAuth 2.0 / OpenID Connect provider to obtain tokens
     ]
 }
 ```
+
+#### Login prompt
+
+Logging out of the Wallet Gateway doesn't end the user's session at the IDP, so the next login
+may skip the IDP's sign-in page and sign the previous user back in. Set `prompt` to change what
+the IDP shows:
+
+- `"login"`: asks for credentials on every login.
+- `"select_account"`: shows the IDP's account chooser, so the user can pick another account.
+- `"consent"`: asks the user to consent again.
+
+Without `prompt`, the IDP decides. Support for each value varies by IDP.
 
 ### Self-signed
 

@@ -23,6 +23,8 @@ export const queryKeys = {
     networks: {
         all: ['networks'] as const,
         list: () => ['networks', 'list'] as const,
+        detail: (id: string) => ['networks', 'detail', id] as const,
+        usingIdp: (idpId: string) => ['networks', 'usingIdp', idpId] as const,
     },
 
     idps: {

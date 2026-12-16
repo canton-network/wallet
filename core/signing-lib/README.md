@@ -6,14 +6,17 @@ This library provides:
 - A standard `interface` for signing drivers to implement:
 
 ```typescript
-export interface SigningDriverInterface {
+export interface SigningDriverInterface<C extends ClaimName = ClaimName> {
     partyMode: PartyMode
     signingProvider: SigningProvider
-    controller: (authContext: AuthContext | undefined) => Methods
+    /** Name of the provider to show to people, instead of its configuration id */
+    label: string
+    requiredClaims: ReadonlyArray<C>
+    controller: (claims: ClaimsFor<C>) => Methods
 }
 ```
 
-The `controller` function should be an implementation of `buildController` from [./src/rpc-gen/index.ts](./src/rpc-gen/index.ts) which takes an optional `AuthContext`.
+The `controller` function should return an implementation of `buildController` from [./src/rpc-gen/index.ts](./src/rpc-gen/index.ts). It receives the identity claims listed in `requiredClaims` (`sub`, `email`) of the user the Wallet Gateway calls it for; the gateway refuses the call if one is missing.
 
 To see a simple example of a signing driver, see [core/signing-internal](../signing-internal).
 

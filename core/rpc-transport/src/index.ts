@@ -40,16 +40,21 @@ export const jsonRpcResponse = (
     }
 }
 
-export interface RpcTransport {
-    /** Rejects with a `JsonRpcError` when the wallet answers with an error. */
-    submit: (payload: RequestPayload) => Promise<SuccessResponse>
-}
-
 /**
  * Handler for wallet-pushed JSON-RPC notifications (CIP-103 events such as
  * txChanged / accountsChanged / statusChanged / connected).
  */
 export type NotificationHandler = (method: string, params?: unknown) => void
+
+export interface RpcTransport {
+    /** Rejects with a `JsonRpcError` when the wallet answers with an error. */
+    submit: (payload: RequestPayload) => Promise<SuccessResponse>
+    /**
+     * Subscribes to wallet-pushed notifications, for transports that receive
+     * them. Returns the unsubscribe function.
+     */
+    onNotification?: (handler: NotificationHandler) => () => void
+}
 
 export type WindowTransportOptions = {
     /**
@@ -164,6 +169,12 @@ export class WindowTransport implements RpcTransport {
     }
 }
 
+/** `data` of the error HttpTransport throws for an HTTP error response without a JSON-RPC error body */
+export interface HttpErrorData {
+    status: number
+    body: string
+}
+
 export class HttpTransport implements RpcTransport {
     constructor(
         private url: URL,
@@ -186,7 +197,7 @@ export class HttpTransport implements RpcTransport {
 
         const details = {
             message: response.statusText || `HTTP ${response.status}`,
-            data: body,
+            data: { status: response.status, body } satisfies HttpErrorData,
         }
         switch (response.status) {
             case 400:
@@ -230,9 +241,12 @@ export class HttpTransport implements RpcTransport {
             },
             body: JSON.stringify(request),
         }).catch((error: unknown) => {
-            // No response (offline, connection refused, CORS), like a 502 or 504
-            const { message, data } = toJsonRpcError(error)
-            throw rpcErrors.resourceUnavailable({ message, data })
+            // No response (offline, connection refused, CORS), like a 502 or 504.
+            // fetch rejects with a TypeError, which a JSON-RPC error body can't carry.
+            throw rpcErrors.resourceUnavailable({
+                message: toJsonRpcError(error).message,
+                data: { cause: error },
+            })
         })
 
         if (!response.ok) {

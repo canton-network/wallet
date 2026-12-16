@@ -990,6 +990,21 @@ export interface paths {
         }
         get?: never
         put?: never
+        /**
+         * @deprecated
+         * @description Deprecated. Please use `/v1/vote-results` instead, which differs as follows:
+         *     - It fails with 503 until the Scan holds all vote results since the start of the network,
+         *       instead of serving the vote results that it holds so far.
+         *     - Each vote result comes with the update id, record time, synchronizer id and event number of the
+         *       transaction that closed the vote request, and the contract id of the DsoRules at that time.
+         *     - The vote result is encoded with the `ledger_api_json` encoding described in `DamlValueEncoding`,
+         *       instead of `compact_json`.
+         *     - Vote results with the same effective date are ordered by record time and event number, so the order
+         *       is the same on all Scans.
+         *     - The page token is an opaque string.
+         *     - The `effective_from` and `effective_to` filters are compared as timestamps, and are always inclusive.
+         *       This endpoint compares them as strings, and only includes the bounds if both filters are set.
+         */
         post: operations['listVoteRequestResults']
         delete?: never
         options?: never
@@ -1006,7 +1021,12 @@ export interface paths {
         }
         get?: never
         put?: never
-        /** @description Count all vote results matching the request filters. */
+        /**
+         * @deprecated
+         * @description Deprecated. Please use `/v1/vote-results/count` instead, see `/v0/admin/sv/voteresults` for the differences.
+         *
+         *     Count all vote results matching the request filters.
+         */
         post: operations['countVoteRequestResults']
         delete?: never
         options?: never
@@ -1014,7 +1034,7 @@ export interface paths {
         patch?: never
         trace?: never
     }
-    '/v1/admin/sv/voteresults': {
+    '/v1/vote-results': {
         parameters: {
             query?: never
             header?: never
@@ -1024,23 +1044,21 @@ export interface paths {
         get?: never
         put?: never
         /**
-         * @description **EXPERIMENTAL**: This endpoint is experimental and subject to change, do not rely on it yet.
-         *     It is meant to replace `/v0/admin/sv/voteresults`, which will be deprecated once this endpoint is validated.
-         *
-         *     Lists the results of closed vote requests, i.e., of exercised `DsoRules_CloseVoteRequest` choices,
+         * @description Lists the results of closed vote requests, i.e., of exercised `DsoRules_CloseVoteRequest` choices,
          *     that match the request filters. Results are ordered by effective date, descending:
          *     the effectiveAt of an accepted vote, or the completedAt of the result otherwise.
          *
-         *     Fails with 503 Service Unavailable until this Scan holds all vote results since the start of the network.
+         *     Fails with 503 Service Unavailable until this Scan holds all vote results since the start of the network,
+         *     in the encoding described in `VoteResultV1.vote_result`.
          */
-        post: operations['listVoteRequestResultsV1']
+        post: operations['listVoteResultsV1']
         delete?: never
         options?: never
         head?: never
         patch?: never
         trace?: never
     }
-    '/v1/admin/sv/voteresults/count': {
+    '/v1/vote-results/count': {
         parameters: {
             query?: never
             header?: never
@@ -1050,14 +1068,58 @@ export interface paths {
         get?: never
         put?: never
         /**
-         * @description **EXPERIMENTAL**: This endpoint is experimental and subject to change, do not rely on it yet.
-         *     It is meant to replace `/v0/admin/sv/voteresults/count`, which will be deprecated once this endpoint is validated.
+         * @description Counts the vote results that `/v1/vote-results` lists for the same filters.
          *
-         *     Counts the vote results that `/v1/admin/sv/voteresults` lists for the same filters.
-         *
-         *     Fails with 503 Service Unavailable until this Scan holds all vote results since the start of the network.
+         *     Fails with 503 Service Unavailable until this Scan holds all vote results since the start of the network,
+         *     in the encoding described in `VoteResultV1.vote_result`.
          */
-        post: operations['countVoteRequestResultsV1']
+        post: operations['countVoteResultsV1']
+        delete?: never
+        options?: never
+        head?: never
+        patch?: never
+        trace?: never
+    }
+    '/v1/vote-requests': {
+        parameters: {
+            query?: never
+            header?: never
+            path?: never
+            cookie?: never
+        }
+        /**
+         * @description Lists all open vote requests, i.e., the active contracts of the Daml template `Splice.DsoRules:VoteRequest`.
+         *
+         *     Each contract is returned with its created event blob, so that it can be passed as a disclosed contract
+         *     when casting a vote on it.
+         *
+         *     Casting a vote archives the `VoteRequest` contract and creates a new one, so the contract id of
+         *     a vote request changes with every vote. Use its tracking id to refer to a vote request across votes:
+         *     the `trackingCid` in its payload or, if that is not set, its contract id.
+         */
+        get: operations['listVoteRequestsV1']
+        put?: never
+        post?: never
+        delete?: never
+        options?: never
+        head?: never
+        patch?: never
+        trace?: never
+    }
+    '/v1/vote-requests/{tracking_cid}': {
+        parameters: {
+            query?: never
+            header?: never
+            path?: never
+            cookie?: never
+        }
+        /**
+         * @description Looks up the open vote request with the given tracking id, see `/v1/vote-requests`.
+         *     Returns the current `VoteRequest` contract, with the votes cast so far.
+         */
+        get: operations['lookupVoteRequestV1']
+        put?: never
+        post?: never
         delete?: never
         options?: never
         head?: never
@@ -2734,11 +2796,7 @@ export interface components {
             /** @description The JSON-encoded `DsoRules_CloseVoteRequestResult`, as stored by the Scan that serves it. */
             choice_result: Record<string, never>
         }
-        /**
-         * @description **EXPERIMENTAL**: subject to change.
-         *
-         *     Filters for vote results. A vote result is returned if it matches all filters that are set.
-         */
+        /** @description Filters for vote results. A vote result is returned if it matches all filters that are set. */
         VoteResultsFiltersV1: {
             /** @description Only return vote results whose action name contains this string, e.g., `SRARC_AddSv`. */
             action_name?: string
@@ -2759,7 +2817,6 @@ export interface components {
              */
             effective_to?: string
         }
-        /** @description **EXPERIMENTAL**: subject to change. */
         ListVoteResultsRequestV1: {
             filters?: components['schemas']['VoteResultsFiltersV1']
             /**
@@ -2773,7 +2830,6 @@ export interface components {
              */
             page_token?: string
         }
-        /** @description **EXPERIMENTAL**: subject to change. */
         ListVoteResultsResponseV1: {
             vote_results: components['schemas']['VoteResultV1'][]
             /**
@@ -2783,11 +2839,7 @@ export interface components {
              */
             next_page_token?: string
         }
-        /**
-         * @description **EXPERIMENTAL**: subject to change. Properties may be added, changed or removed.
-         *
-         *     The result of a closed vote request, i.e., of an exercised `DsoRules_CloseVoteRequest` choice.
-         */
+        /** @description The result of a closed vote request, i.e., of an exercised `DsoRules_CloseVoteRequest` choice. */
         VoteResultV1: {
             /**
              * Format: date-time
@@ -2810,25 +2862,25 @@ export interface components {
              */
             dso_rules_contract_id: string
             /**
-             * @description The `DsoRules_CloseVoteRequestResult` of the choice, in the compact Daml JSON encoding.
-             *     Optional fields without a value may be encoded as `null` or omitted.
+             * @description The `DsoRules_CloseVoteRequestResult` of the choice, encoded with the `ledger_api_json` encoding
+             *     described in `DamlValueEncoding`.
              */
             vote_result: Record<string, never>
-            /**
-             * @description **EXPERIMENTAL**: not populated yet, and its format may change.
-             *
-             *     The payload of the DsoRules with contract id `dso_rules_contract_id`, e.g., for mapping the SV names
-             *     in the vote result to SV party ids.
-             */
-            dso_rules?: Record<string, never>
         }
-        /** @description **EXPERIMENTAL**: subject to change. */
         CountVoteResultsResponseV1: {
             /**
              * Format: int64
              * @description The number of vote results matching the request filters.
              */
             count: number
+        }
+        ListVoteRequestsResponseV1: {
+            /** @description Contracts of the Daml template `Splice.DsoRules:VoteRequest`. */
+            vote_requests: components['schemas']['Contract'][]
+        }
+        LookupVoteRequestResponseV1: {
+            /** @description A contract of the Daml template `Splice.DsoRules:VoteRequest`. */
+            vote_request: components['schemas']['Contract']
         }
         EventHistoryRequest: {
             /**
@@ -4774,7 +4826,7 @@ export interface operations {
             }
         }
     }
-    listVoteRequestResultsV1: {
+    listVoteResultsV1: {
         parameters: {
             query?: never
             header?: never
@@ -4801,7 +4853,7 @@ export interface operations {
             503: components['responses']['503']
         }
     }
-    countVoteRequestResultsV1: {
+    countVoteResultsV1: {
         parameters: {
             query?: never
             header?: never
@@ -4826,6 +4878,55 @@ export interface operations {
             400: components['responses']['400']
             500: components['responses']['500']
             503: components['responses']['503']
+        }
+    }
+    listVoteRequestsV1: {
+        parameters: {
+            query?: never
+            header?: never
+            path?: never
+            cookie?: never
+        }
+        requestBody?: never
+        responses: {
+            /** @description ok */
+            200: {
+                headers: {
+                    [name: string]: unknown
+                }
+                content: {
+                    'application/json': components['schemas']['ListVoteRequestsResponseV1']
+                }
+            }
+            500: components['responses']['500']
+        }
+    }
+    lookupVoteRequestV1: {
+        parameters: {
+            query?: never
+            header?: never
+            path: {
+                /**
+                 * @description The tracking id of the vote request: the `trackingCid` in its payload or, if that is not set,
+                 *     its contract id.
+                 */
+                tracking_cid: string
+            }
+            cookie?: never
+        }
+        requestBody?: never
+        responses: {
+            /** @description ok */
+            200: {
+                headers: {
+                    [name: string]: unknown
+                }
+                content: {
+                    'application/json': components['schemas']['LookupVoteRequestResponseV1']
+                }
+            }
+            404: components['responses']['404']
+            500: components['responses']['500']
         }
     }
     getPreviousSvRewardWeight: {

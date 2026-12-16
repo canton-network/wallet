@@ -1,6 +1,6 @@
 {
     "name": "@canton-network/example-portfolio",
-    "version": "1.16.0",
+    "version": "1.17.0",
     "homepage": "https://github.com/canton-network/wallet/tree/main/examples/portfolio#readme",
     "bugs": {
         "url": "https://github.com/canton-network/wallet/issues"
@@ -32,6 +32,7 @@
         "@canton-network/core-wallet-auth": "workspace:",
         "@canton-network/core-wallet-ui-components": "workspace:",
         "@canton-network/dapp-sdk": "workspace:^",
+        "@canton-network/dapp-sdk-react": "workspace:^",
         "@canton-network/wallet-sdk": "workspace:^",
         "@emotion/react": "catalog:",
         "@emotion/styled": "catalog:",

@@ -85,6 +85,12 @@ describe('schema mappers', () => {
             expect(fromIdp(selfIssuedIdp).configUrl).toBeNull()
         })
 
+        test('round-trips the oauth prompt and stores null when unset', () => {
+            const withPrompt: Idp = { ...oauthIdp, prompt: 'login' }
+            expect(toIdp(fromIdp(withPrompt))).toEqual(withPrompt)
+            expect(fromIdp(oauthIdp).prompt).toBeNull()
+        })
+
         test('throws when oauth IdP row is missing configUrl', () => {
             expect(() =>
                 toIdp({
@@ -92,6 +98,7 @@ describe('schema mappers', () => {
                     type: 'oauth',
                     issuer: 'https://issuer.example',
                     configUrl: null,
+                    prompt: null,
                 })
             ).toThrow('Missing configUrl for oauth IdP: bad')
         })

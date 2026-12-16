@@ -518,5 +518,29 @@ describe('LoginUI', () => {
             'net-oauth'
         )
         expect(mockRedirectToIntendedOrDefault).not.toHaveBeenCalled()
+        const search = new URL(redirectUrl).searchParams
+        expect(search.get('scope')).toBe('openid profile')
+        expect(search.get('audience')).toBe('audience')
+    })
+
+    it("sends the IdP's prompt with the authorization request", async () => {
+        await waitUntil(() => el.networks.length === 1)
+        stubOAuthConfigFetch()
+
+        dispatchConnect(
+            el,
+            oauthNetwork,
+            makeIdp({
+                id: 'idp-oauth',
+                type: 'oauth',
+                configUrl: oauthConfigUrl,
+                prompt: 'select_account',
+            }),
+            'oauth-client-id'
+        )
+        await waitUntil(() => setLocationHref.mock.calls.length > 0)
+
+        const redirectUrl = new URL(setLocationHref.mock.calls[0]![0] as string)
+        expect(redirectUrl.searchParams.get('prompt')).toBe('select_account')
     })
 })

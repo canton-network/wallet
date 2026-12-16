@@ -1,5 +1,5 @@
 name: 'Setup Canton (Artifacts)'
-description: 'Cache, download and optionally start Canton environment for artifact-based workflows'
+description: 'Restore Canton from cache and optionally start Canton environment'
 inputs:
     network:
         description: 'Network type: devnet or mainnet'

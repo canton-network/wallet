@@ -6,7 +6,7 @@ import {
     LedgerProvider,
     type Ops,
 } from '@canton-network/core-provider-ledger'
-import type { PrivateKey, PublicKey } from '@canton-network/core-signing-lib'
+import type { PrivateKey, PublicKey } from '@canton-network/core-signing-scheme'
 import type { PartyId } from '@canton-network/core-types'
 import { AuthTokenProvider } from '@canton-network/core-wallet-auth'
 

@@ -98,29 +98,34 @@ export function createWalletStore(
         // One queue for every withAuthContext() copy, so a snapshot never
         // includes another caller's unfinished write.
         let writes: Promise<unknown> = Promise.resolve()
-        return persistent(store, {
-            assertOpen: () => assertOpen(instance),
-            write(change) {
-                const result = writes.then(async () => {
-                    assertOpen(instance)
-                    const value = await change()
-                    // Check again in case the vault locked during the change.
-                    assertOpen(instance)
-                    try {
-                        await item.setValue(encodeSnapshot(config, memory))
-                    } catch (error) {
-                        // Memory has a change that never reached disk. Close
-                        // the store so queued writes reject and the next
-                        // get() reloads the last saved snapshot.
-                        close(instance, 'failed write')
-                        throw error
-                    }
-                    return value
-                })
-                writes = result.catch(() => undefined)
-                return result
+        return persistent(
+            store,
+            {
+                assertOpen: () => assertOpen(instance),
+                write(change) {
+                    const result = writes.then(async () => {
+                        assertOpen(instance)
+                        const value = await change()
+                        // Check again in case the vault locked during the change.
+                        assertOpen(instance)
+                        try {
+                            await item.setValue(encodeSnapshot(config, memory))
+                        } catch (error) {
+                            // Memory has a change that never reached disk. Close
+                            // the store so queued writes reject and the next
+                            // get() reloads the last saved snapshot.
+                            close(instance, 'failed write')
+                            throw error
+                        }
+                        return value
+                    })
+                    writes = result.catch(() => undefined)
+                    return result
+                },
             },
-        })
+            config,
+            memory
+        )
     }
 
     function start(): Promise<WalletStore> {

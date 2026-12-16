@@ -3,7 +3,7 @@ import path from 'path'
 import { fileURLToPath } from 'url'
 
 import type { GenerateTransactionResponse } from '@canton-network/core-ledger-client'
-import type { KeyPair } from '@canton-network/core-signing-lib'
+import type { KeyPair } from '@canton-network/wallet-sdk'
 import { localNetStaticConfig, SDK } from '@canton-network/wallet-sdk'
 
 import { configureLogging } from './utils/configure-logging.ts'
@@ -56,7 +56,7 @@ await sdk.ledger.dar.upload(darBytes, TRADING_APP_PACKAGE_ID)
 //allocate parties
 const allocatedParties = await Promise.all(
     ['v1-04-alice', 'v1-04-bob', 'v1-04-venue'].map(async (partyHint) => {
-        const partyKeys = sdk.keys.generate()
+        const partyKeys = await sdk.keys.generate({ algorithm: 'ed25519' })
         const party = await sdk.party.external
             .create(partyKeys.publicKey, {
                 partyHint,

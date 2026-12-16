@@ -10,12 +10,44 @@ import {
     abortable,
 } from '@canton-network/core-provider-conformance'
 import {
-    pickWallet,
-    type WalletPickerResult,
-} from '@canton-network/core-wallet-ui-components'
-import { DappSDK, RemoteAdapter } from '@canton-network/dapp-sdk'
+    DappSDK,
+    type DappSDKConnectOptions,
+    ExtensionAdapter,
+    RemoteAdapter,
+} from '@canton-network/dapp-sdk'
 
 import type { Config } from './config.ts'
+
+/** Connects to the configured wallet directly, or lets the tester pick one. */
+function connectOptions(
+    provider: Config['provider']
+): DappSDKConnectOptions | undefined {
+    switch (provider.type) {
+        case 'extension':
+            return {
+                defaultAdapters: [
+                    new ExtensionAdapter({
+                        providerId: `browser:ext:${provider.target}`,
+                        name: provider.target,
+                        target: provider.target,
+                    }),
+                ],
+                skipPicker: true,
+            }
+        case 'remote':
+            return {
+                defaultAdapters: [
+                    new RemoteAdapter({
+                        name: provider.url,
+                        rpcUrl: provider.url,
+                    }),
+                ],
+                skipPicker: true,
+            }
+        case 'picker':
+            return undefined
+    }
+}
 
 export async function createSession(
     config: Config,
@@ -23,37 +55,8 @@ export async function createSession(
     signal: AbortSignal = new AbortController().signal
 ): Promise<TestProvider> {
     signal.throwIfAborted()
-    const sdk = new DappSDK({
-        walletPicker: async (entries) => {
-            let entry: WalletPickerResult | undefined
-            if (config.provider.type === 'extension') {
-                const providerId = `browser:ext:${config.provider.target}`
-                entry = entries.find((entry) => entry.providerId === providerId)
-            } else if (config.provider.type === 'remote') {
-                const providerId = `remote:${config.provider.url}`
-                entry = entries.find((entry) => entry.providerId === providerId)
-            } else {
-                entry = await pickWallet(entries)
-            }
-
-            if (!entry) throw new Error('No wallet entry was selected')
-
-            return entry
-        },
-    })
-
-    if (config.provider.type === 'remote') {
-        await sdk.init({
-            defaultAdapters: [
-                new RemoteAdapter({
-                    name: config.provider.url,
-                    rpcUrl: config.provider.url,
-                }),
-            ],
-        })
-    } else {
-        await sdk.init()
-    }
+    const sdk = new DappSDK()
+    await sdk.init(connectOptions(config.provider))
 
     signal.throwIfAborted()
     const connection = await abortable(sdk.connect(), signal)

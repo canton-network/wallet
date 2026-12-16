@@ -4,7 +4,7 @@
 import { portfolioConfigSchema, type PortfolioConfig } from '@lib/schemas'
 import type { ZodError } from 'zod'
 
-const DEFAULT_CONFIG_URL = '/config.json'
+const DEFAULT_CONFIG_URL = `${import.meta.env.BASE_URL}config.json`
 
 const formatConfigError = (error: ZodError): string =>
     error.issues

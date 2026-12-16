@@ -102,12 +102,12 @@ describe('startBackground', () => {
         await expect(user.listNetworks()).resolves.toEqual({
             networks: [
                 expect.objectContaining({
-                    id: 'canton:local-oauth',
-                    name: 'Local (OAuth IDP)',
-                }),
-                expect.objectContaining({
                     id: 'canton:localnet',
                     name: 'LocalNet',
+                }),
+                expect.objectContaining({
+                    id: 'canton:local-oauth',
+                    name: 'Local (OAuth IDP)',
                 }),
             ],
         })

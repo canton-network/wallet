@@ -1,7 +1,11 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { errorCodes, JsonRpcError } from '@canton-network/core-rpc-errors'
+import {
+    errorCodes,
+    JsonRpcError,
+    rpcErrors,
+} from '@canton-network/core-rpc-errors'
 import type {
     EventListener,
     Provider,
@@ -60,6 +64,7 @@ const {
     mockNotifyWalletPickerConnected,
     mockNotifyWalletPickerError,
     mockWaitForWalletPickerRetrySelection,
+    mockIsWalletPickerOpen,
     mockClearAllLocalState,
     remoteAdapterInstances,
     RemoteAdapterMock,
@@ -130,6 +135,7 @@ const {
         mockNotifyWalletPickerConnected: vi.fn(),
         mockNotifyWalletPickerError: vi.fn(),
         mockWaitForWalletPickerRetrySelection: vi.fn(),
+        mockIsWalletPickerOpen: vi.fn(),
         mockClearAllLocalState: vi.fn(),
         remoteAdapterInstances,
         RemoteAdapterMock,
@@ -160,6 +166,7 @@ vi.mock('@canton-network/core-wallet-ui-components', async (importOriginal) => {
         notifyWalletPickerError: mockNotifyWalletPickerError,
         waitForWalletPickerRetrySelection:
             mockWaitForWalletPickerRetrySelection,
+        isWalletPickerOpen: mockIsWalletPickerOpen,
     }
 })
 
@@ -286,6 +293,7 @@ describe('DappSDK', () => {
         setRemoteProviderFactory(() => asProvider(makeMockProvider()))
         mockRequestAnnouncedProviders.mockResolvedValue([])
         mockWaitForWalletPickerRetrySelection.mockReset()
+        mockIsWalletPickerOpen.mockReset().mockReturnValue(true)
         mockNotifyWalletPickerConnected.mockReset()
         mockNotifyWalletPickerError.mockReset()
         mockClearAllLocalState.mockReset()
@@ -525,7 +533,7 @@ describe('DappSDK', () => {
             ])
         })
 
-        it('retries after a connection failure and appends HTTP status details', async () => {
+        it('retries after a connection failure and tells the user how to fix it', async () => {
             const provider = makeMockProvider()
             let connectCalls = 0
             const defaultProvider = makeMockProvider()
@@ -533,8 +541,9 @@ describe('DappSDK', () => {
                 if (args.method === 'connect') {
                     connectCalls += 1
                     if (connectCalls === 1) {
-                        throw Object.assign(new Error('Gateway unavailable'), {
-                            status: 503,
+                        throw rpcErrors.resourceUnavailable({
+                            message: 'Service Unavailable',
+                            data: { status: 503, body: '' },
                         })
                     }
                 }
@@ -553,15 +562,17 @@ describe('DappSDK', () => {
                     providerId: 'remote:test',
                     name: 'Test Wallet',
                     type: 'remote',
+                    url: 'https://gateway.test',
                 }),
             })
 
             await sdk.init({ defaultAdapters: [adapter] })
             await expect(sdk.connect()).resolves.toEqual(connectedResult())
 
-            expect(mockNotifyWalletPickerError).toHaveBeenCalledWith(
-                'Gateway unavailable (HTTP 503)'
-            )
+            expect(mockNotifyWalletPickerError).toHaveBeenCalledWith({
+                message: 'Service Unavailable (HTTP 503)',
+                hint: expect.any(String),
+            })
             expect(connectCalls).toBe(2)
         })
 
@@ -590,16 +601,13 @@ describe('DappSDK', () => {
             await expect(sdk.connect()).rejects.toThrow('User cancelled')
         })
 
-        it('reports a refused disconnect of a session whose connect failed', async () => {
-            const refusal = new Error('locked')
+        it('forgets the session when status fails after connect', async () => {
             const provider = makeMockProvider()
-            const connected = provider.request.getMockImplementation()!
+            const fallback = provider.request.getMockImplementation()!
             provider.request.mockImplementation(async (args) => {
-                if (args.method === 'status') throw new Error('unreachable')
-                if (args.method === 'disconnect') throw refusal
-                return connected(args)
+                if (args.method === 'status') throw new Error('Status failed')
+                return fallback(args)
             })
-            const adapter = makeMockAdapter({ provider })
             mockWaitForWalletPickerRetrySelection.mockRejectedValue(
                 new Error('User cancelled')
             )
@@ -610,12 +618,38 @@ describe('DappSDK', () => {
                     type: 'remote',
                 }),
             })
+
+            const adapter = makeMockAdapter({ provider })
             await sdk.init({ defaultAdapters: [adapter] })
             await expect(sdk.connect()).rejects.toThrow('User cancelled')
 
-            await expect(sdk.disconnect()).rejects.toBe(refusal)
-
+            expect(sdk.getConnectedProvider()).toBeNull()
             expect(adapter.teardown).toHaveBeenCalled()
+            await sdk.disconnect()
+            expect(provider.request).not.toHaveBeenCalledWith({
+                method: 'disconnect',
+            })
+        })
+
+        it('rejects with the connection error when the wallet picker closed', async () => {
+            const provider = makeMockProvider()
+            const fallback = provider.request.getMockImplementation()!
+            provider.request.mockImplementation(async (args) => {
+                if (args.method === 'status') throw new Error('Status failed')
+                return fallback(args)
+            })
+            mockIsWalletPickerOpen.mockReturnValue(false)
+            const sdk = new DappSDK({
+                walletPicker: async () => ({
+                    providerId: 'remote:test',
+                    name: 'Test Wallet',
+                    type: 'remote',
+                }),
+            })
+            await sdk.init({ defaultAdapters: [makeMockAdapter({ provider })] })
+
+            await expect(sdk.connect()).rejects.toThrow('Status failed')
+            expect(mockWaitForWalletPickerRetrySelection).not.toHaveBeenCalled()
         })
 
         it('supports the deprecated connect(options) entrypoint', async () => {
@@ -632,6 +666,195 @@ describe('DappSDK', () => {
                 // oxlint-disable-next-line typescript/no-deprecated -- tests the deprecated API
                 sdk.connect({ defaultAdapters: [adapter] })
             ).resolves.toEqual(connectedResult())
+        })
+    })
+
+    describe('skipPicker', () => {
+        const pickerSpy = () =>
+            vi.fn(async () => {
+                throw new Error('The picker must not open')
+            })
+
+        it('connects to its one adapter without the picker', async () => {
+            const adapter = makeMockAdapter({
+                providerId: 'browser:local',
+                type: 'browser',
+            })
+            const walletPicker = pickerSpy()
+            const sdk = new DappSDK({ walletPicker })
+
+            await sdk.init({ defaultAdapters: [adapter], skipPicker: true })
+            await expect(sdk.connect()).resolves.toEqual(connectedResult())
+
+            expect(walletPicker).not.toHaveBeenCalled()
+            expect(mockNotifyWalletPickerConnected).not.toHaveBeenCalled()
+            expect(sdk.getConnectedProvider()).toBe(adapter.provider())
+            expect(storage.getKernelDiscovery()).toEqual({
+                walletType: 'extension',
+                providerId: 'browser:local',
+            })
+        })
+
+        it('offers no default gateways, suggested wallets or announced extensions', async () => {
+            mockRequestAnnouncedProviders.mockResolvedValue([
+                { id: 'other', name: 'Other Wallet' },
+            ])
+            const adapter = makeMockAdapter()
+            const sdk = new DappSDK({ walletPicker: pickerSpy() })
+
+            await sdk.init({ defaultAdapters: [adapter], skipPicker: true })
+            await sdk.connect()
+
+            expect(getDiscovery(sdk).listAdapters()).toEqual([adapter])
+            expect(mockRequestAnnouncedProviders).not.toHaveBeenCalled()
+            expect(
+                localStorage.getItem('splice_wallet_picker_suggested_entries')
+            ).toBeNull()
+        })
+
+        it.each([
+            ['no adapter', {}],
+            [
+                'several adapters',
+                { defaultAdapters: [makeMockAdapter(), makeMockAdapter()] },
+            ],
+            [
+                'additional adapters',
+                {
+                    defaultAdapters: [makeMockAdapter()],
+                    additionalAdapters: [makeMockAdapter()],
+                },
+            ],
+        ])('refuses %s', async (_, options) => {
+            const sdk = new DappSDK({ walletPicker: pickerSpy() })
+
+            await expect(
+                sdk.init({ ...options, skipPicker: true })
+            ).rejects.toMatchObject({ code: errorCodes.rpc.invalidParams })
+        })
+
+        it('rejects when its adapter is not detected', async () => {
+            const walletPicker = pickerSpy()
+            const sdk = new DappSDK({ walletPicker })
+
+            await sdk.init({
+                defaultAdapters: [makeMockAdapter({ detect: false })],
+                skipPicker: true,
+            })
+
+            await expect(sdk.connect()).rejects.toMatchObject({
+                code: errorCodes.rpc.internal,
+                message: 'Provider "remote:test" not found',
+            })
+            expect(walletPicker).not.toHaveBeenCalled()
+        })
+
+        it("rejects with the wallet's error instead of offering a retry", async () => {
+            const provider = makeMockProvider()
+            provider.request.mockImplementation(async () => {
+                throw new JsonRpcError(errorCodes.provider.unauthorized, 'No')
+            })
+            const sdk = new DappSDK({ walletPicker: pickerSpy() })
+
+            await sdk.init({
+                defaultAdapters: [makeMockAdapter({ provider })],
+                skipPicker: true,
+            })
+
+            await expect(sdk.connect()).rejects.toMatchObject({
+                code: errorCodes.provider.unauthorized,
+            })
+            expect(mockNotifyWalletPickerError).not.toHaveBeenCalled()
+            expect(mockWaitForWalletPickerRetrySelection).not.toHaveBeenCalled()
+            await expect(sdk.isConnected()).resolves.toMatchObject({
+                isConnected: false,
+            })
+        })
+
+        it('forgets the session when status fails after connect', async () => {
+            const provider = makeMockProvider()
+            const fallback = provider.request.getMockImplementation()!
+            provider.request.mockImplementation(async (args) => {
+                if (args.method === 'status') throw new Error('Status failed')
+                return fallback(args)
+            })
+            const sdk = new DappSDK({ walletPicker: pickerSpy() })
+
+            await sdk.init({
+                defaultAdapters: [makeMockAdapter({ provider })],
+                skipPicker: true,
+            })
+
+            await expect(sdk.connect()).rejects.toMatchObject({
+                message: 'Status failed',
+            })
+            expect(sdk.getConnectedProvider()).toBeNull()
+            expect(mockClearAllLocalState).toHaveBeenCalledTimes(2)
+        })
+
+        it('keeps a newer session when an earlier connect fails late', async () => {
+            const provider = makeMockProvider()
+            const fallback = provider.request.getMockImplementation()!
+            let failFirstStatus: (error: Error) => void = () => {}
+            provider.request.mockImplementationOnce(fallback) // connect
+            provider.request.mockImplementationOnce(
+                () =>
+                    new Promise((_, reject) => {
+                        failFirstStatus = reject
+                    })
+            )
+            const sdk = new DappSDK({ walletPicker: pickerSpy() })
+            await sdk.init({
+                defaultAdapters: [makeMockAdapter({ provider })],
+                skipPicker: true,
+            })
+
+            const first = sdk.connect()
+            await vi.waitFor(() =>
+                expect(provider.request).toHaveBeenCalledTimes(2)
+            )
+            await expect(sdk.connect()).resolves.toEqual(connectedResult())
+            failFirstStatus(new Error('Status failed'))
+
+            await expect(first).rejects.toMatchObject({
+                message: 'Status failed',
+            })
+            expect(sdk.getConnectedProvider()).toBe(provider)
+            // Once per connect(), none for the late failure
+            expect(mockClearAllLocalState).toHaveBeenCalledTimes(2)
+        })
+
+        it('keeps the reason of a failure that is not a JSON-RPC error', async () => {
+            const provider = makeMockProvider()
+            provider.request.mockImplementation(async () => {
+                throw Object.assign(new Error('Gateway unavailable'), {
+                    status: 503,
+                })
+            })
+            const sdk = new DappSDK({ walletPicker: pickerSpy() })
+
+            await sdk.init({
+                defaultAdapters: [makeMockAdapter({ provider })],
+                skipPicker: true,
+            })
+
+            await expect(sdk.connect()).rejects.toMatchObject({
+                code: errorCodes.rpc.internal,
+                message: 'Gateway unavailable',
+            })
+        })
+
+        it('connects to its adapter after an init() without options', async () => {
+            const adapter = makeMockAdapter({ providerId: 'browser:local' })
+            const walletPicker = pickerSpy()
+            const sdk = new DappSDK({ walletPicker })
+
+            await sdk.init()
+            await sdk.init({ defaultAdapters: [adapter], skipPicker: true })
+            await sdk.connect()
+
+            expect(walletPicker).not.toHaveBeenCalled()
+            expect(sdk.getConnectedProvider()).toBe(adapter.provider())
         })
     })
 

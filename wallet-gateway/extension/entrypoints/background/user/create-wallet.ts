@@ -7,7 +7,7 @@ import {
     SigningProvider,
     type SigningDriverInterface,
 } from '@canton-network/core-signing-lib'
-import { fingerprintPublicKey } from '@canton-network/core-types'
+import { fingerprint } from '@canton-network/core-signing-scheme'
 import type { AuthContext } from '@canton-network/core-wallet-auth'
 import { getSigningController } from '@canton-network/core-wallet-services'
 import {
@@ -51,7 +51,7 @@ export async function createExtensionWallet({
 
     const resolvedSynchronizerId =
         synchronizerId ?? (await ledgerClient.getSynchronizerId())
-    const namespace = await fingerprintPublicKey(key.publicKey)
+    const namespace = await fingerprint(key.publicKey)
     const topology = await ledgerClient.generateTopology(
         resolvedSynchronizerId,
         key.publicKey,

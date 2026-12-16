@@ -36,7 +36,7 @@
             "path": "../../core/splice-client"
         },
         {
-            "path": "../../core/signing-lib"
+            "path": "../../core/signing-scheme"
         },
         {
             "path": "../../core/provider-ledger"

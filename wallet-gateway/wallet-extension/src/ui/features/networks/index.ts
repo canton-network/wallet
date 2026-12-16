@@ -2,3 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 export * from './api.ts'
+export { IdpEditPage } from './IdpEditPage.tsx'
+export { IdpsPage } from './IdpsPage.tsx'
+export { NetworkEditPage } from './NetworkEditPage.tsx'
+export { NetworksPage } from './NetworksPage.tsx'

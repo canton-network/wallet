@@ -46,6 +46,8 @@ export type {
 } from '@canton-network/core-wallet-dapp-rpc-client'
 export type { ProviderAdapterConfig } from '@canton-network/core-types'
 
+export type { DappSDKConnectOptions } from './sdk.ts'
+
 // ── Module-level convenience API (default singleton DappClient) ──
 export {
     DappSDK,

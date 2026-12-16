@@ -154,11 +154,18 @@ export type OauthIdpType = 'oauth'
  *
  */
 export type ConfigUrl = string
+/**
+ *
+ * OpenID Connect prompt sent with the authorization request. Omitted when unset, so the identity provider decides.
+ *
+ */
+export type OauthPrompt = 'login' | 'consent' | 'select_account'
 export interface OauthIdp {
     id: Id
     type: OauthIdpType
     issuer: Issuer
     configUrl: ConfigUrl
+    prompt?: OauthPrompt
 }
 /**
  *

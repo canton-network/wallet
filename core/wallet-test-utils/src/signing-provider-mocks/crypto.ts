@@ -3,37 +3,14 @@
 
 import { generateKeyPairSync } from 'node:crypto'
 
+import { signTransactionHash } from '@canton-network/core-signing-scheme'
+import { bytesToBase64 } from '@canton-network/core-types'
 import nacl from 'tweetnacl'
-import naclUtil from 'tweetnacl-util'
 
 export interface MockEd25519KeyPair {
     publicKeyBase64: string
     publicKeyHex: string
     secretKeyBase64: string
-}
-
-/** Matches Canton topology signing (`core-signing-lib` / offline wallet flows). */
-export function signTransactionHash(
-    txHashBase64: string,
-    secretKeyBase64: string
-): string {
-    const decodedKey = naclUtil.decodeBase64(secretKeyBase64)
-
-    return naclUtil.encodeBase64(
-        nacl.sign.detached(naclUtil.decodeBase64(txHashBase64), decodedKey)
-    )
-}
-
-export function verifySignedTxHash(
-    txHashBase64: string,
-    publicKeyBase64: string,
-    signatureBase64: string
-): boolean {
-    return nacl.sign.detached.verify(
-        naclUtil.decodeBase64(txHashBase64),
-        naclUtil.decodeBase64(signatureBase64),
-        naclUtil.decodeBase64(publicKeyBase64)
-    )
 }
 
 export function normalizeHex(hex: string): string {
@@ -63,7 +40,7 @@ export function createMockEd25519KeyPair(): MockEd25519KeyPair {
     return {
         publicKeyBase64: publicKeyBytes.toString('base64'),
         publicKeyHex: publicKeyBytes.toString('hex'),
-        secretKeyBase64: naclUtil.encodeBase64(keyPair.secretKey),
+        secretKeyBase64: bytesToBase64(keyPair.secretKey),
     }
 }
 
@@ -78,9 +55,9 @@ export function createMockEd25519KeyPairFromSeed(
     const keyPair = nacl.sign.keyPair.fromSeed(seed)
 
     return {
-        publicKeyBase64: naclUtil.encodeBase64(keyPair.publicKey),
+        publicKeyBase64: bytesToBase64(keyPair.publicKey),
         publicKeyHex: Buffer.from(keyPair.publicKey).toString('hex'),
-        secretKeyBase64: naclUtil.encodeBase64(keyPair.secretKey),
+        secretKeyBase64: bytesToBase64(keyPair.secretKey),
     }
 }
 

@@ -1,25 +1,17 @@
-import type * as sdk from '@canton-network/dapp-sdk'
+import { useAccounts, useConnection } from '@canton-network/dapp-sdk-react'
 import { useState } from 'react'
 
-import { useAccounts } from '../hooks/useAccounts.ts'
 import { useHoldings } from '../hooks/useHoldings.ts'
 
-export default function Holdings(props: {
-    connectResult?: sdk.dappAPI.ConnectResult
-}) {
+export default function Holdings() {
     const [urls, setUrls] = useState<{ validator?: URL; registry?: URL }>({})
 
     const [inputValidator, setInputValidator] = useState('')
     const [inputRegistry, setInputRegistry] = useState('')
 
-    const holdings = useHoldings(
-        props.connectResult,
-        urls.validator,
-        urls.registry
-    )
-    const accounts = useAccounts(props.connectResult)
-
-    const connected = props.connectResult?.isConnected ?? false
+    const holdings = useHoldings(urls.validator, urls.registry)
+    const { primaryAccount } = useAccounts()
+    const { isConnected: connected } = useConnection()
 
     if (!connected) return <div />
 
@@ -56,10 +48,7 @@ export default function Holdings(props: {
 
     return (
         <div>
-            <p>
-                Utxos for for primary party:{' '}
-                {accounts?.find((p) => p.primary)?.partyId}
-            </p>
+            <p>Utxos for for primary party: {primaryAccount?.partyId}</p>
             <div className="terminal-display">
                 <ul style={{ listStyle: 'none', padding: 0 }}>
                     {holdings?.map((h) => (

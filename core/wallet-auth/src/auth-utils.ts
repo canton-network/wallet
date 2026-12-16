@@ -115,10 +115,38 @@ export type OidcUserInfo = z.infer<typeof oidcUserInfoSchema>
  * The successful response of an OAuth token endpoint.
  * https://datatracker.ietf.org/doc/html/rfc6749#section-5.1
  */
-export const oidcTokenResponseSchema = z.looseObject({
+export const oauthTokenResponseSchema = z.looseObject({
     access_token: z.string().min(1),
 })
-export type OidcTokenResponse = z.infer<typeof oidcTokenResponseSchema>
+
+/**
+ * The error response of an OAuth token endpoint.
+ * https://datatracker.ietf.org/doc/html/rfc6749#section-5.2
+ */
+export const oauthErrorResponseSchema = z.looseObject({
+    error: z.string(),
+    error_description: z.string().optional(),
+})
+
+/**
+ * The error for a failed token request. It includes the IdP's `error` and
+ * `error_description`, if the response has them, so the cause is visible.
+ */
+export async function tokenEndpointError(res: Response): Promise<Error> {
+    let details = ''
+    try {
+        const result = oauthErrorResponseSchema.safeParse(await res.json())
+        if (result.success) {
+            const { error, error_description } = result.data
+            details = ` (${error}${error_description ? ` - ${error_description}` : ''})`
+        }
+    } catch {
+        // Not JSON, so there are no details to add
+    }
+    return new Error(
+        `Token endpoint error: ${res.status} ${res.statusText}${details}`
+    )
+}
 
 /**
  * Validate a JSON response received from an IDP, throwing a readable error

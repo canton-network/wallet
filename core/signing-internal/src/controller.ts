@@ -8,9 +8,6 @@ import {
     PartyMode,
     type SigningDriverInterface,
     SigningProvider,
-    signTransactionHash,
-    signMessage,
-    createKeyPair,
     type SigningDriverStore,
     type SigningTransaction,
     type SigningKey,
@@ -35,6 +32,11 @@ import type {
     SignMessageResult,
     ClaimsFor,
 } from '@canton-network/core-signing-lib'
+import {
+    signTransactionHash,
+    signMessage,
+    createKeyPair,
+} from '@canton-network/core-signing-scheme'
 
 interface InternalKey {
     id: string

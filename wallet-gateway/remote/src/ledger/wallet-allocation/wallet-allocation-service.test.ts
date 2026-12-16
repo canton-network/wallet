@@ -334,7 +334,7 @@ describe('WalletAllocationService', () => {
             allocatePartyWithExistingWallet:
                 allocatePartyWithExistingWalletAndGrantRights,
             allocatePartyWithExistingWalletAndGrantRights,
-            createFingerprintFromKey: vi.fn().mockReturnValue('fingerprint'),
+            createFingerprintFromKey: vi.fn().mockResolvedValue('fingerprint'),
             generateTopologyTransactions: vi
                 .fn<
                     () => Promise<{
@@ -496,7 +496,7 @@ describe('WalletAllocationService', () => {
                 'bob',
                 'fingerprint'
             )
-            mockPartyAllocator.createFingerprintFromKey.mockReturnValue(
+            mockPartyAllocator.createFingerprintFromKey.mockResolvedValue(
                 'fingerprint'
             )
             mockPartyAllocator.allocateParty.mockResolvedValue(expectedParty)

@@ -295,6 +295,35 @@ export const Review: Story = {
     },
 }
 
+export const ReviewPrompt: Story = {
+    args: { mode: 'review', idp: { ...oauthIdp, prompt: 'login' } },
+    play: async ({ args, canvasElement, userEvent }) => {
+        const prompt = await findByShadowRole(canvasElement, 'combobox', {
+            name: /^Login prompt/,
+        })
+        await expect(prompt).toHaveValue('login')
+
+        await userEvent.selectOptions(prompt, 'select_account')
+        await userEvent.click(
+            await findByShadowRole(canvasElement, 'button', { name: 'Update' })
+        )
+        await expect(args.onIdpFormSave).toHaveBeenLastCalledWith(
+            expect.objectContaining({
+                idp: { ...oauthIdp, prompt: 'select_account' },
+            })
+        )
+
+        // Unsetting it leaves the prompt out instead of sending ''
+        await userEvent.selectOptions(prompt, '')
+        await userEvent.click(
+            await findByShadowRole(canvasElement, 'button', { name: 'Update' })
+        )
+        await expect(args.onIdpFormSave).toHaveBeenLastCalledWith(
+            expect.objectContaining({ idp: oauthIdp })
+        )
+    },
+}
+
 export const DeleteBlockedByNetworks: Story = {
     args: { mode: 'review', idp: oauthIdp, usedByNetworks: ['Main Net'] },
     play: async ({ canvasElement }) => {

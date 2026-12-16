@@ -3,6 +3,7 @@
 
 export * from './auth-service.ts'
 export * from './auth-utils.ts'
+export * from './authorization-code.ts'
 export * from './client-credentials-service.ts'
 export * from './auth-token-provider.ts'
 export * from './config/schema.ts'

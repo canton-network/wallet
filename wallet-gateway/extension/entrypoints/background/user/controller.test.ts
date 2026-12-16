@@ -4,11 +4,13 @@
 import { LedgerClient } from '@canton-network/core-ledger-client'
 import { InternalSigningDriver } from '@canton-network/core-signing-internal'
 import {
-    createKeyPair,
     SigningProvider,
-    verifySignedTxHash,
     type SigningDriverInterface,
 } from '@canton-network/core-signing-lib'
+import {
+    createKeyPair,
+    verifySignedTxHash,
+} from '@canton-network/core-signing-scheme'
 import { WxtStore } from '@canton-network/core-signing-store-wxt'
 import {
     NotificationService,

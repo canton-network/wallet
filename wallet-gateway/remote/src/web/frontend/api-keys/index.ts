@@ -129,7 +129,7 @@ export class UserUiApiKeys extends BaseElement {
                     @click=${() => setLocationHref(toRelPath('/api-keys/add/'))}
                 >
                     <span aria-hidden="true">+</span>
-                    Generate
+                    New
                 </button>
             </wg-page-header>
 

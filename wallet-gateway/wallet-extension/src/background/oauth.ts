@@ -2,9 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {
+    authorizationUrl,
+    createPkcePair,
+    exchangeAuthorizationCode,
     fetchOidcDiscovery,
-    oidcTokenResponseSchema,
-    parseIdpResponse,
+    type OAuthPrompt,
 } from '@canton-network/core-wallet-auth'
 import { browser } from 'wxt/browser'
 
@@ -23,26 +25,7 @@ export interface AuthorizationCodeParams {
     clientId: string
     scope: string
     audience: string
-}
-
-const PKCE_VERIFIER_BYTES = 64
-
-function toBase64Url(bytes: Uint8Array): string {
-    return btoa(String.fromCharCode(...bytes))
-        .replace(/\+/g, '-')
-        .replace(/\//g, '_')
-        .replace(/=+$/, '')
-}
-
-async function createPkcePair() {
-    const verifier = toBase64Url(
-        crypto.getRandomValues(new Uint8Array(PKCE_VERIFIER_BYTES))
-    )
-    const digest = await crypto.subtle.digest(
-        'SHA-256',
-        new TextEncoder().encode(verifier)
-    )
-    return { verifier, challenge: toBase64Url(new Uint8Array(digest)) }
+    prompt: OAuthPrompt | undefined
 }
 
 /**
@@ -59,6 +42,7 @@ export async function signInWithAuthorizationCode({
     clientId,
     scope,
     audience,
+    prompt,
 }: AuthorizationCodeParams): Promise<string> {
     const config = await fetchOidcDiscovery(configUrl)
     if (!config.authorization_endpoint || !config.token_endpoint) {
@@ -71,29 +55,20 @@ export async function signInWithAuthorizationCode({
     const state = crypto.randomUUID()
     const { verifier, challenge } = await createPkcePair()
 
-    const authorizeUrl = new URL(config.authorization_endpoint)
-
-    const authorizeParams = {
-        response_type: 'code',
-        client_id: clientId,
-        redirect_uri: redirectUri,
+    const url = authorizationUrl(config.authorization_endpoint, {
+        clientId,
+        redirectUri,
         scope,
         audience,
+        prompt,
         state,
-        nonce: crypto.randomUUID(),
-        code_challenge: challenge,
-        code_challenge_method: 'S256',
-    }
-
-    // add URL params without overwriting any existing ones (i.e. pre-set by the discovery endpoint)
-    for (const [name, value] of Object.entries(authorizeParams)) {
-        authorizeUrl.searchParams.set(name, value)
-    }
+        codeChallenge: challenge,
+    })
 
     let callbackUrl: string | undefined
     try {
         callbackUrl = await browser.identity.launchWebAuthFlow({
-            url: authorizeUrl.toString(),
+            url,
             interactive: true,
         })
     } catch (error) {
@@ -121,28 +96,11 @@ export async function signInWithAuthorizationCode({
         throw new SignInFailedError('Sign-in callback has no code.')
     }
 
-    const response = await fetch(config.token_endpoint, {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/x-www-form-urlencoded',
-            Accept: 'application/json',
-        },
-        body: new URLSearchParams({
-            grant_type: 'authorization_code',
-            code,
-            redirect_uri: redirectUri,
-            client_id: clientId,
-            audience,
-            code_verifier: verifier,
-        }),
+    return exchangeAuthorizationCode(config.token_endpoint, {
+        code,
+        redirectUri,
+        clientId,
+        audience,
+        codeVerifier: verifier,
     })
-    if (!response.ok) {
-        throw new Error(`OAuth token request failed: ${response.status}`)
-    }
-    const { access_token } = parseIdpResponse(
-        oidcTokenResponseSchema,
-        await response.json(),
-        'OAuth token response'
-    )
-    return access_token
 }

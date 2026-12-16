@@ -1,6 +1,6 @@
 {
     "name": "@canton-network/core-signing-fireblocks",
-    "version": "1.20.0",
+    "version": "1.21.0",
     "description": "Wallet Gateway signing driver for Fireblocks",
     "homepage": "https://github.com/canton-network/wallet/tree/main/core/signing-fireblocks#readme",
     "bugs": {

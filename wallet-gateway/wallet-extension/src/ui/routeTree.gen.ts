@@ -19,6 +19,12 @@ import { Route as OnboardingIndexRouteImport } from './routes/onboarding/index'
 import { Route as OnboardingPasswordRouteImport } from './routes/onboarding/password'
 import { Route as UnlockedConnectedApproveTransactionRouteImport } from './routes/_unlocked/_connected/approve-transaction'
 import { Route as UnlockedConnectIndexRouteImport } from './routes/_unlocked/connect/index'
+import { Route as UnlockedIdpsIndexRouteImport } from './routes/_unlocked/idps/index'
+import { Route as UnlockedIdpsIdpIdRouteImport } from './routes/_unlocked/idps/$idpId'
+import { Route as UnlockedIdpsAddRouteImport } from './routes/_unlocked/idps/add'
+import { Route as UnlockedNetworksIndexRouteImport } from './routes/_unlocked/networks/index'
+import { Route as UnlockedNetworksNetworkIdRouteImport } from './routes/_unlocked/networks/$networkId'
+import { Route as UnlockedNetworksAddRouteImport } from './routes/_unlocked/networks/add'
 import { Route as UnlockedConnectedAllocationsIndexRouteImport } from './routes/_unlocked/_connected/allocations/index'
 import { Route as UnlockedConnectedAssetsIndexRouteImport } from './routes/_unlocked/_connected/assets/index'
 import { Route as UnlockedConnectedAssetsSendRouteImport } from './routes/_unlocked/_connected/assets/send'
@@ -77,6 +83,37 @@ const UnlockedConnectedApproveTransactionRoute =
 const UnlockedConnectIndexRoute = UnlockedConnectIndexRouteImport.update({
   id: '/connect/',
   path: '/connect/',
+  getParentRoute: () => UnlockedRoute,
+} as any)
+const UnlockedIdpsIndexRoute = UnlockedIdpsIndexRouteImport.update({
+  id: '/idps/',
+  path: '/idps/',
+  getParentRoute: () => UnlockedRoute,
+} as any)
+const UnlockedIdpsIdpIdRoute = UnlockedIdpsIdpIdRouteImport.update({
+  id: '/idps/$idpId',
+  path: '/idps/$idpId',
+  getParentRoute: () => UnlockedRoute,
+} as any)
+const UnlockedIdpsAddRoute = UnlockedIdpsAddRouteImport.update({
+  id: '/idps/add',
+  path: '/idps/add',
+  getParentRoute: () => UnlockedRoute,
+} as any)
+const UnlockedNetworksIndexRoute = UnlockedNetworksIndexRouteImport.update({
+  id: '/networks/',
+  path: '/networks/',
+  getParentRoute: () => UnlockedRoute,
+} as any)
+const UnlockedNetworksNetworkIdRoute =
+  UnlockedNetworksNetworkIdRouteImport.update({
+    id: '/networks/$networkId',
+    path: '/networks/$networkId',
+    getParentRoute: () => UnlockedRoute,
+  } as any)
+const UnlockedNetworksAddRoute = UnlockedNetworksAddRouteImport.update({
+  id: '/networks/add',
+  path: '/networks/add',
   getParentRoute: () => UnlockedRoute,
 } as any)
 const UnlockedConnectedAllocationsIndexRoute =
@@ -148,7 +185,13 @@ export interface FileRoutesByFullPath {
   '/onboarding/password': typeof OnboardingPasswordRoute
   '/onboarding/': typeof OnboardingIndexRoute
   '/approve-transaction': typeof UnlockedConnectedApproveTransactionRoute
+  '/idps/$idpId': typeof UnlockedIdpsIdpIdRoute
+  '/idps/add': typeof UnlockedIdpsAddRoute
+  '/networks/$networkId': typeof UnlockedNetworksNetworkIdRoute
+  '/networks/add': typeof UnlockedNetworksAddRoute
   '/connect/': typeof UnlockedConnectIndexRoute
+  '/idps/': typeof UnlockedIdpsIndexRoute
+  '/networks/': typeof UnlockedNetworksIndexRoute
   '/assets/send': typeof UnlockedConnectedAssetsSendRoute
   '/parties/add': typeof UnlockedConnectedPartiesAddRoute
   '/transfers/incoming': typeof UnlockedConnectedTransfersIncomingRoute
@@ -167,7 +210,13 @@ export interface FileRoutesByTo {
   '/onboarding/password': typeof OnboardingPasswordRoute
   '/onboarding': typeof OnboardingIndexRoute
   '/approve-transaction': typeof UnlockedConnectedApproveTransactionRoute
+  '/idps/$idpId': typeof UnlockedIdpsIdpIdRoute
+  '/idps/add': typeof UnlockedIdpsAddRoute
+  '/networks/$networkId': typeof UnlockedNetworksNetworkIdRoute
+  '/networks/add': typeof UnlockedNetworksAddRoute
   '/connect': typeof UnlockedConnectIndexRoute
+  '/idps': typeof UnlockedIdpsIndexRoute
+  '/networks': typeof UnlockedNetworksIndexRoute
   '/assets/send': typeof UnlockedConnectedAssetsSendRoute
   '/parties/add': typeof UnlockedConnectedPartiesAddRoute
   '/transfers/incoming': typeof UnlockedConnectedTransfersIncomingRoute
@@ -190,7 +239,13 @@ export interface FileRoutesById {
   '/onboarding/password': typeof OnboardingPasswordRoute
   '/onboarding/': typeof OnboardingIndexRoute
   '/_unlocked/_connected/approve-transaction': typeof UnlockedConnectedApproveTransactionRoute
+  '/_unlocked/idps/$idpId': typeof UnlockedIdpsIdpIdRoute
+  '/_unlocked/idps/add': typeof UnlockedIdpsAddRoute
+  '/_unlocked/networks/$networkId': typeof UnlockedNetworksNetworkIdRoute
+  '/_unlocked/networks/add': typeof UnlockedNetworksAddRoute
   '/_unlocked/connect/': typeof UnlockedConnectIndexRoute
+  '/_unlocked/idps/': typeof UnlockedIdpsIndexRoute
+  '/_unlocked/networks/': typeof UnlockedNetworksIndexRoute
   '/_unlocked/_connected/assets/send': typeof UnlockedConnectedAssetsSendRoute
   '/_unlocked/_connected/parties/add': typeof UnlockedConnectedPartiesAddRoute
   '/_unlocked/_connected/transfers/incoming': typeof UnlockedConnectedTransfersIncomingRoute
@@ -212,7 +267,13 @@ export interface FileRouteTypes {
     | '/onboarding/password'
     | '/onboarding/'
     | '/approve-transaction'
+    | '/idps/$idpId'
+    | '/idps/add'
+    | '/networks/$networkId'
+    | '/networks/add'
     | '/connect/'
+    | '/idps/'
+    | '/networks/'
     | '/assets/send'
     | '/parties/add'
     | '/transfers/incoming'
@@ -231,7 +292,13 @@ export interface FileRouteTypes {
     | '/onboarding/password'
     | '/onboarding'
     | '/approve-transaction'
+    | '/idps/$idpId'
+    | '/idps/add'
+    | '/networks/$networkId'
+    | '/networks/add'
     | '/connect'
+    | '/idps'
+    | '/networks'
     | '/assets/send'
     | '/parties/add'
     | '/transfers/incoming'
@@ -253,7 +320,13 @@ export interface FileRouteTypes {
     | '/onboarding/password'
     | '/onboarding/'
     | '/_unlocked/_connected/approve-transaction'
+    | '/_unlocked/idps/$idpId'
+    | '/_unlocked/idps/add'
+    | '/_unlocked/networks/$networkId'
+    | '/_unlocked/networks/add'
     | '/_unlocked/connect/'
+    | '/_unlocked/idps/'
+    | '/_unlocked/networks/'
     | '/_unlocked/_connected/assets/send'
     | '/_unlocked/_connected/parties/add'
     | '/_unlocked/_connected/transfers/incoming'
@@ -343,6 +416,48 @@ declare module '@tanstack/react-router' {
       path: '/connect'
       fullPath: '/connect/'
       preLoaderRoute: typeof UnlockedConnectIndexRouteImport
+      parentRoute: typeof UnlockedRoute
+    }
+    '/_unlocked/idps/': {
+      id: '/_unlocked/idps/'
+      path: '/idps'
+      fullPath: '/idps/'
+      preLoaderRoute: typeof UnlockedIdpsIndexRouteImport
+      parentRoute: typeof UnlockedRoute
+    }
+    '/_unlocked/idps/$idpId': {
+      id: '/_unlocked/idps/$idpId'
+      path: '/idps/$idpId'
+      fullPath: '/idps/$idpId'
+      preLoaderRoute: typeof UnlockedIdpsIdpIdRouteImport
+      parentRoute: typeof UnlockedRoute
+    }
+    '/_unlocked/idps/add': {
+      id: '/_unlocked/idps/add'
+      path: '/idps/add'
+      fullPath: '/idps/add'
+      preLoaderRoute: typeof UnlockedIdpsAddRouteImport
+      parentRoute: typeof UnlockedRoute
+    }
+    '/_unlocked/networks/': {
+      id: '/_unlocked/networks/'
+      path: '/networks'
+      fullPath: '/networks/'
+      preLoaderRoute: typeof UnlockedNetworksIndexRouteImport
+      parentRoute: typeof UnlockedRoute
+    }
+    '/_unlocked/networks/$networkId': {
+      id: '/_unlocked/networks/$networkId'
+      path: '/networks/$networkId'
+      fullPath: '/networks/$networkId'
+      preLoaderRoute: typeof UnlockedNetworksNetworkIdRouteImport
+      parentRoute: typeof UnlockedRoute
+    }
+    '/_unlocked/networks/add': {
+      id: '/_unlocked/networks/add'
+      path: '/networks/add'
+      fullPath: '/networks/add'
+      preLoaderRoute: typeof UnlockedNetworksAddRouteImport
       parentRoute: typeof UnlockedRoute
     }
     '/_unlocked/_connected/allocations/': {
@@ -455,13 +570,25 @@ const UnlockedConnectedRouteWithChildren =
 interface UnlockedRouteChildren {
   UnlockedConnectedRoute: typeof UnlockedConnectedRouteWithChildren
   UnlockedApproveSiteRoute: typeof UnlockedApproveSiteRoute
+  UnlockedIdpsIdpIdRoute: typeof UnlockedIdpsIdpIdRoute
+  UnlockedIdpsAddRoute: typeof UnlockedIdpsAddRoute
+  UnlockedNetworksNetworkIdRoute: typeof UnlockedNetworksNetworkIdRoute
+  UnlockedNetworksAddRoute: typeof UnlockedNetworksAddRoute
   UnlockedConnectIndexRoute: typeof UnlockedConnectIndexRoute
+  UnlockedIdpsIndexRoute: typeof UnlockedIdpsIndexRoute
+  UnlockedNetworksIndexRoute: typeof UnlockedNetworksIndexRoute
 }
 
 const UnlockedRouteChildren: UnlockedRouteChildren = {
   UnlockedConnectedRoute: UnlockedConnectedRouteWithChildren,
   UnlockedApproveSiteRoute: UnlockedApproveSiteRoute,
+  UnlockedIdpsIdpIdRoute: UnlockedIdpsIdpIdRoute,
+  UnlockedIdpsAddRoute: UnlockedIdpsAddRoute,
+  UnlockedNetworksNetworkIdRoute: UnlockedNetworksNetworkIdRoute,
+  UnlockedNetworksAddRoute: UnlockedNetworksAddRoute,
   UnlockedConnectIndexRoute: UnlockedConnectIndexRoute,
+  UnlockedIdpsIndexRoute: UnlockedIdpsIndexRoute,
+  UnlockedNetworksIndexRoute: UnlockedNetworksIndexRoute,
 }
 
 const UnlockedRouteWithChildren = UnlockedRoute._addFileChildren(

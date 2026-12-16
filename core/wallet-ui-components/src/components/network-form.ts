@@ -88,6 +88,11 @@ class NetworkForm extends BaseElement {
     @property({ attribute: false })
     accessor docsUrls!: NetworkFormDocsUrls
 
+    /** What the delete section says happens when the network is deleted */
+    @property({ type: String })
+    accessor deleteDescription =
+        "Deleting this network also deletes the parties and activity history that the Wallet Gateway stores for it, for every user. You can't undo this."
+
     @state() private accessor _error = ''
 
     static styles = [
@@ -488,7 +493,7 @@ class NetworkForm extends BaseElement {
                         ? html`
                               <wg-delete-confirmation
                                   heading="Delete network"
-                                  description="Deleting this network also deletes the parties and activity history that the Wallet Gateway stores for it, for every user. You can't undo this."
+                                  .description=${this.deleteDescription}
                                   .confirmValue=${this.network.id}
                                   buttonLabel="Delete Network"
                                   @delete-confirm=${(e: Event) => {

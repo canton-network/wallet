@@ -1,7 +1,10 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import type { RpcTransport } from '@canton-network/core-rpc-transport'
+import type {
+    NotificationHandler,
+    RpcTransport,
+} from '@canton-network/core-rpc-transport'
 import { WalletEvent } from '@canton-network/core-types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -30,6 +33,27 @@ describe('DappSyncProvider', () => {
             params: { commands: [] },
         })
         expect(response).toBe('response-value')
+    })
+
+    it('emits the notifications of any transport that pushes them', () => {
+        let push: NotificationHandler | undefined
+        const transport: RpcTransport = {
+            submit: vi.fn(),
+            onNotification: (handler) => {
+                push = handler
+                return () => {}
+            },
+        }
+        const provider = new DappSyncProvider(transport)
+        const listener = vi.fn()
+        provider.on('txChanged', listener)
+
+        push?.('txChanged', { status: 'pending', commandId: 'c1' })
+
+        expect(listener).toHaveBeenCalledWith({
+            status: 'pending',
+            commandId: 'c1',
+        })
     })
 
     it('uses WindowTransport when no transport is provided', async () => {

@@ -1,5 +1,5 @@
 name: 'Setup Canton (Initial)'
-description: 'Cache, download and optionally start Canton environment for initial workflows'
+description: 'Download and cache Canton environment'
 inputs:
     network:
         description: 'Network type: devnet or mainnet'
