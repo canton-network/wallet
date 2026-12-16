@@ -13,7 +13,7 @@ const VAULT_PASSWORD = 'e2e-password-1'
 
 type ChromeActionApi = {
     chrome: {
-        tabs: { query(q: { url: string }): Promise<{ id?: number }[]> }
+        tabs: { query(q: object): Promise<{ id?: number }[]> }
         action: { getPopup(d: { tabId: number }): Promise<string> }
     }
 }
@@ -100,30 +100,37 @@ export class ExtensionPage {
     }
 
     /**
-     * The extension sets a prompt as the toolbar popup of the dApp's tab.
-     * Playwright can't click the toolbar icon, so this reads the popup the
-     * icon would open and loads it in a page.
+     * The extension sets a prompt as the toolbar popup of the requesting
+     * tab. Playwright can't click the toolbar icon, so this reads the popup
+     * the icon would open and returns it, or `''` while no tab has one.
+     *
+     * Tabs are not filtered by URL: `tabs.query({ url })` matches nothing
+     * without the `tabs` permission or host access to the page. Tab IDs are
+     * readable regardless, and only a tab with a prompt has a popup with a
+     * route.
      */
-    private dappPopup(): Promise<string> {
-        return this.serviceWorker.evaluate(async (origin) => {
+    private promptPopup(route: string): Promise<string> {
+        return this.serviceWorker.evaluate(async (hash) => {
             const { chrome } = globalThis as unknown as ChromeActionApi
-            const [tab] = await chrome.tabs.query({ url: `${origin}/*` })
-            return tab?.id === undefined
-                ? ''
-                : await chrome.action.getPopup({ tabId: tab.id })
-        }, DAPP_ORIGIN)
+            for (const tab of await chrome.tabs.query({})) {
+                if (tab.id === undefined) continue
+                const popup = await chrome.action.getPopup({ tabId: tab.id })
+                if (popup.includes(hash)) return popup
+            }
+            return ''
+        }, `#/${route}`)
     }
 
     private async openPrompt(route: string): Promise<Page> {
         await expect
-            .poll(() => this.dappPopup(), {
+            .poll(() => this.promptPopup(route), {
                 message: `the toolbar popup should show ${route}`,
                 timeout: 30_000,
             })
-            .toContain(`#/${route}`)
+            .not.toBe('')
 
         const page = await this.page.context().newPage()
-        await page.goto(await this.dappPopup())
+        await page.goto(await this.promptPopup(route))
         return page
     }
 
