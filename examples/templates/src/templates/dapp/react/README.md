@@ -13,6 +13,9 @@ network, and shared accounts. Select **Ping** to submit a Ping for the primary
 account, then expand a transaction event to inspect its details. Reloading the
 page restores the wallet session if one is available.
 
+Each wallet error appears for five seconds, even if the message repeats.
+Select **Dismiss error** to close it sooner.
+
 [`DappProvider`](./src/index.tsx) restores the wallet session. Edit
 [the app](./src/App.tsx) to change how `useConnection`, `useAccounts`,
 `usePrepareExecute`, and `useTxChanged` drive the wallet interactions. Run

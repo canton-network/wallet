@@ -13,6 +13,9 @@ network, and shared accounts. Select **Ping** to submit a Ping for the primary
 account, then expand a transaction event to inspect its details. Reloading the
 page restores the wallet session if one is available.
 
+Each wallet error appears for five seconds, even if the message repeats.
+Select **Dismiss error** to close it sooner.
+
 Edit [the app](./src/App.vue) to change the UI or [the wallet composable](./src/useWallet.ts)
 to change the SDK interactions. Run `pnpm build` to type-check the Vue components
 and create a production build, or `pnpm preview` to serve that build locally.

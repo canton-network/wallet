@@ -2,6 +2,8 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import { onWatcherCleanup, watch } from 'vue'
+
 import Card from './Card.vue'
 import { useWallet } from './useWallet.ts'
 
@@ -16,6 +18,16 @@ const {
     openWallet,
     ping,
 } = useWallet()
+
+function dismissError() {
+    error.value = null
+}
+
+watch(error, (current) => {
+    if (!current) return
+    const timeout = setTimeout(dismissError, 5000)
+    onWatcherCleanup(() => clearTimeout(timeout))
+})
 </script>
 
 <template>
@@ -79,6 +91,19 @@ const {
                 </div>
             </Card>
         </div>
-        <p v-if="error" class="error" role="alert">{{ error }}</p>
+        <Transition>
+            <div v-if="error" class="error-container">
+                <p class="error card">
+                    <span role="alert">{{ error.message }}</span>
+                    <button
+                        type="button"
+                        aria-label="Dismiss error"
+                        @click="dismissError"
+                    >
+                        &times;
+                    </button>
+                </p>
+            </div>
+        </Transition>
     </main>
 </template>

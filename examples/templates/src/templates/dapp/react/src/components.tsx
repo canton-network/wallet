@@ -6,7 +6,45 @@ import type {
     TxChangedEvent,
     Wallet,
 } from '@canton-network/dapp-sdk'
-import type { ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
+
+export function ErrorAlert({ error }: { error: Error | undefined }) {
+    const [notification, setNotification] = useState<Error>()
+    const [visible, setVisible] = useState(false)
+
+    useEffect(() => {
+        if (error) setNotification(error)
+        setVisible(!!error)
+    }, [error])
+
+    useEffect(() => {
+        if (!visible || !notification) return
+        const timeout = setTimeout(() => setVisible(false), 5000)
+        return () => clearTimeout(timeout)
+    }, [notification, visible])
+
+    if (!notification) return null
+    return (
+        <div
+            className="error-container"
+            inert={!visible}
+            onTransitionEnd={() => {
+                if (!visible) setNotification(undefined)
+            }}
+        >
+            <p className="error card">
+                <span role="alert">{notification.message}</span>
+                <button
+                    type="button"
+                    aria-label="Dismiss error"
+                    onClick={() => setVisible(false)}
+                >
+                    &times;
+                </button>
+            </p>
+        </div>
+    )
+}
 
 export function Card({
     title,

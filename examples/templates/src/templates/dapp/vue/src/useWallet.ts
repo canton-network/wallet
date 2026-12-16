@@ -4,25 +4,26 @@
 import * as sdk from '@canton-network/dapp-sdk'
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 
-function errorMessage(error: unknown): string {
-    if (typeof error === 'object' && error !== null && 'message' in error) {
-        return String(error.message)
-    }
-    return String(error)
-}
-
 export function useWallet() {
     const status = shallowRef<sdk.StatusEvent | null>(null)
     const accounts = shallowRef<sdk.Wallet[] | null>(null)
     const transactions = shallowRef<sdk.TxChangedEvent[]>([])
     const running = ref(false)
-    const error = ref('')
+    const error = shallowRef<{ message: string } | null>(null)
     const connected = computed(
         () => status.value?.connection.isConnected ?? false
     )
     const busy = computed(
         () => running.value || (connected.value && accounts.value === null)
     )
+
+    function reportError(err: unknown) {
+        const message =
+            typeof err === 'object' && err !== null && 'message' in err
+                ? String(err.message)
+                : String(err)
+        error.value = { message }
+    }
 
     let restoring = true
     onMounted(async () => {
@@ -33,7 +34,7 @@ export function useWallet() {
                 if (restoring) status.value = restored
             }
         } catch (err) {
-            if (restoring) error.value = errorMessage(err)
+            if (restoring) reportError(err)
         }
     })
     onUnmounted(() => {
@@ -77,18 +78,18 @@ export function useWallet() {
         } catch (err) {
             if (needsAccounts) {
                 accounts.value = []
-                error.value = errorMessage(err)
+                reportError(err)
             }
         }
     })
 
     async function run(action: () => Promise<unknown>) {
         running.value = true
-        error.value = ''
+        error.value = null
         try {
             await action()
         } catch (err) {
-            error.value = errorMessage(err)
+            reportError(err)
         } finally {
             running.value = false
         }

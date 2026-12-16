@@ -10,7 +10,7 @@ import {
 } from '@canton-network/dapp-sdk-react'
 import { useState, useTransition } from 'react'
 
-import { Card, Connected } from './components.tsx'
+import { Card, Connected, ErrorAlert } from './components.tsx'
 
 export function App() {
     const { status, isInitialized, connect, disconnect, open, error } =
@@ -44,7 +44,6 @@ export function App() {
         })
     }
 
-    const shownError = submission.error ?? error
     return (
         <main>
             {status?.connection.isConnected ? (
@@ -75,11 +74,7 @@ export function App() {
                     </Card>
                 </div>
             )}
-            {shownError && (
-                <p className="error" role="alert">
-                    {shownError.message}
-                </p>
-            )}
+            <ErrorAlert error={submission.error ?? error} />
         </main>
     )
 }

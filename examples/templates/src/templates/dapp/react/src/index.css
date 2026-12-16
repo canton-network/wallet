@@ -151,6 +151,35 @@ code {
     opacity: 0.7;
 }
 
+.error-container {
+    position: fixed;
+    bottom: 1em;
+    right: 1em;
+    max-width: calc(100% - 2em);
+    transition: opacity 0.5s ease;
+}
+
+.error-container[inert] {
+    opacity: 0;
+}
+
+@starting-style {
+    .error-container {
+        opacity: 0;
+    }
+}
+
 .error {
+    flex-direction: row;
+    align-items: center;
+    gap: 0.7em;
+    overflow-wrap: anywhere;
     color: var(--error-color);
+    padding: 0.7em;
+    font-weight: 600;
+}
+
+.error button {
+    padding: 0 0.4em;
+    font-size: 1.25em;
 }
