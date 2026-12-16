@@ -50,12 +50,12 @@ export class PreparedTransaction {
                 response.preparedTransactionHash,
                 keyPair
             ),
+            publicKey: keyPair.publicKey,
         }))
         return new SignedTransaction(
             this.ctx,
             signedPromise,
-            this._execute, // pass execute function for online signing workflows
-            keyPair.publicKey
+            this._execute // pass execute function for online signing workflows
         )
     }
 

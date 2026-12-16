@@ -32,7 +32,7 @@ describe('PreparedTransaction', () => {
         const signed = prepared().sign(privateKey)
 
         // the Ed25519 public key is derived from the private key, for execute()'s checks
-        expect(signed.publicKey).toBe(publicKey)
+        expect(await signed.publicKey()).toBe(publicKey)
         expect(signingAlgorithmOfSignature(await signed.signature())).toBe(
             'ed25519'
         )
@@ -49,7 +49,7 @@ describe('PreparedTransaction', () => {
         const keyPair = await signingScheme('ed25519').createKeyPair()
         const signed = prepared().sign(keyPair)
 
-        expect(signed.publicKey).toBe(keyPair.publicKey)
+        expect(await signed.publicKey()).toBe(keyPair.publicKey)
         expect(
             await signingScheme('ed25519').verifySignedTxHash(
                 preparedTransactionHash,
@@ -64,7 +64,7 @@ describe('PreparedTransaction', () => {
         const { publicKey, privateKey } = await scheme.createKeyPair()
         const signed = prepared().sign({ publicKey, privateKey })
 
-        expect(signed.publicKey).toBe(publicKey)
+        expect(await signed.publicKey()).toBe(publicKey)
         // execute() checks the signature is of the key's algorithm, from its length (3309 bytes)
         expect(signingAlgorithmOfSignature(await signed.signature())).toBe(
             'ml-dsa-65'

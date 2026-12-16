@@ -123,11 +123,14 @@ export class LedgerNamespace {
 
         const signedResponse = await signed.response()
         const signature = await signed.signature()
+
+        const signedPublicKey = await signed.publicKey()
+
         const { signatureFormat, signingAlgorithmSpec } =
             cantonSigningSpecs[
-                signed.publicKey === undefined
+                signedPublicKey === undefined
                     ? signingAlgorithmOfSignature(signature)
-                    : signingAlgorithmOfSignatureBy(signature, signed.publicKey)
+                    : signingAlgorithmOfSignatureBy(signature, signedPublicKey)
             ]
         if (signedResponse.preparedTransaction === undefined) {
             this.sdkContext.error.throw({
@@ -141,9 +144,9 @@ export class LedgerNamespace {
 
         const fingerprint = partyId.split('::')[1]
         const signerFingerprint =
-            signed.publicKey === undefined
+            signedPublicKey === undefined
                 ? undefined
-                : await fingerprintOf(signed.publicKey)
+                : await fingerprintOf(signedPublicKey)
 
         if (
             signerFingerprint !== undefined &&
@@ -230,12 +233,13 @@ export class LedgerNamespace {
         const signPromise = Promise.resolve({
             response,
             signature,
+            ...(publicKey && { publicKey }),
         })
+
         return new SignedTransaction(
             this.sdkContext,
             signPromise,
-            (signed, opts) => this.execute(signed, opts),
-            publicKey
+            (signed, opts) => this.execute(signed, opts)
         )
     }
 

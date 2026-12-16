@@ -46,9 +46,9 @@ class MockSignedTransaction extends SignedTransaction {
             Promise.resolve({
                 response: defaultSignedTransactionResponse,
                 signature: mockSignature,
+                ...(publicKey && { publicKey }),
             }),
-            undefined,
-            publicKey
+            undefined
         )
     }
     response = vi.fn().mockResolvedValue(defaultSignedTransactionResponse)
@@ -124,7 +124,7 @@ describe('Ledger Namespace', () => {
         expect(preparedTransaction).toBeInstanceOf(MockPreparedTransaction)
     })
 
-    it('should produce a signed transaction based on external offline signature', () => {
+    it('should produce a signed transaction based on external offline signature', async () => {
         const { publicKey } = createKeyPair()
         const preparedSubmission: LedgerCommonSchemas['JsPrepareSubmissionResponse'] =
             defaultSignedTransactionResponse
@@ -136,10 +136,10 @@ describe('Ledger Namespace', () => {
         )
 
         expect(result).toBeInstanceOf(SignedTransaction)
-        expect(result.publicKey).toBe(publicKey)
+        expect(await result.publicKey()).toBe(publicKey)
     })
 
-    it('should still produce a signed transaction without the public key (deprecated)', () => {
+    it('should still produce a signed transaction without the public key (deprecated)', async () => {
         // oxlint-disable-next-line typescript/no-deprecated
         const result = ledger.fromSignature(
             defaultSignedTransactionResponse,
@@ -147,7 +147,7 @@ describe('Ledger Namespace', () => {
         )
 
         expect(result).toBeInstanceOf(SignedTransaction)
-        expect(result.publicKey).toBe(undefined)
+        expect(await result.publicKey()).toBe(undefined)
     })
 
     it('should execute interactive submission flow', async () => {
