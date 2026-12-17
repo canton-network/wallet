@@ -1,23 +1,28 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { fixture, waitUntil } from '@open-wc/testing-helpers'
+import { fixture } from '@open-wc/testing-helpers'
 import { html } from 'lit'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { userEvent } from 'vitest/browser'
 
 import './tooltip.ts'
 import type { WgTooltip } from './tooltip.ts'
-
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 function isShown(el: WgTooltip) {
     return el.shadowRoot!.querySelector('.bubble')!.matches(':popover-open')
 }
 
 describe('wg-tooltip', () => {
+    // The show and hide delays run on fake timers, so no test races the
+    // clock. Animation frames and CSS transitions stay real.
+    beforeEach(() => {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    })
+
     afterEach(() => {
         document.body.innerHTML = ''
+        vi.useRealTimers()
     })
 
     it('shows the text while the trigger is hovered', async () => {
@@ -29,15 +34,17 @@ describe('wg-tooltip', () => {
         expect(isShown(el)).toBe(false)
 
         await userEvent.hover(el.querySelector('span')!)
-        await waitUntil(() => isShown(el))
+        vi.runAllTimers()
+        expect(isShown(el)).toBe(true)
         // Not hidden by page styles, e.g. Bootstrap's own .tooltip class
         const bubble = el.shadowRoot!.querySelector('[role="tooltip"]')!
-        await waitUntil(() => getComputedStyle(bubble).opacity === '1')
+        await expect.poll(() => getComputedStyle(bubble).opacity).toBe('1')
         expect(bubble.getBoundingClientRect().width).toBeGreaterThan(0)
         expect(bubble.textContent).toBe('Details')
 
         await userEvent.unhover(el.querySelector('span')!)
-        await waitUntil(() => !isShown(el))
+        vi.runAllTimers()
+        expect(isShown(el)).toBe(false)
     })
 
     it('shows while the trigger has focus and hides on Escape', async () => {
@@ -66,7 +73,8 @@ describe('wg-tooltip', () => {
         )
 
         await userEvent.hover(el.querySelector('span')!)
-        await waitUntil(() => isShown(el))
+        vi.runAllTimers()
+        expect(isShown(el)).toBe(true)
 
         await userEvent.keyboard('{Escape}')
         expect(isShown(el)).toBe(false)
@@ -86,7 +94,7 @@ describe('wg-tooltip', () => {
         expect(isShown(el)).toBe(true)
 
         await userEvent.unhover(button)
-        await new Promise((resolve) => setTimeout(resolve, 400))
+        vi.runAllTimers()
         expect(isShown(el)).toBe(true)
     })
 
@@ -102,7 +110,8 @@ describe('wg-tooltip', () => {
         expect(isShown(el)).toBe(true)
 
         await userEvent.unhover(button)
-        await waitUntil(() => !isShown(el))
+        vi.runAllTimers()
+        expect(isShown(el)).toBe(false)
         expect(document.activeElement).toBe(button)
     })
 
@@ -118,10 +127,10 @@ describe('wg-tooltip', () => {
         )
 
         first.querySelector('button')!.focus()
-        await waitUntil(() => isShown(first))
+        expect(isShown(first)).toBe(true)
         // e.g. hovering another tooltip while the first one has focus
         second.dispatchEvent(new FocusEvent('focusin'))
-        await waitUntil(() => isShown(second))
+        expect(isShown(second)).toBe(true)
 
         expect(isShown(first)).toBe(false)
     })
@@ -170,11 +179,13 @@ describe('wg-tooltip', () => {
         const [fits, cutOff] = el.querySelectorAll<WgTooltip>('wg-tooltip')
 
         await userEvent.hover(fits!.querySelector('span')!)
-        await sleep(300)
+        vi.runAllTimers()
         expect(isShown(fits!)).toBe(false)
 
         await userEvent.hover(cutOff!.querySelector('span')!)
-        await waitUntil(() => isShown(cutOff!))
+        vi.runAllTimers()
+        expect(isShown(cutOff!)).toBe(true)
+        await cutOff!.updateComplete
         expect(
             cutOff!.shadowRoot!.querySelector('[role="tooltip"]')!.textContent
         ).toBe("A value that doesn't fit")
@@ -186,9 +197,10 @@ describe('wg-tooltip', () => {
         )
 
         await userEvent.hover(el.querySelector('span')!)
-        await sleep(150)
+        vi.advanceTimersByTime(el.enterDelay - 1)
         expect(isShown(el)).toBe(false)
-        await waitUntil(() => isShown(el))
+        vi.advanceTimersByTime(1)
+        expect(isShown(el)).toBe(true)
     })
 
     it('grows from the trigger when it flips at the viewport edge', async () => {
@@ -202,9 +214,10 @@ describe('wg-tooltip', () => {
         )
 
         await userEvent.hover(el.querySelector('span')!)
-        await waitUntil(() => isShown(el))
+        vi.runAllTimers()
+        expect(isShown(el)).toBe(true)
         const bubble = el.shadowRoot!.querySelector<HTMLElement>('.bubble')!
-        await waitUntil(() => bubble.style.transformOrigin)
+        await expect.poll(() => bubble.style.transformOrigin).toBeTruthy()
         const [x] = bubble.style.transformOrigin.split(' ').map(parseFloat)
         // Opens to the left of the trigger, so it grows from its right side
         expect(x).toBeGreaterThan(bubble.offsetWidth / 2)
