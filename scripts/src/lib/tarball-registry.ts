@@ -9,8 +9,6 @@ import * as path from 'path'
 
 type Manifest = { name: string; version: string }
 
-const defaultUpstream = 'https://registry.npmjs.org'
-
 export type TarballRegistry = Awaited<ReturnType<typeof serveTarball>>
 
 /**
@@ -19,17 +17,13 @@ export type TarballRegistry = Awaited<ReturnType<typeof serveTarball>>
  * runs them against a build that isn't published. Map the package's scope to
  * the returned URL in an `.npmrc` to keep every other package on its registry.
  * Clients that take no per-scope registry, such as bun, can use it as their
- * only registry instead: other packages' metadata is fetched from `upstream`,
- * and their tarballs keep pointing at it.
+ * only registry instead: other packages' metadata is fetched from the npm
+ * registry, and their tarballs keep pointing at it.
  * `lookups` counts the metadata requests, to prove a client resolved the
  * package through this registry. A client may then skip the tarball download
  * when its store already has the same integrity.
  */
-export async function serveTarball(
-    tarballPath: string,
-    manifest: Manifest,
-    upstream = defaultUpstream
-) {
+export async function serveTarball(tarballPath: string, manifest: Manifest) {
     const tarball = fs.readFileSync(tarballPath)
     const tarballRoute = `/${manifest.name}/-/${path.basename(tarballPath)}`
     const packumentRoute = `/${manifest.name}`
@@ -48,7 +42,7 @@ export async function serveTarball(
             res.writeHead(200, { 'content-type': 'application/json' })
             res.end(JSON.stringify(packument))
         } else {
-            proxy(upstream, req, res).catch((err: unknown) => {
+            proxy(req, res).catch((err: unknown) => {
                 res.writeHead(502, { 'content-type': 'application/json' })
                 res.end(JSON.stringify({ error: String(err) }))
             })
@@ -99,25 +93,18 @@ export async function serveTarball(
     }
 }
 
-async function proxy(
-    upstream: string,
-    req: http.IncomingMessage,
-    res: http.ServerResponse
-) {
+async function proxy(req: http.IncomingMessage, res: http.ServerResponse) {
     if (req.method !== 'GET' && req.method !== 'HEAD') {
         res.writeHead(405, { 'content-type': 'application/json' })
         res.end(JSON.stringify({ error: 'Read-only registry' }))
         return
     }
-    // Only the path and query come from the request: an absolute or `//host`
-    // request URL would otherwise send the fetch to another host
+    // Only the path and query come from the request, appended to a fixed
+    // origin: resolving the request URL instead would let an absolute or
+    // `//host` URL send the fetch to another host. A path that starts with
+    // `//` stays a path on the npm registry.
     const { pathname, search } = new URL(req.url ?? '/', 'http://localhost')
-    const target = new URL(`${pathname}${search}`, upstream)
-    if (target.origin !== new URL(upstream).origin) {
-        res.writeHead(400, { 'content-type': 'application/json' })
-        res.end(JSON.stringify({ error: 'Invalid path' }))
-        return
-    }
+    const target = 'https://registry.npmjs.org/' + pathname.slice(1) + search
     const accept = req.headers.accept
     const response = await fetch(target, {
         method: req.method,
