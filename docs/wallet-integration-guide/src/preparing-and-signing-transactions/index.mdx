@@ -573,12 +573,13 @@ Below shows an example in the Wallet SDK and using cURL commands:
 
 </Tabs>
 
-### Signing with an ML-DSA-65 key
+### Signing with ML-DSA-65 and ECDSA keys
 
-Pass the party's key to the SDK whenever you sign: the key pair for online signing, the public key for offline signing. The SDK derives the signing algorithm (Ed25519 or ML-DSA-65) from the public key.
+Pass the party's key to the SDK whenever you sign: the key pair for online signing, the public key for offline signing. The SDK derives the signing algorithm (Ed25519, ML-DSA-65 or ECDSA) from the public key.
 
 - **Online signing:** `prepared.sign(keyPair)`, with the key pair returned by `sdk.keys.generate()`
-- **Offline signing:** sign the hash with `signingScheme('ml-dsa-65').signTransactionHash(hash, privateKey)`, or with your signing provider, then pass the signature with the signer's public key: `sdk.ledger.fromSignature(response, signature, publicKey)`. ECDSA keys (P-256, P-384, secp256k1) work for offline signing only, with DER signatures.
+- **Offline signing:** sign the hash with `signingScheme('ml-dsa-65').signTransactionHash(hash, privateKey)`, or with your signing provider, then pass the signature with the signer's public key: `sdk.ledger.fromSignature(response, signature, publicKey)`.
+- **ECDSA keys** (P-256, P-384, secp256k1): the SDK does not sign with them. Sign the hash with the signing provider that holds the key, with SHA-256 for P-256 and secp256k1 and SHA-384 for P-384. Then pass the DER signature to `fromSignature` as above.
 
 Both are shown in [ML-DSA-65 example script](../party-management/index.mdx#using-an-ml-dsa-65-key). The older forms without the key, `sign(privateKey)` and `fromSignature(response, signature)` are deprecated. `sign(privateKey)` takes only Ed25519 private keys, and throws for an ML-DSA-65 key.
 

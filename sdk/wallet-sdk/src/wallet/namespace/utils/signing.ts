@@ -48,7 +48,7 @@ export const signingAlgorithmOfSignature = (
     ).find((alg) => SIGNATURE_LENGTHS[alg] === length)
     if (algorithm === undefined) {
         throw new Error(
-            `A signature of ${length} bytes is not a signature of a supported signing algorithm; an ECDSA signature needs the public key that signed it`
+            `A signature of ${length} bytes is not a signature of a supported signing algorithm. An ECDSA signature needs the public key that signed it`
         )
     }
     return algorithm

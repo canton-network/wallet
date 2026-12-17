@@ -28,9 +28,9 @@ export interface KeyPair {
 export type LocalSigningAlgorithm = 'ed25519' | 'ml-dsa-65'
 
 /**
- * Signing algorithms Canton supports. Of ECDSA this package only recognises the
- * public keys ({@link signingAlgorithmOf}, {@link fingerprint}), for keys that
- * signing providers such as KMSs hold and sign with.
+ * Signing algorithms Canton supports. This package creates keys and signs only
+ * for a {@link LocalSigningAlgorithm}. For ECDSA it only recognises public keys,
+ * such as those a KMS holds.
  */
 export type SigningAlgorithm =
     | LocalSigningAlgorithm
