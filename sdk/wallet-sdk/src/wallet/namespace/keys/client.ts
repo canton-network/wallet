@@ -15,7 +15,8 @@ export class KeysNamespace {
      * Generates a key pair asynchronously using the specified signing algorithm.
      *
      * @param options.algorithm `ed25519` or `ml-dsa-65`, signing algorithm for key pair.
-     * @returns A Promise resolving to a base64-encoded public/private key pair.
+     * @returns A Promise resolving to a base64 SPKI public key and PKCS#8 private
+     *   key. `PublicKey` and `PrivateKey` describe their formats.
      */
     public generate(options: { algorithm: SigningAlgorithm }): Promise<KeyPair>
     /**

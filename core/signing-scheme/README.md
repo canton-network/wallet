@@ -1,6 +1,6 @@
 # signing-scheme
 
-Key generation, signing, verification and Canton fingerprints for the signing algorithms Canton supports (Ed25519, ML-DSA-65). Keys and signatures are base64.
+Key generation, signing, verification and Canton fingerprints for the signing algorithms Canton supports (Ed25519, ML-DSA-65). Keys and signatures are base64. The scheme creates DER SPKI public keys and DER PKCS#8 private keys (RFC 8410 for Ed25519, the seed-only form of RFC 9881 for ML-DSA), the formats Canton uses. It also accepts raw Ed25519 public keys, 32-byte Ed25519 seeds and the 64-byte Ed25519 private keys of the synchronous API.
 
 ```typescript
 import { fingerprint, signingScheme } from '@canton-network/core-signing-scheme'
