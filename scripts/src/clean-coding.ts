@@ -32,7 +32,7 @@ function checkPackageJson(packageJsonPath: string): number {
         folderPath.includes('.canton') ||
         folderPath.includes('.cache') ||
         folderPath.includes('rpc-generator') ||
-        folderPath.includes('examples-templates-src-templates') ||
+        folderPath.includes('examples-templates-dist-templates') ||
         folderPath == ''
     ) {
         return 0
