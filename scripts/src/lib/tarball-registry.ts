@@ -93,20 +93,41 @@ export async function serveTarball(tarballPath: string, manifest: Manifest) {
     }
 }
 
+const npmRegistry = 'https://registry.npmjs.org'
+
+// A package name segment can't start with a dot, so `.` and `..` never match
+const packageName = String.raw`(?:@[\w~-][\w.~-]*/)?[\w~-][\w.~-]*`
+const packageRoute = new RegExp(
+    String.raw`^/${packageName}(?:/-/[\w~-][\w.~-]*\.tgz)?$`
+)
+
+/**
+ * Whether a decoded path is package metadata (`/<name>`) or a tarball
+ * (`/<name>/-/<file>.tgz`), the only requests the proxy forwards. Anything
+ * else, including path traversal and other registry endpoints, is refused, so
+ * the request can only reach a package on the npm registry.
+ */
+function isAllowedPackageRoute(route: string) {
+    return packageRoute.test(route)
+}
+
 async function proxy(req: http.IncomingMessage, res: http.ServerResponse) {
     if (req.method !== 'GET' && req.method !== 'HEAD') {
         res.writeHead(405, { 'content-type': 'application/json' })
         res.end(JSON.stringify({ error: 'Read-only registry' }))
         return
     }
-    // Only the path and query come from the request, appended to a fixed
-    // origin: resolving the request URL instead would let an absolute or
-    // `//host` URL send the fetch to another host. A path that starts with
-    // `//` stays a path on the npm registry.
-    const { pathname, search } = new URL(req.url ?? '/', 'http://localhost')
-    const target = 'https://registry.npmjs.org/' + pathname.slice(1) + search
+    // Clients encode the scope's slash as %2f
+    const route = decodeURIComponent(
+        new URL(req.url ?? '/', 'http://localhost').pathname
+    )
+    if (!isAllowedPackageRoute(route)) {
+        res.writeHead(404, { 'content-type': 'application/json' })
+        res.end(JSON.stringify({ error: 'Not a package route' }))
+        return
+    }
     const accept = req.headers.accept
-    const response = await fetch(target, {
+    const response = await fetch(`${npmRegistry}${route}`, {
         method: req.method,
         headers: accept ? { accept } : {},
     })

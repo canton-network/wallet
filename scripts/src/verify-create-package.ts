@@ -112,6 +112,10 @@ const tools = {
  * Berry take no per-scope registry from the environment, and `yarn dlx`
  * ignores the working directory's `.yarnrc.yml` outside a project, so they use
  * the local registry for everything and it forwards other packages to npm.
+ *
+ * Commands run through `/bin/sh`, which is dash on Linux. dash drops
+ * environment variables whose names aren't shell identifiers, such as
+ * `npm_config_@scope:registry`, so `env` must only use names like `A_B`.
  */
 const packageManagers: {
     name: string
@@ -119,6 +123,8 @@ const packageManagers: {
     env?: (context: CreateContext) => NodeJS.ProcessEnv
     // Writes `.npmrc` with the scope's registry in the working directory
     npmrc?: true
+    // Writes `yarnrc` with the scope's registry in the cache, for yarn 1
+    yarnrc?: true
 }[] = [
     {
         name: 'npm',
@@ -134,13 +140,13 @@ const packageManagers: {
     {
         // `yarn create` adds the package globally first, so the global folder
         // must be a throwaway one too. yarn 1 reads `.npmrc` only from the
-        // home directory for global commands, but takes npm_config_ variables.
+        // home directory for global commands, its scoped registry variable
+        // isn't a valid name for dash, and `--registry` loses to npm's default
+        // registry, so the scope's registry comes from a `yarnrc` file.
         name: 'yarn 1',
         command: (cache) =>
-            `npx --yes ${tools.yarn1} --cache-folder "${path.join(cache, 'cache')}" --global-folder "${path.join(cache, 'global')}" --non-interactive create`,
-        env: ({ registryUrl }) => ({
-            'npm_config_@canton-network:registry': `${registryUrl}/`,
-        }),
+            `npx --yes ${tools.yarn1} --cache-folder "${path.join(cache, 'cache')}" --global-folder "${path.join(cache, 'global')}" --use-yarnrc "${path.join(cache, 'yarnrc')}" --non-interactive create`,
+        yarnrc: true,
     },
     {
         name: 'yarn 4',
@@ -185,6 +191,13 @@ async function createWith(
     }
     // A clean cache for each run, so the package is looked up in the registry
     const cache = path.join(tmpDir, `${slug}-cache-${template}`)
+    if (manager.yarnrc) {
+        fs.mkdirSync(cache)
+        fs.writeFileSync(
+            path.join(cache, 'yarnrc'),
+            `"@canton-network:registry" "${registryUrl}/"\n`
+        )
+    }
     await run(
         `${manager.command(cache)} @canton-network ${template} ${template}`,
         {
