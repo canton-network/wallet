@@ -160,6 +160,7 @@ describe('userController networks and IdPs', () => {
 
         expect((await store.listNetworks()).map(({ id }) => id)).toEqual([
             'canton:localnet',
+            'canton:devnet-da',
         ])
         expect(forgetNetworkSettings).toHaveBeenCalledWith(networkId)
         expect(await store.getSession(authContext.accessToken)).toBeUndefined()

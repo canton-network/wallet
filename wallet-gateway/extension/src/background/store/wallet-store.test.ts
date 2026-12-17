@@ -172,10 +172,12 @@ describe('createWalletStore', () => {
         expect((await store.listNetworks()).map(({ id }) => id)).toEqual([
             'canton:localnet',
             NETWORK_ID,
+            'canton:devnet-da',
         ])
         expect((await store.listIdps()).map(({ id }) => id)).toEqual([
             'idp-mock-oauth',
             'idp-self-signed',
+            'idp-devnet-da',
         ])
     })
 
@@ -210,6 +212,7 @@ describe('createWalletStore', () => {
         expect((await reread.listNetworks()).map(({ id }) => id)).toEqual([
             'canton:localnet',
             NETWORK_ID,
+            'canton:devnet-da',
             'canton:new',
         ])
     })
