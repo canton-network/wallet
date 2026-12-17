@@ -178,11 +178,13 @@ export class ExternalWalletAllocator implements WalletAllocator {
                 options.grantRights === false
                     ? await this.partyAllocator.allocatePartyWithExistingWallet(
                           existingWallet.namespace,
+                          existingWallet.publicKey,
                           existingWallet.topologyTransactions.split(', '),
                           signature
                       )
                     : await this.partyAllocator.allocatePartyWithExistingWalletAndGrantRights(
                           existingWallet.namespace,
+                          existingWallet.publicKey,
                           existingWallet.topologyTransactions.split(', '),
                           signature,
                           authContext.userId

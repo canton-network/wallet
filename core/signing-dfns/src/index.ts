@@ -26,6 +26,7 @@ import type {
     SetConfigurationResult,
     Transaction,
 } from '@canton-network/core-signing-lib'
+import { ed25519RawPublicKey } from '@canton-network/core-signing-scheme'
 import _ from 'lodash'
 import { z } from 'zod'
 
@@ -84,15 +85,29 @@ export default class DfnsSigningDriver implements SigningDriverInterface {
     public label = 'DFNS'
     public requiredClaims = []
 
-    private async resolveKeyId(keyIdentifier: {
+    /**
+     * Finds the Dfns key for a key identifier. Returns its public key raw, as Dfns
+     * stores it, so signing reports the same key as polling the transaction,
+     * whatever format the caller passed.
+     */
+    private async resolveKey(keyIdentifier: {
         id?: string
         publicKey?: string
-    }): Promise<string | undefined> {
-        if (keyIdentifier.id) return keyIdentifier.id
+    }): Promise<{ id: string; publicKey?: string } | undefined> {
+        if (keyIdentifier.id) {
+            return {
+                id: keyIdentifier.id,
+                publicKey: keyIdentifier.publicKey
+                    ? ed25519RawPublicKey(keyIdentifier.publicKey)
+                    : undefined,
+            }
+        }
         if (!keyIdentifier.publicKey) return undefined
 
-        const key = await this.dfns.findKeyByPublicKey(keyIdentifier.publicKey)
-        return key?.id
+        const key = await this.dfns.findKeyByPublicKey(
+            ed25519RawPublicKey(keyIdentifier.publicKey)
+        )
+        return key && { id: key.id, publicKey: key.publicKey }
     }
 
     public controller = () =>
@@ -101,8 +116,8 @@ export default class DfnsSigningDriver implements SigningDriverInterface {
                 params: SignTransactionParams
             ): Promise<SignTransactionResult> => {
                 try {
-                    const keyId = await this.resolveKeyId(params.keyIdentifier)
-                    if (!keyId) {
+                    const key = await this.resolveKey(params.keyIdentifier)
+                    if (!key) {
                         return {
                             error: 'key_not_found',
                             error_description:
@@ -119,12 +134,12 @@ export default class DfnsSigningDriver implements SigningDriverInterface {
                     }
 
                     const sig = await this.dfns.signHash(
-                        keyId,
+                        key.id,
                         params.txHash,
                         params.internalTxId
                     )
 
-                    return toTransaction(sig, params.keyIdentifier.publicKey)
+                    return toTransaction(sig, key.publicKey)
                 } catch (error) {
                     return {
                         error: 'signing_error',
@@ -168,7 +183,9 @@ export default class DfnsSigningDriver implements SigningDriverInterface {
 
                 try {
                     const txIds = new Set(params.txIds || [])
-                    const publicKeys = new Set(params.publicKeys || [])
+                    const publicKeys = new Set(
+                        params.publicKeys?.map(ed25519RawPublicKey)
+                    )
                     const transactions: Transaction[] = []
 
                     for await (const key of this.dfns.iterateKeys()) {
@@ -290,8 +307,8 @@ export default class DfnsSigningDriver implements SigningDriverInterface {
                         }
                     }
 
-                    const keyId = await this.resolveKeyId(params.keyIdentifier)
-                    if (!keyId) {
+                    const key = await this.resolveKey(params.keyIdentifier)
+                    if (!key) {
                         return {
                             error: 'key_not_found',
                             error_description:
@@ -300,7 +317,7 @@ export default class DfnsSigningDriver implements SigningDriverInterface {
                     }
 
                     const signingResult = await this.dfns.signMessage(
-                        keyId,
+                        key.id,
                         params.message,
                         params.internalTxId
                     )

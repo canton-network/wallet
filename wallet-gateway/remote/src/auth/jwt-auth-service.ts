@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { ed25519RawPublicKey } from '@canton-network/core-signing-scheme'
+import { base64ToBytes } from '@canton-network/core-types'
 import {
     type AuthContext,
     type AuthService,
@@ -182,7 +183,7 @@ async function ed25519KeyFromWalletPublicKey(publicKey: string) {
         {
             kty: 'OKP',
             crv: 'Ed25519',
-            x: base64url.encode(ed25519RawPublicKey(publicKey)),
+            x: base64url.encode(base64ToBytes(ed25519RawPublicKey(publicKey))),
         },
         'EdDSA'
     )
