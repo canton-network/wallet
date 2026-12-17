@@ -9,7 +9,11 @@ import {
     SigningProvider,
     type Transaction,
 } from '@canton-network/core-signing-lib'
-import { verifySignedTxHash } from '@canton-network/core-signing-scheme'
+import {
+    signingScheme,
+    toSpkiPublicKey,
+    verifySignedTxHash,
+} from '@canton-network/core-signing-scheme'
 import { configure, reset } from '@logtape/logtape'
 import { createLogRecorder } from '@logtape/testing/recorder'
 import {
@@ -274,6 +278,38 @@ describe('LoopSigningDriver', () => {
             })
         })
 
+        test('sends Loop the raw key when the gateway has it as SPKI', async () => {
+            loop.link(userId)
+            const key = await createKey()
+            const spkiPublicKey = toSpkiPublicKey(key.publicKey)
+            const txHash = topologyHash()
+
+            const { txId } = await requestSignature(
+                { ...key, publicKey: spkiPublicKey },
+                txHash
+            )
+
+            expect(loop.received.at(-1)!.body).toEqual({
+                subject: userId,
+                public_key: key.publicKey,
+                tx: topologyTx,
+                tx_hash: txHash,
+            })
+            loop.approve(txId)
+            const signed = await controller().getTransaction({ txId })
+            expect(signed).toMatchObject({
+                status: 'signed',
+                publicKey: key.publicKey,
+            })
+            expect(
+                verifySignedTxHash(
+                    txHash,
+                    spkiPublicKey,
+                    (signed as Transaction).signature!
+                )
+            ).toBe(true)
+        })
+
         test('signs a transaction only after the party was delivered', async () => {
             loop.link(userId)
             const key = await createKey()
@@ -470,6 +506,28 @@ describe('LoopSigningDriver', () => {
                 error: 'invalid_request',
                 error_description: 'Missing public key',
             })
+            expect(loop.received).toHaveLength(0)
+        })
+
+        test('rejects a key that is not Ed25519 before calling Loop', async () => {
+            const { publicKey: mlDsaPublicKey } =
+                await signingScheme('ml-dsa-65').createKeyPair()
+
+            for (const [publicKey, error_description] of [
+                ['not-a-key', 'Invalid Base64 value'],
+                [
+                    mlDsaPublicKey,
+                    'Not a supported Ed25519 public key (1974 bytes)',
+                ],
+            ]) {
+                expect(
+                    await controller().signTransaction({
+                        tx: preparedTx,
+                        txHash: transactionHash(),
+                        keyIdentifier: { publicKey },
+                    })
+                ).toEqual({ error: 'invalid_request', error_description })
+            }
             expect(loop.received).toHaveLength(0)
         })
     })

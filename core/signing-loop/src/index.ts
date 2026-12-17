@@ -18,6 +18,7 @@ import {
     type SubscribeTransactionsResult,
     type Transaction,
 } from '@canton-network/core-signing-lib'
+import { ed25519RawPublicKey } from '@canton-network/core-signing-scheme'
 
 import { LoopClient, type LoopClientConfig, type LoopRequest } from './loop.ts'
 
@@ -29,6 +30,9 @@ const notSupported: SigningError = {
 }
 
 const isError = (value: object): value is SigningError => 'error' in value
+
+const toRawPublicKey = (publicKey: string): string =>
+    Buffer.from(ed25519RawPublicKey(publicKey)).toString('base64')
 
 // signed without a signature is reported as pending so the gateway asks again with getTransaction
 function toTransaction({
@@ -91,9 +95,18 @@ export default class LoopSigningDriver implements SigningDriverInterface<'sub'> 
                         error_description: 'Missing public key',
                     }
                 }
+                let publicKey: string
+                try {
+                    publicKey = toRawPublicKey(keyIdentifier.publicKey)
+                } catch (error) {
+                    return {
+                        error: 'invalid_request',
+                        error_description: (error as Error).message,
+                    }
+                }
                 const request = await this.client.createRequest({
                     subject: sub,
-                    public_key: keyIdentifier.publicKey,
+                    public_key: publicKey,
                     tx,
                     tx_hash: txHash,
                 })
