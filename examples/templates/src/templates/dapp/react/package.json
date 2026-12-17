@@ -12,13 +12,17 @@
         "@canton-network/dapp-sdk": "^1.11.0",
         "@canton-network/dapp-sdk-react": "^1.11.0",
         "@walletconnect/sign-client": "^2.26.0",
+        "basecoat-css": "^1.4.6",
+        "lucide-react": "^1.93.0",
         "react": "^19.3.1",
         "react-dom": "^19.3.1"
     },
     "devDependencies": {
+        "@tailwindcss/vite": "^4.3.5",
         "@types/react": "^19.3.0",
         "@types/react-dom": "^19.3.0",
         "@vitejs/plugin-react": "^6.1.2",
+        "tailwindcss": "^4.3.5",
         "typescript": "~7.0.2",
         "vite": "^8.3.8"
     }

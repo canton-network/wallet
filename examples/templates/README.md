@@ -64,7 +64,7 @@ npm create vite@latest vue -- --template vue-ts
 They were then trimmed to one `tsconfig.json` instead of `tsconfig.app.json`
 and `tsconfig.node.json`, without the demo components, assets, and editor or
 lint config, with `src/main.*` renamed to `src/index.*`, and with the wallet
-example added.
+example added and styled with Basecoat on Tailwind CSS, with Lucide icons.
 
 They keep create-vite's TypeScript versions. The React starter uses
 TypeScript 7, but the Vue starter stays on TypeScript 6: `vue-tsc`, which

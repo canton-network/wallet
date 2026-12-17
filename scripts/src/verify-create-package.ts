@@ -3,6 +3,7 @@
 
 import { execSync, spawn } from 'child_process'
 import * as fs from 'fs'
+import { createServer } from 'net'
 import os from 'os'
 import * as path from 'path'
 
@@ -12,9 +13,11 @@ import { serveTarball, type TarballRegistry } from './lib/tarball-registry.ts'
 import { error, success, repoRoot } from './lib/utils.ts'
 
 // Checks the starter templates the way users get them: scaffold each one
-// through the packed @canton-network/create bin, then install and build the
-// generated app against the packed SDKs rather than the ones on npm. Each
-// package manager's `create` command must generate the same app.
+// through the packed @canton-network/create bin, then install, build and start
+// the generated app against the packed SDKs rather than the ones on npm. Each
+// package manager's `create` command must generate the same app. Vite+ reads
+// the package's createConfig instead of running the bin and adapts the app to
+// itself, so its app is installed, built and started on its own.
 const createPackage = '@canton-network/create'
 const packages = [
     createPackage,
@@ -180,6 +183,145 @@ async function createWith(
     return path.join(workDir, template)
 }
 
+/** Finds a free local port for the dev server */
+function freePort() {
+    return new Promise<number>((resolve, reject) => {
+        const server = createServer()
+        server.on('error', reject)
+        server.listen(0, '127.0.0.1', () => {
+            const address = server.address()
+            server.close(() =>
+                typeof address === 'object' && address
+                    ? resolve(address.port)
+                    : reject(new Error('No free port'))
+            )
+        })
+    })
+}
+
+async function fetchOk(url: string) {
+    const response = await fetch(url)
+    if (!response.ok) throw new Error(`${url} returned ${response.status}`)
+    return response.text()
+}
+
+/** How to install, build and start a generated app */
+type AppCommands = {
+    install: string
+    build: string
+    /** Runs the `dev` script, followed by the dev server's arguments */
+    dev: string
+}
+
+const npmCommands: AppCommands = {
+    install: 'npm install --no-audit --no-fund',
+    build: 'npm run build',
+    dev: 'npm run dev --',
+}
+
+const vitePlus = 'npx --yes --package vite-plus@1 vp'
+
+// The Vite+ app pins its npm version in devEngines, which the local npm (and
+// so npx) refuses but `vp` downloads. `vp create` installs it into the app.
+const appVitePlus = path.join('node_modules', '.bin', 'vp')
+const vitePlusCommands: AppCommands = {
+    install: `${appVitePlus} install`,
+    build: `${appVitePlus} run build`,
+    dev: `${appVitePlus} run dev`,
+}
+
+/**
+ * Runs the app's `dev` script and checks it serves the page and compiles the
+ * entry module its index.html loads, as a browser opening the app would.
+ */
+async function assertDevServerStarts(
+    label: string,
+    appDir: string,
+    dev: string
+) {
+    const indexHtml = fs.readFileSync(path.join(appDir, 'index.html'), 'utf8')
+    const entry = indexHtml.match(/<script type="module" src="([^"]+)"/)?.[1]
+    if (!entry) throw new Error(`${label}: index.html has no entry module`)
+
+    const port = await freePort()
+    const url = `http://127.0.0.1:${port}`
+    const cmd = `${dev} --host 127.0.0.1 --port ${port} --strictPort`
+    console.log(`$ ${cmd}`)
+    // Its own process group, so stopping it also stops the server under npm
+    const child = spawn(cmd, {
+        cwd: appDir,
+        shell: true,
+        detached: true,
+        stdio: ['ignore', 'inherit', 'inherit'],
+    })
+    let exited = false
+    child.on('exit', () => (exited = true))
+    try {
+        const deadline = Date.now() + 60_000
+        let html: string | undefined
+        while (html === undefined) {
+            if (exited) throw new Error(`${label}: the dev server exited`)
+            if (Date.now() > deadline) {
+                throw new Error(`${label}: the dev server did not start`)
+            }
+            html = await fetchOk(url).catch(() => undefined)
+            if (html === undefined) {
+                await new Promise((resolve) => setTimeout(resolve, 500))
+            }
+        }
+        if (!html.includes(entry)) {
+            throw new Error(`${label}: the served page does not load ${entry}`)
+        }
+        await fetchOk(new URL(entry, url).href)
+        console.log(`${label}: the dev server serves ${entry}`)
+    } finally {
+        if (!exited && child.pid) process.kill(-child.pid, 'SIGTERM')
+    }
+}
+
+/** Installs the app against the packed SDKs, then builds and starts it */
+async function buildAndStart(
+    label: string,
+    appDir: string,
+    tarballs: Map<string, Tarball>,
+    commands = npmCommands
+) {
+    useTarballs(label, appDir, tarballs)
+    await run(commands.install, { cwd: appDir })
+    await run(commands.build, { cwd: appDir })
+    await assertDevServerStarts(label, appDir, commands.dev)
+}
+
+/**
+ * Runs `vp create @canton-network:<template>`. Besides copying the starter,
+ * Vite+ rewrites its config and scripts for itself, formats it and installs
+ * its dependencies, so the result is checked by building it, not by
+ * comparing it.
+ */
+async function createWithVitePlus(
+    template: string,
+    tmpDir: string,
+    registryUrl: string
+) {
+    const workDir = path.join(tmpDir, `vp-create-${template}`)
+    fs.mkdirSync(workDir)
+    fs.writeFileSync(
+        path.join(workDir, '.npmrc'),
+        `@canton-network:registry=${registryUrl}/\n`
+    )
+    const cache = path.join(tmpDir, `vp-cache-${template}`)
+    await run(
+        `${vitePlus} create @canton-network:${template} --directory ${template} --package-manager npm --no-interactive --no-git --no-hooks --no-agent --no-editor`,
+        { cwd: workDir, env: { ...process.env, npm_config_cache: cache } }
+    )
+    const appDir = path.join(workDir, template)
+    // package.json and index.html are read by the install and dev server checks
+    if (!fs.existsSync(path.join(appDir, '.gitignore'))) {
+        throw new Error(`vp create ${template}: the app has no .gitignore`)
+    }
+    return appDir
+}
+
 function readTarballs(dir: string): Map<string, Tarball> {
     const tarballs = new Map<string, Tarball>()
     for (const file of fs.readdirSync(dir).filter((f) => f.endsWith('.tgz'))) {
@@ -196,7 +338,7 @@ function readTarballs(dir: string): Map<string, Tarball> {
 
 /** Points the app's Canton Network dependencies at the packed tarballs */
 function useTarballs(
-    template: string,
+    label: string,
     appDir: string,
     tarballs: Map<string, Tarball>
 ) {
@@ -212,13 +354,13 @@ function useTarballs(
             const tarball = tarballs.get(name)
             if (!tarball) {
                 throw new Error(
-                    `${template} depends on ${name}, which is not packed. Add it to packages in verify-create-package.ts.`
+                    `${label} depends on ${name}, which is not packed. Add it to packages in verify-create-package.ts.`
                 )
             }
             const { version } = tarball.manifest
             if (!semver.satisfies(version, range)) {
                 throw new Error(
-                    `${template} pins ${name}@${range}, which the packed ${version} does not satisfy. Update the starter's package.json.`
+                    `${label} pins ${name}@${range}, which the packed ${version} does not satisfy. Update the starter's package.json.`
                 )
             }
             dependencies[name] = `file:${tarball.path}`
@@ -276,9 +418,21 @@ async function verifyTemplate(
         assertSameFiles(label, appDir, created)
     }
 
-    useTarballs(template, appDir, tarballs)
-    await run('npm install --no-audit --no-fund', { cwd: appDir })
-    await run('npm run build', { cwd: appDir })
+    await buildAndStart(template, appDir, tarballs)
+
+    const lookups = registry.lookups
+    const vpApp = await createWithVitePlus(template, tmpDir, registry.url)
+    if (registry.lookups === lookups) {
+        throw new Error(
+            `vp create ${template} did not install the packed package from the local registry`
+        )
+    }
+    await buildAndStart(
+        `vp create ${template}`,
+        vpApp,
+        tarballs,
+        vitePlusCommands
+    )
 }
 
 async function main() {

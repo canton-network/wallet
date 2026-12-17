@@ -1,179 +1,37 @@
+@import 'tailwindcss';
+@import 'basecoat-css';
+
+/* Basecoat follows shadcn/ui themes: override any of its color variables. */
 :root {
-    --light-color: #f6f8fa;
-    --dark-color: #1f2328;
-    --error-color: #e52222;
-    --info-color: #4f46e5;
-
-    color-scheme: light dark;
-    font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-    line-height: 1.5;
-    color: var(--dark-color);
-    background-color: var(--light-color);
-    -webkit-font-smoothing: antialiased;
+    --primary: oklch(0.511 0.262 276.966);
+    --primary-foreground: oklch(0.985 0 0);
+    --ring: oklch(0.673 0.182 276.935);
+    --brand-glow: oklch(0.702 0.183 293.541);
 }
 
-@media (prefers-color-scheme: dark) {
-    :root {
-        color: var(--light-color);
-        background-color: var(--dark-color);
-    }
-}
-
-* {
-    box-sizing: border-box;
+.dark {
+    --primary: oklch(0.585 0.233 277.117);
+    --primary-foreground: oklch(0.985 0 0);
+    --ring: oklch(0.511 0.262 276.966);
 }
 
 body {
-    margin: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    min-height: 100svh;
-    padding: 1.5rem;
+    @apply min-h-svh bg-background text-foreground antialiased;
+    background-image: radial-gradient(
+        60rem 30rem at 50% -10rem,
+        color-mix(in oklab, var(--primary) 18%, transparent),
+        transparent
+    );
+    background-repeat: no-repeat;
 }
 
-#root {
-    width: 100%;
-}
-
-.disconnected {
-    width: 50%;
-    margin: 0 auto;
-}
-
-.card {
-    display: flex;
-    flex-direction: column;
-    padding: 1.5em;
-    border: 1px solid;
-    border-radius: 0.5em;
-}
-
-.container {
-    display: flex;
-    flex-direction: column;
-    gap: 1em;
-    margin: 0 auto;
-    max-width: 70em;
-}
-
-.row {
-    display: flex;
-    gap: 1em;
-    overflow-wrap: anywhere;
-}
-
-@media (max-width: 764px) {
-    .row {
-        flex-direction: column;
-    }
-}
-
-.row > * {
-    flex: 1 1 0;
-    min-width: 0;
-}
-
-.transactions pre {
-    overflow-x: auto;
-}
-
-.actions {
-    display: flex;
-    gap: 0.5rem;
-    margin-top: 1.5rem;
-}
-
-button {
-    padding: 0.5rem 1rem;
-    border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
-    border-radius: 0.5rem;
-    background: transparent;
-    color: inherit;
-    font: inherit;
-    cursor: pointer;
-}
-
-button.primary {
-    border-color: var(--info-color);
-    background: var(--info-color);
-    color: var(--light-color);
-}
-
-button:disabled {
-    opacity: 0.6;
-    cursor: progress;
-}
-
-h1 {
-    margin-top: 0;
-    text-overflow: ellipsis;
-    overflow: hidden;
-    white-space: nowrap;
-}
-
-dl {
-    display: grid;
-    grid-template-columns: max-content 1fr;
-    gap: 0.25rem 1rem;
-}
-
-dt {
-    font-weight: 600;
-}
-
-dd {
-    margin: 0;
-}
-
-ul {
-    padding: 0;
-    list-style: none;
-}
-
-li {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0.25rem 0;
-}
-
-code {
-    overflow-wrap: anywhere;
-}
-
-.badge {
-    padding: 0 0.5rem;
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--info-color) 20%, transparent);
-    font-size: 0.75rem;
-    min-width: max-content;
-}
-
-.muted {
-    opacity: 0.7;
-}
-
-.error-container {
-    position: fixed;
-    bottom: 1em;
-    right: 1em;
-    max-width: calc(100% - 2em);
-}
-
-.error {
-    flex-direction: row;
-    align-items: center;
-    gap: 0.7em;
-    overflow-wrap: anywhere;
-    color: var(--error-color);
-    padding: 0.7em;
-    font-weight: 600;
-}
-
-.error button {
-    padding: 0 0.4em;
-    font-size: 1.25em;
+/* `bg-brand` paints the gradient; add `bg-clip-text text-transparent` for text */
+@utility bg-brand {
+    background-image: linear-gradient(
+        135deg,
+        var(--primary),
+        var(--brand-glow)
+    );
 }
 
 .v-enter-active,
