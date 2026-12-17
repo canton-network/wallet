@@ -738,7 +738,7 @@ importers:
         version: 10.6.10(@types/react@19.3.3)(prettier@3.10.2)(react@19.3.1)
       tsdown:
         specifier: 'catalog:'
-        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.1)(tsx@4.23.16)(vue-tsc@3.4.1(@typescript/typescript6@6.0.2))
+        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.2)(tsx@4.23.16)(vue-tsc@3.4.2(@typescript/typescript6@6.0.2))
       tsx:
         specifier: 'catalog:'
         version: 4.23.16
@@ -790,7 +790,7 @@ importers:
         version: 1.66.0
       tsdown:
         specifier: 'catalog:'
-        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.1)(tsx@4.23.16)(vue-tsc@3.4.1(@typescript/typescript6@6.0.2))
+        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.2)(tsx@4.23.16)(vue-tsc@3.4.2(@typescript/typescript6@6.0.2))
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -827,7 +827,7 @@ importers:
         version: 1.66.0
       tsdown:
         specifier: 'catalog:'
-        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.1)(tsx@4.23.16)(vue-tsc@3.4.1(@typescript/typescript6@6.0.2))
+        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.2)(tsx@4.23.16)(vue-tsc@3.4.2(@typescript/typescript6@6.0.2))
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -864,7 +864,7 @@ importers:
         version: 1.66.0
       tsdown:
         specifier: 'catalog:'
-        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.1)(tsx@4.23.16)(vue-tsc@3.4.1(@typescript/typescript6@6.0.2))
+        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.2)(tsx@4.23.16)(vue-tsc@3.4.2(@typescript/typescript6@6.0.2))
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -882,7 +882,7 @@ importers:
         version: 5.1.2(@vitest/browser@5.1.2)(vitest@5.1.2)
       tsdown:
         specifier: 'catalog:'
-        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.1)(tsx@4.23.16)(vue-tsc@3.4.1(@typescript/typescript6@6.0.2))
+        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.2)(tsx@4.23.16)(vue-tsc@3.4.2(@typescript/typescript6@6.0.2))
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -897,7 +897,7 @@ importers:
         version: 26.6.11
       tsdown:
         specifier: 'catalog:'
-        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.1)(tsx@4.23.16)(vue-tsc@3.4.1(@typescript/typescript6@6.0.2))
+        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.2)(tsx@4.23.16)(vue-tsc@3.4.2(@typescript/typescript6@6.0.2))
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -943,7 +943,7 @@ importers:
         version: 1.66.0
       tsdown:
         specifier: 'catalog:'
-        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.1)(tsx@4.23.16)(vue-tsc@3.4.1(@typescript/typescript6@6.0.2))
+        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.2)(tsx@4.23.16)(vue-tsc@3.4.2(@typescript/typescript6@6.0.2))
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -971,7 +971,7 @@ importers:
         version: 1.66.0
       tsdown:
         specifier: 'catalog:'
-        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.1)(tsx@4.23.16)(vue-tsc@3.4.1(@typescript/typescript6@6.0.2))
+        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.2)(tsx@4.23.16)(vue-tsc@3.4.2(@typescript/typescript6@6.0.2))
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -1002,7 +1002,7 @@ importers:
         version: 1.66.0
       tsdown:
         specifier: 'catalog:'
-        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.1)(tsx@4.23.16)(vue-tsc@3.4.1(@typescript/typescript6@6.0.2))
+        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.2)(tsx@4.23.16)(vue-tsc@3.4.2(@typescript/typescript6@6.0.2))
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -1027,7 +1027,7 @@ importers:
         version: 5.1.2(@vitest/browser@5.1.2)(vitest@5.1.2)
       tsdown:
         specifier: 'catalog:'
-        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.1)(tsx@4.23.16)(vue-tsc@3.4.1(@typescript/typescript6@6.0.2))
+        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.2)(tsx@4.23.16)(vue-tsc@3.4.2(@typescript/typescript6@6.0.2))
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -1058,7 +1058,7 @@ importers:
         version: 5.1.2(@vitest/browser@5.1.2)(vitest@5.1.2)
       tsdown:
         specifier: 'catalog:'
-        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.1)(tsx@4.23.16)(vue-tsc@3.4.1(@typescript/typescript6@6.0.2))
+        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.2)(tsx@4.23.16)(vue-tsc@3.4.2(@typescript/typescript6@6.0.2))
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -1098,7 +1098,7 @@ importers:
         version: 1.66.0
       tsdown:
         specifier: 'catalog:'
-        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.1)(tsx@4.23.16)(vue-tsc@3.4.1(@typescript/typescript6@6.0.2))
+        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.2)(tsx@4.23.16)(vue-tsc@3.4.2(@typescript/typescript6@6.0.2))
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -1129,7 +1129,7 @@ importers:
         version: 5.1.2(@vitest/browser@5.1.2)(vitest@5.1.2)
       tsdown:
         specifier: 'catalog:'
-        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.1)(tsx@4.23.16)(vue-tsc@3.4.1(@typescript/typescript6@6.0.2))
+        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.2)(tsx@4.23.16)(vue-tsc@3.4.2(@typescript/typescript6@6.0.2))
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -1148,7 +1148,7 @@ importers:
         version: 5.1.2(@vitest/browser@5.1.2)(vitest@5.1.2)
       tsdown:
         specifier: 'catalog:'
-        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.1)(tsx@4.23.16)(vue-tsc@3.4.1(@typescript/typescript6@6.0.2))
+        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.2)(tsx@4.23.16)(vue-tsc@3.4.2(@typescript/typescript6@6.0.2))
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -1195,7 +1195,7 @@ importers:
         version: 1.66.0
       tsdown:
         specifier: 'catalog:'
-        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.1)(tsx@4.23.16)(vue-tsc@3.4.1(@typescript/typescript6@6.0.2))
+        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.2)(tsx@4.23.16)(vue-tsc@3.4.2(@typescript/typescript6@6.0.2))
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -1226,7 +1226,7 @@ importers:
         version: 5.1.2(@vitest/browser@5.1.2)(vitest@5.1.2)
       tsdown:
         specifier: 'catalog:'
-        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.1)(tsx@4.23.16)(vue-tsc@3.4.1(@typescript/typescript6@6.0.2))
+        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.2)(tsx@4.23.16)(vue-tsc@3.4.2(@typescript/typescript6@6.0.2))
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -1251,7 +1251,7 @@ importers:
         version: 5.1.2(@vitest/browser@5.1.2)(vitest@5.1.2)
       tsdown:
         specifier: 'catalog:'
-        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.1)(tsx@4.23.16)(vue-tsc@3.4.1(@typescript/typescript6@6.0.2))
+        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.2)(tsx@4.23.16)(vue-tsc@3.4.2(@typescript/typescript6@6.0.2))
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -1294,7 +1294,7 @@ importers:
         version: 5.1.2(@vitest/browser@5.1.2)(vitest@5.1.2)
       tsdown:
         specifier: 'catalog:'
-        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.1)(tsx@4.23.16)(vue-tsc@3.4.1(@typescript/typescript6@6.0.2))
+        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.2)(tsx@4.23.16)(vue-tsc@3.4.2(@typescript/typescript6@6.0.2))
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -1322,7 +1322,7 @@ importers:
         version: 5.1.2(@vitest/browser@5.1.2)(vitest@5.1.2)
       tsdown:
         specifier: 'catalog:'
-        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.1)(tsx@4.23.16)(vue-tsc@3.4.1(@typescript/typescript6@6.0.2))
+        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.2)(tsx@4.23.16)(vue-tsc@3.4.2(@typescript/typescript6@6.0.2))
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -1362,7 +1362,7 @@ importers:
         version: 5.1.2(@vitest/browser@5.1.2)(vitest@5.1.2)
       tsdown:
         specifier: 'catalog:'
-        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.1)(tsx@4.23.16)(vue-tsc@3.4.1(@typescript/typescript6@6.0.2))
+        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.2)(tsx@4.23.16)(vue-tsc@3.4.2(@typescript/typescript6@6.0.2))
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -1393,7 +1393,7 @@ importers:
         version: 5.1.2(@vitest/browser@5.1.2)(vitest@5.1.2)
       tsdown:
         specifier: 'catalog:'
-        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.1)(tsx@4.23.16)(vue-tsc@3.4.1(@typescript/typescript6@6.0.2))
+        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.2)(tsx@4.23.16)(vue-tsc@3.4.2(@typescript/typescript6@6.0.2))
       tweetnacl:
         specifier: 'catalog:'
         version: 1.0.3
@@ -1415,7 +1415,7 @@ importers:
         version: 26.6.11
       tsdown:
         specifier: 'catalog:'
-        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.1)(tsx@4.23.16)(vue-tsc@3.4.1(@typescript/typescript6@6.0.2))
+        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.2)(tsx@4.23.16)(vue-tsc@3.4.2(@typescript/typescript6@6.0.2))
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -1434,7 +1434,7 @@ importers:
         version: 5.1.2(@vitest/browser@5.1.2)(vitest@5.1.2)
       tsdown:
         specifier: 'catalog:'
-        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.1)(tsx@4.23.16)(vue-tsc@3.4.1(@typescript/typescript6@6.0.2))
+        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.2)(tsx@4.23.16)(vue-tsc@3.4.2(@typescript/typescript6@6.0.2))
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -1468,7 +1468,7 @@ importers:
         version: 1.66.0
       tsdown:
         specifier: 'catalog:'
-        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.1)(tsx@4.23.16)(vue-tsc@3.4.1(@typescript/typescript6@6.0.2))
+        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.2)(tsx@4.23.16)(vue-tsc@3.4.2(@typescript/typescript6@6.0.2))
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -1496,7 +1496,7 @@ importers:
         version: 5.1.2(@vitest/browser@5.1.2)(vitest@5.1.2)
       tsdown:
         specifier: 'catalog:'
-        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.1)(tsx@4.23.16)(vue-tsc@3.4.1(@typescript/typescript6@6.0.2))
+        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.2)(tsx@4.23.16)(vue-tsc@3.4.2(@typescript/typescript6@6.0.2))
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -1548,7 +1548,7 @@ importers:
         version: 5.1.2(@vitest/browser@5.1.2)(vitest@5.1.2)
       tsdown:
         specifier: 'catalog:'
-        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.1)(tsx@4.23.16)(vue-tsc@3.4.1(@typescript/typescript6@6.0.2))
+        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.2)(tsx@4.23.16)(vue-tsc@3.4.2(@typescript/typescript6@6.0.2))
       tsx:
         specifier: 'catalog:'
         version: 4.23.16
@@ -1576,7 +1576,7 @@ importers:
         version: 5.1.2(@vitest/browser@5.1.2)(vitest@5.1.2)
       tsdown:
         specifier: 'catalog:'
-        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.1)(tsx@4.23.16)(vue-tsc@3.4.1(@typescript/typescript6@6.0.2))
+        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.2)(tsx@4.23.16)(vue-tsc@3.4.2(@typescript/typescript6@6.0.2))
       tsx:
         specifier: 'catalog:'
         version: 4.23.16
@@ -1613,7 +1613,7 @@ importers:
         version: 1.66.0
       tsdown:
         specifier: 'catalog:'
-        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.1)(tsx@4.23.16)(vue-tsc@3.4.1(@typescript/typescript6@6.0.2))
+        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.2)(tsx@4.23.16)(vue-tsc@3.4.2(@typescript/typescript6@6.0.2))
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -1650,7 +1650,7 @@ importers:
         version: 1.5.0
       tsdown:
         specifier: 'catalog:'
-        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.1)(tsx@4.23.16)(vue-tsc@3.4.1(@typescript/typescript6@6.0.2))
+        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.2)(tsx@4.23.16)(vue-tsc@3.4.2(@typescript/typescript6@6.0.2))
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -1672,7 +1672,7 @@ importers:
         version: 1.66.0
       tsdown:
         specifier: 'catalog:'
-        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.1)(tsx@4.23.16)(vue-tsc@3.4.1(@typescript/typescript6@6.0.2))
+        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.2)(tsx@4.23.16)(vue-tsc@3.4.2(@typescript/typescript6@6.0.2))
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -1706,7 +1706,7 @@ importers:
         version: 1.5.0
       tsdown:
         specifier: 'catalog:'
-        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.1)(tsx@4.23.16)(vue-tsc@3.4.1(@typescript/typescript6@6.0.2))
+        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.2)(tsx@4.23.16)(vue-tsc@3.4.2(@typescript/typescript6@6.0.2))
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -1758,7 +1758,7 @@ importers:
         version: 1.66.0
       tsdown:
         specifier: 'catalog:'
-        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.1)(tsx@4.23.16)(vue-tsc@3.4.1(@typescript/typescript6@6.0.2))
+        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.2)(tsx@4.23.16)(vue-tsc@3.4.2(@typescript/typescript6@6.0.2))
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -1792,7 +1792,7 @@ importers:
         version: 1.5.0
       tsdown:
         specifier: 'catalog:'
-        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.1)(tsx@4.23.16)(vue-tsc@3.4.1(@typescript/typescript6@6.0.2))
+        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.2)(tsx@4.23.16)(vue-tsc@3.4.2(@typescript/typescript6@6.0.2))
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -1811,7 +1811,7 @@ importers:
         version: 1.5.0
       tsdown:
         specifier: 'catalog:'
-        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(tsx@4.23.16)
+        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.2)(tsx@4.23.16)(vue-tsc@3.4.2(@typescript/typescript6@6.0.2))
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -1836,7 +1836,7 @@ importers:
         version: 1.66.0
       tsdown:
         specifier: 'catalog:'
-        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.1)(tsx@4.23.16)(vue-tsc@3.4.1(@typescript/typescript6@6.0.2))
+        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.2)(tsx@4.23.16)(vue-tsc@3.4.2(@typescript/typescript6@6.0.2))
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -1882,7 +1882,7 @@ importers:
         version: 1.66.0
       tsdown:
         specifier: 'catalog:'
-        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.1)(tsx@4.23.16)(vue-tsc@3.4.1(@typescript/typescript6@6.0.2))
+        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.2)(tsx@4.23.16)(vue-tsc@3.4.2(@typescript/typescript6@6.0.2))
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -1916,7 +1916,7 @@ importers:
         version: 1.66.0
       tsdown:
         specifier: 'catalog:'
-        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.1)(tsx@4.23.16)(vue-tsc@3.4.1(@typescript/typescript6@6.0.2))
+        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.2)(tsx@4.23.16)(vue-tsc@3.4.2(@typescript/typescript6@6.0.2))
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -1944,7 +1944,7 @@ importers:
         version: 1.66.0
       tsdown:
         specifier: 'catalog:'
-        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.1)(tsx@4.23.16)(vue-tsc@3.4.1(@typescript/typescript6@6.0.2))
+        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.2)(tsx@4.23.16)(vue-tsc@3.4.2(@typescript/typescript6@6.0.2))
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -1990,7 +1990,7 @@ importers:
         version: 1.66.0
       tsdown:
         specifier: 'catalog:'
-        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.1)(tsx@4.23.16)(vue-tsc@3.4.1(@typescript/typescript6@6.0.2))
+        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.2)(tsx@4.23.16)(vue-tsc@3.4.2(@typescript/typescript6@6.0.2))
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -2009,7 +2009,7 @@ importers:
     devDependencies:
       tsdown:
         specifier: 'catalog:'
-        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.1)(tsx@4.23.16)(vue-tsc@3.4.1(@typescript/typescript6@6.0.2))
+        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.2)(tsx@4.23.16)(vue-tsc@3.4.2(@typescript/typescript6@6.0.2))
       typedoc:
         specifier: 'catalog:'
         version: 0.28.20(@typescript/typescript6@6.0.2)
@@ -2028,7 +2028,7 @@ importers:
     devDependencies:
       tsdown:
         specifier: 'catalog:'
-        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.1)(tsx@4.23.16)(vue-tsc@3.4.1(@typescript/typescript6@6.0.2))
+        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.2)(tsx@4.23.16)(vue-tsc@3.4.2(@typescript/typescript6@6.0.2))
       typedoc:
         specifier: 'catalog:'
         version: 0.28.20(@typescript/typescript6@6.0.2)
@@ -2059,7 +2059,7 @@ importers:
         version: 1.66.0
       tsdown:
         specifier: 'catalog:'
-        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.1)(tsx@4.23.16)(vue-tsc@3.4.1(@typescript/typescript6@6.0.2))
+        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.2)(tsx@4.23.16)(vue-tsc@3.4.2(@typescript/typescript6@6.0.2))
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -2117,7 +2117,7 @@ importers:
         version: 1.66.0
       tsdown:
         specifier: 'catalog:'
-        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.1)(tsx@4.23.16)(vue-tsc@3.4.1(@typescript/typescript6@6.0.2))
+        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.2)(tsx@4.23.16)(vue-tsc@3.4.2(@typescript/typescript6@6.0.2))
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -2136,7 +2136,7 @@ importers:
     devDependencies:
       tsdown:
         specifier: 'catalog:'
-        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.1)(tsx@4.23.16)(vue-tsc@3.4.1(@typescript/typescript6@6.0.2))
+        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.2)(tsx@4.23.16)(vue-tsc@3.4.2(@typescript/typescript6@6.0.2))
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -2170,7 +2170,7 @@ importers:
         version: 1.66.0
       tsdown:
         specifier: 'catalog:'
-        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.1)(tsx@4.23.16)(vue-tsc@3.4.1(@typescript/typescript6@6.0.2))
+        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.2)(tsx@4.23.16)(vue-tsc@3.4.2(@typescript/typescript6@6.0.2))
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -2225,7 +2225,7 @@ importers:
         version: 5.1.2(@vitest/browser@5.1.2)(vitest@5.1.2)
       tsdown:
         specifier: 'catalog:'
-        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.1)(tsx@4.23.16)(vue-tsc@3.4.1(@typescript/typescript6@6.0.2))
+        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.2)(tsx@4.23.16)(vue-tsc@3.4.2(@typescript/typescript6@6.0.2))
       tsx:
         specifier: 'catalog:'
         version: 4.23.16
@@ -2283,7 +2283,7 @@ importers:
     devDependencies:
       tsdown:
         specifier: 'catalog:'
-        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.1)(tsx@4.23.16)(vue-tsc@3.4.1(@typescript/typescript6@6.0.2))
+        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.2)(tsx@4.23.16)(vue-tsc@3.4.2(@typescript/typescript6@6.0.2))
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -2395,7 +2395,7 @@ importers:
         version: 8.4.2(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1)
       vite-plugin-dts:
         specifier: 'catalog:'
-        version: 5.1.2(@typescript/typescript6@6.0.2)(@vue/language-core@3.4.1)(esbuild@0.28.2)(rolldown@1.4.0)(supports-color@10.2.2)(vite@8.4.2(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+        version: 5.1.2(@typescript/typescript6@6.0.2)(@vue/language-core@3.4.2)(esbuild@0.28.2)(rolldown@1.4.0)(supports-color@10.2.2)(vite@8.4.2(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
       vitest:
         specifier: 'catalog:'
         version: 5.1.2(@types/node@26.6.11)(@vitest/browser-playwright@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(vite@8.4.2(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
@@ -2411,7 +2411,7 @@ importers:
     devDependencies:
       tsdown:
         specifier: 'catalog:'
-        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.1)(tsx@4.23.16)(vue-tsc@3.4.1(@typescript/typescript6@6.0.2))
+        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.2)(tsx@4.23.16)(vue-tsc@3.4.2(@typescript/typescript6@6.0.2))
       typedoc:
         specifier: 'catalog:'
         version: 0.28.20(@typescript/typescript6@6.0.2)
@@ -2787,7 +2787,7 @@ importers:
         version: 1.66.0
       tsdown:
         specifier: 'catalog:'
-        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.1)(tsx@4.23.16)(vue-tsc@3.4.1(@typescript/typescript6@6.0.2))
+        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.2)(tsx@4.23.16)(vue-tsc@3.4.2(@typescript/typescript6@6.0.2))
       tsx:
         specifier: 'catalog:'
         version: 4.23.16
@@ -2879,7 +2879,7 @@ importers:
         version: 8.4.2(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1)
       vue-tsc:
         specifier: ^3.3.14
-        version: 3.4.1(typescript@6.0.3)
+        version: 3.4.2(typescript@6.0.3)
 
   examples/test-token-v1-registry:
     dependencies:
@@ -2925,7 +2925,7 @@ importers:
         version: 1.66.0
       tsdown:
         specifier: 'catalog:'
-        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.1)(tsx@4.23.16)(vue-tsc@3.4.1(@typescript/typescript6@6.0.2))
+        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.2)(tsx@4.23.16)(vue-tsc@3.4.2(@typescript/typescript6@6.0.2))
       tsx:
         specifier: 'catalog:'
         version: 4.23.16
@@ -2983,7 +2983,7 @@ importers:
         version: 1.66.0
       tsdown:
         specifier: 'catalog:'
-        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.1)(tsx@4.23.16)(vue-tsc@3.4.1(@typescript/typescript6@6.0.2))
+        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.2)(tsx@4.23.16)(vue-tsc@3.4.2(@typescript/typescript6@6.0.2))
       tsx:
         specifier: 'catalog:'
         version: 4.23.16
@@ -3182,7 +3182,7 @@ importers:
         version: 1.66.0
       tsdown:
         specifier: 'catalog:'
-        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.1)(tsx@4.23.16)(vue-tsc@3.4.1(@typescript/typescript6@6.0.2))
+        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.2)(tsx@4.23.16)(vue-tsc@3.4.2(@typescript/typescript6@6.0.2))
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -3218,7 +3218,7 @@ importers:
         version: 19.3.1(react@19.3.1)
       tsdown:
         specifier: 'catalog:'
-        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.1)(tsx@4.23.16)(vue-tsc@3.4.1(@typescript/typescript6@6.0.2))
+        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.2)(tsx@4.23.16)(vue-tsc@3.4.2(@typescript/typescript6@6.0.2))
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -3309,7 +3309,7 @@ importers:
         version: 1.66.0
       tsdown:
         specifier: 'catalog:'
-        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.1)(tsx@4.23.16)(vue-tsc@3.4.1(@typescript/typescript6@6.0.2))
+        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.2)(tsx@4.23.16)(vue-tsc@3.4.2(@typescript/typescript6@6.0.2))
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -8041,8 +8041,8 @@ packages:
   '@vue/compiler-ssr@3.5.47':
     resolution: {integrity: sha512-7Ck+2eIkftCCw/07GaGJhPoH5UB2GLmP4XQz5BjyVyuL0CEKw0WQvLVb0iTdhMsSdcvcWfKTC+/Tf/NJGOa27w==}
 
-  '@vue/language-core@3.4.1':
-    resolution: {integrity: sha512-xY85jN20QD7ixRF0vKxm2LsQrD6zNHkP9uQe056lA1hm8JS92prpABJkeBI7NVm28FqlKv+xtvq6zrTMKsVcqw==}
+  '@vue/language-core@3.4.2':
+    resolution: {integrity: sha512-2ocHzQNw92bumdNmGtjSkYar1qSWMMSRWq7pY/7nxrKNUJR1Lr3w8G0LCdmHnoN9W2k5yQTzjTUFkFhyeHS9sw==}
 
   '@vue/reactivity@3.5.47':
     resolution: {integrity: sha512-6iuspHOyn9yenqhwELQiOeBa+JX3bpLVadwg8cwNkslqcOJZHuSUsbF7EUw92nV4ifKjZzF78EQnLThHwOnfAA==}
@@ -12419,8 +12419,8 @@ packages:
   vscode-uri@3.2.0:
     resolution: {integrity: sha512-m2gXo3bn0G1kT9InzMf07fTbqMbGtyckj3bH5ktLO+1Ssv+yiATZ4dhwaQv9UZWxJh6E9IFGnQyjgWVDWVBDrg==}
 
-  vue-tsc@3.4.1:
-    resolution: {integrity: sha512-0ACJCrew8n0/eEMGcLNlBii7rBfQ4DK8l0SnNtA7PC9M91rCkRw9daYBkakAShJwOMhJPxOa6dgKA+m6qtIzsQ==}
+  vue-tsc@3.4.2:
+    resolution: {integrity: sha512-yP4id+7jiAOdSDa8eSoVEfjIhtnrq9k9f4EgL/NnxfVHuc8cIzAw2niJjwoJ1KZJht1dJUbVN4eWDsT5EZNVnA==}
     hasBin: true
     peerDependencies:
       typescript: '>=5.0.0'
@@ -17050,7 +17050,7 @@ snapshots:
       '@vue/compiler-dom': 3.5.47
       '@vue/shared': 3.5.47
 
-  '@vue/language-core@3.4.1':
+  '@vue/language-core@3.4.2':
     dependencies:
       '@volar/language-core': 2.4.33
       '@vue/compiler-dom': 3.5.47
@@ -21217,7 +21217,7 @@ snapshots:
 
   retry@0.12.0: {}
 
-  rolldown-plugin-dts@0.31.0(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.1)(rolldown@1.5.0)(vue-tsc@3.4.1(@typescript/typescript6@6.0.2)):
+  rolldown-plugin-dts@0.31.0(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.2)(rolldown@1.5.0)(vue-tsc@3.4.2(@typescript/typescript6@6.0.2)):
     dependencies:
       get-tsconfig: 5.0.0-beta.7
       obug: 3.0.0
@@ -21225,9 +21225,9 @@ snapshots:
       yuku: 0.30.1
     optionalDependencies:
       '@volar/typescript': 2.4.33(@typescript/typescript6@6.0.2)
-      '@vue/language-core': 3.4.1
+      '@vue/language-core': 3.4.2
       typescript: '@typescript/typescript6@6.0.2'
-      vue-tsc: 3.4.1(@typescript/typescript6@6.0.2)
+      vue-tsc: 3.4.2(@typescript/typescript6@6.0.2)
     transitivePeerDependencies:
       - '@yuku-toolchain/wasm'
 
@@ -21822,7 +21822,7 @@ snapshots:
       minimist: 1.2.8
       strip-bom: 3.0.0
 
-  tsdown@0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.1)(tsx@4.23.16)(vue-tsc@3.4.1(@typescript/typescript6@6.0.2)):
+  tsdown@0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.2)(tsx@4.23.16)(vue-tsc@3.4.2(@typescript/typescript6@6.0.2)):
     dependencies:
       cac: 7.1.1
       defu: 6.1.7
@@ -21832,7 +21832,7 @@ snapshots:
       obug: 3.0.0
       picomatch: 4.0.7
       rolldown: 1.5.0
-      rolldown-plugin-dts: 0.31.0(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.1)(rolldown@1.5.0)(vue-tsc@3.4.1(@typescript/typescript6@6.0.2))
+      rolldown-plugin-dts: 0.31.0(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.2)(rolldown@1.5.0)(vue-tsc@3.4.2(@typescript/typescript6@6.0.2))
       tinyexec: 1.5.1
       tinyglobby: 0.2.17
       tinyps: 0.5.2
@@ -22021,7 +22021,7 @@ snapshots:
 
   unpipe@1.0.0: {}
 
-  unplugin-dts@1.1.2(@typescript/typescript6@6.0.2)(@vue/language-core@3.4.1)(esbuild@0.28.2)(rolldown@1.4.0)(supports-color@10.2.2)(vite@8.4.2(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1)):
+  unplugin-dts@1.1.2(@typescript/typescript6@6.0.2)(@vue/language-core@3.4.2)(esbuild@0.28.2)(rolldown@1.4.0)(supports-color@10.2.2)(vite@8.4.2(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1)):
     dependencies:
       '@rollup/pluginutils': 5.6.0
       '@volar/typescript': 2.4.33(@typescript/typescript6@6.0.2)
@@ -22034,7 +22034,7 @@ snapshots:
       typescript: '@typescript/typescript6@6.0.2'
       unplugin: 2.3.11
     optionalDependencies:
-      '@vue/language-core': 3.4.1
+      '@vue/language-core': 3.4.2
       esbuild: 0.28.2
       rolldown: 1.4.0
       vite: 8.4.2(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1)
@@ -22127,9 +22127,9 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  vite-plugin-dts@5.1.2(@typescript/typescript6@6.0.2)(@vue/language-core@3.4.1)(esbuild@0.28.2)(rolldown@1.4.0)(supports-color@10.2.2)(vite@8.4.2(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1)):
+  vite-plugin-dts@5.1.2(@typescript/typescript6@6.0.2)(@vue/language-core@3.4.2)(esbuild@0.28.2)(rolldown@1.4.0)(supports-color@10.2.2)(vite@8.4.2(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1)):
     dependencies:
-      unplugin-dts: 1.1.2(@typescript/typescript6@6.0.2)(@vue/language-core@3.4.1)(esbuild@0.28.2)(rolldown@1.4.0)(supports-color@10.2.2)(vite@8.4.2(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+      unplugin-dts: 1.1.2(@typescript/typescript6@6.0.2)(@vue/language-core@3.4.2)(esbuild@0.28.2)(rolldown@1.4.0)(supports-color@10.2.2)(vite@8.4.2(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
     optionalDependencies:
       vite: 8.4.2(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1)
     transitivePeerDependencies:
@@ -22194,17 +22194,17 @@ snapshots:
 
   vscode-uri@3.2.0: {}
 
-  vue-tsc@3.4.1(@typescript/typescript6@6.0.2):
+  vue-tsc@3.4.2(@typescript/typescript6@6.0.2):
     dependencies:
       '@volar/typescript': 2.4.33(@typescript/typescript6@6.0.2)
-      '@vue/language-core': 3.4.1
+      '@vue/language-core': 3.4.2
       typescript: '@typescript/typescript6@6.0.2'
     optional: true
 
-  vue-tsc@3.4.1(typescript@6.0.3):
+  vue-tsc@3.4.2(typescript@6.0.3):
     dependencies:
       '@volar/typescript': 2.4.33(typescript@6.0.3)
-      '@vue/language-core': 3.4.1
+      '@vue/language-core': 3.4.2
       typescript: 6.0.3
 
   vue@3.5.47(typescript@6.0.3):
