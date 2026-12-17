@@ -285,6 +285,9 @@ catalogs:
     '@optique/discover':
       specifier: ~1.3.7
       version: 1.3.7
+    '@optique/logtape':
+      specifier: ~1.3.7
+      version: 1.3.7
     '@optique/run':
       specifier: ~1.3.7
       version: 1.3.7
@@ -2745,6 +2748,9 @@ importers:
 
   examples/templates:
     dependencies:
+      '@logtape/logtape':
+        specifier: 'catalog:'
+        version: 2.4.3
       '@optique/clack':
         specifier: 'catalog:'
         version: 1.3.7
@@ -2754,6 +2760,9 @@ importers:
       '@optique/discover':
         specifier: 'catalog:'
         version: 1.3.7
+      '@optique/logtape':
+        specifier: 'catalog:'
+        version: 1.3.7(@logtape/logtape@2.4.3)
       '@optique/run':
         specifier: 'catalog:'
         version: 1.3.7
@@ -5689,6 +5698,16 @@ packages:
     resolution: {integrity: sha512-UKcZE5VKT3NqRPpa1JaaZ8Ksi2E1yu/hKrPzPLe9BY8VZ/3judxz2jojNRrQRY6XDHMCDPT1Dv9a7wfvHfg7xQ==}
     engines: {bun: '>=1.2.0', deno: '>=2.3.0', node: '>=20.0.0'}
     hasBin: true
+
+  '@optique/logtape@1.3.7':
+    resolution: {integrity: sha512-wyljxu7+Q4/FMP5eVA+eAgpFaeD0dvTAQC9cmvFnaFaUJWj4SZ4DpY9bwwsf7qFan1eAEPRToFpBjbY41g+vNA==}
+    engines: {bun: '>=1.2.0', deno: '>=2.3.0', node: '>=20.0.0'}
+    peerDependencies:
+      '@logtape/file': ^2.2.2
+      '@logtape/logtape': ^2.2.2
+    peerDependenciesMeta:
+      '@logtape/file':
+        optional: true
 
   '@optique/prompt@1.3.7':
     resolution: {integrity: sha512-Ib9elxHiksv6iaHSZMDzx3zVycZfn/yTq4frnvpShW3WSKUe8Y+M6qzxMfASIAEYuRbrPojNRVWBbaAIg+hpQw==}
@@ -14941,6 +14960,11 @@ snapshots:
     dependencies:
       '@optique/core': 1.3.7
       '@optique/run': 1.3.7
+
+  '@optique/logtape@1.3.7(@logtape/logtape@2.4.3)':
+    dependencies:
+      '@logtape/logtape': 2.4.3
+      '@optique/core': 1.3.7
 
   '@optique/prompt@1.3.7':
     dependencies:

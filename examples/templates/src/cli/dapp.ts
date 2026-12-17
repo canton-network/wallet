@@ -4,6 +4,7 @@
 import { message, object } from '@optique/core'
 import { defineCommand } from '@optique/discover'
 
+import { configureLogging, logger, logging } from '../logger.ts'
 import {
     createDapp,
     dappDirectory,
@@ -19,10 +20,15 @@ function dappCommand(template: DappTemplate) {
         metadata: {
             brief: message`Generate ${template} dApp UI boilerplate`,
         },
-        parser: object({ directory: dappDirectory(name) }),
-        async handler({ directory }) {
+        parser: object({ directory: dappDirectory(name), logging }),
+        async handler({ directory, logging }) {
+            await configureLogging(logging)
+            logger.debug('Copying the {template} starter.', { template })
             await createDapp(template, directory)
-            console.log(`Created the ${name} in ${directory}.`)
+            logger.info('Created the {name} in {directory}.', {
+                name,
+                directory,
+            })
         },
     })
 }

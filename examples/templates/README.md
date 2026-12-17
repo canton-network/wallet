@@ -28,6 +28,9 @@ Use `dapp-vue` for the same wallet example in Vue. Both starters prompt for the
 directory if omitted in a terminal. In non-interactive use, they default to
 `my-canton-app`. The target directory must be new or empty.
 
+Output goes through [LogTape](https://logtape.org/): progress to stdout, errors
+to stderr. Pass `--debug` (`-d`) for more detail.
+
 With npm, flags need a `--` separator: `npm create @canton-network -- --help`.
 
 Yarn 4 by default skips versions published in the last 24 hours
