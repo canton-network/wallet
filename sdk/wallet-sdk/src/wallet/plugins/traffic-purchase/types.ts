@@ -50,7 +50,11 @@ export type PurchaseTrafficAmount =
       }
     | {
           trafficAmount?: never
-          conversionRate?: never
+          /**
+           * Ignored: spending in full needs no rate. Accepted so the result of
+           * `getPaymasterTerms` can be spread in as it is.
+           */
+          conversionRate?: Numeric | undefined
           /**
            * The holdings to spend in full. Required here so a purchase never
            * spends holdings the caller did not pick.
@@ -131,3 +135,34 @@ export type PurchaseTrafficParams = {
      */
     disclosedContracts?: LedgerCommonSchemas['DisclosedContract'][]
 } & PurchaseTrafficAmount
+
+/** What `getPaymasterTerms` takes. */
+export type GetPaymasterTermsParams = {
+    /**
+     * Base URL of the paymaster's traffic-purchase off-ledger API, e.g.
+     * `https://paymaster.example`.
+     */
+    paymasterApiUrl: URLInput
+    /** As in {@link PurchaseTrafficParams}. */
+    instrumentId: string
+    /** As in {@link PurchaseTrafficParams}. */
+    registryUrl: URLInput
+}
+
+/**
+ * A paymaster's terms for buying traffic with one instrument, as its off-ledger
+ * API serves them. Spread into `purchaseTraffic`'s params.
+ */
+export type PaymasterTerms = {
+    trafficPurchaserCid: ContractIdString
+    conversionRateCid: ContractIdString
+    paymasterReceiver: PartyId
+    /** Traffic bytes per unit of the instrument. */
+    conversionRate: Numeric
+    /** When the rate stops being accepted. Never, when absent. */
+    expiresAt?: string | undefined
+    /** The most traffic one purchase at this rate may buy. No limit, when absent. */
+    maxTrafficPerPurchase?: Numeric | undefined
+    /** The `TrafficPurchaser` and `ConversionRate` disclosures. */
+    disclosedContracts: LedgerCommonSchemas['DisclosedContract'][]
+}

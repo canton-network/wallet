@@ -52,4 +52,52 @@ const sdk = await SDK.create({
 const sdk = await SDK.create(provider)
 ```
 
+## Buying traffic
+
+`TrafficPurchasePlugin` buys traffic from a paymaster and pays with token-standard holdings. It
+pays through the token namespace, so register it on an SDK extended with `token`.
+`purchaseTraffic` builds the command and does not submit it; the purchaser signs it:
+
+```ts
+const sdk = (
+    await SDK.create({ ...options, token: tokenConfig })
+).registerPlugins([TrafficPurchasePlugin])
+
+const terms = await sdk.trafficPurchase.getPaymasterTerms({
+    paymasterApiUrl: 'https://paymaster.example',
+    instrumentId: 'Amulet',
+    registryUrl,
+})
+
+const [command, disclosedContracts] = await sdk.trafficPurchase.purchaseTraffic(
+    {
+        ...terms,
+        purchaser,
+        instrumentId: 'Amulet',
+        registryUrl,
+        targetAccount,
+        trafficAmount: '1048576',
+    }
+)
+
+await sdk.ledger
+    .prepare({ partyId: purchaser, commands: command, disclosedContracts })
+    .sign(privateKey)
+    .execute({ partyId: purchaser })
+```
+
+- **Paymaster terms.** A purchase needs the paymaster's `TrafficPurchaser` and `ConversionRate`
+  contract ids, its receiver party, the conversion rate, and a disclosure for each contract. The
+  paymaster is the only signatory of both contracts, so only the paymaster can produce the
+  disclosures. `getPaymasterTerms` reads them from the paymaster's off-ledger API, including
+  `expiresAt` and `maxTrafficPerPurchase` to show before buying. They can also be passed directly.
+- **Amount.** With `trafficAmount`, the cost is computed from the conversion rate and holdings are
+  selected to cover it. Without it, the holdings named in `inputUtxos` are spent in full.
+- **Validation.** The SDK does not repeat the checks of the Daml model. An expired rate, a
+  purchase above `maxTrafficPerPurchase`, or holdings the purchaser does not own are rejected by
+  `prepare`, before anything is signed.
+- **Crediting.** The purchase exercises `TrafficCreditReporter_PublishCredit` for `targetAccount`.
+  The paymaster's participant reads that exercise and credits the account. No contract is created
+  for the credit.
+
 For more guides, examples and code snippets, see the [docs](https://docs.digitalasset.com/integrate/devnet/index.html).

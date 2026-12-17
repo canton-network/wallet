@@ -1,7 +1,15 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest'
+import {
+    afterEach,
+    beforeEach,
+    describe,
+    expect,
+    expectTypeOf,
+    it,
+    vi,
+} from 'vitest'
 
 import * as mock from '../../__tests__/mocks.ts'
 import type { SDKInterface } from '../../index.ts'
@@ -200,5 +208,180 @@ describe('TrafficPurchasePlugin', () => {
         expect(mock.ctx.error.throw).toHaveBeenCalledWith(
             expect.objectContaining({ type: 'BadRequest' })
         )
+    })
+
+    describe('getPaymasterTerms', () => {
+        const disclosure = (contractId: string) => ({
+            templateId: 'template',
+            contractId,
+            createdEventBlob: `blob-${contractId}`,
+            synchronizerId: 'synchronizer',
+        })
+
+        const servedPurchaser = {
+            trafficPurchaserId: 'served-tp-cid',
+            paymaster: 'pm::1',
+            paymasterReceiver: 'served-receiver::1',
+            disclosedContracts: [disclosure('served-tp-cid')],
+        }
+
+        const servedRate = {
+            conversionRateId: 'served-cr-cid',
+            instrumentId: { admin: 'dso::1', id: 'Amulet' },
+            conversionRate: '1048576',
+            maxTrafficPerPurchase: '10485760',
+            disclosedContracts: [disclosure('served-cr-cid')],
+        }
+
+        const termsParams = {
+            paymasterApiUrl: 'http://paymaster.example',
+            instrumentId: 'Amulet',
+            registryUrl: 'http://example.com',
+        }
+
+        const servePaymaster = (rate: object = servedRate) =>
+            vi.stubGlobal(
+                'fetch',
+                vi.fn(async (request: Request) =>
+                    Response.json(
+                        request.url.includes('/traffic-purchaser')
+                            ? servedPurchaser
+                            : rate
+                    )
+                )
+            )
+
+        afterEach(() => {
+            vi.unstubAllGlobals()
+        })
+
+        it('returns the served terms', async () => {
+            servePaymaster()
+
+            await expect(
+                plugin.getPaymasterTerms(termsParams)
+            ).resolves.toEqual({
+                trafficPurchaserCid: 'served-tp-cid',
+                conversionRateCid: 'served-cr-cid',
+                paymasterReceiver: 'served-receiver::1',
+                conversionRate: '1048576',
+                expiresAt: undefined,
+                maxTrafficPerPurchase: '10485760',
+                disclosedContracts: [
+                    disclosure('served-tp-cid'),
+                    disclosure('served-cr-cid'),
+                ],
+            })
+        })
+
+        it('spreads into purchaseTraffic in either mode', async () => {
+            servePaymaster()
+            token.v1.utxos.list.mockResolvedValue([holding('holding-1', '5')])
+            const terms = await plugin.getPaymasterTerms(termsParams)
+            const buyer = {
+                purchaser: 'buyer::1',
+                instrumentId: 'Amulet',
+                registryUrl: 'http://example.com',
+                targetAccount: 'buyer::1',
+            }
+
+            const [command, disclosed] = await plugin.purchaseTraffic({
+                ...terms,
+                ...buyer,
+                trafficAmount: '2097152',
+            })
+            await plugin.purchaseTraffic({
+                ...terms,
+                ...buyer,
+                inputUtxos: ['holding-1'],
+            })
+
+            expect(token.v1.transfer.factory).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    recipient: 'served-receiver::1',
+                    amount: '2',
+                })
+            )
+            expect(command.ExerciseCommand.contractId).toBe('served-tp-cid')
+            expect(disclosed.map((d) => d.contractId)).toEqual([
+                'served-tp-cid',
+                'served-cr-cid',
+            ])
+        })
+
+        it('rejects a served rate for another instrument', async () => {
+            servePaymaster({
+                ...servedRate,
+                instrumentId: { admin: 'other::1', id: 'Amulet' },
+            })
+            rejectOnError()
+
+            await expect(plugin.getPaymasterTerms(termsParams)).rejects.toThrow(
+                'rejected'
+            )
+            expect(mock.ctx.error.throw).toHaveBeenCalledWith(
+                expect.objectContaining({ type: 'Unexpected' })
+            )
+        })
+
+        it('reports a paymaster without a rate for the instrument as NotFound', async () => {
+            vi.stubGlobal(
+                'fetch',
+                vi.fn(async (request: Request) =>
+                    request.url.includes('/traffic-purchaser')
+                        ? Response.json(servedPurchaser)
+                        : Response.json({}, { status: 404 })
+                )
+            )
+            rejectOnError()
+
+            await expect(plugin.getPaymasterTerms(termsParams)).rejects.toThrow(
+                'rejected'
+            )
+            expect(mock.ctx.error.throw).toHaveBeenCalledWith(
+                expect.objectContaining({ type: 'NotFound' })
+            )
+        })
+
+        it.each([
+            [401, 'Unauthenticated'],
+            [403, 'Unauthorized'],
+        ])('reports a paymaster %i as %s', async (status, type) => {
+            vi.stubGlobal(
+                'fetch',
+                vi.fn(async () => Response.json({}, { status }))
+            )
+            rejectOnError()
+
+            await expect(plugin.getPaymasterTerms(termsParams)).rejects.toThrow(
+                'rejected'
+            )
+            expect(mock.ctx.error.throw).toHaveBeenCalledWith(
+                expect.objectContaining({ type })
+            )
+        })
+
+        it('reports a paymaster error with the response body as its cause', async () => {
+            const body = { error: 'paymaster is down' }
+            vi.stubGlobal(
+                'fetch',
+                vi.fn(async () => Response.json(body, { status: 500 }))
+            )
+            rejectOnError()
+
+            await expect(plugin.getPaymasterTerms(termsParams)).rejects.toThrow(
+                'rejected'
+            )
+            expect(mock.ctx.error.throw).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    message: expect.stringContaining('answered 500 for GET'),
+                    type: 'Unexpected',
+                    originalError: expect.objectContaining({
+                        status: 500,
+                        cause: body,
+                    }),
+                })
+            )
+        })
     })
 })
