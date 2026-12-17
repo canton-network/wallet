@@ -10,7 +10,7 @@ import {
     queryByShadowLabelText,
     queryByShadowRole,
 } from 'shadow-dom-testing-library'
-import { expect, fn, waitFor } from 'storybook/test'
+import { expect, fn, spyOn, waitFor } from 'storybook/test'
 
 import { WalletCreateForm } from './WalletCreateForm.tsx'
 
@@ -324,6 +324,136 @@ export const VaultsLoadingForOtherProvidersIsIgnored: Story = {
             'participant'
         )
         await expect(await submitButton(canvasElement)).toBeEnabled()
+    },
+}
+
+const linkUrl = 'https://loop.example/gateway'
+const codeInput = (canvasElement: HTMLElement) =>
+    findByShadowRole(canvasElement, 'textbox', { name: 'Code' })
+
+export const ConnectWithCode: Story = {
+    args: {
+        signingProviders: [
+            { id: 'loop', label: 'Loop' },
+            { id: 'other', label: 'Other' },
+        ],
+        selectedSigningProvider: 'loop',
+        signingProviderStatus: {
+            status: 'not-linked',
+            linkUrl,
+            acceptsCode: true,
+        },
+        onSigningProviderConnect: fn(),
+    },
+    beforeEach: () => {
+        spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)
+    },
+    play: async ({ args, canvasElement, userEvent }) => {
+        await expect(
+            await findByShadowRole(canvasElement, 'heading', {
+                name: 'Connect Loop',
+            })
+        ).toBeInTheDocument()
+        await expect(
+            await findByShadowRole(canvasElement, 'link', { name: linkUrl })
+        ).toHaveAttribute('href', linkUrl)
+        await userEvent.click(await submitButton(canvasElement, 'Copy link'))
+        await waitFor(() =>
+            expect(navigator.clipboard.writeText).toHaveBeenCalledWith(linkUrl)
+        )
+
+        // No wallet before the account is connected
+        await userEvent.type(
+            await partyHintInput(canvasElement),
+            'alice{Enter}'
+        )
+        await expect(await submitButton(canvasElement)).toBeDisabled()
+        await expect(args.onWalletCreate).not.toHaveBeenCalled()
+
+        const connectButton = await submitButton(canvasElement, 'Connect')
+        await expect(connectButton).toBeDisabled()
+        await userEvent.type(await codeInput(canvasElement), ' LOOP-AB2C-DE34 ')
+        await userEvent.click(connectButton)
+        await userEvent.type(await codeInput(canvasElement), '{Enter}')
+
+        await expect(args.onSigningProviderConnect).toHaveBeenCalledTimes(2)
+        await expect(args.onSigningProviderConnect).toHaveBeenCalledWith(
+            expect.objectContaining({
+                signingProviderId: 'loop',
+                code: 'LOOP-AB2C-DE34',
+            })
+        )
+        await expect(args.onWalletCreate).not.toHaveBeenCalled()
+
+        // A code is for one signing provider
+        await userEvent.selectOptions(
+            await signingProviderSelect(canvasElement),
+            'other'
+        )
+        await expect(await codeInput(canvasElement)).toHaveValue('')
+    },
+}
+
+export const ConnectWithoutCode: Story = {
+    args: {
+        ...ConnectWithCode.args,
+        signingProviderStatus: {
+            status: 'not-linked',
+            linkUrl,
+            acceptsCode: false,
+        },
+    },
+    play: async ({ args, canvasElement, userEvent }) => {
+        await userEvent.click(await submitButton(canvasElement, 'Check again'))
+
+        await expect(args.onSigningProviderConnect).toHaveBeenCalledOnce()
+        await expect(args.onSigningProviderConnect).toHaveBeenCalledWith(
+            expect.objectContaining({
+                signingProviderId: 'loop',
+                code: undefined,
+            })
+        )
+        await expect(
+            queryByShadowRole(canvasElement, 'textbox', { name: 'Code' })
+        ).not.toBeInTheDocument()
+    },
+}
+
+export const Connecting: Story = {
+    args: ConnectWithCode.args!,
+    render: (args) => {
+        const [connecting, setConnecting] = useState(false)
+        return (
+            <WalletCreateForm
+                {...args}
+                signingProviderStatusLoading={connecting}
+                onSigningProviderConnect={() => setConnecting(true)}
+            />
+        )
+    },
+    play: async ({ canvasElement, userEvent }) => {
+        const code = await codeInput(canvasElement)
+        await userEvent.type(code, 'LOOP-AB2C-DE34')
+        const connectButton = await submitButton(canvasElement, 'Connect')
+        await userEvent.click(connectButton)
+
+        await waitFor(() => expect(code).toBeDisabled())
+        await expect(connectButton).toBeDisabled()
+    },
+}
+
+export const Connected: Story = {
+    args: {
+        ...ConnectWithCode.args,
+        signingProviderStatus: { status: 'linked' },
+    },
+    play: async ({ canvasElement }) => {
+        await expect(await submitButton(canvasElement)).toBeEnabled()
+        await expect(
+            queryByShadowRole(canvasElement, 'heading', {
+                name: 'Connect Loop',
+            })
+        ).not.toBeInTheDocument()
     },
 }
 
