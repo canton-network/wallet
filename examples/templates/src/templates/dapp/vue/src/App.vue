@@ -114,7 +114,11 @@ watch(copied, (current) => {
                     </span>
                 </template>
                 <template #footer>
-                    <button class="btn" :disabled="busy" @click="ping">
+                    <button
+                        class="btn"
+                        :disabled="busy || !accounts?.length"
+                        @click="ping"
+                    >
                         <Zap />
                         Ping
                     </button>

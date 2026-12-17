@@ -70,7 +70,7 @@ export function Connected({
                     <>
                         <button
                             className="btn"
-                            disabled={busy || !ping}
+                            disabled={busy || !accounts.length || !ping}
                             onClick={ping}
                         >
                             <Zap />
