@@ -62,14 +62,14 @@ export function useWallet() {
             transactions.value = [next, ...transactions.value]
         }
 
-        provider.on('statusChanged', onStatus)
-        provider.on('accountsChanged', onAccounts)
-        provider.on('txChanged', onTransaction)
+        void sdk.onStatusChanged(onStatus)
+        void sdk.onAccountsChanged(onAccounts)
+        void sdk.onTxChanged(onTransaction)
         onCleanup(() => {
             needsAccounts = false
-            provider.removeListener('statusChanged', onStatus)
-            provider.removeListener('accountsChanged', onAccounts)
-            provider.removeListener('txChanged', onTransaction)
+            void sdk.removeOnStatusChanged(onStatus)
+            void sdk.removeOnAccountsChanged(onAccounts)
+            void sdk.removeOnTxChanged(onTransaction)
         })
 
         try {

@@ -16,9 +16,9 @@
         "allowImportingTsExtensions": true
     },
     "include": ["src/**/*.ts", "src/**/*.vue"],
-    "references": [
-        {
-            "path": "../../../../../../sdk/dapp-sdk"
+    "nx": {
+        "sync": {
+            "ignoredDependencies": ["@canton-network/dapp-sdk"]
         }
-    ]
+    }
 }
