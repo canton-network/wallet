@@ -4,7 +4,7 @@
 import {
     signingAlgorithmOf,
     signingScheme,
-    toRawPublicKey,
+    ed25519RawPublicKey,
     toSpkiPublicKey,
 } from '@canton-network/core-signing-scheme'
 import { type Kysely, sql } from 'kysely'
@@ -14,7 +14,7 @@ import type { DB } from '../schema.ts'
 /** Returns an Ed25519 SPKI public key as the raw key, and other keys as given. */
 const toRawEd25519 = (publicKey: string): string =>
     signingAlgorithmOf(publicKey) === 'ed25519'
-        ? toRawPublicKey(publicKey)
+        ? ed25519RawPublicKey(publicKey)
         : publicKey
 
 /** Returns the seed of the private key of an SPKI public key, if it is that private key. */
