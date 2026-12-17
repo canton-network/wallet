@@ -9,6 +9,11 @@ import {
     LedgerGetRoutes,
     LedgerPostRoutes,
 } from '@canton-network/core-ledger-client-types'
+import {
+    cantonSigningSpecs,
+    signingAlgorithmOf,
+    toSpkiPublicKey,
+} from '@canton-network/core-signing-scheme'
 import type { PartyId } from '@canton-network/core-types'
 import type { AccessTokenProvider } from '@canton-network/core-wallet-auth'
 import { getLogger } from '@logtape/logtape'
@@ -520,9 +525,10 @@ export class LedgerClient {
             synchronizer: synchronizerId,
             partyHint,
             publicKey: {
-                format: 'CRYPTO_KEY_FORMAT_RAW',
-                keyData: publicKey,
-                keySpec: 'SIGNING_KEY_SPEC_EC_CURVE25519',
+                format: 'CRYPTO_KEY_FORMAT_DER_X509_SUBJECT_PUBLIC_KEY_INFO',
+                keyData: toSpkiPublicKey(publicKey),
+                keySpec:
+                    cantonSigningSpecs[signingAlgorithmOf(publicKey)].keySpec,
             },
             localParticipantObservationOnly,
             confirmationThreshold,

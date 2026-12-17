@@ -4,6 +4,11 @@
 import { base64ToBytes, bytesToBase64 } from '@canton-network/core-types'
 import nacl from 'tweetnacl'
 
+/**
+ * A base64 public key: DER X.509 SubjectPublicKeyInfo (SPKI), Canton's
+ * `DER_X509_SUBJECT_PUBLIC_KEY_INFO`, or a raw Ed25519 key, as the synchronous
+ * API creates those. The signing scheme returns SPKI keys and accepts both.
+ */
 export type PublicKey = string
 export type PrivateKey = string
 
@@ -18,9 +23,8 @@ export type SigningAlgorithm = 'ed25519' | 'ml-dsa-65'
 /**
  * Key generation, signing and verification with one signing algorithm.
  *
- * Keys and signatures are base64. Public keys are DER X.509 SubjectPublicKeyInfo
- * (SPKI), Canton's `DER_X509_SUBJECT_PUBLIC_KEY_INFO`; where a public key is an
- * input, a raw Ed25519 key is accepted too, as the synchronous API creates those.
+ * Keys and signatures are base64; see {@link PublicKey} for the public key
+ * formats.
  * The private key is the 32-byte seed the key pair is derived from; Ed25519
  * also accepts the 64-byte private key of the synchronous API (seed followed by
  * public key).
@@ -29,7 +33,7 @@ export interface SigningScheme {
     /** Creates a random key pair. */
     createKeyPair(): Promise<KeyPair>
     /** Derives the public key from a private key. */
-    getPublicKeyFromPrivate(privateKey: string): Promise<string>
+    getPublicKeyFromPrivate(privateKey: string): Promise<PublicKey>
     /** Signs a base64 transaction hash. */
     signTransactionHash(txHash: string, privateKey: string): Promise<string>
     /** Signs the UTF-8 encoding of a message. */
@@ -37,7 +41,7 @@ export interface SigningScheme {
     /** Verifies a signature of a base64 transaction hash. */
     verifySignedTxHash(
         txHash: string,
-        publicKey: string,
+        publicKey: PublicKey,
         signature: string
     ): Promise<boolean>
 }
@@ -356,12 +360,14 @@ export const signingScheme = (algorithm: SigningAlgorithm): SigningScheme => {
 }
 
 /**
- * Returns Canton's hex fingerprint of a public key of any algorithm, which also
- * names the namespace of a party the key owns. Canton hashes the key as given,
- * except the raw key of an Ed25519 SPKI key, to keep the fingerprints of keys from
- * before it stored them as SPKI (`getDataForFingerprint` in `Signing.scala`).
+ * Returns Canton's hex fingerprint of a public key, which also names the
+ * namespace of a party the key owns. Canton hashes the key as given, except the
+ * raw key of an Ed25519 SPKI key, to keep the fingerprints of keys from before it
+ * stored them as SPKI (`getDataForFingerprint` in `Signing.scala`). Throws unless
+ * the key is of a supported signing algorithm, before hashing anything.
  */
-export const fingerprint = async (publicKey: string): Promise<string> => {
+export const fingerprint = async (publicKey: PublicKey): Promise<string> => {
+    signingAlgorithmOf(publicKey) // throws unless a supported key, before hashing
     const key = base64ToBytes(publicKey)
     const data = isSpki(ed25519, key)
         ? key.subarray(ed25519.spkiPrefix.length)
@@ -382,11 +388,11 @@ export const fingerprint = async (publicKey: string): Promise<string> => {
 }
 
 /**
- * Returns the signing algorithm of an SPKI public key or a raw Ed25519 key, for example to pick
- * the signing scheme of a stored key pair, whose private key alone does not tell
+ * Returns the signing algorithm of a public key, for example to pick the
+ * signing scheme of a stored key pair, whose private key alone does not tell
  * (every algorithm uses a 32-byte seed).
  */
-export const signingAlgorithmOf = (publicKey: string): SigningAlgorithm => {
+export const signingAlgorithmOf = (publicKey: PublicKey): SigningAlgorithm => {
     const key = base64ToBytes(publicKey)
     const algorithm = (Object.keys(ALGORITHMS) as SigningAlgorithm[]).find(
         (name) => isRaw(ALGORITHMS[name], key) || isSpki(ALGORITHMS[name], key)
@@ -400,14 +406,38 @@ export const signingAlgorithmOf = (publicKey: string): SigningAlgorithm => {
 }
 
 /**
- * Returns the DER X.509 SubjectPublicKeyInfo (SPKI) form of a raw or SPKI public
- * key of any supported algorithm, as base64. This is the format Canton expects for
- * `CRYPTO_KEY_FORMAT_DER_X509_SUBJECT_PUBLIC_KEY_INFO`.
+ * Returns the base64 DER X.509 SubjectPublicKeyInfo (SPKI) of a public key. This
+ * is the format of the signing scheme and the one Canton expects for
+ * `CRYPTO_KEY_FORMAT_DER_X509_SUBJECT_PUBLIC_KEY_INFO`. Throws unless the key is
+ * of a supported signing algorithm.
  */
-export const toSpkiPublicKey = (publicKey: string): string => {
+export const toSpkiPublicKey = (publicKey: PublicKey): PublicKey => {
     const algorithm = ALGORITHMS[signingAlgorithmOf(publicKey)]
-    const key = base64ToBytes(publicKey)
-    return isSpki(algorithm, key)
-        ? publicKey
-        : bytesToBase64(toSpki(algorithm, key))
+    return bytesToBase64(
+        toSpki(algorithm, toRaw(algorithm, base64ToBytes(publicKey)))
+    )
+}
+
+/**
+ * Returns the raw 32 bytes of an Ed25519 public key, raw or SPKI, for example
+ * for an Ed25519 JWK. Throws for a key of another algorithm.
+ */
+export const ed25519RawPublicKey = (publicKey: PublicKey): Uint8Array =>
+    toRaw(ed25519, base64ToBytes(publicKey))
+
+/**
+ * Whether two public keys are the same key, which is when Canton gives them the
+ * same {@link fingerprint}; an Ed25519 key is the same in either format. A
+ * value that is not base64 only equals itself.
+ */
+export const publicKeysEqual = async (
+    a: PublicKey,
+    b: PublicKey
+): Promise<boolean> => {
+    if (a === b) return true
+    try {
+        return (await fingerprint(a)) === (await fingerprint(b))
+    } catch {
+        return false
+    }
 }

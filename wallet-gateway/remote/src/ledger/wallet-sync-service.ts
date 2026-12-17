@@ -117,16 +117,13 @@ export class WalletSyncService {
 
             const keys = await Promise.all(
                 (result.keys ?? []).map(async (key) => {
-                    const normalizedKey =
-                        partyAllocator.normalizePublicKeyToBase64(key.publicKey)
-                    if (!normalizedKey) return undefined
                     try {
                         return {
                             id: key.id,
                             publicKey: key.publicKey,
                             fingerprint:
                                 await partyAllocator.createFingerprintFromKey(
-                                    normalizedKey
+                                    key.publicKey
                                 ),
                         }
                     } catch (err) {

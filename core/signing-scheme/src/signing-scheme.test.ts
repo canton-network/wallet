@@ -12,9 +12,12 @@ import {
     verifySignedTxHash,
 } from './ed25519-sync.ts'
 import {
+    ed25519RawPublicKey,
     fingerprint,
+    publicKeysEqual,
     signingAlgorithmOf,
     signingScheme,
+    toSpkiPublicKey,
     type SigningAlgorithm,
 } from './signing-scheme.ts'
 
@@ -337,6 +340,14 @@ describe('fingerprint', () => {
             '12205678e58538a33e1c2230bde5ad931bf84ae473accd321e6cf4a9922d37d1b1e9'
         )
     })
+    it('throws for a value that is not a key of a supported algorithm', async () => {
+        for (const bytes of [16, 33, 1952, 1024 * 1024]) {
+            await expect(
+                fingerprint(bytesToBase64(new Uint8Array(bytes)))
+            ).rejects.toThrow('is not a key of a supported signing algorithm')
+        }
+        await expect(fingerprint('not base64!')).rejects.toThrow()
+    })
 })
 
 describe('signingAlgorithmOf', () => {
@@ -357,5 +368,86 @@ describe('signingAlgorithmOf', () => {
         expect(() =>
             signingAlgorithmOf(bytesToBase64(new Uint8Array(33)))
         ).toThrow()
+    })
+})
+
+describe('toSpkiPublicKey', () => {
+    it('converts an Ed25519 key from either format', async () => {
+        const { publicKey } = await signingScheme('ed25519').createKeyPair()
+
+        expect(toSpkiPublicKey(publicKey)).toBe(publicKey)
+        expect(toSpkiPublicKey(rawOf(publicKey, 32))).toBe(publicKey)
+    })
+
+    it('converts an ML-DSA-65 SPKI key, but rejects its raw key', async () => {
+        const { publicKey } = await signingScheme('ml-dsa-65').createKeyPair()
+
+        expect(toSpkiPublicKey(publicKey)).toBe(publicKey)
+        expect(() => toSpkiPublicKey(rawOf(publicKey, 1952))).toThrow()
+    })
+
+    it('rejects a key of no supported algorithm', () => {
+        const key = bytesToBase64(new Uint8Array(33))
+
+        expect(() => toSpkiPublicKey(key)).toThrow(
+            'A public key of 33 bytes is not'
+        )
+    })
+})
+
+describe('ed25519RawPublicKey', () => {
+    it('returns the raw key of an Ed25519 key in either format', async () => {
+        const { publicKey } = await signingScheme('ed25519').createKeyPair()
+        const rawPublicKey = rawOf(publicKey, 32)
+
+        for (const key of [publicKey, rawPublicKey]) {
+            expect(bytesToBase64(ed25519RawPublicKey(key))).toBe(rawPublicKey)
+        }
+    })
+
+    it('rejects an ML-DSA-65 key', async () => {
+        const { publicKey } = await signingScheme('ml-dsa-65').createKeyPair()
+
+        expect(() => ed25519RawPublicKey(publicKey)).toThrow(
+            'Not a supported Ed25519 public key'
+        )
+    })
+})
+
+describe('publicKeysEqual', () => {
+    it('equates an Ed25519 key in either format, but not another key', async () => {
+        const scheme = signingScheme('ed25519')
+        const { publicKey } = await scheme.createKeyPair()
+        const { publicKey: otherPublicKey } = await scheme.createKeyPair()
+        const rawPublicKey = rawOf(publicKey, 32)
+
+        expect(await publicKeysEqual(rawPublicKey, publicKey)).toBe(true)
+        expect(await publicKeysEqual(publicKey, rawPublicKey)).toBe(true)
+        expect(await publicKeysEqual(publicKey, otherPublicKey)).toBe(false)
+        expect(
+            await publicKeysEqual(rawPublicKey, rawOf(otherPublicKey, 32))
+        ).toBe(false)
+    })
+
+    it('equates an ML-DSA-65 SPKI key only with itself', async () => {
+        const scheme = signingScheme('ml-dsa-65')
+        const { publicKey } = await scheme.createKeyPair()
+        const { publicKey: otherPublicKey } = await scheme.createKeyPair()
+
+        expect(await publicKeysEqual(publicKey, publicKey)).toBe(true)
+        expect(await publicKeysEqual(publicKey, otherPublicKey)).toBe(false)
+        expect(await publicKeysEqual(publicKey, rawOf(publicKey, 1952))).toBe(
+            false
+        )
+    })
+
+    it('equates a value that is not a public key only with itself', async () => {
+        const { publicKey } = await signingScheme('ed25519').createKeyPair()
+
+        expect(await publicKeysEqual('not a key', 'not a key')).toBe(true)
+        expect(await publicKeysEqual('not a key', 'not a key either')).toBe(
+            false
+        )
+        expect(await publicKeysEqual('not a key', publicKey)).toBe(false)
     })
 })

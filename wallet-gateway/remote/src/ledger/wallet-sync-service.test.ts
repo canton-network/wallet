@@ -206,16 +206,12 @@ describe('WalletSyncService - resolveSigningProvider', () => {
     })
 
     it('resolves fireblocks when namespace matches fireblocks key', async () => {
-        const fireblocksPublicKeyHex =
-            '02fefbcc9aebc8a479f211167a9f564df53aefd603a8662d9449a98c1ead2eba'
-
-        // Convert hex to base64, then calculate namespace
-        const normalizedKey = partyAllocator.normalizePublicKeyToBase64(
-            fireblocksPublicKeyHex
-        )
-        const namespace = await partyAllocator.createFingerprintFromKey(
-            normalizedKey!
-        )
+        const fireblocksPublicKey = Buffer.from(
+            '02fefbcc9aebc8a479f211167a9f564df53aefd603a8662d9449a98c1ead2eba',
+            'hex'
+        ).toString('base64')
+        const namespace =
+            await partyAllocator.createFingerprintFromKey(fireblocksPublicKey)
 
         const mockFireblocksDriver = {
             requiredClaims: ['sub'],
@@ -227,7 +223,7 @@ describe('WalletSyncService - resolveSigningProvider', () => {
                             {
                                 id: '44-6767-1-0-0',
                                 name: 'test-vault',
-                                publicKey: fireblocksPublicKeyHex,
+                                publicKey: fireblocksPublicKey,
                             },
                         ],
                     }),
@@ -258,17 +254,18 @@ describe('WalletSyncService - resolveSigningProvider', () => {
         if (result) {
             expect(result.signingProviderId).toBe(SigningProvider.FIREBLOCKS)
             if (result.signingProviderId !== SigningProvider.PARTICIPANT) {
-                expect(result.publicKey).toBe(fireblocksPublicKeyHex)
+                expect(result.publicKey).toBe(fireblocksPublicKey)
             }
         }
     })
 
     it('skips a provider key it cannot fingerprint and matches the others', async () => {
-        const fireblocksPublicKeyHex =
-            '02fefbcc9aebc8a479f211167a9f564df53aefd603a8662d9449a98c1ead2eba'
-        const namespace = await partyAllocator.createFingerprintFromKey(
-            partyAllocator.normalizePublicKeyToBase64(fireblocksPublicKeyHex)!
-        )
+        const fireblocksPublicKey = Buffer.from(
+            '02fefbcc9aebc8a479f211167a9f564df53aefd603a8662d9449a98c1ead2eba',
+            'hex'
+        ).toString('base64')
+        const namespace =
+            await partyAllocator.createFingerprintFromKey(fireblocksPublicKey)
         const driver = {
             requiredClaims: ['sub'],
             controller: () => ({
@@ -282,7 +279,7 @@ describe('WalletSyncService - resolveSigningProvider', () => {
                         {
                             id: '44-6767-1-0-0',
                             name: 'test-vault',
-                            publicKey: fireblocksPublicKeyHex,
+                            publicKey: fireblocksPublicKey,
                         },
                     ],
                 }),
