@@ -43,8 +43,10 @@ export type PurchaseTrafficAmount =
            * The ledger prices the purchase from the contract, but the cost has
            * to be worked out before the registry is asked about the transfer --
            * so the caller states the rate it believes it is buying at. A rate
-           * repriced since makes the ledger reject the purchase rather than
-           * settle at a stale price.
+           * repriced since makes the ledger reject the purchase, as repricing
+           * archives the contract. The ledger does not compare this figure with
+           * the contract's: it charges at the contract's rate, up to the value
+           * of the holdings spent.
            */
           conversionRate: Numeric
       }
@@ -89,8 +91,9 @@ export type PurchaseTrafficParams = {
      *
      * Stated rather than read off the contract: the buyer is not a stakeholder
      * on it, and the registry has to be asked about a transfer to a *specific*
-     * receiver before anything is submitted. A receiver that disagrees with the
-     * contract makes the ledger reject the purchase.
+     * receiver before anything is submitted. The ledger pays the receiver the
+     * contract names and does not compare it with this one; whether a mismatch
+     * is rejected depends on the registry.
      */
     paymasterReceiver: PartyId
     /**
