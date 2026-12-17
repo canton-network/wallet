@@ -1,0 +1,90 @@
+{
+    "$schema": "https://raw.githubusercontent.com/canton-network/wallet/main/api-specs/clear-signing/0.1.0/canton-clear-signing.schema.json",
+    "context": {
+        "preparedTransaction": {
+            "template": {
+                "packageId": "de2cc2f90eb523414ff54e899951dadd8789a4c07e0f71f6d6c9eaf57d412a54",
+                "moduleName": "Canton.Internal.Ping",
+                "entityName": "Ping"
+            }
+        }
+    },
+    "metadata": {
+        "version": "1.0.0",
+        "publisher": "Blockdaemon",
+        "name": "Canton ping"
+    },
+    "display": {
+        "formats": {
+            "create": {
+                "intent": "Ping",
+                "interpolatedIntent": "Ping {#.id} from {#.initiator} to {#.responder}",
+                "fields": [
+                    {
+                        "path": "#.id",
+                        "label": "Ping ID",
+                        "format": "string"
+                    },
+                    {
+                        "path": "#.initiator",
+                        "label": "Initiator",
+                        "format": "party"
+                    },
+                    {
+                        "path": "#.responder",
+                        "label": "Responder",
+                        "format": "party"
+                    }
+                ]
+            },
+            "exercises": [
+                {
+                    "choice": "Respond",
+                    "intent": "Respond to ping",
+                    "interpolatedIntent": "Respond to ping {@.contract.id} from {@.contract.initiator}",
+                    "fields": [
+                        {
+                            "path": "@.contract.id",
+                            "label": "Ping ID",
+                            "format": "string"
+                        },
+                        {
+                            "path": "@.contract.initiator",
+                            "label": "Initiator",
+                            "format": "party"
+                        }
+                    ]
+                },
+                {
+                    "choice": "AbortPing",
+                    "intent": "Abort ping",
+                    "interpolatedIntent": "Abort ping {@.contract.id} from {@.contract.initiator}, as {#.anyone}",
+                    "fields": [
+                        {
+                            "path": "@.contract.id",
+                            "label": "Ping ID",
+                            "format": "string"
+                        },
+                        {
+                            "path": "@.contract.initiator",
+                            "label": "Initiator",
+                            "format": "party"
+                        },
+                        {
+                            "path": "#.anyone",
+                            "label": "Aborted by",
+                            "format": "party"
+                        }
+                    ]
+                }
+            ]
+        }
+    },
+    "signatures": [
+        {
+            "scheme": "ed25519",
+            "signature": "vWL4qkVIR1baKh6axilawINAea6Mu7lPg1q3Xv0kDcFQs4sHL9VZzu5zUc5cKdwJQn1JKzkr4USeYK9KdU7BCA==",
+            "publicKey": "V/A31yyGvlKLPcxUQJC6r7kAiFzO8WKeYGO8CYteR1M="
+        }
+    ]
+}
