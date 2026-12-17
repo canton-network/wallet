@@ -11,13 +11,11 @@ import type {
     SigningTransaction,
 } from '@canton-network/core-signing-lib'
 import {
-    getPublicKeyFromPrivate,
-    signingScheme,
     ed25519RawPublicKey,
+    getPublicKeyFromPrivate,
+    toPkcs8PrivateKey,
     toSpkiPublicKey,
 } from '@canton-network/core-signing-scheme'
-
-import { logger } from '@/shared/logger.ts'
 
 import type { Vault } from '../vault/index.ts'
 
@@ -37,8 +35,8 @@ type SigningTransactionRecord = Omit<
 /**
  * Vault values must be JSON, so dates are ISO strings.
  *
- * Version 2: public keys are SPKI and private keys are 32-byte seeds. Version 1
- * held raw Ed25519 public keys and tweetnacl's 64-byte private keys (the seed
+ * Version 2: public keys are SPKI and private keys are PKCS#8. Version 1 held
+ * raw Ed25519 public keys and tweetnacl's 64-byte private keys (the seed
  * followed by the public key).
  */
 interface SigningStoreData {
@@ -52,48 +50,57 @@ type StoredSigningStoreData =
     | SigningStoreData
     | (Omit<SigningStoreData, 'version'> & { version: 1 })
 
-/** Returns a raw or SPKI public key as SPKI, or as given if it is not a public key. */
-function spkiPublicKey(publicKey: string): string {
-    try {
-        return toSpkiPublicKey(publicKey)
-    } catch {
-        logger.warn(
-            'Leaving public key {publicKey} unchanged: it is not a raw or SPKI public key',
-            { publicKey }
-        )
-        return publicKey
+/** Returns the PKCS#8 form of an Ed25519 private key; throws unless it is the private key of the public key. */
+function pkcs8PrivateKey(privateKey: string, publicKey: string): string {
+    if (
+        getPublicKeyFromPrivate(privateKey) !== ed25519RawPublicKey(publicKey)
+    ) {
+        throw new Error('its private key does not belong to its public key')
     }
+    return toPkcs8PrivateKey(privateKey, 'ed25519')
 }
 
-/** Returns an Ed25519 private key of the public key as its seed, or as given otherwise. */
-function seed(privateKey: string, publicKey: string): string {
-    try {
-        return getPublicKeyFromPrivate(privateKey) ===
-            ed25519RawPublicKey(publicKey)
-            ? signingScheme('ed25519').getSeedFromPrivate(privateKey)
-            : privateKey
-    } catch {
-        return privateKey
-    }
-}
-
+/**
+ * Upgrades version 1 data, whose keys are all Ed25519. Throws, naming every key
+ * and transaction it cannot convert but never their keys, unless all convert.
+ * The vault then keeps the data as it is, and the next read tries again.
+ */
 function upgrade(data: StoredSigningStoreData): SigningStoreData {
     if (data.version === 2) return data
-    return {
+    const failures: string[] = []
+    const convert = <T>(row: string, fn: () => T): T | undefined => {
+        try {
+            return fn()
+        } catch (error) {
+            failures.push(`${row}: ${(error as Error).message}`)
+            return undefined
+        }
+    }
+    const upgraded: SigningStoreData = {
         ...data,
         version: 2,
         keys: data.keys.map((key) => ({
             ...key,
-            publicKey: spkiPublicKey(key.publicKey),
-            ...(key.privateKey && {
-                privateKey: seed(key.privateKey, key.publicKey),
-            }),
+            ...convert(`signing key ${key.id}`, () => ({
+                publicKey: toSpkiPublicKey(key.publicKey),
+                ...(key.privateKey && {
+                    privateKey: pkcs8PrivateKey(key.privateKey, key.publicKey),
+                }),
+            })),
         })),
         transactions: data.transactions.map((tx) => ({
             ...tx,
-            publicKey: spkiPublicKey(tx.publicKey),
+            ...convert(`transaction ${tx.id}`, () => ({
+                publicKey: toSpkiPublicKey(tx.publicKey),
+            })),
         })),
     }
+    if (failures.length > 0) {
+        throw new Error(
+            `Cannot upgrade the signing store, ${failures.length} keys do not convert:\n${failures.join('\n')}`
+        )
+    }
+    return upgraded
 }
 
 const toKey = (record: SigningKeyRecord): SigningKey => ({

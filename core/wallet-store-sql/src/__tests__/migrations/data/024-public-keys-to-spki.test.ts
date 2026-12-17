@@ -1,10 +1,11 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import { signingScheme } from '@canton-network/core-signing-scheme'
 import { type Kysely, sql } from 'kysely'
-import { expect, test, vi } from 'vitest'
+import { expect, test } from 'vitest'
 
-import { up } from '../../../migrations/024-public-keys-to-spki.ts'
+import { down, up } from '../../../migrations/024-public-keys-to-spki.ts'
 import type { DB } from '../../../schema.ts'
 import {
     forEachDialect,
@@ -16,7 +17,7 @@ import { insertIdp, insertNetwork } from '../seeds/001-init.ts'
 import { insertWallet } from '../seeds/005-add-wallet-disabled-reason.ts'
 import { insertMessageRaw } from '../seeds/021-add-message-kind.ts'
 
-const TARGET = 23
+const TARGET = 24
 
 const RAW_KEY = 'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8='
 const SPKI_KEY = 'MCowBQYDK2VwAyEAAAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8='
@@ -28,13 +29,13 @@ const HEX_KEY_SPKI =
 const NAMESPACE =
     '1220aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
 const NOT_A_KEY = 'not-a-key'
+const ML_DSA_KEY = (await signingScheme('ml-dsa-65').createKeyPair()).publicKey
 
 const WALLET_KEYS = {
     raw: RAW_KEY,
     spki: SPKI_KEY,
     hex: HEX_KEY,
     namespace: NAMESPACE,
-    other: NOT_A_KEY,
 }
 
 async function seed(db: Kysely<DB>) {
@@ -78,11 +79,10 @@ async function messageKeys(db: Kysely<DB>) {
 }
 
 forEachDialect('migration 024 - public keys to SPKI', ({ getDb }) => {
-    test('converts raw and hex Ed25519 keys to SPKI and leaves other values', async () => {
+    test('converts raw and hex Ed25519 keys to SPKI and leaves namespaces', async () => {
         const db = getDb()
         await migrateUpToBefore(db, TARGET)
         await seed(db)
-        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
 
         await migrateUpThrough(db, TARGET)
 
@@ -91,12 +91,8 @@ forEachDialect('migration 024 - public keys to SPKI', ({ getDb }) => {
             spki: SPKI_KEY,
             hex: HEX_KEY_SPKI,
             namespace: NAMESPACE,
-            other: NOT_A_KEY,
         })
         expect(await messageKeys(db)).toEqual([SPKI_KEY])
-        expect(warn).toHaveBeenCalledTimes(1)
-        expect(warn).toHaveBeenCalledWith(expect.stringContaining(NOT_A_KEY))
-        warn.mockRestore()
     })
 
     test('changes nothing when it runs again', async () => {
@@ -111,7 +107,24 @@ forEachDialect('migration 024 - public keys to SPKI', ({ getDb }) => {
         expect(await walletKeys(db)).toEqual(afterFirstRun)
     })
 
-    test('down converts SPKI keys to raw and leaves other values', async () => {
+    test('changes nothing and names the value when a public key is not a key', async () => {
+        const db = getDb()
+        await migrateUpToBefore(db, TARGET)
+        await seed(db)
+        await insertWallet(db, {
+            partyId: 'other',
+            publicKey: NOT_A_KEY,
+            userId: 'alice',
+            networkId: 'network-1',
+        })
+        const before = await walletKeys(db)
+
+        await expect(up(db)).rejects.toThrow(`wallets public key ${NOT_A_KEY}`)
+        expect(await walletKeys(db)).toEqual(before)
+        expect(await messageKeys(db)).toEqual([RAW_KEY])
+    })
+
+    test('down converts SPKI keys to raw and leaves namespaces', async () => {
         const db = getDb()
         await migrateUpToBefore(db, TARGET)
         await seed(db)
@@ -124,8 +137,24 @@ forEachDialect('migration 024 - public keys to SPKI', ({ getDb }) => {
             spki: RAW_KEY,
             hex: HEX_KEY_RAW,
             namespace: NAMESPACE,
-            other: NOT_A_KEY,
         })
         expect(await messageKeys(db)).toEqual([RAW_KEY])
+    })
+
+    test('down refuses and changes nothing when there is an ML-DSA key', async () => {
+        const db = getDb()
+        await migrateUpToBefore(db, TARGET)
+        await seed(db)
+        await migrateUpThrough(db, TARGET)
+        await insertWallet(db, {
+            partyId: 'ml-dsa',
+            publicKey: ML_DSA_KEY,
+            userId: 'alice',
+            networkId: 'network-1',
+        })
+        const before = await walletKeys(db)
+
+        await expect(down(db)).rejects.toThrow('the key is ml-dsa-65')
+        expect(await walletKeys(db)).toEqual(before)
     })
 })
