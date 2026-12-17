@@ -11,6 +11,8 @@ packages:
     - docs/wallet-integration-guide/examples
     - e2e/*
     - examples/**
+    # Built copies of the starter templates, published by @canton-network/create
+    - '!examples/templates/dist/**'
     - sdk/**
     - scripts
     - mock-oauth2
@@ -63,6 +65,12 @@ catalog:
     '@open-rpc/generator': ^2.1.1
     '@open-rpc/mock-server': ^1.7.8
     '@open-wc/testing-helpers': ^3.0.1
+    '@optique/clack': ~1.3.7
+    '@optique/core': ~1.3.7
+    '@optique/discover': ~1.3.7
+    '@optique/logtape': ~1.3.7
+    '@optique/run': ~1.3.7
+    '@optique/testing': ~1.3.7
     '@playwright/test': ^1.66.0
     '@protobuf-ts/plugin': ^2.11.1
     '@protobuf-ts/protoc': ^2.11.1
@@ -97,6 +105,7 @@ catalog:
     '@types/qrcode': ^1.5.6
     '@types/react': ^19.3.3
     '@types/react-dom': ^19.3.0
+    '@types/semver': ^7.8.0
     '@types/supertest': ^7.2.1
     '@types/tar-fs': ^2.0.4
     '@typescript/native': npm:typescript@^7.0.2
@@ -154,6 +163,7 @@ catalog:
     react-dom: ^19.3.1
     react-intersection-observer: ^11.0.1
     rolldown: ^1.5.0
+    semver: ^7.8.6
     shadow-dom-testing-library: ^1.14.2
     sonner: ^2.0.8
     storybook: ^10.6.10
@@ -176,6 +186,10 @@ catalog:
     yoctocolors: ^2.2.0
     zod: ^4.6.7
 overrides:
+    # Test the React & Vue starter with the workspace SDKs, but ship installable semver ranges.
+    'canton-dapp-react>@canton-network/dapp-sdk': workspace:^
+    'canton-dapp-react>@canton-network/dapp-sdk-react': workspace:^
+    'canton-dapp-vue>@canton-network/dapp-sdk': workspace:^
     # Avoid the TypeScript 7.1 prerelease peer introduced in typescript-eslint 8.73.
     '@typescript-eslint/type-utils': 8.72.1
     '@typescript-eslint/utils': 8.72.1
