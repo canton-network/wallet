@@ -45,6 +45,27 @@ const parser = object({ template: dappTemplate, directory: dappDirectory() })
 await createDapp(value.template, value.directory)
 ```
 
+## How the starters were created
+
+The dApp starters began as [create-vite](https://vite.dev/guide/#scaffolding-your-first-vite-project)
+output:
+
+```bash
+npm create vite@latest react -- --template react-ts
+npm create vite@latest vue -- --template vue-ts
+```
+
+They were then trimmed to one `tsconfig.json` instead of `tsconfig.app.json`
+and `tsconfig.node.json`, without the demo components, assets, and editor or
+lint config, with `src/main.*` renamed to `src/index.*`, and with the wallet
+example added.
+
+They keep create-vite's TypeScript versions. The React starter uses
+TypeScript 7, but the Vue starter stays on TypeScript 6: `vue-tsc`, which
+type-checks `.vue` files, needs the compiler API that TypeScript 7.0 doesn't
+ship. To update a starter's toolchain, scaffold the same create-vite template
+again and compare its `package.json` and TypeScript config with the starter's.
+
 ## Adding a template
 
 1. Add the template directory under `src/templates/`, e.g. `src/templates/dapp/react`.
@@ -68,8 +89,10 @@ await createDapp(value.template, value.directory)
    directly.
 
 The build copies `src/templates/` to `dist/templates/` without build output,
-installed dependencies, or copyright headers, and only `dist/` is published.
-Headers are matched for any year, and the build fails if one remains, for
+installed dependencies, copyright headers, or the `nx` key in `tsconfig*.json`
+files, and only `dist/` is published. The `nx` key stays in the source starters
+so `nx sync` doesn't add project references to the workspace SDKs. Headers are
+matched for any year, and the build fails if one remains, for
 example after its wording changes. Both the CLI and Vite+ copy the starters
 from `dist/templates/` without variable substitution, so run the build before
 trying a template change locally.

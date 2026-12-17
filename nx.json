@@ -155,6 +155,7 @@
     "plugins": [
         {
             "plugin": "@nx/js/typescript",
+            "exclude": ["examples/templates/src/templates/**/*"],
             "options": {
                 "typecheck": {
                     "targetName": "typecheck",

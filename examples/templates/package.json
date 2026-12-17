@@ -53,6 +53,7 @@
         "@types/node": "catalog:",
         "@vitest/browser-playwright": "catalog:",
         "@vitest/coverage-v8": "catalog:",
+        "jsonc-parser": "catalog:",
         "playwright": "catalog:",
         "tsdown": "catalog:",
         "tsx": "catalog:",

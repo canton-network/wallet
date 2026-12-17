@@ -4,7 +4,15 @@
 import { cp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { basename, join, relative } from 'node:path'
 
+import { applyEdits, modify } from 'jsonc-parser'
+
 const ignored = new Set(['node_modules', 'dist', '.DS_Store'])
+
+// The `nx` key in a starter's tsconfig keeps `nx sync` from adding project
+// references to the workspace SDKs. It means nothing in a generated app.
+const tsconfig = /^tsconfig(?:\..+)?\.json$/
+const removeNxConfig = (contents: string) =>
+    applyEdits(contents, modify(contents, ['nx'], undefined, {}))
 
 // Matches the header enforced by `header/header` in .oxlintrc.json for any
 // year or year range, plus the blank line that follows it.
@@ -16,7 +24,8 @@ const leftoverHeader = /SPDX-License-Identifier|Copyright \(c\)/
 
 /**
  * Writes the publishable copy of the starter templates: without installed
- * dependencies, build output, or copyright headers. Both the CLI and Vite+
+ * dependencies, build output, copyright headers, or the `nx` key in tsconfig
+ * files. Both the CLI and Vite+
  * (through `createConfig.templates`) copy starters from this output as-is.
  */
 export async function prepareTemplates(source: string, output: string) {
@@ -36,7 +45,8 @@ export async function prepareTemplates(source: string, output: string) {
 
         const file = join(entry.parentPath, entry.name)
         const contents = await readFile(file, 'utf8')
-        const stripped = contents.replace(copyrightHeader, '')
+        let stripped = contents.replace(copyrightHeader, '')
+        if (tsconfig.test(entry.name)) stripped = removeNxConfig(stripped)
         if (stripped !== contents) await writeFile(file, stripped)
 
         stripped.split('\n').forEach((line, index) => {

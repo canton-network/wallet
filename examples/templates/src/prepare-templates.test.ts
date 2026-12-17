@@ -97,6 +97,24 @@ it('copies other files unchanged and leaves out generated files', async () => {
     ])
 })
 
+it('removes the nx key from tsconfig files without reformatting them', async () => {
+    const compilerOptions = [
+        '{',
+        '    "compilerOptions": {',
+        '        "lib": ["ES2023", "DOM"]',
+        '    },',
+        '    "include": ["src"]',
+    ].join('\n')
+    await write(
+        'app/tsconfig.json',
+        `${compilerOptions},\n    "nx": {\n        "sync": {\n            "ignoredDependencies": ["@canton-network/dapp-sdk"]\n        }\n    }\n}\n`
+    )
+
+    await prepareTemplates(source, output)
+
+    expect(await read('app/tsconfig.json')).toBe(`${compilerOptions}\n}\n`)
+})
+
 it('fails with the file and line of a header it cannot strip', async () => {
     await write(
         'app/src/index.ts',
