@@ -1,18 +1,15 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { resolve } from 'path'
-
 import { defineConfig, defineProject } from 'vitest/config'
 import { WxtVitest } from 'wxt/testing/vitest-plugin'
 
-import { standardDecorators } from '../../vite.decorators.ts'
-import { coverage } from '../../vitest.base.ts'
+import { coverage, nodeProject } from '../../vitest.base.ts'
 
 export default defineConfig({
     test: {
         coverage: {
-            // Report-only: most of the extension has no unit tests yet.
+            // Report-only until the ported pages bring their tests.
             ...coverage({
                 thresholds: {
                     lines: 0,
@@ -20,22 +17,14 @@ export default defineConfig({
                     branches: 0,
                     statements: 0,
                 },
+                exclude: ['src/ui/routeTree.gen.ts', '**/rpc-gen/**'],
             }),
-            include: ['entrypoints/**/*.ts', 'utils/**/*.ts'],
-            exclude: ['**/*.test.ts', '**/rpc-gen/**'],
+            include: ['src/**/*.{ts,tsx}'],
         },
         projects: [
-            defineProject({
-                test: {
-                    name: 'extension-tests',
-                    environment: 'node',
-                    include: ['entrypoints/**/*.test.ts', 'utils/**/*.test.ts'],
-                },
-                plugins: [
-                    WxtVitest(),
-                    standardDecorators(resolve(import.meta.dirname, '**/*.ts')),
-                ],
-            }),
+            // WxtVitest swaps `wxt/browser` for an in-memory fake browser and
+            // applies the `@/` aliases from wxt.config.ts.
+            defineProject({ ...nodeProject(), plugins: [WxtVitest()] }),
         ],
     },
 })

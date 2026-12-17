@@ -4,21 +4,27 @@
 import { base64ToBytes, bytesToBase64 } from '@canton-network/core-types'
 import nacl from 'tweetnacl'
 
-import { ed25519, toRaw, type KeyPair } from './signing-scheme.ts'
+import {
+    ed25519,
+    toRaw,
+    type KeyPair,
+    type PrivateKey,
+    type PublicKey,
+} from './signing-scheme.ts'
 
-// The functions below accept Ed25519 keys in every format the signing scheme does, and
-// behave like signingScheme('ed25519'), but synchronously.
+// The functions below take Ed25519 keys in every format the signing scheme accepts, and
+// sign and verify like signingScheme('ed25519'), but synchronously. They return raw
+// keys rather than SPKI and PKCS#8.
 
-/** Key pair of a 32-byte seed or a 64-byte private key. */
-const keyPairOf = (privateKey: string) =>
+const keyPairOf = (privateKey: PrivateKey) =>
     nacl.sign.keyPair.fromSeed(
         ed25519.seedFromPrivateKey(base64ToBytes(privateKey))
     )
 
-/** Verifies an Ed25519 signature; the public key may be raw or SPKI. */
+/** Verifies an Ed25519 signature of a base64 transaction hash. */
 export const verifySignedTxHash = (
     txHash: string,
-    publicKey: string,
+    publicKey: PublicKey,
     signature: string
 ): boolean => {
     const rawPublicKey = toRaw(ed25519, base64ToBytes(publicKey))
@@ -33,10 +39,10 @@ export const verifySignedTxHash = (
     )
 }
 
-/** Signs a base64 transaction hash with an Ed25519 seed or 64-byte private key. */
+/** Signs a base64 transaction hash with an Ed25519 private key. */
 export const signTransactionHash = (
     txHash: string,
-    privateKey: string
+    privateKey: PrivateKey
 ): string => {
     const message = base64ToBytes(txHash)
     return bytesToBase64(
@@ -44,8 +50,8 @@ export const signTransactionHash = (
     )
 }
 
-/** Signs the UTF-8 encoding of a message with an Ed25519 seed or 64-byte private key. */
-export const signMessage = (message: string, privateKey: string): string =>
+/** Signs the UTF-8 encoding of a message with an Ed25519 private key. */
+export const signMessage = (message: string, privateKey: PrivateKey): string =>
     bytesToBase64(
         nacl.sign.detached(
             new TextEncoder().encode(message),
@@ -53,10 +59,11 @@ export const signMessage = (message: string, privateKey: string): string =>
         )
     )
 
-/** Returns the raw public key of an Ed25519 seed or 64-byte private key. */
-export const getPublicKeyFromPrivate = (privateKeyBase64: string): string =>
-    bytesToBase64(keyPairOf(privateKeyBase64).publicKey)
+/** Returns the raw public key of an Ed25519 private key. */
+export const getPublicKeyFromPrivate = (privateKey: PrivateKey): PublicKey =>
+    bytesToBase64(keyPairOf(privateKey).publicKey)
 
+/** Creates a random raw Ed25519 key pair; the private key is the seed followed by the public key. */
 export const createKeyPair = (): KeyPair => {
     const key = nacl.sign.keyPair()
     const publicKey = bytesToBase64(key.publicKey)
