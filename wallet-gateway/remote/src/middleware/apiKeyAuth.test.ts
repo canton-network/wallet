@@ -115,6 +115,7 @@ describe('apiKeyAuth', () => {
             ledgerUserId: 'service_account',
             accessToken: 'abc',
             isApiKey: true,
+            issuer: 'http://127.0.0.1:8889',
             email: undefined,
         }
 
@@ -140,6 +141,55 @@ describe('apiKeyAuth', () => {
         expect(req.authContext).toEqual(ctx)
         expect(next).toHaveBeenCalledOnce()
         expect(status).not.toHaveBeenCalled()
+    })
+
+    it.each([
+        {
+            name: "the issuer of the network's identity provider when the service account has its own",
+            networkIdp: {
+                id: 'idp-users',
+                type: 'oauth' as const,
+                issuer: 'https://users.example.com',
+                configUrl:
+                    'https://users.example.com/.well-known/openid-configuration',
+            },
+            issuer: 'https://users.example.com',
+        },
+        {
+            name: 'no issuer on a self-issued network',
+            networkIdp: { id: 'idp-users', type: 'self_issued' as const },
+            issuer: undefined,
+        },
+    ])('sets $name', async ({ networkIdp, issuer }) => {
+        const network = await store.getNetwork('canton:local-oauth')
+        vi.mocked(store.getNetwork).mockResolvedValueOnce({
+            ...network,
+            identityProviderId: 'idp-users',
+            serviceAccountAuth: {
+                method: 'client_credentials',
+                scope: 'daml_ledger_api',
+                audience: 'aud',
+                clientId: 'service_account',
+                clientSecret: 'service-account-secret',
+                identityProviderId: 'idp-mock-oauth',
+            },
+        })
+        const serviceAccountIdp = await store.getIdp('idp-mock-oauth')
+        vi.mocked(store.getIdp).mockImplementation(async (id) =>
+            id === 'idp-users' ? networkIdp : serviceAccountIdp
+        )
+        getApiKey.mockResolvedValue({ id: 'key1', userId: 'alice' })
+        const req = makeReq({ headers: { authorization: 'ApiKey abc' } })
+
+        await apiKeyAuth(
+            store as Store & AuthAware<Store>,
+            '/api/v0/dapp',
+            logger
+        )(req, makeRes(), next)
+
+        expect(next).toHaveBeenCalledOnce()
+        expect(req.authContext).toMatchObject({ userId: 'alice' })
+        expect(req.authContext?.issuer).toBe(issuer)
     })
 
     it('returns 401 JSON when no matching API key is found', async () => {

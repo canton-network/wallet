@@ -127,6 +127,7 @@ export async function networkStatus(
 
 const claimMap = {
     sub: 'userId',
+    iss: 'issuer',
     email: 'email',
 } as const satisfies Record<keyof IdentityClaims, keyof AuthContext>
 

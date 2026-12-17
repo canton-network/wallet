@@ -26,6 +26,7 @@ export enum PartyMode {
 
 export interface IdentityClaims {
     sub?: string
+    iss?: string
     email?: string
 }
 

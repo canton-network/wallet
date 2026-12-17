@@ -16,7 +16,7 @@ export interface SigningDriverInterface<C extends ClaimName = ClaimName> {
 }
 ```
 
-The `controller` function should return an implementation of `buildController` from [./src/rpc-gen/index.ts](./src/rpc-gen/index.ts). It receives the identity claims listed in `requiredClaims` (`sub`, `email`) of the user the Wallet Gateway calls it for; the gateway refuses the call if one is missing.
+The `controller` function should return an implementation of `buildController` from [./src/rpc-gen/index.ts](./src/rpc-gen/index.ts). It receives the identity claims listed in `requiredClaims` (`sub`, `iss`, `email`) of the user the Wallet Gateway calls it for; the gateway refuses the call if one is missing.
 
 To see a simple example of a signing driver, see [core/signing-internal](../signing-internal).
 

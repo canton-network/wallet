@@ -46,6 +46,16 @@ describe('AuthTokenProvider', () => {
         expect(jwtExpired(authContext.accessToken)).toBeFalsy()
     })
 
+    it('reads the user and the issuer from the token', async () => {
+        const provider = new AuthTokenProvider(tokenProviderConfig)
+
+        expect(await provider.getAuthContext()).toEqual({
+            userId: 'ledger-api-user',
+            accessToken: await provider.getAccessToken(),
+            issuer: 'unsafe-auth',
+        })
+    })
+
     it('should test an auth token provider initialization with fromToken', async () => {
         const token = await SelfSignedTokenService.fetchToken(
             tokenProviderConfig.credentials,
