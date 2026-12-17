@@ -11,7 +11,7 @@ import {
 import {
     createKeyPair,
     signingAlgorithmOf,
-    toRawPublicKey,
+    ed25519RawPublicKey,
     toSpkiPublicKey,
 } from '@canton-network/core-signing-scheme'
 import {
@@ -107,7 +107,7 @@ test('transaction signature', async () => {
         nacl.sign.detached.verify(
             Buffer.from(TEST_TRANSACTION_HASH, 'base64'),
             Buffer.from(tx.signature || '', 'base64'),
-            Buffer.from(toRawPublicKey(key.publicKey), 'base64')
+            Buffer.from(ed25519RawPublicKey(key.publicKey), 'base64')
         )
     ).toBe(true)
 
@@ -151,14 +151,14 @@ test('signMessage signs a message with a stored key', async () => {
         nacl.sign.detached.verify(
             new TextEncoder().encode(TEST_MESSAGE),
             Buffer.from(result.signature, 'base64'),
-            Buffer.from(toRawPublicKey(key.publicKey), 'base64')
+            Buffer.from(ed25519RawPublicKey(key.publicKey), 'base64')
         )
     ).toBe(true)
 })
 
 test.each([
     ['SPKI', toSpkiPublicKey],
-    ['raw', toRawPublicKey],
+    ['raw', ed25519RawPublicKey],
 ])(
     'signs and finds transactions given a public key in %s form',
     async (_form, toForm) => {

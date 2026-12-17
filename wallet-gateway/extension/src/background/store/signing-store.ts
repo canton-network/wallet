@@ -13,7 +13,7 @@ import type {
 import {
     getPublicKeyFromPrivate,
     signingScheme,
-    toRawPublicKey,
+    ed25519RawPublicKey,
     toSpkiPublicKey,
 } from '@canton-network/core-signing-scheme'
 
@@ -68,7 +68,8 @@ function spkiPublicKey(publicKey: string): string {
 /** Returns an Ed25519 private key of the public key as its seed, or as given otherwise. */
 function seed(privateKey: string, publicKey: string): string {
     try {
-        return getPublicKeyFromPrivate(privateKey) === toRawPublicKey(publicKey)
+        return getPublicKeyFromPrivate(privateKey) ===
+            ed25519RawPublicKey(publicKey)
             ? signingScheme('ed25519').getSeedFromPrivate(privateKey)
             : privateKey
     } catch {

@@ -3,7 +3,7 @@
 
 import {
     signingAlgorithmOf,
-    toRawPublicKey,
+    ed25519RawPublicKey,
     toSpkiPublicKey,
 } from '@canton-network/core-signing-scheme'
 import { type Kysely, sql } from 'kysely'
@@ -26,7 +26,7 @@ const toSpki = (publicKey: string): string =>
 
 const toRawEd25519 = (publicKey: string): string =>
     signingAlgorithmOf(publicKey) === 'ed25519'
-        ? toRawPublicKey(publicKey)
+        ? ed25519RawPublicKey(publicKey)
         : publicKey
 
 /** Converts every public key. A conversion that throws leaves the value unchanged. */
