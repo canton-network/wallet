@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { prompt } from '@optique/clack'
-import { argument, choice, message, option, text } from '@optique/core'
+import { argument, message, text } from '@optique/core'
 import { path } from '@optique/run/valueparser'
 
 import { copyTemplate } from '../copy-template.ts'
@@ -18,19 +18,8 @@ export const dappTemplateNames: Record<DappTemplate, string> = {
 
 const defaultDirectory = 'my-canton-app'
 
-export const dappTemplate = prompt(
-    option('--template', choice(dappTemplates, { metavar: 'TEMPLATE' }), {
-        description: message`The dApp starter template.`,
-    }),
-    {
-        type: 'select',
-        message: 'Which dApp template should be used?',
-        options: dappTemplates.map((template) => ({
-            value: template,
-            label: dappTemplateNames[template],
-        })),
-    }
-)
+/** Prompts only when both ends are a terminal, so piped and CI runs never wait */
+const isInteractive = () => Boolean(process.stdin.isTTY && process.stdout.isTTY)
 
 /**
  * Positional `DIRECTORY` argument that prompts in a terminal and falls back to
@@ -47,7 +36,7 @@ export function dappDirectory(label = 'dApp') {
             type: 'text',
             message: `Where should the ${label} be created?`,
             initialValue: defaultDirectory,
-            when: () => process.stdin.isTTY && process.stdout.isTTY,
+            when: isInteractive,
             otherwise: defaultDirectory,
         }
     )

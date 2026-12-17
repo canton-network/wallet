@@ -4,7 +4,6 @@
 export {
     createDapp,
     dappDirectory,
-    dappTemplate,
     dappTemplateNames,
     dappTemplates,
     type DappTemplate,

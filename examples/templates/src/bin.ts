@@ -10,7 +10,7 @@ import commands from './cli/index.ts'
 await runProgram({
     commands,
     metadata: {
-        name: 'wallet-create',
+        name: 'create',
         brief: message`Create wallet-specific app from starter templates.`,
     },
 }).catch((error: unknown) => {

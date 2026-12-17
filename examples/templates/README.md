@@ -30,6 +30,9 @@ directory if omitted in a terminal. In non-interactive use, they default to
 
 With npm, flags need a `--` separator: `npm create @canton-network -- --help`.
 
+Yarn 4 by default skips versions published in the last 24 hours
+(`npmMinimalAgeGate`), so `yarn create` picks up a new release a day later.
+
 ## Reusing the CLI in other tools
 
 The package also exports its [Optique](https://optique.dev/) parsers and the
@@ -37,12 +40,12 @@ copy step, so other CLIs offer the same arguments and prompts. The Wallet CLI
 (`wallet dapp create`) is built this way:
 
 ```ts
-import { createDapp, dappDirectory, dappTemplate } from '@canton-network/create'
+import { createDapp, dappDirectory } from '@canton-network/create'
 import { object } from '@optique/core'
 
-const parser = object({ template: dappTemplate, directory: dappDirectory() })
+const parser = object({ directory: dappDirectory() })
 // ...
-await createDapp(value.template, value.directory)
+await createDapp('react', value.directory)
 ```
 
 ## How the starters were created
@@ -83,10 +86,9 @@ again and compare its `package.json` and TypeScript config with the starter's.
     ```
 
 3. For a dApp starter, add its directory name to `dappTemplates` in
-   `src/dapp.ts`. This adds the `dapp-<name>` command and the
-   `wallet dapp create --template <name>` choice. Wire any other kind of
-   template as a command in `src/cli/`. Vite+ reads `createConfig.templates`
-   directly.
+   `src/cli/parser.ts`. This adds the `dapp-<name>` command. Wire any other
+   kind of template as a command in `src/cli/`. Vite+ reads
+   `createConfig.templates` directly.
 
 The build copies `src/templates/` to `dist/templates/` without build output,
 installed dependencies, copyright headers, or the `nx` key in `tsconfig*.json`

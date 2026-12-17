@@ -11,7 +11,7 @@ import { parseArgs } from '@optique/testing/parser'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 import commands from './index.ts'
-import { dappDirectory, dappTemplate } from './parser.ts'
+import { dappDirectory } from './parser.ts'
 
 let cwd: string
 
@@ -43,14 +43,13 @@ it.each(['react', 'vue'])(
     }
 )
 
-it('parses the template option and directory argument', async () => {
-    const result = await parseArgs(
-        object({ template: dappTemplate, directory: dappDirectory() }),
-        ['--template', 'vue', 'my-app']
-    )
+it('parses the directory argument', async () => {
+    const result = await parseArgs(object({ directory: dappDirectory() }), [
+        'my-app',
+    ])
     expect(result).toMatchObject({
         success: true,
-        value: { template: 'vue', directory: 'my-app' },
+        value: { directory: 'my-app' },
     })
 })
 
