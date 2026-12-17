@@ -109,6 +109,9 @@ describe('startBackground', () => {
                     id: 'canton:local-oauth',
                     name: 'Local (OAuth IDP)',
                 }),
+                expect.objectContaining({
+                    id: 'canton:devnet-da',
+                }),
             ],
         })
     })
