@@ -7,7 +7,6 @@ update:
         - '@types/node'
 packages:
     - api-specs
-    - cli
     - core/**
     - docs/wallet-integration-guide/examples
     - e2e/*
