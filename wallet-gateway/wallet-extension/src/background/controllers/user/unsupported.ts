@@ -24,6 +24,7 @@ export const unsupported = (): Pick<
     | 'removeApiKey'
     | 'listSigningProviderKeys'
     | 'changeSigningProvider'
+    | 'listClearSigningDescriptors'
 > => ({
     startSelfIssuedLoginSession: async () => {
         throw new Error('Function startSelfIssuedLoginSession not implemented.')
@@ -69,5 +70,8 @@ export const unsupported = (): Pick<
     },
     changeSigningProvider: async () => {
         throw new Error('Function changeSigningProvider not implemented.')
+    },
+    listClearSigningDescriptors: async () => {
+        throw new Error('Function listClearSigningDescriptors not implemented.')
     },
 })

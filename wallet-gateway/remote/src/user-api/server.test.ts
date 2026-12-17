@@ -13,6 +13,7 @@ import { expect, test } from 'vitest'
 
 import { jwtAuthService } from '../auth/jwt-auth-service.ts'
 import { ConfigUtils, deriveUrls } from '../config/ConfigUtils.ts'
+import { InMemoryDescriptorService } from '../descriptors/descriptor-service.ts'
 import { ServerNotices } from '../notices/server-notices.ts'
 import { ServerStatusService } from '../notices/server-status-service.ts'
 import { user } from './server.ts'
@@ -53,6 +54,7 @@ test('call listNetworks rpc', async () => {
             adminUserId: undefined,
             serverStatus,
             configManaged,
+            descriptorService: new InMemoryDescriptorService(),
         })
     )
         .post('/api/v0/user')
@@ -101,6 +103,7 @@ test('selfSignedAccessToken rpc', async () => {
             adminUserId: undefined,
             serverStatus,
             configManaged,
+            descriptorService: new InMemoryDescriptorService(),
         })
     )
         .post('/api/v0/user')
@@ -148,6 +151,7 @@ test('selfSignedAccessToken token is accepted by jwt auth', async () => {
             adminUserId: undefined,
             serverStatus,
             configManaged,
+            descriptorService: new InMemoryDescriptorService(),
         })
     )
         .post('/api/v0/user')
@@ -189,6 +193,7 @@ test('selfSignedAccessToken rpc rejects a mismatched client secret', async () =>
             adminUserId: undefined,
             serverStatus,
             configManaged,
+            descriptorService: new InMemoryDescriptorService(),
         })
     )
         .post('/api/v0/user')

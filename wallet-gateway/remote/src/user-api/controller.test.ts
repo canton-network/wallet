@@ -29,6 +29,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { KernelInfo } from '../config/Config.ts'
 import type { ConfigManagedIds } from '../config/ConfigUtils.ts'
+import {
+    InMemoryDescriptorService,
+    type DescriptorService,
+} from '../descriptors/descriptor-service.ts'
 import { ServerNotices } from '../notices/server-notices.ts'
 import { ServerStatusService } from '../notices/server-status-service.ts'
 import { GATEWAY_VERSION } from '../version.ts'
@@ -302,7 +306,8 @@ function createController(
     configManaged: ConfigManagedIds = {
         idpIds: new Set(),
         networkIds: new Set(),
-    }
+    },
+    descriptorService: DescriptorService = new InMemoryDescriptorService()
 ) {
     return userController({
         kernelInfo,
@@ -316,6 +321,7 @@ function createController(
         adminUserId: adminId,
         serverStatus,
         configManaged,
+        descriptorService,
     })
 }
 
@@ -1574,6 +1580,63 @@ describe('userController', () => {
                     expect.objectContaining({ partyId: 'party::namespace' }),
                 ])
             )
+        })
+    })
+
+    describe('clear-signing descriptors', () => {
+        const served = [
+            {
+                kind: 'canton-prepared-transaction',
+                bindingKey: 'aa:Mod:A',
+                descriptor: '{"a":1}',
+            },
+            {
+                kind: 'eip712',
+                bindingKey: 'domain/Order',
+                descriptor: '{"b":2}',
+            },
+        ]
+        const controllerFor = async (descriptorService: DescriptorService) =>
+            createController(
+                await createStore(logger, auth),
+                notificationService,
+                logger,
+                auth,
+                {},
+                undefined,
+                undefined,
+                undefined,
+                descriptorService
+            )
+
+        it('lists the descriptors of the service', async () => {
+            const controller = await controllerFor(
+                new InMemoryDescriptorService(served)
+            )
+
+            await expect(
+                controller.listClearSigningDescriptors()
+            ).resolves.toEqual({ descriptors: served })
+        })
+
+        it('lists the descriptors of one kind', async () => {
+            const controller = await controllerFor(
+                new InMemoryDescriptorService(served)
+            )
+
+            await expect(
+                controller.listClearSigningDescriptors({ kind: 'eip712' })
+            ).resolves.toEqual({ descriptors: [served[1]] })
+        })
+
+        it('lists nothing when no descriptors are configured', async () => {
+            const controller = await controllerFor(
+                new InMemoryDescriptorService()
+            )
+
+            await expect(
+                controller.listClearSigningDescriptors()
+            ).resolves.toEqual({ descriptors: [] })
         })
     })
 
