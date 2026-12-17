@@ -95,13 +95,23 @@ function assertSameFiles(
 
 type CreateContext = { registryUrl: string; cache: string }
 
+// yarn, bun and Vite+ aren't set up in CI, so npx downloads them. Exact
+// versions keep a new release from changing CI unreviewed: bump them on
+// purpose, to versions at least a day old like the workspace's
+// minimumReleaseAge.
+const tools = {
+    yarn1: 'yarn@1.22.22',
+    yarn4: '@yarnpkg/cli-dist@4.19.0',
+    bun: 'bun@1.4.5',
+    vitePlus: 'vite-plus@1.11.0',
+}
+
 /**
  * How each package manager runs `create @canton-network`. Each one points
  * only the create package at the local registry where it can. bun and Yarn
  * Berry take no per-scope registry from the environment, and `yarn dlx`
  * ignores the working directory's `.yarnrc.yml` outside a project, so they use
  * the local registry for everything and it forwards other packages to npm.
- * yarn and bun aren't set up in CI, so npx fetches pinned majors of them.
  */
 const packageManagers: {
     name: string
@@ -127,27 +137,29 @@ const packageManagers: {
         // home directory for global commands, but takes npm_config_ variables.
         name: 'yarn 1',
         command: (cache) =>
-            `npx --yes yarn@1 --cache-folder "${path.join(cache, 'cache')}" --global-folder "${path.join(cache, 'global')}" --non-interactive create`,
+            `npx --yes ${tools.yarn1} --cache-folder "${path.join(cache, 'cache')}" --global-folder "${path.join(cache, 'global')}" --non-interactive create`,
         env: ({ registryUrl }) => ({
             'npm_config_@canton-network:registry': `${registryUrl}/`,
         }),
     },
     {
         name: 'yarn 4',
-        command: () => 'npx --yes --package @yarnpkg/cli-dist@4 yarn create',
+        command: () => `npx --yes --package ${tools.yarn4} yarn create`,
         env: ({ registryUrl, cache }) => ({
             YARN_NPM_REGISTRY_SERVER: registryUrl,
             YARN_UNSAFE_HTTP_WHITELIST: '127.0.0.1',
             YARN_GLOBAL_FOLDER: cache,
             YARN_ENABLE_TELEMETRY: '0',
-            // Yarn 4 holds back versions published in the last day by default,
-            // which the local registry's version always is
-            YARN_NPM_MINIMAL_AGE_GATE: '0',
+            // Yarn 4 holds back versions published in the last day, which the
+            // local registry's version always is. Exempt only that package:
+            // Yarn resolves every other package through the local registry
+            // too, and those keep the age gate.
+            YARN_NPM_PREAPPROVED_PACKAGES: createPackage,
         }),
     },
     {
         name: 'bun',
-        command: () => 'npx --yes bun@1 create',
+        command: () => `npx --yes ${tools.bun} create`,
         env: ({ registryUrl, cache }) => ({
             BUN_CONFIG_REGISTRY: `${registryUrl}/`,
             BUN_INSTALL_CACHE_DIR: cache,
@@ -219,7 +231,7 @@ const npmCommands: AppCommands = {
     dev: 'npm run dev --',
 }
 
-const vitePlus = 'npx --yes --package vite-plus@1 vp'
+const vitePlus = `npx --yes --package ${tools.vitePlus} vp`
 
 // The Vite+ app pins its npm version in devEngines, which the local npm (and
 // so npx) refuses but `vp` downloads. `vp create` installs it into the app.

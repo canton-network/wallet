@@ -1,7 +1,7 @@
 {
     "name": "@canton-network/create",
-    "version": "1.0.0",
-    "description": "Starter templates",
+    "version": "0.1.0",
+    "description": "Canton starter templates",
     "keywords": [
         "create",
         "dapp",
@@ -38,7 +38,7 @@
     },
     "scripts": {
         "build": "tsdown --onSuccess \"tsc -p tsconfig.lib.json\"",
-        "dev": "NODE_ENV=development tsx --watch src/index.ts",
+        "dev": "NODE_ENV=development tsx --watch src/bin.ts",
         "clean": "rm -rf dist",
         "flatpack": "pnpm pack --pack-destination \"$FLATPACK_OUTDIR\""
     },

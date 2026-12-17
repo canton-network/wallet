@@ -109,8 +109,17 @@ async function proxy(
         res.end(JSON.stringify({ error: 'Read-only registry' }))
         return
     }
+    // Only the path and query come from the request: an absolute or `//host`
+    // request URL would otherwise send the fetch to another host
+    const { pathname, search } = new URL(req.url ?? '/', 'http://localhost')
+    const target = new URL(`${pathname}${search}`, upstream)
+    if (target.origin !== new URL(upstream).origin) {
+        res.writeHead(400, { 'content-type': 'application/json' })
+        res.end(JSON.stringify({ error: 'Invalid path' }))
+        return
+    }
     const accept = req.headers.accept
-    const response = await fetch(new URL(req.url ?? '/', upstream), {
+    const response = await fetch(target, {
         method: req.method,
         headers: accept ? { accept } : {},
     })
