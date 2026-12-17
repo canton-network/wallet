@@ -13,10 +13,19 @@ export interface SigningDriverInterface<C extends ClaimName = ClaimName> {
     label: string
     requiredClaims: ReadonlyArray<C>
     controller: (claims: ClaimsFor<C>) => Methods
+    /** Only for providers where users link their own account */
+    status?: (claims: ClaimsFor<C>) => Promise<LinkStatus | RpcError>
+    /** Links the account with a code from the provider. A wrong code gives `invalid_code` */
+    connect?: (
+        claims: ClaimsFor<C>,
+        code: string
+    ) => Promise<LinkStatus | RpcError>
 }
 ```
 
 The `controller` function should return an implementation of `buildController` from [./src/rpc-gen/index.ts](./src/rpc-gen/index.ts). It receives the identity claims listed in `requiredClaims` (`sub`, `iss`, `email`) of the user the Wallet Gateway calls it for; the gateway refuses the call if one is missing.
+
+Implement `status` if users have to link their own account with the provider before it creates keys for them. While it returns `{ status: 'not-linked', linkUrl, acceptsCode }`, the create wallet form asks the user to connect first and shows them `linkUrl`. If that page gives the user a code, return `acceptsCode: true` and implement `connect`, which gets the code the user enters in the form. The form shows them the `message` in its result, for example to say which account was linked.
 
 To see a simple example of a signing driver, see [core/signing-internal](../signing-internal).
 

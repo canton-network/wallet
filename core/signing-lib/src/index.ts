@@ -33,6 +33,12 @@ export interface IdentityClaims {
 export type ClaimName = keyof IdentityClaims
 export type ClaimsFor<C extends ClaimName> = Pick<Required<IdentityClaims>, C>
 
+/** Whether the user's account is linked to the signing provider, and where to link it if not */
+export type LinkStatus =
+    /** The message is for the user, for example which account was linked */
+    | { status: 'linked'; message?: string }
+    | { status: 'not-linked'; linkUrl: string; acceptsCode: boolean }
+
 export interface SigningDriverInterface<C extends ClaimName = ClaimName> {
     partyMode: PartyMode
     signingProvider: SigningProvider
@@ -40,4 +46,11 @@ export interface SigningDriverInterface<C extends ClaimName = ClaimName> {
     label: string
     requiredClaims: ReadonlyArray<C>
     controller: (claims: ClaimsFor<C>) => Methods
+    /** Only for providers where users link their own account */
+    status?: (claims: ClaimsFor<C>) => Promise<LinkStatus | RpcError>
+    /** Links the account with a code from the provider. A wrong code gives `invalid_code` */
+    connect?: (
+        claims: ClaimsFor<C>,
+        code: string
+    ) => Promise<LinkStatus | RpcError>
 }
