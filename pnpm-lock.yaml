@@ -1914,6 +1914,9 @@ importers:
       '@canton-network/core-signing-scheme':
         specifier: 'workspace:'
         version: link:../signing-scheme
+      '@canton-network/core-types':
+        specifier: 'workspace:'
+        version: link:../types
       '@logtape/logtape':
         specifier: 'catalog:'
         version: 2.4.3

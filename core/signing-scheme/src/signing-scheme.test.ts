@@ -456,7 +456,7 @@ describe('ed25519RawPublicKey', () => {
         const rawPublicKey = rawOf(publicKey, 32)
 
         for (const key of [publicKey, rawPublicKey]) {
-            expect(bytesToBase64(ed25519RawPublicKey(key))).toBe(rawPublicKey)
+            expect(ed25519RawPublicKey(key)).toBe(rawPublicKey)
         }
     })
 

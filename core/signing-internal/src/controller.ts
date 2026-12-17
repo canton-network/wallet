@@ -36,7 +36,7 @@ import {
     signTransactionHash,
     signMessage,
     createKeyPair,
-    toRawPublicKey,
+    ed25519RawPublicKey,
 } from '@canton-network/core-signing-scheme'
 
 interface InternalKey {
@@ -93,7 +93,9 @@ export class InternalSigningDriver implements SigningDriverInterface<'sub'> {
                 // TODO: convert with toSpkiPublicKey once stored keys are migrated to SPKI.
                 let publicKey: string
                 try {
-                    publicKey = toRawPublicKey(params.keyIdentifier.publicKey)
+                    publicKey = ed25519RawPublicKey(
+                        params.keyIdentifier.publicKey
+                    )
                 } catch (error) {
                     return {
                         error: 'bad_arguments',
@@ -168,7 +170,9 @@ export class InternalSigningDriver implements SigningDriverInterface<'sub'> {
 
                 let publicKey: string
                 try {
-                    publicKey = toRawPublicKey(params.keyIdentifier.publicKey)
+                    publicKey = ed25519RawPublicKey(
+                        params.keyIdentifier.publicKey
+                    )
                 } catch (error) {
                     return {
                         error: 'bad_arguments',
@@ -235,7 +239,7 @@ export class InternalSigningDriver implements SigningDriverInterface<'sub'> {
                     let publicKeys: string[]
                     try {
                         publicKeys = (params.publicKeys ?? []).map(
-                            toRawPublicKey
+                            ed25519RawPublicKey
                         )
                     } catch (error) {
                         return {

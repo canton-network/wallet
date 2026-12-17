@@ -27,7 +27,7 @@ import type {
     Transaction,
     ClaimsFor,
 } from '@canton-network/core-signing-lib'
-import { toRawPublicKey } from '@canton-network/core-signing-scheme'
+import { ed25519RawPublicKey } from '@canton-network/core-signing-scheme'
 import _ from 'lodash'
 import { z } from 'zod'
 
@@ -83,7 +83,7 @@ function toHex(base64String?: string): string | undefined {
 
 /** Fireblocks' hex form of a public key given raw or SPKI */
 const toFireblocksPublicKey = (publicKey: string): string =>
-    toHex(toRawPublicKey(publicKey))
+    toHex(ed25519RawPublicKey(publicKey))
 
 export default class FireblocksSigningDriver implements SigningDriverInterface<'sub'> {
     private fireblocks: FireblocksHandler

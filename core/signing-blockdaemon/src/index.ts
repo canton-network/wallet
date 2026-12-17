@@ -24,7 +24,7 @@ import {
     type Transaction,
     type ClaimsFor,
 } from '@canton-network/core-signing-lib'
-import { toRawPublicKey } from '@canton-network/core-signing-scheme'
+import { ed25519RawPublicKey } from '@canton-network/core-signing-scheme'
 
 import { SigningAPIClient, type CantonCaip2 } from './signing-api-sdk.ts'
 
@@ -107,7 +107,7 @@ export default class BlockdaemonSigningDriver implements SigningDriverInterface<
                         txHash: params.txHash,
                         keyIdentifier: {
                             ...params.keyIdentifier,
-                            publicKey: toRawPublicKey(
+                            publicKey: ed25519RawPublicKey(
                                 params.keyIdentifier.publicKey
                             ),
                         },
@@ -157,7 +157,8 @@ export default class BlockdaemonSigningDriver implements SigningDriverInterface<
                     try {
                         const transactions = await this.client.getTransactions({
                             txIds: params.txIds,
-                            publicKeys: params.publicKeys?.map(toRawPublicKey),
+                            publicKeys:
+                                params.publicKeys?.map(ed25519RawPublicKey),
                             userIdentifier: email,
                         })
                         return {
