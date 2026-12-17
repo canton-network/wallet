@@ -11,5 +11,18 @@
                 "url": "https://chromewebstore.google.com/detail/send-connect/ldmohiccoioolenadmogclhoklmanpgi"
             }
         ]
+    },
+    {
+        "name": "Fordefi",
+        "type": "browser",
+        "providerId": "browser:ext:fordefi",
+        "description": "Connect via a browser extension wallet",
+        "icon": "https://app.fordefi.com/favicon.svg",
+        "installUrls": [
+            {
+                "platform": "chrome",
+                "url": "https://chromewebstore.google.com/detail/fordefi/hcmehenccjdmfbojapcbcofkgdpbnlle"
+            }
+        ]
     }
 ]
