@@ -196,7 +196,11 @@ describe('wg-tooltip', () => {
             html`<wg-tooltip text="Details"><span>Trigger</span></wg-tooltip>`
         )
 
-        await userEvent.hover(el.querySelector('span')!)
+        // Not userEvent.hover: Vitest advances fake timers while a pointer
+        // action is pending, which would eat into the delay
+        el.dispatchEvent(
+            new PointerEvent('pointerenter', { pointerType: 'mouse' })
+        )
         vi.advanceTimersByTime(el.enterDelay - 1)
         expect(isShown(el)).toBe(false)
         vi.advanceTimersByTime(1)
