@@ -50,13 +50,14 @@ await createDapp(value.template, value.directory)
 1. Add the template directory under `src/templates/`, e.g. `src/templates/dapp/react`.
    Name the starter's `.gitignore` file `_gitignore` so npm includes it when
    publishing. The CLI restores its name when copying.
-2. Register it in `createConfig.templates` in `package.json`:
+2. Register it in `createConfig.templates` in `package.json`, pointing at its
+   built copy under `dist/templates/`:
 
     ```json
     {
         "name": "dapp-react",
         "description": "React dApp",
-        "template": "./src/templates/dapp/react"
+        "template": "./dist/templates/dapp/react"
     }
     ```
 
@@ -66,5 +67,9 @@ await createDapp(value.template, value.directory)
    template as a command in `src/cli/`. Vite+ reads `createConfig.templates`
    directly.
 
-The starters are copied without variable substitution. Build output and
-installed dependencies are not copied.
+The build copies `src/templates/` to `dist/templates/` without build output,
+installed dependencies, or copyright headers, and only `dist/` is published.
+Headers are matched for any year, and the build fails if one remains, for
+example after its wording changes. Both the CLI and Vite+ copy the starters
+from `dist/templates/` without variable substitution, so run the build before
+trying a template change locally.

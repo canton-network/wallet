@@ -34,8 +34,9 @@ it.each([
 ])(
     'copies the %s starter into an empty directory relative to the caller',
     async (framework, app) => {
+        // Built by the `build` target, which `test` depends on.
         const template = new URL(
-            `./templates/dapp/${framework}/`,
+            `../dist/templates/dapp/${framework}/`,
             import.meta.url
         )
         const directory = 'my dapp'
@@ -55,6 +56,9 @@ it.each([
                 await readFile(new URL(source, template), 'utf8')
             )
         }
+        expect(await readFile(join(target, app), 'utf8')).not.toContain(
+            'SPDX-License-Identifier'
+        )
         const files = await readdir(target)
         for (const excluded of ['_gitignore', 'node_modules', 'dist']) {
             expect(files).not.toContain(excluded)

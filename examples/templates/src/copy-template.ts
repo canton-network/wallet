@@ -3,9 +3,7 @@
 
 import { cp, mkdir, readdir } from 'node:fs/promises'
 import { findPackageJSON } from 'node:module'
-import { basename, dirname, join } from 'node:path'
-
-const ignored = new Set(['node_modules', 'dist', '.DS_Store'])
+import { dirname, join } from 'node:path'
 
 const filesToHide = ['gitignore'] as const
 
@@ -13,7 +11,9 @@ export async function copyTemplate(templatePath: string, directory: string) {
     const manifest = findPackageJSON(import.meta.url)
     if (!manifest)
         throw new Error('Cannot locate the starter templates package.')
-    const template = join(dirname(manifest), 'src/templates', templatePath)
+    // Written by prepareTemplates during the build, the same files that Vite+
+    // copies from `createConfig.templates`.
+    const template = join(dirname(manifest), 'dist/templates', templatePath)
     await mkdir(directory, { recursive: true })
     if ((await readdir(directory)).length > 0) {
         throw new Error(`Destination is not empty: ${directory}`)
@@ -28,7 +28,6 @@ export async function copyTemplate(templatePath: string, directory: string) {
             recursive: true,
             force: false,
             errorOnExist: true,
-            filter: (source) => !ignored.has(basename(source)),
         })
     }
 }

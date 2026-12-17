@@ -11,6 +11,8 @@ packages:
     - docs/wallet-integration-guide/examples
     - e2e/*
     - examples/**
+    # Built copies of the starter templates, published by @canton-network/create
+    - '!examples/templates/dist/**'
     - sdk/**
     - scripts
     - mock-oauth2
@@ -181,9 +183,10 @@ catalog:
     yoctocolors: ^2.2.0
     zod: ^4.6.7
 overrides:
-    # Test the React starter with the workspace SDKs, but ship installable semver ranges.
+    # Test the React & Vue starter with the workspace SDKs, but ship installable semver ranges.
     'canton-dapp-react>@canton-network/dapp-sdk': workspace:^
     'canton-dapp-react>@canton-network/dapp-sdk-react': workspace:^
+    'canton-dapp-vue>@canton-network/dapp-sdk': workspace:^
     # Avoid the TypeScript 7.1 prerelease peer introduced in typescript-eslint 8.73.
     '@typescript-eslint/type-utils': 8.72.1
     '@typescript-eslint/utils': 8.72.1

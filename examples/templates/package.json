@@ -14,7 +14,6 @@
         "url": "https://github.com/canton-network/wallet/issues"
     },
     "license": "Apache-2.0",
-    "author": "Mateusz Piątkowski <mateusz.piatkowski@digitalasset.com>",
     "repository": {
         "type": "git",
         "url": "git+https://github.com/canton-network/wallet.git",
@@ -22,16 +21,14 @@
     },
     "bin": "./dist/bin.js",
     "files": [
-        "dist/**",
-        "src/templates/**",
-        "!src/templates/**/dist/**",
-        "!src/templates/**/node_modules/**"
+        "dist/**"
     ],
     "type": "module",
     "main": "./dist/index.js",
     "types": "./dist/index.d.ts",
     "exports": {
         ".": {
+            "@canton-network/source": "./src/index.ts",
             "types": "./dist/index.d.ts",
             "default": "./dist/index.js"
         }
@@ -53,6 +50,7 @@
     },
     "devDependencies": {
         "@optique/testing": "catalog:",
+        "@types/node": "catalog:",
         "@vitest/browser-playwright": "catalog:",
         "@vitest/coverage-v8": "catalog:",
         "playwright": "catalog:",
@@ -66,13 +64,40 @@
             {
                 "name": "dapp-react",
                 "description": "React dApp",
-                "template": "./src/templates/dapp/react"
+                "template": "./dist/templates/dapp/react"
             },
             {
                 "name": "dapp-vue",
                 "description": "Vue dApp",
-                "template": "./src/templates/dapp/vue"
+                "template": "./dist/templates/dapp/vue"
             }
         ]
+    },
+    "nx": {
+        "namedInputs": {
+            "templates": [
+                "{workspaceRoot}/examples/templates/src/templates/**/*"
+            ]
+        },
+        "targets": {
+            "build": {
+                "inputs": [
+                    "production",
+                    "^production",
+                    "templates"
+                ]
+            },
+            "test": {
+                "dependsOn": [
+                    "^build",
+                    "build"
+                ],
+                "inputs": [
+                    "default",
+                    "^default",
+                    "templates"
+                ]
+            }
+        }
     }
 }

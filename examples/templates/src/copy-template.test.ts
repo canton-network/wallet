@@ -32,24 +32,13 @@ let destination: string
 beforeEach(async () => {
     root = await mkdtemp(join(tmpdir(), 'copy-template-'))
     packageDirectory = join(root, 'package')
-    templateDirectory = join(packageDirectory, 'src/templates/fixture')
+    templateDirectory = join(packageDirectory, 'dist/templates/fixture')
     destination = join(root, 'output')
     await mkdir(join(templateDirectory, 'nested'), { recursive: true })
-    await mkdir(join(templateDirectory, 'dist'), { recursive: true })
-    await mkdir(join(templateDirectory, 'node_modules/dependency'), {
-        recursive: true,
-    })
     await writeFile(join(packageDirectory, 'package.json'), '{}')
     await writeFile(join(templateDirectory, '_gitignore'), 'node_modules\n')
     await writeFile(join(templateDirectory, 'README.md'), 'starter')
-    await writeFile(join(templateDirectory, '.DS_Store'), 'ignored')
     await writeFile(join(templateDirectory, 'nested', 'file.txt'), 'nested')
-    await writeFile(join(templateDirectory, 'nested', '.DS_Store'), 'ignored')
-    await writeFile(join(templateDirectory, 'dist', 'build.js'), 'ignored')
-    await writeFile(
-        join(templateDirectory, 'node_modules/dependency/index.js'),
-        'ignored'
-    )
     findPackageJSONMock.mockReturnValue(join(packageDirectory, 'package.json'))
 })
 
@@ -58,7 +47,7 @@ afterEach(async () => {
     vi.clearAllMocks()
 })
 
-it('copies a template, renames _gitignore, and excludes generated files', async () => {
+it('copies a built template and renames _gitignore', async () => {
     await copyTemplate('fixture', destination)
 
     expect(await readFile(join(destination, '.gitignore'), 'utf8')).toBe(
@@ -70,19 +59,11 @@ it('copies a template, renames _gitignore, and excludes generated files', async 
     expect(await readFile(join(destination, 'nested/file.txt'), 'utf8')).toBe(
         'nested'
     )
-    const files = await readdir(destination)
-    expect(files).toEqual(
-        expect.arrayContaining(['.gitignore', 'README.md', 'nested'])
-    )
-    for (const excluded of [
-        '_gitignore',
-        '.DS_Store',
-        'dist',
-        'node_modules',
-    ]) {
-        expect(files).not.toContain(excluded)
-    }
-    expect(await readdir(join(destination, 'nested'))).toEqual(['file.txt'])
+    expect((await readdir(destination)).sort()).toEqual([
+        '.gitignore',
+        'README.md',
+        'nested',
+    ])
 })
 
 it('refuses to copy into a non-empty destination without changing it', async () => {
