@@ -575,7 +575,7 @@ Below shows an example in the Wallet SDK and using cURL commands:
 
 ### Signing with an ML-DSA-65 key
 
-Pass the party's key to the SDK whenever you sign: the key pair for online signing, the public key for offline signing. The SDK derives the signing algorithm (Ed25519 or ML-DSA-65) from the public key, and names the signer with its fingerprint.
+Pass the party's key to the SDK whenever you sign: the key pair for online signing, the public key for offline signing. The SDK derives the signing algorithm (Ed25519 or ML-DSA-65) from the public key.
 
 - **Online signing:** `prepared.sign(keyPair)`, with the key pair returned by `sdk.keys.generate()`
 - **Offline signing:** sign the hash with `signingScheme('ml-dsa-65').signTransactionHash(hash, privateKey)`, or with your signing provider, then pass the signature with the signer's public key: `sdk.ledger.fromSignature(response, signature, publicKey)`.
