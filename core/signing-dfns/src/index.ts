@@ -86,16 +86,21 @@ export default class DfnsSigningDriver implements SigningDriverInterface {
     public requiredClaims = []
 
     /**
-     * Finds the Dfns key for a key identifier. When found by public key, returns
-     * the key as Dfns stores it (raw), so signing reports the same key as polling
-     * the transaction, whatever format the caller passed.
+     * Finds the Dfns key for a key identifier. Returns its public key raw, as Dfns
+     * stores it, so signing reports the same key as polling the transaction,
+     * whatever format the caller passed.
      */
     private async resolveKey(keyIdentifier: {
         id?: string
         publicKey?: string
     }): Promise<{ id: string; publicKey?: string } | undefined> {
         if (keyIdentifier.id) {
-            return { id: keyIdentifier.id, publicKey: keyIdentifier.publicKey }
+            return {
+                id: keyIdentifier.id,
+                publicKey: keyIdentifier.publicKey
+                    ? ed25519RawPublicKey(keyIdentifier.publicKey)
+                    : undefined,
+            }
         }
         if (!keyIdentifier.publicKey) return undefined
 

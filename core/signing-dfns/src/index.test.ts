@@ -493,6 +493,23 @@ describe('DfnsSigningDriver', () => {
         expect(result.transactions).toHaveLength(2)
     })
 
+    test('signTransaction by id returns a public key given in SPKI form raw', async () => {
+        const controller = createTestDriver().controller()
+
+        const signed = await controller.signTransaction({
+            tx: 'ignored',
+            txHash: TEST_TX_HASH,
+            keyIdentifier: {
+                id: TEST_KEY_ID,
+                publicKey: toSpkiPublicKey(TEST_PUBLIC_KEY),
+            },
+        })
+
+        assertNotRpcError(signed)
+        expect(signed.publicKey).toBe(TEST_PUBLIC_KEY)
+        expect(dfnsHandlerMock.findKeyByPublicKey).not.toHaveBeenCalled()
+    })
+
     test('getTransactions returns fetch_error for a value that is not a public key', async () => {
         const controller = createTestDriver().controller()
         const result = await controller.getTransactions({
