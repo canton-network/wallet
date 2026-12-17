@@ -358,7 +358,8 @@ function useTarballs(
                 )
             }
             const { version } = tarball.manifest
-            if (!semver.satisfies(version, range)) {
+            const releaseVersion = semver.coerce(version)?.version ?? version
+            if (!semver.satisfies(releaseVersion, range)) {
                 throw new Error(
                     `${label} pins ${name}@${range}, which the packed ${version} does not satisfy. Update the starter's package.json.`
                 )
