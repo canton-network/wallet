@@ -19,6 +19,7 @@ interface LoopMockKey {
     id: string
     name: string
     subject: string
+    issuer: string
     key: MockEd25519KeyPair
 }
 
@@ -31,11 +32,13 @@ interface LoopMockRequest {
 
 interface CreateKeyBody {
     subject: string
+    issuer: string
     name: string
 }
 
 interface CreateRequestBody {
     subject: string
+    issuer: string
     public_key: string
     tx: string
     tx_hash: string
@@ -75,15 +78,19 @@ export function createLoopMockProvider(): SigningProviderMockRoute[] {
             method: 'POST',
             path: `${API_PATH}/keys`,
             handler: ({ body }) => {
-                const { subject, name } = body as CreateKeyBody
+                const { subject, issuer, name } = body as CreateKeyBody
                 let key = keys.find(
-                    (k) => k.subject === subject && k.name === name
+                    (k) =>
+                        k.subject === subject &&
+                        k.issuer === issuer &&
+                        k.name === name
                 )
                 if (!key) {
                     key = {
                         id: randomUUID(),
                         name,
                         subject,
+                        issuer,
                         key: createMockEd25519KeyPair(),
                     }
                     keys.push(key)
@@ -97,7 +104,11 @@ export function createLoopMockProvider(): SigningProviderMockRoute[] {
             handler: ({ query }) => ({
                 body: {
                     keys: keys
-                        .filter((key) => key.subject === query.get('subject'))
+                        .filter(
+                            (key) =>
+                                key.subject === query.get('subject') &&
+                                key.issuer === query.get('issuer')
+                        )
                         .map(keyResponse),
                 },
             }),
@@ -110,7 +121,11 @@ export function createLoopMockProvider(): SigningProviderMockRoute[] {
                 const key = keys.find(
                     (k) => k.key.publicKeyBase64 === parsed.public_key
                 )
-                if (!key || key.subject !== parsed.subject) {
+                if (
+                    !key ||
+                    key.subject !== parsed.subject ||
+                    key.issuer !== parsed.issuer
+                ) {
                     return forbidden
                 }
 
@@ -139,7 +154,11 @@ export function createLoopMockProvider(): SigningProviderMockRoute[] {
             path: `${API_PATH}/requests/:txId`,
             handler: ({ pathParams, query }) => {
                 const tx = txStore.get(pathParams.txId)
-                if (!tx || tx.key.subject !== query.get('subject')) {
+                if (
+                    !tx ||
+                    tx.key.subject !== query.get('subject') ||
+                    tx.key.issuer !== query.get('issuer')
+                ) {
                     return forbidden
                 }
                 return { body: requestResponse(tx) }

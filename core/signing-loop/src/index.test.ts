@@ -30,12 +30,16 @@ import {
 import {
     FAKE_API_KEY,
     FakeLoopServer,
+    ISSUER,
     LINK_URL,
 } from './__tests__/fake-loop-server.ts'
 import LoopSigningDriver from './index.ts'
 
 const userId = 'auth0|x y+z'
-const encodedSubject = 'subject=auth0%7Cx+y%2Bz'
+const claims = { sub: userId, iss: ISSUER }
+const encodedUser =
+    'subject=auth0%7Cx+y%2Bz&issuer=https%3A%2F%2Fidp.example.com%2Fa%26b%3Dc'
+const otherIssuer = 'https://other-idp.example.com'
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 const topologyHash = () =>
@@ -76,7 +80,7 @@ describe('LoopSigningDriver', () => {
         })
     })
 
-    const controller = () => driver.controller({ sub: userId })
+    const controller = () => driver.controller(claims)
 
     async function createKey(name = 'alice'): Promise<Key> {
         const key = await controller().createKey({ name })
@@ -102,7 +106,7 @@ describe('LoopSigningDriver', () => {
         expect(driver.partyMode).toBe(PartyMode.EXTERNAL)
         expect(driver.signingProvider).toBe(SigningProvider.LOOP)
         expect(driver.label).toBe('Loop')
-        expect(driver.requiredClaims).toEqual(['sub'])
+        expect(driver.requiredClaims).toEqual(['sub', 'iss'])
     })
 
     test('strips trailing slashes from the base URL', async () => {
@@ -111,7 +115,7 @@ describe('LoopSigningDriver', () => {
             apiKey: FAKE_API_KEY,
         })
 
-        expect(await slashed.controller({ sub: userId }).getKeys()).toEqual({
+        expect(await slashed.controller(claims).getKeys()).toEqual({
             keys: [],
         })
         expect(loop.received[0]!.path).toBe('/api/v1/gateway-signer/keys')
@@ -135,7 +139,11 @@ describe('LoopSigningDriver', () => {
                 path: '/api/v1/gateway-signer/keys',
                 rawQuery: '',
             })
-            expect(request!.body).toEqual({ subject: userId, name: 'alice' })
+            expect(request!.body).toEqual({
+                subject: userId,
+                issuer: ISSUER,
+                name: 'alice',
+            })
             expect(request!.headers.authorization).toBe(
                 `Bearer ${FAKE_API_KEY}`
             )
@@ -155,7 +163,7 @@ describe('LoopSigningDriver', () => {
             expect(loop.received[0]).toMatchObject({
                 method: 'GET',
                 path: '/api/v1/gateway-signer/keys',
-                rawQuery: encodedSubject,
+                rawQuery: encodedUser,
             })
             expect(loop.received[0]!.headers.authorization).toBe(
                 `Bearer ${FAKE_API_KEY}`
@@ -188,6 +196,38 @@ describe('LoopSigningDriver', () => {
                 error: 'link_revoked',
                 error_description: `Loop link was revoked. Connect again: ${LINK_URL}`,
             })
+            expect(
+                await driver
+                    .controller({ ...claims, iss: otherIssuer })
+                    .createKey({ name: 'alice' })
+            ).toEqual({
+                error: 'issuer_mismatch',
+                error_description:
+                    "This gateway's identity provider doesn't match the one set in Loop",
+            })
+        })
+
+        test('keeps users with the same sub and different issuers apart', async () => {
+            loop.linkMethod = 'code'
+            loop.link(userId)
+            loop.link(userId, 3, otherIssuer)
+            const other = driver.controller({ ...claims, iss: otherIssuer })
+
+            const key = await createKey('alice')
+            const otherKey = (await other.createKey({ name: 'alice' })) as Key
+
+            expect(otherKey.publicKey).not.toBe(key.publicKey)
+            expect(await controller().getKeys()).toEqual({ keys: [key] })
+            expect(await other.getKeys()).toEqual({ keys: [otherKey] })
+            const { txId } = await requestSignature(key)
+            expect(await other.getTransaction({ txId })).toEqual(forbidden)
+            expect(
+                await other.signTransaction({
+                    tx: topologyTx,
+                    txHash: topologyHash(),
+                    keyIdentifier: { publicKey: key.publicKey },
+                })
+            ).toEqual(forbidden)
         })
 
         test('links with a code typed as the party hint', async () => {
@@ -203,6 +243,7 @@ describe('LoopSigningDriver', () => {
             })
             expect(loop.received[0]!.body).toEqual({
                 subject: userId,
+                issuer: ISSUER,
                 name: 'loop-abcd-2345',
             })
             expect(
@@ -213,7 +254,7 @@ describe('LoopSigningDriver', () => {
             })
             expect(
                 await driver
-                    .controller({ sub: 'other-user' })
+                    .controller({ ...claims, sub: 'other-user' })
                     .createKey({ name: 'LOOP-WXYZ-2345' })
             ).toEqual({
                 error: 'invalid_code',
@@ -246,6 +287,7 @@ describe('LoopSigningDriver', () => {
             })
             expect(loop.received.at(-1)!.body).toEqual({
                 subject: userId,
+                issuer: ISSUER,
                 public_key: key.publicKey,
                 tx: topologyTx,
                 tx_hash: txHash,
@@ -274,7 +316,7 @@ describe('LoopSigningDriver', () => {
             expect(loop.received.at(-1)).toMatchObject({
                 method: 'GET',
                 path: `/api/v1/gateway-signer/requests/${txId}`,
-                rawQuery: encodedSubject,
+                rawQuery: encodedUser,
             })
         })
 
@@ -291,6 +333,7 @@ describe('LoopSigningDriver', () => {
 
             expect(loop.received.at(-1)!.body).toEqual({
                 subject: userId,
+                issuer: ISSUER,
                 public_key: key.publicKey,
                 tx: topologyTx,
                 tx_hash: txHash,
@@ -455,7 +498,7 @@ describe('LoopSigningDriver', () => {
             const key = await createKey()
             const { txId } = await requestSignature(key)
             loop.link('other-user')
-            const other = driver.controller({ sub: 'other-user' })
+            const other = driver.controller({ ...claims, sub: 'other-user' })
 
             expect(await other.getTransaction({ txId })).toEqual(forbidden)
             expect(
@@ -594,9 +637,7 @@ describe('LoopSigningDriver', () => {
                 baseUrl: loop.baseUrl,
                 apiKey: 'loop_gw_wrong',
             })
-            expect(
-                await wrongKey.controller({ sub: userId }).getKeys()
-            ).toEqual({
+            expect(await wrongKey.controller(claims).getKeys()).toEqual({
                 error: 'unauthorized',
                 error_description: 'Unauthorized',
             })
@@ -648,7 +689,7 @@ describe('LoopSigningDriver', () => {
         test('reports redirects as http_<status> without following them', async () => {
             loop.link(userId)
             await createKey()
-            const location = `${loop.baseUrl}/api/v1/gateway-signer/keys?${encodedSubject}`
+            const location = `${loop.baseUrl}/api/v1/gateway-signer/keys?${encodedUser}`
 
             loop.replyOnce(307, '', { Location: location })
             expect(await controller().getKeys()).toEqual(httpError(307))
@@ -695,7 +736,7 @@ describe('LoopSigningDriver', () => {
                 baseUrl: closedUrl,
                 apiKey: FAKE_API_KEY,
             })
-            expect(await offline.controller({ sub: userId }).getKeys()).toEqual(
+            expect(await offline.controller(claims).getKeys()).toEqual(
                 unreachable
             )
 
@@ -705,9 +746,7 @@ describe('LoopSigningDriver', () => {
                 apiKey: FAKE_API_KEY,
                 timeoutMs: 100,
             })
-            expect(await slow.controller({ sub: userId }).getKeys()).toEqual(
-                unreachable
-            )
+            expect(await slow.controller(claims).getKeys()).toEqual(unreachable)
             expect(loop.received).toHaveLength(1)
             expect(logged()).toEqual([
                 [

@@ -39,6 +39,7 @@ export interface LoopRequest {
 
 export interface CreateRequestBody {
     subject: string
+    issuer: string
     public_key: string
     tx: string
     tx_hash: string
@@ -139,14 +140,14 @@ export class LoopClient {
         this.timeoutMs = config.timeoutMs ?? DEFAULT_TIMEOUT_MS
     }
 
-    createKey(subject: string, name: string) {
-        return this.call('POST', '/keys', parseKey, { subject, name })
+    createKey(subject: string, issuer: string, name: string) {
+        return this.call('POST', '/keys', parseKey, { subject, issuer, name })
     }
 
-    getKeys(subject: string) {
+    getKeys(subject: string, issuer: string) {
         return this.call(
             'GET',
-            `/keys?${new URLSearchParams({ subject })}`,
+            `/keys?${new URLSearchParams({ subject, issuer })}`,
             parseKeys
         )
     }
@@ -155,10 +156,10 @@ export class LoopClient {
         return this.call('POST', '/requests', parseRequest, body)
     }
 
-    getRequest(subject: string, txId: string) {
+    getRequest(subject: string, issuer: string, txId: string) {
         return this.call(
             'GET',
-            `/requests/${encodeURIComponent(txId)}?${new URLSearchParams({ subject })}`,
+            `/requests/${encodeURIComponent(txId)}?${new URLSearchParams({ subject, issuer })}`,
             parseRequest
         )
     }

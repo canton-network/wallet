@@ -19,9 +19,10 @@ import type { AddressInfo } from 'node:net'
 
 export const FAKE_API_KEY = 'loop_gw_fake'
 export const LINK_URL = 'http://loop.test/gateway'
+export const ISSUER = 'https://idp.example.com/a&b=c'
 
 const API_PATH = '/api/v1/gateway-signer'
-const SUBJECT = /^[\x20-\x7e]{1,255}$/
+const CLAIM = /^[\x20-\x7e]{1,255}$/
 const PARTY_NAME = /^[A-Za-z0-9:_ -]{1,185}$/
 const LINK_CODE = /^LOOP-[A-Z2-7]{4}-[A-Z2-7]{4}$/
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
@@ -30,6 +31,10 @@ const ERRORS = {
     invalid_request: [400, 'Invalid request'],
     unauthorized: [401, 'Unauthorized'],
     forbidden: [403, 'Forbidden'],
+    issuer_mismatch: [
+        409,
+        "This gateway's identity provider doesn't match the one set in Loop",
+    ],
     link_required: [409, `Connect Loop first: ${LINK_URL}`],
     link_revoked: [409, `Loop link was revoked. Connect again: ${LINK_URL}`],
     already_linked: [409, 'This account is already linked to Loop'],
@@ -43,9 +48,13 @@ const ERRORS = {
 type ErrorCode = keyof typeof ERRORS
 type RequestStatus = 'pending' | 'signed' | 'rejected' | 'failed'
 
-interface FakeLink {
-    id: string
+interface GatewayUser {
     subject: string
+    issuer: string
+}
+
+interface FakeLink extends GatewayUser {
+    id: string
     status: 'approved' | 'revoked'
     pool: number
 }
@@ -154,17 +163,24 @@ function decodeStrict(raw: string, fields: string[]): Record<string, string> {
     return decoded
 }
 
-function requireSubject(subject: string | undefined): string {
-    if (subject === undefined || !SUBJECT.test(subject)) {
+function requireUser(subject: string, issuer: string): GatewayUser {
+    if (!CLAIM.test(subject) || !CLAIM.test(issuer)) {
         throw new Reject('invalid_request')
     }
-    return subject
+    return { subject, issuer }
 }
 
-function querySubject(query: URLSearchParams): string {
-    const subjects = query.getAll('subject')
-    return requireSubject(subjects.length === 1 ? subjects[0] : undefined)
+function queryUser(query: URLSearchParams): GatewayUser {
+    const [subject, ...subjects] = query.getAll('subject')
+    const [issuer, ...issuers] = query.getAll('issuer')
+    if (subjects.length > 0 || issuers.length > 0) {
+        throw new Reject('invalid_request')
+    }
+    return requireUser(subject ?? '', issuer ?? '')
 }
+
+const isUser = (link: FakeLink, { subject, issuer }: GatewayUser) =>
+    link.subject === subject && link.issuer === issuer
 
 export class FakeLoopServer {
     readonly received: ReceivedRequest[] = []
@@ -210,12 +226,18 @@ export class FakeLoopServer {
         this.nextReply = undefined
     }
 
-    link(subject: string, pool = 3): void {
-        this.links.push({ id: randomUUID(), subject, status: 'approved', pool })
+    link(subject: string, pool = 3, issuer = ISSUER): void {
+        this.links.push({
+            id: randomUUID(),
+            subject,
+            issuer,
+            status: 'approved',
+            pool,
+        })
     }
 
     revoke(subject: string): void {
-        const link = this.latestLink(subject)
+        const link = this.latestLink({ subject, issuer: ISSUER })
         if (link) link.status = 'revoked'
     }
 
@@ -270,12 +292,12 @@ export class FakeLoopServer {
         this.nextReply = 'hang'
     }
 
-    private latestLink(subject: string): FakeLink | undefined {
-        return this.links.findLast((link) => link.subject === subject)
+    private latestLink(user: GatewayUser): FakeLink | undefined {
+        return this.links.findLast((link) => isUser(link, user))
     }
 
-    private approvedLink(subject: string): FakeLink | undefined {
-        const link = this.latestLink(subject)
+    private approvedLink(user: GatewayUser): FakeLink | undefined {
+        const link = this.latestLink(user)
         return link?.status === 'approved' ? link : undefined
     }
 
@@ -330,15 +352,18 @@ export class FakeLoopServer {
                 ? url.pathname.slice(API_PATH.length)
                 : url.pathname
             if (method === 'POST' && path === '/keys') {
-                return this.createKey(decodeStrict(raw, ['subject', 'name']))
+                return this.createKey(
+                    decodeStrict(raw, ['subject', 'issuer', 'name'])
+                )
             }
             if (method === 'GET' && path === '/keys') {
-                return this.listKeys(querySubject(url.searchParams))
+                return this.listKeys(queryUser(url.searchParams))
             }
             if (method === 'POST' && path === '/requests') {
                 return this.createRequest(
                     decodeStrict(raw, [
                         'subject',
+                        'issuer',
                         'public_key',
                         'tx',
                         'tx_hash',
@@ -348,7 +373,7 @@ export class FakeLoopServer {
             const requestPath = /^\/requests\/([^/]+)$/.exec(path)
             if (method === 'GET' && requestPath) {
                 return this.getRequest(
-                    querySubject(url.searchParams),
+                    queryUser(url.searchParams),
                     decodeURIComponent(requestPath[1])
                 )
             }
@@ -371,17 +396,20 @@ export class FakeLoopServer {
     }
 
     private createKey(body: Record<string, string>): Reply {
-        const subject = requireSubject(body.subject)
+        const user = requireUser(body.subject, body.issuer)
         const name = body.name
         if (!isPartyName(name)) {
             throw new Reject('invalid_request', 'Invalid party name')
         }
+        if (this.linkMethod === 'oidc' && user.issuer !== ISSUER) {
+            throw new Reject('issuer_mismatch')
+        }
 
         if (this.linkMethod === 'code' && LINK_CODE.test(name.toUpperCase())) {
-            if (this.approvedLink(subject)) throw new Reject('already_linked')
+            if (this.approvedLink(user)) throw new Reject('already_linked')
             const code = name.toUpperCase().replaceAll('-', '').slice(4)
             if (!this.codes.delete(code)) throw new Reject('invalid_code')
-            this.link(subject)
+            this.link(user.subject, 3, user.issuer)
             return json(409, {
                 error: 'linked',
                 error_description:
@@ -389,10 +417,10 @@ export class FakeLoopServer {
             })
         }
 
-        const link = this.approvedLink(subject)
+        const link = this.approvedLink(user)
         if (!link) {
             throw new Reject(
-                this.latestLink(subject)?.status === 'revoked'
+                this.latestLink(user)?.status === 'revoked'
                     ? 'link_revoked'
                     : 'link_required'
             )
@@ -425,8 +453,8 @@ export class FakeLoopServer {
         })
     }
 
-    private listKeys(subject: string): Reply {
-        const link = this.approvedLink(subject)
+    private listKeys(user: GatewayUser): Reply {
+        const link = this.approvedLink(user)
         const keys = this.keys
             .filter((k) => link && k.link === link && k.status === 'assigned')
             .map((k) => ({ id: k.id, name: k.name, public_key: k.publicKey }))
@@ -434,7 +462,7 @@ export class FakeLoopServer {
     }
 
     private createRequest(body: Record<string, string>): Reply {
-        const subject = requireSubject(body.subject)
+        const user = requireUser(body.subject, body.issuer)
         const publicKey = canonicalBase64(body.public_key)
         const kind = hashKind(body.tx_hash)
         if (publicKey?.length !== 32 || !kind || !canonicalBase64(body.tx)) {
@@ -442,7 +470,7 @@ export class FakeLoopServer {
         }
 
         const key = this.keys.find((k) => k.publicKey === body.public_key)
-        if (!key || key.link.subject !== subject) throw new Reject('forbidden')
+        if (!key || !isUser(key.link, user)) throw new Reject('forbidden')
         if (key.link.status === 'revoked') throw new Reject('link_revoked')
         if (key.status !== 'assigned') throw new Reject('key_unavailable')
         if (kind === 'transaction' && !key.partyId) {
@@ -470,10 +498,10 @@ export class FakeLoopServer {
         return json(200, { tx_id: request.id, status: request.status })
     }
 
-    private getRequest(subject: string, txId: string): Reply {
+    private getRequest(user: GatewayUser, txId: string): Reply {
         if (!UUID.test(txId)) throw new Reject('invalid_request')
         const request = this.requests.get(txId)
-        if (!request || request.key.link.subject !== subject) {
+        if (!request || !isUser(request.key.link, user)) {
             throw new Reject('forbidden')
         }
         const { key } = request

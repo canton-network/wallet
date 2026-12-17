@@ -50,7 +50,9 @@ function toTransaction({
     }
 }
 
-export default class LoopSigningDriver implements SigningDriverInterface<'sub'> {
+export default class LoopSigningDriver implements SigningDriverInterface<
+    'sub' | 'iss'
+> {
     private client: LoopClient
 
     constructor(config: LoopConfig) {
@@ -58,22 +60,22 @@ export default class LoopSigningDriver implements SigningDriverInterface<'sub'> 
     }
 
     public partyMode = PartyMode.EXTERNAL
-    public requiredClaims = ['sub'] as const
+    public requiredClaims = ['sub', 'iss'] as const
     public signingProvider = SigningProvider.LOOP
     public label = 'Loop'
 
-    public controller = ({ sub }: ClaimsFor<'sub'>) =>
+    public controller = ({ sub, iss }: ClaimsFor<'sub' | 'iss'>) =>
         buildController({
             createKey: async ({
                 name,
             }: CreateKeyParams): Promise<CreateKeyResult> => {
-                const key = await this.client.createKey(sub, name)
+                const key = await this.client.createKey(sub, iss, name)
                 if (isError(key)) return key
                 return { id: key.id, name: key.name, publicKey: key.public_key }
             },
 
             getKeys: async (): Promise<GetKeysResult> => {
-                const keys = await this.client.getKeys(sub)
+                const keys = await this.client.getKeys(sub, iss)
                 if (isError(keys)) return keys
                 return {
                     keys: keys.map((key) => ({
@@ -106,6 +108,7 @@ export default class LoopSigningDriver implements SigningDriverInterface<'sub'> 
                 }
                 const request = await this.client.createRequest({
                     subject: sub,
+                    issuer: iss,
                     public_key: publicKey,
                     tx,
                     tx_hash: txHash,
@@ -117,7 +120,7 @@ export default class LoopSigningDriver implements SigningDriverInterface<'sub'> 
             getTransaction: async ({
                 txId,
             }: GetTransactionParams): Promise<GetTransactionResult> => {
-                const request = await this.client.getRequest(sub, txId)
+                const request = await this.client.getRequest(sub, iss, txId)
                 if (isError(request)) return request
                 return toTransaction(request)
             },

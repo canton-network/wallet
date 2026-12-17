@@ -14,14 +14,14 @@ const driver = new LoopSigningDriver({
 })
 ```
 
-Every call is made for the gateway user (the `sub` claim), which Loop has linked to a Loop account.
+Every call is made for the gateway user, identified by the `sub` and `iss` claims, which Loop has linked to a Loop account.
 
-| Driver method     | Loop API call                                          |
-| :---------------- | :----------------------------------------------------- |
-| `createKey`       | `POST /api/v1/gateway-signer/keys`                     |
-| `getKeys`         | `GET /api/v1/gateway-signer/keys?subject=`             |
-| `signTransaction` | `POST /api/v1/gateway-signer/requests`                 |
-| `getTransaction`  | `GET /api/v1/gateway-signer/requests/{tx_id}?subject=` |
+| Driver method     | Loop API call                                                  |
+| :---------------- | :------------------------------------------------------------- |
+| `createKey`       | `POST /api/v1/gateway-signer/keys`                             |
+| `getKeys`         | `GET /api/v1/gateway-signer/keys?subject=&issuer=`             |
+| `signTransaction` | `POST /api/v1/gateway-signer/requests`                         |
+| `getTransaction`  | `GET /api/v1/gateway-signer/requests/{tx_id}?subject=&issuer=` |
 
 `signTransaction` takes the public key raw or as SPKI and sends Loop the raw 32 bytes. Keys from Loop are raw.
 
@@ -29,12 +29,12 @@ Every call is made for the gateway user (the `sub` claim), which Loop has linked
 
 ## Linking accounts
 
-Loop only creates keys for a gateway user who is linked to a Loop account. Users link once, by signing in to the gateway's identity provider from Loop or, on devnet and localnet, with a code. A partner API key works with one of the two, for one participant, synchronizer and identity provider.
+Loop only creates keys for a gateway user who is linked to a Loop account. Users link once, by signing in to the gateway's identity provider from Loop or, on devnet and localnet, with a code. A partner API key works with one of the two, for one participant and synchronizer. For linking by sign-in it's also for one identity provider.
 
 ### What Loop needs from you
 
 - The network, participant ID and synchronizer ID the gateway creates parties on.
-- For linking by sign-in, the `issuer` of the identity provider, exactly as in the gateway config, and the ID of a public client for Loop. The client uses the authorization code flow with PKCE (S256) and the `openid` scope. Its redirect URI is `/gateway/oidc/callback` on the Loop wallet, so `https://wallet.devnet.looptech.io/gateway/oidc/callback` on devnet.
+- For linking by sign-in, the `issuer` of the identity provider, exactly as in the gateway config, and the ID of a public client for Loop. The client uses the authorization code flow with PKCE (S256) and the `openid` scope. Its redirect URI is `/gateway/oidc/callback` on the Loop wallet, so `https://wallet.devnet.looptech.io/gateway/oidc/callback` on devnet. `createKey` returns `issuer_mismatch` if Loop has a different `issuer`.
 
 Loop has to reach the identity provider over https, find its discovery document at `<issuer>/.well-known/openid-configuration` without a redirect, and get the same `sub` from it as the gateway does. You get the API URL and the partner API key from Loop.
 
