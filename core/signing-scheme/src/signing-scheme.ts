@@ -13,9 +13,10 @@ export type PublicKey = string
 /**
  * A base64 private key: DER PKCS#8 PrivateKeyInfo, Canton's
  * `DER_PKCS8_PRIVATE_KEY_INFO`, holding only the seed: the v1 form of RFC 8410
- * for Ed25519, and the seed-only form of RFC 9881 for ML-DSA. Ed25519 also
- * accepts the keys of the synchronous API: a 32-byte seed, or 64 bytes of seed
- * followed by public key.
+ * for Ed25519, and the seed-only form of RFC 9881 for ML-DSA. The signing scheme
+ * returns these. Ed25519 also accepts a raw 32-byte seed, as earlier versions of
+ * the signing scheme created, and 64 bytes of seed followed by public key, as
+ * the synchronous API creates.
  */
 export type PrivateKey = string
 
@@ -350,7 +351,7 @@ export const signingScheme = (algorithm: SigningAlgorithm): SigningScheme => {
                 await (await implementation(alg)).publicKeyFromSeed(seed)
             )
         )
-    const sign = async (message: Uint8Array, privateKey: string) => {
+    const sign = async (message: Uint8Array, privateKey: PrivateKey) => {
         const seed = alg.seedFromPrivateKey(base64ToBytes(privateKey))
         return bytesToBase64(
             await (await implementation(alg)).sign(message, seed)
