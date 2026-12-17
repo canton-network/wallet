@@ -91,6 +91,10 @@ await sdk.ledger
   paymaster is the only signatory of both contracts, so only the paymaster can produce the
   disclosures. `getPaymasterTerms` reads them from the paymaster's off-ledger API, including
   `expiresAt` and `maxTrafficPerPurchase` to show before buying. They can also be passed directly.
+- **Paymaster credentials.** Requests to a paymaster carry no credentials unless the plugin is
+  registered as `TrafficPurchasePlugin.configure({ paymasters: [{ apiUrl, auth }] })`. A token is
+  sent only when `paymasterApiUrl` is exactly the configured `apiUrl`, after URL normalisation;
+  another path or port gets no token.
 - **Amount.** With `trafficAmount`, the cost is computed from the conversion rate and holdings are
   selected to cover it. Without it, the holdings named in `inputUtxos` are spent in full.
 - **Validation.** The SDK does not repeat the checks of the Daml model. An expired rate, a

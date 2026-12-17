@@ -92,6 +92,21 @@ describe('TrafficPurchasePlugin', () => {
         expectTypeOf(register).returns.toEqualTypeOf<TrafficPurchasePlugin>()
     })
 
+    it('registers configured only on an SDK extended with token', () => {
+        // Only type-checked, never called.
+        const register = (
+            plain: SDKInterface,
+            withToken: SDKInterface<'token'>
+        ) => {
+            const Configured = TrafficPurchasePlugin.configure({})
+            // @ts-expect-error the plugin pays through the token namespace
+            plain.registerPlugins([Configured])
+            return withToken.registerPlugins([Configured]).trafficPurchase
+        }
+
+        expectTypeOf(register).returns.toEqualTypeOf<TrafficPurchasePlugin>()
+    })
+
     it('builds the PurchaseCredits exercise command', async () => {
         const [command, disclosed] = await plugin.purchaseTraffic(params)
 
@@ -307,6 +322,36 @@ describe('TrafficPurchasePlugin', () => {
                 'served-tp-cid',
                 'served-cr-cid',
             ])
+        })
+
+        it('sends credentials only to a paymaster configured with them', async () => {
+            servePaymaster()
+            // AuthTokenProvider only hands out tokens that decode as a JWT.
+            const jwt = `${btoa('{"alg":"none"}')}.${btoa('{"sub":"buyer"}')}.`
+            const configured = new (TrafficPurchasePlugin.configure({
+                paymasters: [
+                    {
+                        apiUrl: 'http://paymaster.example',
+                        auth: { method: 'static', token: jwt },
+                    },
+                ],
+            }))(pluginCtx)
+            const authorization = () =>
+                vi
+                    .mocked(fetch)
+                    .mock.calls.map(([request, init]) =>
+                        new Request(request, init).headers.get('Authorization')
+                    )
+
+            await configured.getPaymasterTerms(termsParams)
+            expect(authorization()).toEqual([`Bearer ${jwt}`, `Bearer ${jwt}`])
+
+            vi.mocked(fetch).mockClear()
+            await configured.getPaymasterTerms({
+                ...termsParams,
+                paymasterApiUrl: 'http://other-paymaster.example',
+            })
+            expect(authorization()).toEqual([null, null])
         })
 
         it('rejects a served rate for another instrument', async () => {

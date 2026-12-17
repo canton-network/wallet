@@ -8,6 +8,10 @@ import {
     type TrafficPurchaser_PurchaseCredits,
 } from '@canton-network/core-traffic-purchase'
 import type { Numeric } from '@canton-network/core-types'
+import {
+    AuthTokenProvider,
+    type AccessTokenProvider,
+} from '@canton-network/core-wallet-auth'
 
 import { SDKPlugin, type SDKPluginContext } from '../../init/plugin.ts'
 import type { PreparedCommand } from '../../namespace/transactions/types.ts'
@@ -18,6 +22,7 @@ import type {
     GetPaymasterTermsParams,
     PaymasterTerms,
     PurchaseTrafficParams,
+    TrafficPurchasePluginConfig,
 } from './types.ts'
 
 /** Allowed delay of execute after prepare operation */
@@ -41,8 +46,34 @@ export class TrafficPurchasePlugin extends SDKPlugin<
     'trafficPurchase',
     'token'
 > {
-    constructor(ctx: SDKPluginContext<'token'>) {
+    /** Token providers for paymaster APIs, by normalised `paymasterApiUrl`. */
+    private readonly paymasterAuth: Map<string, AccessTokenProvider>
+
+    constructor(
+        ctx: SDKPluginContext<'token'>,
+        config: TrafficPurchasePluginConfig = {}
+    ) {
         super('trafficPurchase', ctx)
+        this.paymasterAuth = new Map(
+            (config.paymasters ?? []).map(({ apiUrl, auth }) => [
+                new ParsedURL(ctx, apiUrl).href,
+                new AuthTokenProvider(auth),
+            ])
+        )
+    }
+
+    /**
+     * The plugin with credentials for paymaster APIs that need them:
+     * `sdk.registerPlugins([TrafficPurchasePlugin.configure({ paymasters })])`.
+     */
+    static configure(
+        config: TrafficPurchasePluginConfig
+    ): typeof TrafficPurchasePlugin {
+        return class extends TrafficPurchasePlugin {
+            constructor(ctx: SDKPluginContext<'token'>) {
+                super(ctx, config)
+            }
+        }
     }
 
     /**
@@ -143,8 +174,11 @@ export class TrafficPurchasePlugin extends SDKPlugin<
     public async getPaymasterTerms(
         params: GetPaymasterTermsParams
     ): Promise<PaymasterTerms> {
+        const paymasterApiUrl = new ParsedURL(this.ctx, params.paymasterApiUrl)
+            .href
         const paymasterApi = new TrafficPurchaseClient(
-            new ParsedURL(this.ctx, params.paymasterApiUrl).href
+            paymasterApiUrl,
+            this.paymasterAuth.get(paymasterApiUrl)
         )
 
         // The purchaser endpoint says nothing about the instrument, so it does

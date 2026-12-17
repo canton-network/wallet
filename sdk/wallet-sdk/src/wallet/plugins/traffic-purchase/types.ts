@@ -3,6 +3,7 @@
 
 import type { LedgerCommonSchemas } from '@canton-network/core-ledger-client-types'
 import type { Numeric, PartyId } from '@canton-network/core-types'
+import type { TokenProviderConfig } from '@canton-network/core-wallet-auth'
 
 import type { URLInput } from '../../namespace/utils/url.ts'
 
@@ -168,4 +169,14 @@ export type PaymasterTerms = {
     maxTrafficPerPurchase?: Numeric | undefined
     /** The `TrafficPurchaser` and `ConversionRate` disclosures. */
     disclosedContracts: LedgerCommonSchemas['DisclosedContract'][]
+}
+
+/** What `TrafficPurchasePlugin.configure` takes. */
+export type TrafficPurchasePluginConfig = {
+    /**
+     * Paymasters whose off-ledger API needs credentials, by the
+     * `paymasterApiUrl` passed to `getPaymasterTerms`. Requests to any other
+     * paymaster carry none, so a token only goes to the URL it is listed for.
+     */
+    paymasters?: { apiUrl: URLInput; auth: TokenProviderConfig }[]
 }
