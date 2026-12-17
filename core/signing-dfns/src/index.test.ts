@@ -474,7 +474,7 @@ describe('DfnsSigningDriver', () => {
         const controller = createTestDriver().controller()
         const spkiPublicKey = toSpkiPublicKey(TEST_PUBLIC_KEY)
 
-        await controller.signTransaction({
+        const signed = await controller.signTransaction({
             tx: 'ignored',
             txHash: TEST_TX_HASH,
             keyIdentifier: { publicKey: spkiPublicKey },
@@ -482,6 +482,9 @@ describe('DfnsSigningDriver', () => {
         expect(dfnsHandlerMock.findKeyByPublicKey).toHaveBeenCalledWith(
             TEST_PUBLIC_KEY
         )
+        // returns the raw key, same as getTransaction, not the SPKI key it was called with
+        assertNotRpcError(signed)
+        expect(signed.publicKey).toBe(TEST_PUBLIC_KEY)
 
         const result = await controller.getTransactions({
             publicKeys: [spkiPublicKey],
