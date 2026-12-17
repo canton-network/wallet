@@ -17,8 +17,8 @@ export type TarballRegistry = Awaited<ReturnType<typeof serveTarball>>
  * runs them against a build that isn't published. Map the package's scope to
  * the returned URL in an `.npmrc` to keep every other package on its registry.
  * Clients that take no per-scope registry, such as bun, can use it as their
- * only registry instead: other packages' metadata is fetched from the npm
- * registry, and their tarballs keep pointing at it.
+ * only registry instead: requests for other packages are redirected to the
+ * npm registry.
  * `lookups` counts the metadata requests, to prove a client resolved the
  * package through this registry. A client may then skip the tarball download
  * when its store already has the same integrity.
@@ -42,10 +42,7 @@ export async function serveTarball(tarballPath: string, manifest: Manifest) {
             res.writeHead(200, { 'content-type': 'application/json' })
             res.end(JSON.stringify(packument))
         } else {
-            proxy(req, res).catch((err: unknown) => {
-                res.writeHead(502, { 'content-type': 'application/json' })
-                res.end(JSON.stringify({ error: String(err) }))
-            })
+            redirectToNpm(req, res)
         }
     })
     await new Promise<void>((resolve, reject) => {
@@ -93,8 +90,6 @@ export async function serveTarball(tarballPath: string, manifest: Manifest) {
     }
 }
 
-const npmRegistry = 'https://registry.npmjs.org'
-
 // A package name segment can't start with a dot, so `.` and `..` never match
 const packageName = String.raw`(?:@[\w~-][\w.~-]*/)?[\w~-][\w.~-]*`
 const packageRoute = new RegExp(
@@ -103,15 +98,19 @@ const packageRoute = new RegExp(
 
 /**
  * Whether a decoded path is package metadata (`/<name>`) or a tarball
- * (`/<name>/-/<file>.tgz`), the only requests the proxy forwards. Anything
- * else, including path traversal and other registry endpoints, is refused, so
- * the request can only reach a package on the npm registry.
+ * (`/<name>/-/<file>.tgz`), the only requests sent on to npm. Anything else,
+ * including path traversal and other registry endpoints, is refused.
  */
 function isAllowedPackageRoute(route: string) {
     return packageRoute.test(route)
 }
 
-async function proxy(req: http.IncomingMessage, res: http.ServerResponse) {
+/**
+ * Sends the client to the npm registry for any other package. A redirect
+ * rather than a proxy: this server never requests a URL built from a client's
+ * request, and the target's host is fixed.
+ */
+function redirectToNpm(req: http.IncomingMessage, res: http.ServerResponse) {
     if (req.method !== 'GET' && req.method !== 'HEAD') {
         res.writeHead(405, { 'content-type': 'application/json' })
         res.end(JSON.stringify({ error: 'Read-only registry' }))
@@ -126,16 +125,8 @@ async function proxy(req: http.IncomingMessage, res: http.ServerResponse) {
         res.end(JSON.stringify({ error: 'Not a package route' }))
         return
     }
-    const accept = req.headers.accept
-    const response = await fetch(`${npmRegistry}${route}`, {
-        method: req.method,
-        headers: accept ? { accept } : {},
+    res.writeHead(307, {
+        location: 'https://registry.npmjs.org/' + route.slice(1),
     })
-    // fetch decompresses the body, so the upstream encoding and length no
-    // longer apply
-    res.writeHead(response.status, {
-        'content-type':
-            response.headers.get('content-type') ?? 'application/json',
-    })
-    res.end(Buffer.from(await response.arrayBuffer()))
+    res.end()
 }
