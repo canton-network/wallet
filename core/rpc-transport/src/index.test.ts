@@ -223,6 +223,38 @@ describe('CallbackTransport', () => {
         ).rejects.toMatchObject({ code: errorCodes.rpc.resourceUnavailable })
     })
 
+    it('resolves with a null result', async () => {
+        const transport = new CallbackTransport({
+            request: async ({ id }) =>
+                jsonRpcResponse(id ?? null, { result: null }),
+        })
+
+        await expect(
+            transport.submit({ method: 'disconnect' })
+        ).resolves.toEqual({ result: null })
+    })
+
+    it.each([
+        ['a bare result', { accounts: [] }],
+        ['an unrelated message', { ok: true }],
+        ['a response without result', { jsonrpc: '2.0', id: '1' }],
+        ['a malformed error', { jsonrpc: '2.0', id: '1', error: 'nope' }],
+        ['a string', 'ok'],
+        ['a number', 0],
+    ])('rejects %s as an invalid response', async (_, response) => {
+        const transport = new CallbackTransport({
+            request: async () => response as never,
+        })
+
+        await expect(
+            transport.submit({ method: 'listAccounts' })
+        ).rejects.toMatchObject({
+            code: errorCodes.rpc.internal,
+            message: 'The wallet sent an invalid response',
+            data: { response },
+        })
+    })
+
     it('subscribes through the callback', () => {
         const unsubscribe = vi.fn()
         const subscribe = vi.fn(() => unsubscribe)

@@ -266,9 +266,11 @@ export class HttpTransport implements RpcTransport {
 
 export type CallbackTransportOptions = {
     /**
-     * Answers a JSON-RPC request with a JSON-RPC response, an error response
-     * when the wallet refuses it. No answer, or a rejection, means the wallet
-     * couldn't be reached, unless it rejects with a `JsonRpcError`.
+     * Answers a JSON-RPC request with a JSON-RPC response: `result` when the
+     * wallet handled it (`null` for no value), `error` when it refused it.
+     * No answer, or a rejection, means the wallet couldn't be reached, unless
+     * it rejects with a `JsonRpcError`. Any other answer rejects the request
+     * with an internal error.
      */
     request: (request: JsonRpcRequest) => Promise<JsonRpcResponse | undefined>
     /**
@@ -298,22 +300,43 @@ export class CallbackTransport implements RpcTransport {
     }
 
     submit = async (payload: RequestPayload): Promise<SuccessResponse> => {
+        let response: unknown
         try {
-            const response = await this.options.request(
+            response = await this.options.request(
                 jsonRpcRequest(crypto.randomUUID(), payload)
             )
-            if (!response) {
-                throw rpcErrors.resourceUnavailable(
-                    'The wallet sent no response'
-                )
-            }
-            if ('error' in response) throw toJsonRpcError(response.error)
-            return { result: response.result }
         } catch (error) {
             if (error instanceof JsonRpcError) throw error
             // As a failed fetch for HttpTransport: the wallet wasn't reached.
             const { message, data } = toJsonRpcError(error)
             throw rpcErrors.resourceUnavailable({ message, data })
         }
+        if (response === undefined || response === null) {
+            throw rpcErrors.resourceUnavailable('The wallet sent no response')
+        }
+        return toSuccessResponse(response)
     }
+}
+
+/**
+ * The result of a JSON-RPC response, as `submit` resolves with it. Rejects
+ * with the response's error, or with an internal error when `response` is
+ * no JSON-RPC response: the wallet was reached but answered something else.
+ */
+const toSuccessResponse = (response: unknown): SuccessResponse => {
+    if (typeof response === 'object' && response !== null) {
+        if ('error' in response) {
+            const errorResponse = ErrorResponse.safeParse(response)
+            if (errorResponse.success) {
+                throw toJsonRpcError(errorResponse.data.error)
+            }
+        } else if ('result' in response) {
+            // JSON-RPC 2.0 requires `result` on success, `null` for no value.
+            return { result: response.result }
+        }
+    }
+    throw rpcErrors.internal({
+        message: 'The wallet sent an invalid response',
+        data: { response },
+    })
 }
