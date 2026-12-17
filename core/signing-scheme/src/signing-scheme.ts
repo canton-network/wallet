@@ -54,8 +54,6 @@ export interface SigningScheme {
     createKeyPair(): Promise<KeyPair>
     /** Derives the public key from a private key. */
     getPublicKeyFromPrivate(privateKey: PrivateKey): Promise<PublicKey>
-    /** Returns the seed of a private key in any format the scheme accepts. */
-    getSeedFromPrivate(privateKey: PrivateKey): string
     /** Signs a base64 transaction hash. */
     signTransactionHash(txHash: string, privateKey: PrivateKey): Promise<string>
     /** Signs the UTF-8 encoding of a message. */
@@ -448,8 +446,6 @@ export const signingScheme = (
             publicKeyFromSeed(
                 alg.seedFromPrivateKey(base64ToBytes(privateKey))
             ),
-        getSeedFromPrivate: (privateKey) =>
-            bytesToBase64(alg.seedFromPrivateKey(base64ToBytes(privateKey))),
         signTransactionHash: async (txHash, privateKey) =>
             sign(base64ToBytes(txHash), privateKey),
         signMessage: async (message, privateKey) =>
@@ -512,6 +508,27 @@ export const signingAlgorithmOf = (publicKey: PublicKey): SigningAlgorithm => {
         )
     }
     return algorithm
+}
+
+/**
+ * Returns the base64 DER PKCS#8 PrivateKeyInfo of a private key of the
+ * algorithm, in any format the signing scheme accepts. This is the format the
+ * signing scheme creates and the one Canton expects for
+ * `CRYPTO_KEY_FORMAT_DER_PKCS8_PRIVATE_KEY_INFO`. It does not check which
+ * public key the private key belongs to. Throws unless the key is a private key
+ * of the algorithm.
+ */
+export const toPkcs8PrivateKey = (
+    privateKey: PrivateKey,
+    algorithm: SigningAlgorithm
+): PrivateKey => {
+    const alg = ALGORITHMS[algorithm]
+    return bytesToBase64(
+        concat(
+            alg.pkcs8Prefix,
+            alg.seedFromPrivateKey(base64ToBytes(privateKey))
+        )
+    )
 }
 
 /**

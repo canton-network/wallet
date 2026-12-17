@@ -24,6 +24,6 @@
         "021-add-message-kind": "6d4b4a27f6e3edbadf5104b7773ed36a06c76c0b1a02c0b39689e4ff60a8e77d",
         "022-hash-session-access-token": "b394f4fedc768d22efb3c98b4eb3255c4bda99011446cf83a17be4ffd50c6a60",
         "023-add-idp-prompt": "80b69e1767e61b68259ad4cf7a68353733c864326a665aaadd35dd8ab35e0e24",
-        "024-public-keys-to-spki": "9f97a1c4e7ac4235ce26364f90d2cfc0eecf24eca83d33d4aa0c18da41b39d4c"
+        "024-public-keys-to-spki": "ab71323da729e8293296845337a31100a36f4353f266a797c8adbdf75961b622"
     }
 }
