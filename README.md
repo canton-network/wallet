@@ -73,6 +73,7 @@ Shared libraries used by the Wallet Gateway, SDKs, and signing providers:
 | `core-wallet-store-inmemory`  | [`core/wallet-store-inmemory`](core/wallet-store-inmemory)   | In-memory implementation for testing and development                    |
 | **Signing**                   |                                                              |                                                                         |
 | `core-signing-lib`            | [`core/signing-lib`](core/signing-lib)                       | Core library and interfaces for signing driver implementations          |
+| `core-signing-scheme`         | [`core/signing-scheme`](core/signing-scheme)                 | Key generation, signing, verification and fingerprints per algorithm    |
 | `core-signing-store-sql`      | [`core/signing-store-sql`](core/signing-store-sql)           | SQL persistence for signing keys and transactions                       |
 | `core-signing-internal`       | [`core/signing-internal`](core/signing-internal)             | Internal (wallet-kernel) signing driver using Ed25519                   |
 | `core-signing-participant`    | [`core/signing-participant`](core/signing-participant)       | Canton participant-managed signing driver                               |

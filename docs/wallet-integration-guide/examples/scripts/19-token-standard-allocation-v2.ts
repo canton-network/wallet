@@ -87,7 +87,7 @@ const bobSendAmount = 20
 
 const allocatedParties = await Promise.all(
     ['v2-04-alice', 'v2-04-bob', 'v2-04-venue'].map(async (partyHint) => {
-        const partyKeys = basicSdk.keys.generate()
+        const partyKeys = await basicSdk.keys.generate({ algorithm: 'ed25519' })
         const party = await basicSdk.party.external
             .create(partyKeys.publicKey, {
                 partyHint,
@@ -108,7 +108,7 @@ const allocatedParties = await Promise.all(
     })
 )
 
-const adminKeys = basicSdk.keys.generate()
+const adminKeys = await basicSdk.keys.generate({ algorithm: 'ed25519' })
 const admin = await basicSdk.party.external
     .create(adminKeys.publicKey, {
         partyHint: 'admin',
@@ -162,7 +162,7 @@ await sdk.ledger
         partyId: admin.partyId,
         commands: adminTestTokenCreateCommand,
     })
-    .sign(adminKeys.privateKey)
+    .sign(adminKeys)
     .execute({ partyId: admin.partyId })
 
 // Wait for the holding to be synced before attempting transfer
@@ -192,7 +192,7 @@ await sdk.ledger
         commands: fundAliceCommand,
         disclosedContracts: fundAliceDisclosedContracts,
     })
-    .sign(adminKeys.privateKey)
+    .sign(adminKeys)
     .execute({ partyId: admin.partyId })
 
 const alicePendingTransfers = await sdk.token.v2.transfer.pending(alice.partyId)
@@ -219,7 +219,7 @@ await sdk.ledger
         commands: acceptFundingCommand,
         disclosedContracts: acceptFundingDisclosedContracts,
     })
-    .sign(alice.keyPair.privateKey)
+    .sign(alice.keyPair)
     .execute({ partyId: alice.partyId })
 
 const aliceUtxosAfterFunding = await sdk.token.v2.utxos.list({
@@ -249,7 +249,7 @@ await sdk.ledger
         partyId: admin.partyId,
         commands: adminTestTokenCreateCommand,
     })
-    .sign(adminKeys.privateKey)
+    .sign(adminKeys)
     .execute({ partyId: admin.partyId })
 
 // Wait for the holding to be synced before attempting transfer
@@ -279,7 +279,7 @@ await sdk.ledger
         commands: fundBobCommand,
         disclosedContracts: fundBobDisclosedContracts,
     })
-    .sign(adminKeys.privateKey)
+    .sign(adminKeys)
     .execute({ partyId: admin.partyId })
 
 const bobPendingTransfers = await sdk.token.v2.transfer.pending(bob.partyId)
@@ -306,7 +306,7 @@ await sdk.ledger
         commands: acceptBobFundingCommand,
         disclosedContracts: acceptBobFundingDisclosedContracts,
     })
-    .sign(bob.keyPair.privateKey)
+    .sign(bob.keyPair)
     .execute({ partyId: bob.partyId })
 
 const bobUtxosAfterFunding = await sdk.token.v2.utxos.list({
@@ -384,7 +384,7 @@ await sdk.ledger
         commands: createProposal,
         disclosedContracts: [],
     })
-    .sign(venue.keyPair.privateKey)
+    .sign(venue.keyPair)
     .execute({ partyId: venue.partyId })
 
 const activeTradeProposals = await sdk.ledger.acsReader.readJsContracts({
@@ -416,7 +416,7 @@ await sdk.ledger
         commands: requestAllocationsCmd,
         disclosedContracts: [],
     })
-    .sign(venue.keyPair.privateKey)
+    .sign(venue.keyPair)
     .execute({ partyId: venue.partyId })
 
 logger.info(`Venue requested allocations from alice and bob`)
@@ -447,7 +447,7 @@ async function acceptAsTrader(trader: PartyInfo, name: string) {
                 commands: command,
                 disclosedContracts,
             })
-            .sign(trader.keyPair.privateKey)
+            .sign(trader.keyPair)
             .execute({ partyId: trader.partyId })
 
     for (const prepared of allocate) {
@@ -564,7 +564,7 @@ await sdk.ledger
         commands: settleCmd,
         disclosedContracts: choiceContext.disclosedContracts,
     })
-    .sign(venue.keyPair.privateKey)
+    .sign(venue.keyPair)
     .execute({ partyId: venue.partyId })
 
 logger.info(`venue settled OTCTrade`)

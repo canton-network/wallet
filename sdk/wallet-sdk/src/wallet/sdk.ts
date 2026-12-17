@@ -53,7 +53,12 @@ export type * from './namespace/transactions/types.ts'
 export {
     signTransactionHash,
     getPublicKeyFromPrivate,
-} from '@canton-network/core-signing-lib'
+    signingScheme,
+    type KeyPair,
+    type PrivateKey,
+    type PublicKey,
+    type SigningAlgorithm,
+} from '@canton-network/core-signing-scheme'
 export type { LedgerCommonSchemas }
 
 export * from './init/index.ts'
@@ -61,6 +66,7 @@ export type {
     PrepareOptions,
     ExecuteOptions,
 } from './namespace/ledger/index.ts'
+export type * from './namespace/traffic/types.ts'
 export * from './namespace/transactions/prepared.ts'
 export * from './namespace/transactions/signed.ts'
 export { ScanProxyClient } from '@canton-network/core-splice-client'

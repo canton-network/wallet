@@ -1,10 +1,10 @@
 import type { LedgerTypes } from '@canton-network/core-ledger-client-types'
-import { signTransactionHash } from '@canton-network/core-signing-lib'
 import { AuthTokenProvider } from '@canton-network/core-wallet-auth'
 import {
     localNetStaticConfig,
     SDK,
     LedgerProvider,
+    signTransactionHash,
 } from '@canton-network/wallet-sdk'
 
 import { configureLogging } from './utils/configure-logging.ts'
@@ -31,7 +31,7 @@ const sdkOptions = {
 } as const
 
 const sdk = await SDK.create<LedgerTypes, typeof sdkOptions>(sdkOptions)
-const senderKeys = sdk.keys.generate()
+const senderKeys = await sdk.keys.generate({ algorithm: 'ed25519' })
 
 const sender = await sdk.party.external
     .create(senderKeys.publicKey, {
@@ -42,7 +42,7 @@ const sender = await sdk.party.external
 
 logger.info({ sender }, 'Sender party representation:')
 
-const receiverKeys = sdk.keys.generate()
+const receiverKeys = await sdk.keys.generate({ algorithm: 'ed25519' })
 
 const receiverPartyCreation = sdk.party.external.create(
     receiverKeys.publicKey,
@@ -87,7 +87,7 @@ await sdk.ledger
         commands: pingCommand,
         disclosedContracts: [],
     })
-    .sign(senderKeys.privateKey)
+    .sign(senderKeys)
     .execute({ partyId: sender.partyId })
 
 logger.info('Ping command submitted with online signing')
@@ -105,7 +105,7 @@ const preparedPingCommand = await sdk.ledger.prepare({
 logger.info({ preparedPingCommand }, 'Prepared ping command:')
 
 /*
-Note: The following code uses the @canton-network/core-signing-lib as the 'custodian' of the private key to sign the prepared transaction hash,
+Note: The following code uses the Wallet SDK's signTransactionHash as the 'custodian' of the private key to sign the prepared transaction hash,
 but in a real scenario, the signing could be done using any compatible signing mechanism, such as a hardware wallet or an external signing service.
 */
 const signature = signTransactionHash(
@@ -113,7 +113,11 @@ const signature = signTransactionHash(
     senderKeys.privateKey
 )
 
-const signed = sdk.ledger.fromSignature(preparedPingCommand, signature)
+const signed = sdk.ledger.fromSignature(
+    preparedPingCommand,
+    signature,
+    senderKeys.publicKey
+)
 
 await sdk.ledger.execute(signed, { partyId: sender.partyId })
 
@@ -130,7 +134,7 @@ await sdk.ledger
         commands: amuletTapCommand,
         disclosedContracts: amuletTapDisclosedContracts,
     })
-    .sign(senderKeys.privateKey)
+    .sign(senderKeys)
     .execute({ partyId: sender.partyId })
 
 const senderUtxos = await sdk.token.v1.utxos.list({ partyId: sender.partyId })

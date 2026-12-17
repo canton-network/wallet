@@ -34,7 +34,7 @@ offlineLogger.info(
     '===================== OFFLINE CREATED KEYS SENDER ====================='
 )
 
-const keyPairSender = offlineSdk.keys.generate()
+const keyPairSender = await offlineSdk.keys.generate({ algorithm: 'ed25519' })
 
 onlineLogger.info(
     '===================== ONLINE CREATED TOPOLOGY TRANSACTIONS SENDER ====================='
@@ -86,7 +86,7 @@ offlineLogger.info(
     '===================== OFFLINE GENERATE KEYS RECEIVER ====================='
 )
 
-const keyPairReceiver = offlineSdk.keys.generate()
+const keyPairReceiver = await offlineSdk.keys.generate({ algorithm: 'ed25519' })
 
 offlineLogger.info('Created sender keyPair')
 
@@ -180,7 +180,8 @@ offlineLogger.info('Signed tap transaction hash')
 
 const signed = onlineSDK.ledger.fromSignature(
     preparedTapCommandResponse,
-    signatureTapCommand
+    signatureTapCommand,
+    keyPairSender.publicKey
 )
 
 onlineLogger.info(
@@ -242,7 +243,8 @@ offlineLogger.info('Signed create transfer transaction hash')
 
 const signedTransferHash = onlineSDK.ledger.fromSignature(
     preparedTransferResponse,
-    signatureTransferCommand
+    signatureTransferCommand,
+    keyPairSender.publicKey
 )
 
 onlineLogger.info(
@@ -318,7 +320,8 @@ offlineLogger.info('Signed accept transfer transaction hash')
 
 const signedAcceptTransferHash = onlineSDK.ledger.fromSignature(
     preparedTransferAcceptResponse,
-    signatureAcceptTransfer
+    signatureAcceptTransfer,
+    keyPairReceiver.publicKey
 )
 
 onlineLogger.info(

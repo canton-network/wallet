@@ -127,6 +127,7 @@ export function createAuthService({
                     clientId: auth.clientId,
                     scope: auth.scope,
                     audience: auth.audience,
+                    prompt: idp.prompt,
                 })
             } else if (auth.method === 'self_signed') {
                 const idp = await store.getIdp(network.identityProviderId)

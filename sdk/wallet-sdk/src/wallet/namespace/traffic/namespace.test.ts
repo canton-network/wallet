@@ -1,0 +1,68 @@
+// Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
+import { describe, it, vi, beforeEach, expect } from 'vitest'
+
+import * as mock from '../../__tests__/mocks.ts'
+import { TrafficAccountNamespace } from './namespace.ts'
+
+/**
+ * Simple test inserted only to get some coverage for the traffic namespace.
+ *
+ */
+describe('TrafficAccountNamespace', () => {
+    let namespace: TrafficAccountNamespace
+
+    beforeEach(() => {
+        vi.clearAllMocks()
+        namespace = new TrafficAccountNamespace(mock.ctx)
+    })
+
+    describe('getTraffic', () => {
+        it('requests the traffic account for the given id', async () => {
+            const account = { accountId: 'acc-1', balance: 42 }
+            mock.ledgerProvider.request.mockResolvedValueOnce(account)
+
+            const result = await namespace.getTraffic('acc-1')
+
+            expect(mock.ledgerProvider.request).toHaveBeenCalledWith({
+                method: 'ledgerApi',
+                params: {
+                    resource: '/v2/traffic/accounts/{account-id}',
+                    requestMethod: 'get',
+                    path: { 'account-id': 'acc-1' },
+                },
+            })
+            expect(result).toBe(account)
+        })
+    })
+
+    describe('topUpTraffic', () => {
+        it('posts the balance delta and returns the response', async () => {
+            const updated = { accountId: 'acc-1', balance: 100 }
+            mock.ledgerProvider.request.mockResolvedValueOnce({
+                response: updated,
+            })
+
+            const result = await namespace.topUpTraffic({
+                accountId: 'acc-1',
+                balanceDelta: 50,
+                deduplicationId: 'dedup-1',
+            })
+
+            expect(mock.ledgerProvider.request).toHaveBeenCalledWith({
+                method: 'ledgerApi',
+                params: {
+                    resource: '/v2/traffic/accounts',
+                    requestMethod: 'post',
+                    body: {
+                        accountId: 'acc-1',
+                        balanceDelta: 50,
+                        deduplicationId: 'dedup-1',
+                    },
+                },
+            })
+            expect(result).toBe(updated)
+        })
+    })
+})

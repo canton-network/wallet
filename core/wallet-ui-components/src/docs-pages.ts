@@ -12,6 +12,7 @@ export const DOCS_PAGES = {
     'docs/wallet-gateway/operate/networks-and-identity.mdx': [
         'networks',
         'identity-providers',
+        'login-prompt',
         'authentication-methods',
         'auth-vs-adminauth',
         'service-account-automation-serviceaccountauth',

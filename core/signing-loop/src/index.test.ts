@@ -8,8 +8,8 @@ import {
     PartyMode,
     SigningProvider,
     type Transaction,
-    verifySignedTxHash,
 } from '@canton-network/core-signing-lib'
+import { verifySignedTxHash } from '@canton-network/core-signing-scheme'
 import { configure, reset } from '@logtape/logtape'
 import { createLogRecorder } from '@logtape/testing/recorder'
 import {

@@ -39,6 +39,12 @@ logs the underlying cause.
 - **Malformed responses**: the discovery document and JWKS must be valid JSON. An HTML error page
   served with status 200 counts as unavailable.
 
+Logging in after a logout signs the previous user back in without showing the IDP's sign-in page.
+
+Logging out of the Wallet Gateway doesn't end the session at the IDP. Set `prompt` to `"login"`
+on the OAuth IDP so the IDP asks for credentials on every login. See
+[Login prompt](networks-and-identity.mdx#login-prompt).
+
 ## Network connection issues
 
 The Wallet Gateway cannot connect to a configured network or Ledger API.

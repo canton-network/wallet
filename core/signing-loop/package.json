@@ -38,6 +38,7 @@
     },
     "dependencies": {
         "@canton-network/core-signing-lib": "workspace:",
+        "@canton-network/core-signing-scheme": "workspace:",
         "@logtape/logtape": "catalog:"
     },
     "devDependencies": {

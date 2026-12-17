@@ -1,13 +1,12 @@
 {
     "name": "@canton-network/core-daml-codegen-helpers",
-    "version": "1.20.0",
+    "version": "1.20.1",
     "description": "Helpers for combining Daml codegen TypeScript output with the Splice Wallet SDK.",
     "homepage": "https://github.com/canton-network/wallet/tree/main/core/daml-codegen-helpers#readme",
     "bugs": {
         "url": "https://github.com/canton-network/wallet/issues"
     },
     "license": "Apache-2.0",
-    "author": "Phillip Olesen <phillip.olesen@digitalasset.com>",
     "repository": {
         "type": "git",
         "url": "git+https://github.com/canton-network/wallet.git",

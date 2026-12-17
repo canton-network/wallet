@@ -17,7 +17,7 @@ const sdk = await SDK.create({
     amulet: AMULET_NAMESPACE_CONFIG,
 })
 
-const senderKeys = sdk.keys.generate()
+const senderKeys = await sdk.keys.generate({ algorithm: 'ed25519' })
 
 const sender = await sdk.party.external
     .create(senderKeys.publicKey, {
@@ -33,7 +33,7 @@ logger.info({ sender, senderFingerprint }, 'Sender party representation:')
 if (sender.publicKeyFingerprint !== senderFingerprint)
     throw Error('Inconsistent fingerprints')
 
-const receiverKeys = sdk.keys.generate()
+const receiverKeys = await sdk.keys.generate({ algorithm: 'ed25519' })
 
 const receiver = await sdk.party.external
     .create(receiverKeys.publicKey, {
@@ -53,7 +53,7 @@ const result = await sdk.ledger
         commands: amuletTapCommand,
         disclosedContracts: amuletTapDisclosedContracts,
     })
-    .sign(senderKeys.privateKey)
+    .sign(senderKeys)
     .execute({ partyId: sender.partyId })
 
 const senderUtxos = await sdk.token.v1.utxos.list({ partyId: sender.partyId })
@@ -106,7 +106,7 @@ await sdk.ledger
         commands: transferCommand,
         disclosedContracts: transferDisclosedContracts,
     })
-    .sign(senderKeys.privateKey)
+    .sign(senderKeys)
     .execute({ partyId: sender.partyId })
 
 logger.info(
@@ -131,7 +131,7 @@ await sdk.ledger
         commands: acceptCommand,
         disclosedContracts: acceptDisclosedContracts,
     })
-    .sign(receiverKeys.privateKey)
+    .sign(receiverKeys)
     .execute({ partyId: receiver.partyId })
 logger.info('Receiver accepted the transfer instruction')
 

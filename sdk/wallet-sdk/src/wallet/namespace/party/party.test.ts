@@ -2,7 +2,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import type { LedgerCommonSchemas } from '@canton-network/core-ledger-client-types'
-import { signTransactionHash } from '@canton-network/core-signing-lib'
+import {
+    createKeyPair,
+    signingScheme,
+    signTransactionHash,
+    toSpkiPublicKey,
+} from '@canton-network/core-signing-scheme'
 import { it, describe, beforeEach, vi, expect, onTestFinished } from 'vitest'
 
 import * as mock from '../../__tests__/mocks.ts'
@@ -29,10 +34,12 @@ vi.mock('@canton-network/core-provider-ledger', async (importOriginal) => {
     }
 })
 
-vi.mock('@canton-network/core-signing-lib', async (importOriginal) => {
+const publicKey = createKeyPair().publicKey
+
+vi.mock('@canton-network/core-signing-scheme', async (importOriginal) => {
     const actual =
         await importOriginal<
-            typeof import('@canton-network/core-signing-lib')
+            typeof import('@canton-network/core-signing-scheme')
         >()
     return {
         ...actual,
@@ -285,14 +292,18 @@ describe('Party namespace', () => {
 
             preparedParty = new PreparedPartyCreationService(
                 ctx,
-                Promise.resolve(partyTransaction)
+                Promise.resolve(partyTransaction),
+                undefined,
+                publicKey
             )
             signedParty = new SignedPartyCreationService(
                 ctx,
                 Promise.resolve({
                     party: partyTransaction,
                     signature: 'defaultSignature',
-                })
+                }),
+                undefined,
+                publicKey
             )
         })
 
@@ -306,13 +317,10 @@ describe('Party namespace', () => {
                     multiHash: 'hash',
                 } satisfies LedgerCommonSchemas['GenerateExternalPartyTopologyResponse'])
 
-                const partyCreationService = party.external.create(
-                    'publicKey',
-                    {
-                        partyHint: 'partyHint',
-                        synchronizerId: 'syncId',
-                    }
-                )
+                const partyCreationService = party.external.create(publicKey, {
+                    partyHint: 'partyHint',
+                    synchronizerId: 'syncId',
+                })
 
                 expect(partyCreationService).toBeInstanceOf(
                     PreparedPartyCreationService
@@ -328,8 +336,8 @@ describe('Party namespace', () => {
                             synchronizer: 'syncId',
                             partyHint: 'partyHint',
                             publicKey: {
-                                format: 'CRYPTO_KEY_FORMAT_RAW',
-                                keyData: 'publicKey',
+                                format: 'CRYPTO_KEY_FORMAT_DER_X509_SUBJECT_PUBLIC_KEY_INFO',
+                                keyData: toSpkiPublicKey(publicKey),
                                 keySpec: 'SIGNING_KEY_SPEC_EC_CURVE25519',
                             },
                             localParticipantObservationOnly: false,
@@ -340,6 +348,39 @@ describe('Party namespace', () => {
                         requestMethod: 'post',
                     },
                 })
+            })
+
+            it('should send an ML-DSA-65 public key with its key spec', async () => {
+                const mlDsaKeys =
+                    await signingScheme('ml-dsa-65').createKeyPair()
+                ledgerProvider.request.mockResolvedValueOnce({
+                    partyId: 'partyId',
+                    publicKeyFingerprint: 'string',
+                    topologyTransactions: [],
+                    multiHash: 'hash',
+                } satisfies LedgerCommonSchemas['GenerateExternalPartyTopologyResponse'])
+
+                await party.external
+                    .create(mlDsaKeys.publicKey, {
+                        partyHint: 'partyHint',
+                        synchronizerId: 'syncId',
+                    })
+                    .topology()
+
+                expect(ledgerProvider.request).toHaveBeenCalledWith(
+                    expect.objectContaining({
+                        params: expect.objectContaining({
+                            resource: '/v2/parties/external/generate-topology',
+                            body: expect.objectContaining({
+                                publicKey: {
+                                    format: 'CRYPTO_KEY_FORMAT_DER_X509_SUBJECT_PUBLIC_KEY_INFO',
+                                    keyData: mlDsaKeys.publicKey,
+                                    keySpec: 'SIGNING_KEY_SPEC_ML_DSA_65',
+                                },
+                            }),
+                        }),
+                    })
+                )
             })
 
             it('should call participant-id endpoint depending on options', () => {
@@ -375,7 +416,7 @@ describe('Party namespace', () => {
                     })
                 })
 
-                party.external.create('publicKey', {
+                party.external.create(publicKey, {
                     observingParticipantEndpoints,
                     confirmingParticipantEndpoints,
                 })
@@ -526,6 +567,86 @@ describe('Party namespace', () => {
                 })
 
                 expect(result).toEqual(partyTransaction)
+            })
+
+            const allocateSignatureOf = () => {
+                const allocate = ledgerProvider.request.mock.calls.find(
+                    ([request]) =>
+                        request.params.resource ===
+                        '/v2/parties/external/allocate'
+                )![0] as {
+                    params: {
+                        body: {
+                            multiHashSignatures: {
+                                format: string
+                                signature: string
+                                signedBy: string
+                                signingAlgorithmSpec: string
+                            }[]
+                        }
+                    }
+                }
+                return allocate.params.body.multiHashSignatures[0]
+            }
+
+            it('should sign and allocate an ML-DSA-65 party with ML-DSA-65', async () => {
+                const scheme = signingScheme('ml-dsa-65')
+                const { publicKey: mlDsaPublicKey, privateKey } =
+                    await scheme.createKeyPair()
+                const multiHash = btoa(
+                    String.fromCharCode(0x12, 0x20, ...new Uint8Array(32))
+                )
+
+                ledgerProvider.request
+                    .mockResolvedValueOnce({ partyDetails: [] })
+                    .mockResolvedValueOnce({ partyId: 'partyId' })
+
+                await new PreparedPartyCreationService(
+                    ctx,
+                    Promise.resolve({ ...partyTransaction, multiHash }),
+                    undefined,
+                    mlDsaPublicKey
+                )
+                    .sign(privateKey)
+                    .execute({ grantUserRights: false })
+
+                expect(signTransactionHashSpy).not.toHaveBeenCalled()
+                const signature = allocateSignatureOf()
+                expect(signature).toMatchObject({
+                    format: 'SIGNATURE_FORMAT_CONCAT',
+                    signedBy: partyTransaction.publicKeyFingerprint,
+                    signingAlgorithmSpec: 'SIGNING_ALGORITHM_SPEC_ML_DSA_65',
+                })
+                expect(
+                    await scheme.verifySignedTxHash(
+                        multiHash,
+                        mlDsaPublicKey,
+                        signature.signature
+                    )
+                ).toBe(true)
+            })
+
+            it('should allocate an offline-signed ML-DSA-65 party with ML-DSA-65', async () => {
+                const { publicKey: mlDsaPublicKey } =
+                    await signingScheme('ml-dsa-65').createKeyPair()
+
+                ledgerProvider.request
+                    .mockResolvedValueOnce({ partyDetails: [] })
+                    .mockResolvedValueOnce({ partyId: 'partyId' })
+
+                await new PreparedPartyCreationService(
+                    ctx,
+                    Promise.resolve(partyTransaction),
+                    undefined,
+                    mlDsaPublicKey
+                ).execute('offlineSignature', { grantUserRights: false })
+
+                expect(allocateSignatureOf()).toEqual({
+                    format: 'SIGNATURE_FORMAT_CONCAT',
+                    signature: 'offlineSignature',
+                    signedBy: partyTransaction.publicKeyFingerprint,
+                    signingAlgorithmSpec: 'SIGNING_ALGORITHM_SPEC_ML_DSA_65',
+                })
             })
 
             it('should execute without granting user rights when grantUserRights is false', async () => {
@@ -761,6 +882,78 @@ describe('Party namespace', () => {
                 ).rejects.toThrow('Invalid party data')
             })
 
+            it('should sign with the private key when registering on additional synchronizers after sign()', async () => {
+                const scheme = signingScheme('ml-dsa-65')
+                const { publicKey: mlDsaPublicKey, privateKey } =
+                    await scheme.createKeyPair()
+                // a sha256 multihash: 0x12 0x20 followed by 32 bytes
+                const multiHash = btoa(
+                    String.fromCharCode(0x12, 0x20, ...new Uint8Array(32))
+                )
+                const party = {
+                    ...partyTransaction,
+                    partyId: 'hint::fingerprint',
+                    multiHash,
+                }
+                ledgerProvider.request.mockImplementation(
+                    async ({ params }) => {
+                        switch (params.resource) {
+                            case '/v2/parties/external/generate-topology':
+                                return party
+                            case '/v2/state/connected-synchronizers':
+                                return { connectedSynchronizers: [] }
+                            case '/v2/parties/{party}':
+                                return { partyDetails: [] }
+                            default:
+                                return {}
+                        }
+                    }
+                )
+                onTestFinished(() => {
+                    ledgerProvider.request.mockReset()
+                    ledgerProvider.request.mockResolvedValue(undefined)
+                })
+
+                await new PreparedPartyCreationService(
+                    ctx,
+                    Promise.resolve(party),
+                    {
+                        synchronizerId: 'synchronizer-a',
+                        additionalSynchronizerIds: ['synchronizer-b'],
+                    },
+                    mlDsaPublicKey
+                )
+                    .sign(privateKey)
+                    .execute({ grantUserRights: false })
+
+                const allocations = ledgerProvider.request.mock.calls
+                    .map(([request]) => request.params)
+                    .filter(
+                        (params) =>
+                            params.resource === '/v2/parties/external/allocate'
+                    )
+                    .map(
+                        (params) =>
+                            params.body as {
+                                synchronizer: string
+                                multiHashSignatures: { signature: string }[]
+                            }
+                    )
+                expect(allocations.map((body) => body.synchronizer)).toEqual([
+                    'synchronizer-a',
+                    'synchronizer-b',
+                ])
+                for (const { multiHashSignatures } of allocations) {
+                    expect(
+                        await scheme.verifySignedTxHash(
+                            multiHash,
+                            mlDsaPublicKey,
+                            multiHashSignatures[0].signature
+                        )
+                    ).toBe(true)
+                }
+            })
+
             it('should register the party on additional synchronizers with the hint of its party id', async () => {
                 // No partyHint in the options: create() picked a random one
                 const party = {
@@ -796,7 +989,7 @@ describe('Party namespace', () => {
                         synchronizerId: 'synchronizer-a',
                         additionalSynchronizerIds: ['synchronizer-b'],
                     },
-                    'publicKey',
+                    publicKey,
                     'privateKey'
                 ).execute({ grantUserRights: false })
 

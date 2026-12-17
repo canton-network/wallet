@@ -1,13 +1,12 @@
 {
     "name": "@canton-network/core-provider-dapp",
-    "version": "1.21.0",
+    "version": "1.21.1",
     "description": "CIP-0103 provider for web dApps, covering both Sync and Async APIs.",
     "homepage": "https://github.com/canton-network/wallet/tree/main/core/provider-dapp#readme",
     "bugs": {
         "url": "https://github.com/canton-network/wallet/issues"
     },
     "license": "Apache-2.0",
-    "author": "Alex Matson <alex.matson@digitalasset.com>",
     "repository": {
         "type": "git",
         "url": "git+https://github.com/canton-network/wallet.git",

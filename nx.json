@@ -52,11 +52,7 @@
                 }
             },
             "dapp-sdk": {
-                "projects": ["sdk/dapp-sdk"],
-                "projectsRelationship": "independent"
-            },
-            "dapp-sdk-react": {
-                "projects": ["sdk/dapp-sdk-react"],
+                "projects": ["sdk/dapp-sdk", "sdk/dapp-sdk-react"],
                 "projectsRelationship": "independent"
             },
             "wallet-sdk": {

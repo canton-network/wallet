@@ -12,6 +12,9 @@
             "path": "../types"
         },
         {
+            "path": "../signing-scheme"
+        },
+        {
             "path": "../ledger-proto"
         },
         {

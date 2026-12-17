@@ -603,6 +603,11 @@ npx @canton-network/wallet-gateway-remote@latest --config-schema
                             "configUrl": {
                                 "type": "string",
                                 "format": "uri"
+                            },
+                            "prompt": {
+                                "description": "OpenID Connect `prompt` sent with the authorization request. Unset leaves it out, so the IdP decides. Support varies by IdP.",
+                                "type": "string",
+                                "enum": ["login", "consent", "select_account"]
                             }
                         },
                         "required": ["id", "type", "issuer", "configUrl"]
@@ -1419,6 +1424,15 @@ npx @canton-network/wallet-gateway-remote@latest --config-schema
                                     "configUrl": {
                                         "type": "string",
                                         "format": "uri"
+                                    },
+                                    "prompt": {
+                                        "description": "OpenID Connect `prompt` sent with the authorization request. Unset leaves it out, so the IdP decides. Support varies by IdP.",
+                                        "type": "string",
+                                        "enum": [
+                                            "login",
+                                            "consent",
+                                            "select_account"
+                                        ]
                                     }
                                 },
                                 "required": [

@@ -1,6 +1,6 @@
 {
     "name": "@canton-network/core-signing-lib",
-    "version": "1.21.0",
+    "version": "1.21.1",
     "description": "Core library for signing driver implementations",
     "homepage": "https://github.com/canton-network/wallet/tree/main/core/signing-lib#readme",
     "bugs": {
@@ -38,15 +38,11 @@
         "clean": "rm -rf dist"
     },
     "dependencies": {
-        "tweetnacl": "catalog:",
-        "tweetnacl-util": "catalog:",
         "zod": "catalog:"
     },
     "devDependencies": {
         "@types/node": "catalog:",
-        "@vitest/coverage-v8": "catalog:",
         "tsdown": "catalog:",
-        "typescript": "catalog:",
-        "vitest": "catalog:"
+        "typescript": "catalog:"
     }
 }

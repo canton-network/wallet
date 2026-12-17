@@ -81,7 +81,7 @@ export class ExternalWalletAllocator implements WalletAllocator {
             partyHint,
         })
 
-        const namespace = this.partyAllocator.createFingerprintFromKey(
+        const namespace = await this.partyAllocator.createFingerprintFromKey(
             key.publicKey
         )
         const transactions =

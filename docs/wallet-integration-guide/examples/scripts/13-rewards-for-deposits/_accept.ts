@@ -35,7 +35,7 @@ export default async (args: RewardsForDepositsTestScriptParameters) => {
             disclosedContracts:
                 acceptTransferInstructionProxyDisclosedContracts,
         })
-        .sign(treasuryKeys.privateKey)
+        .sign(treasuryKeys)
         .execute({
             partyId: treasury.partyId,
         })

@@ -34,8 +34,8 @@ const sdk = await SDK.create({
     amulet: AMULET_NAMESPACE_CONFIG,
 })
 
-const aliceKeys = sdk.keys.generate()
-const treasuryKeys = sdk.keys.generate()
+const aliceKeys = await sdk.keys.generate({ algorithm: 'ed25519' })
+const treasuryKeys = await sdk.keys.generate({ algorithm: 'ed25519' })
 
 const alice = await sdk.party.external
     .create(aliceKeys.publicKey, {
@@ -75,7 +75,7 @@ await sdk.ledger
         partyId: alice.partyId,
         commands: transferPreApprovalProposal,
     })
-    .sign(aliceKeys.privateKey)
+    .sign(aliceKeys)
     .execute({
         partyId: alice.partyId,
     })
@@ -96,7 +96,7 @@ await sdk.ledger
         commands: aliceTapCreateCommand,
         disclosedContracts: aliceTapCreateDisclosedContracts,
     })
-    .sign(aliceKeys.privateKey)
+    .sign(aliceKeys)
     .execute({
         partyId: alice.partyId,
     })
@@ -110,7 +110,7 @@ await sdk.ledger
         commands: treasuryTapCreateCommand,
         disclosedContracts: treasuryTapCreateDisclosedContracts,
     })
-    .sign(treasuryKeys.privateKey)
+    .sign(treasuryKeys)
     .execute({
         partyId: treasury.partyId,
     })
@@ -139,7 +139,7 @@ const setupIteration =
                 commands: transferCommand,
                 disclosedContracts: transferDisclosedContracts,
             })
-            .sign(aliceKeys.privateKey)
+            .sign(aliceKeys)
             .execute({
                 partyId: alice.partyId,
             })

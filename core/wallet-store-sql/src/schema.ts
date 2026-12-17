@@ -3,6 +3,7 @@
 
 import {
     authSchema,
+    oauthPromptSchema,
     type Idp,
     type UserId,
 } from '@canton-network/core-wallet-auth'
@@ -30,6 +31,7 @@ interface IdpTable {
     type: 'oauth' | 'self_signed' | 'self_issued'
     issuer: string | null
     configUrl: string | null
+    prompt: string | null
 }
 
 interface NetworkTable {
@@ -170,6 +172,9 @@ export const toIdp = (table: IdpTable): Idp => {
                 type: table.type,
                 issuer: table.issuer,
                 configUrl: table.configUrl,
+                ...(table.prompt !== null && {
+                    prompt: oauthPromptSchema.parse(table.prompt),
+                }),
             }
         }
         case 'self_signed':
@@ -199,6 +204,7 @@ export const fromIdp = (idp: Idp): IdpTable => {
                 type: idp.type,
                 issuer: idp.issuer,
                 configUrl: idp.configUrl,
+                prompt: idp.prompt ?? null,
             }
         case 'self_signed':
             return {
@@ -206,6 +212,7 @@ export const fromIdp = (idp: Idp): IdpTable => {
                 type: idp.type,
                 issuer: idp.issuer,
                 configUrl: null,
+                prompt: null,
             }
         case 'self_issued':
             return {
@@ -213,6 +220,7 @@ export const fromIdp = (idp: Idp): IdpTable => {
                 type: idp.type,
                 issuer: null,
                 configUrl: null,
+                prompt: null,
             }
     }
 }
