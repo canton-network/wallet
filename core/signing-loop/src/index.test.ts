@@ -65,6 +65,11 @@ const httpError = (status: number) => ({
     error: `http_${status}`,
     error_description: `Loop API error ${status}`,
 })
+const issuerMismatch = {
+    error: 'issuer_mismatch',
+    error_description:
+        "This gateway's identity provider doesn't match the one set in Loop",
+}
 
 describe('LoopSigningDriver', () => {
     const loop = new FakeLoopServer()
@@ -119,6 +124,129 @@ describe('LoopSigningDriver', () => {
             keys: [],
         })
         expect(loop.received[0]!.path).toBe('/api/v1/gateway-signer/keys')
+    })
+
+    describe('linking', () => {
+        const notLinked = {
+            status: 'not-linked',
+            linkUrl: LINK_URL,
+            acceptsCode: true,
+        }
+        const sent = () => loop.received.map((r) => `${r.method} ${r.path}`)
+
+        beforeEach(() => {
+            loop.linkMethod = 'code'
+        })
+
+        test('reports whether the gateway user is linked and where to link', async () => {
+            expect(await driver.status(claims)).toEqual(notLinked)
+            expect(loop.received[0]).toMatchObject({
+                method: 'GET',
+                path: '/api/v1/gateway-signer/link',
+                rawQuery: encodedUser,
+            })
+            expect(loop.received[0]!.headers.authorization).toBe(
+                `Bearer ${FAKE_API_KEY}`
+            )
+
+            loop.link(userId)
+            expect(await driver.status(claims)).toEqual({ status: 'linked' })
+            expect(
+                await driver.status({ ...claims, iss: otherIssuer })
+            ).toEqual(notLinked)
+
+            loop.revoke(userId)
+            expect(await driver.status(claims)).toEqual(notLinked)
+        })
+
+        test('says when Loop takes no code', async () => {
+            loop.linkMethod = 'oidc'
+
+            expect(await driver.status(claims)).toEqual({
+                ...notLinked,
+                acceptsCode: false,
+            })
+            expect(
+                await driver.status({ ...claims, iss: otherIssuer })
+            ).toEqual(issuerMismatch)
+        })
+
+        test('links with a code', async () => {
+            loop.issueCode('LOOP-ABCD-2345')
+
+            expect(await driver.connect(claims, ' loop-abcd-2345 ')).toEqual({
+                status: 'linked',
+                message:
+                    'Loop connected (u***@e***.com). Create your wallet again with the name you want.',
+            })
+            expect(loop.received.at(-1)).toMatchObject({
+                method: 'POST',
+                path: '/api/v1/gateway-signer/keys',
+                body: {
+                    subject: userId,
+                    issuer: ISSUER,
+                    name: 'loop-abcd-2345',
+                },
+            })
+            expect(await driver.status(claims)).toEqual({ status: 'linked' })
+            expect(await controller().getKeys()).toEqual({ keys: [] })
+            expect((await createKey('alice')).name).toBe('alice')
+        })
+
+        test('returns invalid_code for a wrong code', async () => {
+            expect(await driver.connect(claims, 'LOOP-WXYZ-2345')).toEqual({
+                error: 'invalid_code',
+                error_description: 'Unknown or expired Loop code',
+            })
+            expect(await driver.status(claims)).toEqual(notLinked)
+        })
+
+        test('never sends Loop a code it would take for a party name', async () => {
+            for (const code of [
+                '',
+                'alice',
+                'ABCD-2345',
+                'LOOP-ABCD-1018',
+                'LOOP-ABCD-23456',
+                'my LOOP-ABCD-2345',
+            ]) {
+                expect(await driver.connect(claims, code)).toEqual({
+                    error: 'invalid_code',
+                    error_description: 'A Loop code looks like LOOP-AB2C-DE34',
+                })
+            }
+
+            loop.linkMethod = 'oidc'
+            expect(await driver.connect(claims, 'LOOP-ABCD-2345')).toEqual({
+                error: 'not_allowed',
+                error_description: 'Not supported by Loop',
+            })
+            expect(new Set(sent())).toEqual(
+                new Set(['GET /api/v1/gateway-signer/link'])
+            )
+        })
+
+        test('needs no code for a user who is linked already', async () => {
+            loop.link(userId)
+
+            expect(await driver.connect(claims, 'LOOP-ABCD-2345')).toEqual({
+                status: 'linked',
+            })
+            expect(sent()).toEqual(['GET /api/v1/gateway-signer/link'])
+        })
+
+        test('passes errors from Loop through', async () => {
+            loop.enabled = false
+            const unavailable = {
+                error: 'unavailable',
+                error_description: 'Loop signing is unavailable',
+            }
+
+            expect(await driver.status(claims)).toEqual(unavailable)
+            expect(await driver.connect(claims, 'LOOP-ABCD-2345')).toEqual(
+                unavailable
+            )
+        })
     })
 
     describe('keys', () => {
@@ -200,11 +328,7 @@ describe('LoopSigningDriver', () => {
                 await driver
                     .controller({ ...claims, iss: otherIssuer })
                     .createKey({ name: 'alice' })
-            ).toEqual({
-                error: 'issuer_mismatch',
-                error_description:
-                    "This gateway's identity provider doesn't match the one set in Loop",
-            })
+            ).toEqual(issuerMismatch)
         })
 
         test('keeps users with the same sub and different issuers apart', async () => {
@@ -228,39 +352,6 @@ describe('LoopSigningDriver', () => {
                     keyIdentifier: { publicKey: key.publicKey },
                 })
             ).toEqual(forbidden)
-        })
-
-        test('links with a code typed as the party hint', async () => {
-            loop.linkMethod = 'code'
-            loop.issueCode('LOOP-ABCD-2345')
-
-            expect(
-                await controller().createKey({ name: 'loop-abcd-2345' })
-            ).toEqual({
-                error: 'linked',
-                error_description:
-                    'Loop connected (u***@e***.com). Create your wallet again with the name you want.',
-            })
-            expect(loop.received[0]!.body).toEqual({
-                subject: userId,
-                issuer: ISSUER,
-                name: 'loop-abcd-2345',
-            })
-            expect(
-                await controller().createKey({ name: 'LOOP-ABCD-2345' })
-            ).toEqual({
-                error: 'already_linked',
-                error_description: 'This account is already linked to Loop',
-            })
-            expect(
-                await driver
-                    .controller({ ...claims, sub: 'other-user' })
-                    .createKey({ name: 'LOOP-WXYZ-2345' })
-            ).toEqual({
-                error: 'invalid_code',
-                error_description: 'Unknown or expired Loop code',
-            })
-            expect((await createKey('alice')).name).toBe('alice')
         })
     })
 
@@ -667,6 +758,25 @@ describe('LoopSigningDriver', () => {
             ])
         })
 
+        test('logs a wrong code as an error but not one that worked', async () => {
+            loop.linkMethod = 'code'
+            loop.issueCode('LOOP-ABCD-2345')
+
+            await driver.connect(claims, 'LOOP-WXYZ-2345')
+            await driver.connect(claims, 'LOOP-ABCD-2345')
+
+            expect(logged()).toEqual([
+                [
+                    'error',
+                    {
+                        endpoint: 'POST /api/v1/gateway-signer/keys',
+                        status: 409,
+                        error: 'invalid_code',
+                    },
+                ],
+            ])
+        })
+
         test('maps error responses without a Loop error body to http_<status>', async () => {
             loop.replyOnce(502, '<html>Bad Gateway</html>', {
                 'Content-Type': 'text/html',
@@ -712,6 +822,20 @@ describe('LoopSigningDriver', () => {
                 JSON.stringify({ keys: [{ id: 'key-id', name: 'alice' }] })
             )
             expect(await controller().getKeys()).toEqual(httpError(200))
+
+            const link = {
+                linked: false,
+                link_url: LINK_URL,
+                accepts_code: false,
+            }
+            for (const body of [
+                { ...link, link_url: 'javascript:alert(1)' },
+                { ...link, linked: 'false' },
+                { ...link, accepts_code: 'false' },
+            ]) {
+                loop.replyOnce(200, JSON.stringify(body))
+                expect(await driver.status(claims)).toEqual(httpError(200))
+            }
 
             loop.replyOnce(201, JSON.stringify({ tx_id: 'tx', status: 'done' }))
             expect(

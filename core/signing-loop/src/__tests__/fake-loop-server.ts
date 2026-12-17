@@ -351,6 +351,9 @@ export class FakeLoopServer {
             const path = url.pathname.startsWith(API_PATH)
                 ? url.pathname.slice(API_PATH.length)
                 : url.pathname
+            if (method === 'GET' && path === '/link') {
+                return this.linkStatus(queryUser(url.searchParams))
+            }
             if (method === 'POST' && path === '/keys') {
                 return this.createKey(
                     decodeStrict(raw, ['subject', 'issuer', 'name'])
@@ -395,15 +398,30 @@ export class FakeLoopServer {
         })
     }
 
+    private requireIssuer({ issuer }: GatewayUser): void {
+        if (this.linkMethod === 'oidc' && issuer !== ISSUER) {
+            throw new Reject('issuer_mismatch')
+        }
+    }
+
+    private linkStatus(user: GatewayUser): Reply {
+        this.requireIssuer(user)
+        const link = this.approvedLink(user)
+        return json(200, {
+            linked: link !== undefined,
+            link_url: LINK_URL,
+            accepts_code: this.linkMethod === 'code',
+            key_available: link !== undefined && link.pool > 0,
+        })
+    }
+
     private createKey(body: Record<string, string>): Reply {
         const user = requireUser(body.subject, body.issuer)
         const name = body.name
         if (!isPartyName(name)) {
             throw new Reject('invalid_request', 'Invalid party name')
         }
-        if (this.linkMethod === 'oidc' && user.issuer !== ISSUER) {
-            throw new Reject('issuer_mismatch')
-        }
+        this.requireIssuer(user)
 
         if (this.linkMethod === 'code' && LINK_CODE.test(name.toUpperCase())) {
             if (this.approvedLink(user)) throw new Reject('already_linked')

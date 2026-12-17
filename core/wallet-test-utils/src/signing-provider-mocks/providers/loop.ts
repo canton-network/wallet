@@ -14,6 +14,7 @@ import { createMockTxStore } from '../tx-store.ts'
 type SigningStatus = 'pending' | 'signed' | 'rejected' | 'failed'
 
 const API_PATH = '/api/v1/gateway-signer'
+const LINK_URL = 'https://loop.example/gateway'
 
 interface LoopMockKey {
     id: string
@@ -54,6 +55,23 @@ const forbidden = {
     body: { error: 'forbidden', error_description: 'Forbidden' },
 }
 
+const linkRequired = {
+    status: 409,
+    body: {
+        error: 'link_required',
+        error_description: `Connect Loop first: ${LINK_URL}`,
+    },
+}
+
+const linked = {
+    status: 409,
+    body: {
+        error: 'linked',
+        error_description:
+            'Loop connected (u***@e***.com). Create your wallet again with the name you want.',
+    },
+}
+
 function keyResponse(key: LoopMockKey) {
     return { id: key.id, name: key.name, public_key: key.key.publicKeyBase64 }
 }
@@ -72,13 +90,33 @@ function requestResponse(request: LoopMockRequest) {
 export function createLoopMockProvider(): SigningProviderMockRoute[] {
     const keys: LoopMockKey[] = []
     const txStore = createMockTxStore<LoopMockRequest>((tx) => tx.txId)
+    // Users are linked until /_admin/unlink, and again once they send this code
+    let linkCode: string | undefined
 
     const routes: SigningProviderMockRoute[] = [
+        {
+            method: 'GET',
+            path: `${API_PATH}/link`,
+            handler: () => ({
+                body: {
+                    linked: linkCode === undefined,
+                    link_url: LINK_URL,
+                    accepts_code: true,
+                    key_available: linkCode === undefined,
+                },
+            }),
+        },
         {
             method: 'POST',
             path: `${API_PATH}/keys`,
             handler: ({ body }) => {
                 const { subject, issuer, name } = body as CreateKeyBody
+                if (linkCode !== undefined) {
+                    if (name !== linkCode) return linkRequired
+                    linkCode = undefined
+                    return linked
+                }
+
                 let key = keys.find(
                     (k) =>
                         k.subject === subject &&
@@ -162,6 +200,14 @@ export function createLoopMockProvider(): SigningProviderMockRoute[] {
                     return forbidden
                 }
                 return { body: requestResponse(tx) }
+            },
+        },
+        {
+            method: 'POST',
+            path: '/_admin/unlink',
+            handler: () => {
+                linkCode = 'LOOP-MOCK-CODE'
+                return { body: { code: linkCode } }
             },
         },
         {

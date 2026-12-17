@@ -77,6 +77,20 @@ export async function setMockBlockdaemonTransactionState(
     })
 }
 
+/** Returns the code that links the user again, or nothing if this isn't the mock */
+export async function unlinkMockLoopUser(): Promise<string | undefined> {
+    const apiUrl = mockApiUrl(process.env.LOOP_API_URL)
+    if (!apiUrl) {
+        return undefined
+    }
+
+    return test.step('tell the Loop mock to unlink the user', async () => {
+        const response = await postToMock(apiUrl, '/_admin/unlink', {})
+        const { code } = (await response.json()) as { code: string }
+        return code
+    })
+}
+
 export async function setMockLoopTransactionState(
     txId: string,
     status: 'signed' | 'rejected' | 'failed'

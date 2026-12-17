@@ -24,6 +24,12 @@ export interface LoopClientConfig {
     timeoutMs?: number
 }
 
+export interface LoopLink {
+    linked: boolean
+    link_url: string
+    accepts_code: boolean
+}
+
 export interface LoopKey {
     id: string
     name: string
@@ -83,6 +89,23 @@ function errorFromBody(status: number, body: unknown): SigningError {
     }
 }
 
+const parseLink: Parser<LoopLink> = (body) => {
+    if (
+        !isRecord(body) ||
+        typeof body.linked !== 'boolean' ||
+        typeof body.link_url !== 'string' ||
+        !/^https?:\/\//.test(body.link_url) ||
+        typeof body.accepts_code !== 'boolean'
+    ) {
+        return undefined
+    }
+    return {
+        linked: body.linked,
+        link_url: body.link_url,
+        accepts_code: body.accepts_code,
+    }
+}
+
 const parseKey: Parser<LoopKey> = (body) => {
     if (
         !isRecord(body) ||
@@ -138,6 +161,14 @@ export class LoopClient {
         this.baseUrl = config.baseUrl.replace(/\/+$/, '') + API_PATH
         this.apiKey = config.apiKey
         this.timeoutMs = config.timeoutMs ?? DEFAULT_TIMEOUT_MS
+    }
+
+    getLink(subject: string, issuer: string) {
+        return this.call(
+            'GET',
+            `/link?${new URLSearchParams({ subject, issuer })}`,
+            parseLink
+        )
     }
 
     createKey(subject: string, issuer: string, name: string) {
@@ -211,11 +242,14 @@ export class LoopClient {
             return result
         }
         const error = ok ? httpError(status) : errorFromBody(status, json)
-        logger.error('Loop API request failed', {
-            endpoint,
-            status,
-            error: error.error,
-        })
+        // Loop answers a code that worked with this error
+        if (error.error !== 'linked') {
+            logger.error('Loop API request failed', {
+                endpoint,
+                status,
+                error: error.error,
+            })
+        }
         return error
     }
 }

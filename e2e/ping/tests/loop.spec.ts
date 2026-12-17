@@ -7,7 +7,10 @@ import {
 } from '@canton-network/core-wallet-test-utils'
 import type { Page } from '@playwright/test'
 
-import { setMockLoopTransactionState } from './external-signing-test-helpers.ts'
+import {
+    setMockLoopTransactionState,
+    unlinkMockLoopUser,
+} from './external-signing-test-helpers.ts'
 import {
     clickCreatePingContract,
     connectPingDapp,
@@ -36,6 +39,7 @@ test.describe('Loop external signing', () => {
             wg,
             partyHint,
             signingProvider: 'loop',
+            linkCode: await unlinkMockLoopUser(),
         })
         await setMockLoopTransactionState(externalTxId, 'signed')
         await allocateExternalSigningParty({

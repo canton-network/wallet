@@ -18,6 +18,8 @@ Every call is made for the gateway user, identified by the `sub` and `iss` claim
 
 | Driver method     | Loop API call                                                  |
 | :---------------- | :------------------------------------------------------------- |
+| `status`          | `GET /api/v1/gateway-signer/link?subject=&issuer=`             |
+| `connect`         | `POST /api/v1/gateway-signer/keys` with the code as the name   |
 | `createKey`       | `POST /api/v1/gateway-signer/keys`                             |
 | `getKeys`         | `GET /api/v1/gateway-signer/keys?subject=&issuer=`             |
 | `signTransaction` | `POST /api/v1/gateway-signer/requests`                         |
@@ -31,34 +33,34 @@ Every call is made for the gateway user, identified by the `sub` and `iss` claim
 
 Loop only creates keys for a gateway user who is linked to a Loop account. Users link once, by signing in to the gateway's identity provider from Loop or, on devnet and localnet, with a code. A partner API key works with one of the two, for one participant and synchronizer. For linking by sign-in it's also for one identity provider.
 
+A user who isn't linked yet gets a Connect Loop step when they pick Loop as the signing provider of a new wallet. It shows the address of the Linked apps page in Loop and, if Loop gives them a code, a field for it.
+
 ### What Loop needs from you
 
 - The network, participant ID and synchronizer ID the gateway creates parties on.
-- For linking by sign-in, the `issuer` of the identity provider, exactly as in the gateway config, and the ID of a public client for Loop. The client uses the authorization code flow with PKCE (S256) and the `openid` scope. Its redirect URI is `/gateway/oidc/callback` on the Loop wallet, so `https://wallet.devnet.looptech.io/gateway/oidc/callback` on devnet. `createKey` returns `issuer_mismatch` if Loop has a different `issuer`.
+- For linking by sign-in, the `issuer` of the identity provider, exactly as in the gateway config, and the ID of a public client for Loop. The client uses the authorization code flow with PKCE (S256) and the `openid` scope. Its redirect URI is `/gateway/oidc/callback` on the Loop wallet, so `https://wallet.devnet.looptech.io/gateway/oidc/callback` on devnet. Loop answers with `issuer_mismatch` if it has a different `issuer`.
 
 Loop has to reach the identity provider over https, find its discovery document at `<issuer>/.well-known/openid-configuration` without a redirect, and get the same `sub` from it as the gateway does. You get the API URL and the partner API key from Loop.
 
 ### Linking by sign-in
 
-1. In Loop, under Settings > Linked apps, the user picks the gateway and signs in with the account they use in the gateway. The `link_required` message has the address of that page.
+1. On the Linked apps page in Loop, the user picks the gateway and signs in with the account they use in the gateway.
 2. They approve the link with their password or passkey.
-3. They create the wallet in the gateway.
+3. In the gateway, they choose Check again and create the wallet.
 
 ### Linking with a code
 
-1. On the same page in Loop, the user picks the gateway, approves the link and gets a code like `LOOP-AB2C-DE34`, valid for 10 minutes.
-2. In the gateway, they create a wallet with Loop as the signing provider and the code as the party hint. This links the account and returns `linked` instead of a wallet.
-3. They create the wallet again with the party hint they want.
+1. On the Linked apps page in Loop, the user picks the gateway, approves the link and gets a code like `LOOP-AB2C-DE34`, valid for 10 minutes.
+2. In the gateway, they enter the code and choose Connect. The gateway shows the Loop account it's now linked to.
+3. They create the wallet.
 
-### `createKey` errors the user can fix
+### Errors the user can fix
 
 | Error                           | What the user does                                                               |
 | :------------------------------ | :------------------------------------------------------------------------------- |
-| `link_required`, `link_revoked` | Links the account in Loop, then creates the wallet again.                        |
-| `linked`                        | Creates the wallet again with the party hint they want.                          |
-| `invalid_code`                  | Gets a new code in Loop.                                                         |
+| `invalid_code`                  | Checks the code or gets a new one in Loop.                                       |
 | `rate_limited`                  | Waits 10 minutes after too many wrong codes.                                     |
-| `already_linked`                | Uses a party hint instead of a code.                                             |
+| `link_required`, `link_revoked` | Links the account as described above, then creates the wallet again.             |
 | `invalid_request`               | Picks a party hint of letters, digits, spaces, `-`, `_` and `:`.                 |
 | `key_approval_required`         | Approves more keys in Loop. Each approval covers three, and each party uses one. |
 

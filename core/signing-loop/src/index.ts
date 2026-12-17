@@ -10,6 +10,7 @@ import {
     type GetKeysResult,
     type GetTransactionParams,
     type GetTransactionResult,
+    type LinkStatus,
     PartyMode,
     type SigningDriverInterface,
     SigningProvider,
@@ -27,6 +28,13 @@ export type LoopConfig = LoopClientConfig
 const notSupported: SigningError = {
     error: 'not_allowed',
     error_description: 'Not supported by Loop',
+}
+
+const LINK_CODE = /^LOOP-[A-Z2-7]{4}-[A-Z2-7]{4}$/i
+
+const malformedCode: SigningError = {
+    error: 'invalid_code',
+    error_description: 'A Loop code looks like LOOP-AB2C-DE34',
 }
 
 const isError = (value: object): value is SigningError => 'error' in value
@@ -63,6 +71,38 @@ export default class LoopSigningDriver implements SigningDriverInterface<
     public requiredClaims = ['sub', 'iss'] as const
     public signingProvider = SigningProvider.LOOP
     public label = 'Loop'
+
+    public status = async ({
+        sub,
+        iss,
+    }: ClaimsFor<'sub' | 'iss'>): Promise<LinkStatus | SigningError> => {
+        const link = await this.client.getLink(sub, iss)
+        if (isError(link)) return link
+        if (link.linked) return { status: 'linked' }
+        return {
+            status: 'not-linked',
+            linkUrl: link.link_url,
+            acceptsCode: link.accepts_code,
+        }
+    }
+
+    public connect = async (
+        { sub, iss }: ClaimsFor<'sub' | 'iss'>,
+        code: string
+    ): Promise<LinkStatus | SigningError> => {
+        const link = await this.status({ sub, iss })
+        if (isError(link) || link.status === 'linked') return link
+        if (!link.acceptsCode) return notSupported
+
+        // Loop reads a key name as a code only if it looks like one
+        const name = code.trim()
+        if (!LINK_CODE.test(name)) return malformedCode
+        const result = await this.client.createKey(sub, iss, name)
+        if (!isError(result)) return { status: 'linked' }
+        return result.error === 'linked'
+            ? { status: 'linked', message: result.error_description }
+            : result
+    }
 
     public controller = ({ sub, iss }: ClaimsFor<'sub' | 'iss'>) =>
         buildController({
