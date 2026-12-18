@@ -55,8 +55,8 @@ export class ExtensionAdapter implements ProviderAdapter {
     private readonly description: string
     readonly target?: string | undefined
     private readonly transport: RpcTransport | undefined
-    /** One provider per transport: a provider stays subscribed to it. */
-    private transportProvider: Provider<DappRpcTypes> | undefined
+    /** One provider until teardown, as each subscribes to its transport. */
+    private current: DappSyncProvider | undefined
 
     constructor(config: ExtensionAdapterConfig = {}) {
         this.providerId = config.providerId ?? BROWSER_PROVIDER_ID
@@ -111,17 +111,16 @@ export class ExtensionAdapter implements ProviderAdapter {
     }
 
     provider(): Provider<DappRpcTypes> {
-        if (!this.transport) {
-            return new DappSyncProvider(
+        this.current ??= new DappSyncProvider(
+            this.transport ??
                 new WindowTransport(window, { target: this.target })
-            )
-        }
-        this.transportProvider ??= new DappSyncProvider(this.transport)
-        return this.transportProvider
+        )
+        return this.current
     }
 
     teardown(): void {
-        // No cleanup needed for extensions
+        this.current?.close()
+        this.current = undefined
     }
 
     async restore(): Promise<Provider<DappRpcTypes> | null> {
