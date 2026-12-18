@@ -25,7 +25,7 @@
         "generate:tokenstandard": "nx run @canton-network/scripts:generate:tokenstandard",
         "generate:traffic-purchase": "nx run @canton-network/scripts:generate:traffic-purchase",
         "generate:codegen": "nx run @canton-network/scripts:generate:codegen",
-        "generate:all": "nx run @canton-network/scripts:generate:all && nx run-many -t build -p @canton-network/core-token-standard @canton-network/core-token-standard-v2 @canton-network/core-splice-codegen",
+        "generate:all": "nx run @canton-network/scripts:generate:all && nx run-many -t build -p @canton-network/core-token-standard @canton-network/core-token-standard-v2 @canton-network/core-splice-codegen @canton-network/core-traffic-purchase",
         "lint": "nx run-many -t lint --parallel",
         "knip": "knip --dependencies",
         "format": "oxfmt",
