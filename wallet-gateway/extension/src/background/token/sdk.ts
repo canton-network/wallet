@@ -11,6 +11,8 @@ import {
     type SDKOptions,
 } from '@canton-network/wallet-sdk'
 
+import { preferGlobalSynchronizer } from '@/shared/synchronizer.ts'
+
 import type { AmuletSettings } from '../store/amulet.ts'
 
 /** The wallet SDK with its `token` namespace. */
@@ -44,16 +46,8 @@ export function createLedgerProvider({
     })
 }
 
-// Without a default the SDK throws when the participant is connected to
-// several synchronizers, as LocalNet's are. Pick as
-// LedgerClient.getSynchronizerId() does: `global`, else the first.
 const synchronizerOf = (network: Network): SDKOptions['synchronizerId'] =>
-    network.synchronizerId ??
-    ((synchronizers) =>
-        (
-            synchronizers.find((s) => s.synchronizerAlias === 'global') ??
-            synchronizers[0]!
-        ).synchronizerId)
+    network.synchronizerId ?? preferGlobalSynchronizer
 
 /** Builds the wallet SDK for a network and user. */
 export async function createTokenSdk({
