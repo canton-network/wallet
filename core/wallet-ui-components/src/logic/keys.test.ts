@@ -4,13 +4,13 @@
 import {
     fingerprint,
     signingScheme,
-    type SigningAlgorithm,
+    type LocalSigningAlgorithm,
 } from '@canton-network/core-signing-scheme'
 import { describe, expect, it } from 'vitest'
 
 import { excerpt, filterKeys, fingerprintKeys } from './keys.ts'
 
-const createKey = async (name: string, algorithm: SigningAlgorithm) => {
+const createKey = async (name: string, algorithm: LocalSigningAlgorithm) => {
     const { publicKey } = await signingScheme(algorithm).createKeyPair()
     return { id: name, name, publicKey }
 }
