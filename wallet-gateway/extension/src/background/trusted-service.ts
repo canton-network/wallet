@@ -22,8 +22,8 @@ export type Sender = Pick<Browser.runtime.MessageSender, 'id' | 'url'>
  * scripts share the extension's ID, so the URL decides; its hash and query
  * don't matter. `sender.tab` doesn't help, since app.html opens in a tab.
  */
-export function isTrustedSender(sender: Sender): boolean {
-    if (sender.id !== browser.runtime.id || sender.url === undefined) {
+export function isTrustedSender(sender: Sender | undefined): boolean {
+    if (sender?.id !== browser.runtime.id || sender.url === undefined) {
         return false
     }
     let url: URL

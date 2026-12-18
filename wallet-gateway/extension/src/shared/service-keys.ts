@@ -13,7 +13,10 @@ import type { TxApprovalService } from '@/background/tx-approval.ts'
 export const USER_RPC_KEY =
     'user-rpc-service' as ProxyServiceKey<UserRpcMethods>
 
-/** The dApp API dispatcher, called by the content script. */
+/**
+ * The dApp API dispatcher, called by the content script for web pages and
+ * by `createExtensionLocalTransport` for the extension's own pages.
+ */
 export const DAPP_RPC_KEY = 'dapp-rpc-service' as ProxyServiceKey<DappService>
 
 /**
