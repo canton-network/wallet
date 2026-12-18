@@ -89,8 +89,11 @@ describe('registerDappService', () => {
         )
     })
 
-    it("attributes the wallet's own pages to EXTENSION_ORIGIN", async () => {
-        sendMessagesFrom(appPageSender())
+    it("attributes the wallet's own pages to EXTENSION_ORIGIN, without their tab", async () => {
+        sendMessagesFrom({
+            ...appPageSender(),
+            tab: { id: 7, windowId: 3 } as Browser.tabs.Tab,
+        })
 
         await createProxyService(DAPP_RPC_KEY).request(request)
 

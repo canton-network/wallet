@@ -8,6 +8,7 @@ import {
     type RemoveListenerCallback,
 } from '@webext-core/messaging'
 
+import { EXTENSION_ORIGIN } from '@/shared/auth-protocol.ts'
 import { DAPP_RPC_KEY } from '@/shared/service-keys.ts'
 
 import type { DappDispatcher } from './controllers/dapp/dispatch.ts'
@@ -59,7 +60,10 @@ export function registerDappService(
                     message: 'Invalid dApp request',
                 })
             }
-            const page = senderTab(sender)
+            // The wallet's own pages are signed for without a prompt, so
+            // nothing about their tab matters.
+            const page =
+                origin === EXTENSION_ORIGIN ? undefined : senderTab(sender)
             return await dispatcher.request(
                 parsed.data,
                 origin,

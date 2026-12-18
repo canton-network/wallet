@@ -456,7 +456,7 @@ describe('createSiteApprovals', () => {
         await expectRestored()
     })
 
-    it("keeps a page's prompts when an extension page in its tab comes and goes", async () => {
+    it('refuses a presence port from an extension page', async () => {
         const request = approvals.request(alice)
         const id = await openedId()
 
@@ -467,6 +467,7 @@ describe('createSiteApprovals', () => {
             tab: { id: tab.tabId, windowId: tab.windowId } as Browser.tabs.Tab,
             documentId: tab.page,
         })
+        expect(port.disconnect).toHaveBeenCalled()
         port.remoteDisconnect()
 
         expect(alice.tab.connection?.live).toBe(true)

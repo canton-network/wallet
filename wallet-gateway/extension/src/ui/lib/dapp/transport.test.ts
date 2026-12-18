@@ -11,7 +11,6 @@ import { createExtensionLocalTransport } from './transport.ts'
 
 describe('createExtensionLocalTransport', () => {
     let request: Mock<DappService['request']>
-    let open: Mock<() => void>
     let ports: FakePort[]
     let transport: ReturnType<typeof createExtensionLocalTransport>
 
@@ -24,7 +23,6 @@ describe('createExtensionLocalTransport', () => {
 
     beforeEach(() => {
         request = vi.fn()
-        open = vi.fn()
         ports = []
         transport = createExtensionLocalTransport({
             dispatcher: { request },
@@ -33,16 +31,7 @@ describe('createExtensionLocalTransport', () => {
                 ports.push(port)
                 return asPort(port)
             },
-            presence: { open },
         })
-    })
-
-    it('holds the page presence before a request, as it may prompt', async () => {
-        answer(null)
-
-        await transport.submit({ method: 'connect' })
-
-        expect(open).toHaveBeenCalledBefore(request)
     })
 
     it('delivers notifications once connected', async () => {

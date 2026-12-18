@@ -61,8 +61,7 @@ export const txApprovalPortId = (name: string) =>
         : undefined
 
 /**
- * Name of the `runtime.Port` the content script, or an extension page using
- * the dApp API, holds open while its page is loaded. The background ends the
- * page's prompts when it disconnects.
+ * Name of the `runtime.Port` the content script holds open while its page is
+ * loaded. The background ends the page's prompts when it disconnects.
  */
 export const PAGE_PRESENCE_PORT_NAME = 'wg-page-presence'

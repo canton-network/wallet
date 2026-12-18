@@ -10,10 +10,6 @@ import { browser, type Browser } from 'wxt/browser'
 
 import type { DappService } from '@/background/controllers/dapp/dispatch.ts'
 import { NotificationRelay } from '@/shared/notification-relay.ts'
-import {
-    createPagePresence,
-    type PagePresence,
-} from '@/shared/page-presence.ts'
 import { NOTIFICATIONS_PORT_NAME } from '@/shared/ports.ts'
 import { DAPP_RPC_KEY } from '@/shared/service-keys.ts'
 
@@ -22,8 +18,6 @@ export interface ExtensionLocalTransportOptions {
     dispatcher: DappService
     /** Opens a notifications port to the background. */
     connectNotifications: () => Browser.runtime.Port
-    /** Opened before each request, as `connect` or a transaction may prompt. */
-    presence: PagePresence
 }
 
 /**
@@ -37,7 +31,6 @@ export function createExtensionLocalTransport({
     dispatcher = createProxyService<DappService>(DAPP_RPC_KEY),
     connectNotifications = () =>
         browser.runtime.connect({ name: NOTIFICATIONS_PORT_NAME }),
-    presence = createPagePresence(),
 }: Partial<ExtensionLocalTransportOptions> = {}): CallbackTransport {
     const handlers = new Set<NotificationHandler>()
     const relay = new NotificationRelay({
@@ -47,7 +40,6 @@ export function createExtensionLocalTransport({
     })
     return new CallbackTransport({
         request: async (request) => {
-            presence.open()
             const response = await dispatcher.request(request)
             if ('result' in response) {
                 relay.onResponse(request.method, response.result)
