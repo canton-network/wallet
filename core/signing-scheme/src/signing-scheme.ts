@@ -511,12 +511,11 @@ export const signingAlgorithmOf = (publicKey: PublicKey): SigningAlgorithm => {
 }
 
 /**
- * Returns the base64 DER PKCS#8 PrivateKeyInfo of a private key of the
- * algorithm, in any format the signing scheme accepts. This is the format the
- * signing scheme creates and the one Canton expects for
- * `CRYPTO_KEY_FORMAT_DER_PKCS8_PRIVATE_KEY_INFO`. It does not check which
- * public key the private key belongs to. Throws unless the key is a private key
- * of the algorithm.
+ * Converts a private key of `algorithm`, given in any format the signing scheme
+ * accepts, to base64 DER PKCS#8 PrivateKeyInfo. That is the format the signing
+ * scheme creates and the one Canton expects for
+ * `CRYPTO_KEY_FORMAT_DER_PKCS8_PRIVATE_KEY_INFO`. Throws unless the key is a
+ * private key of `algorithm`.
  */
 export const toPkcs8PrivateKey = (
     privateKey: PrivateKey,

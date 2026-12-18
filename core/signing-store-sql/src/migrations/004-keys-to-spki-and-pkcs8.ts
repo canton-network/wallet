@@ -22,6 +22,10 @@ interface Keys {
  * throws for a value the migration cannot handle. Nothing is written unless
  * every row converts: the error lists every row that did not, by ID for signing
  * keys and by public key for transactions, never with a private key.
+ *
+ * Failing the whole migration keeps the store to one format, which key lookups
+ * rely on, and stops the gateway until an operator fixes or deletes the listed
+ * rows, as other migrations do with data they cannot migrate.
  */
 async function convertKeys(
     db: Kysely<DB>,
@@ -79,7 +83,7 @@ async function convertKeys(
 
         if (failures.length > 0) {
             throw new Error(
-                `Cannot convert the keys of ${failures.length} rows, so nothing was changed:\n${failures.join('\n')}`
+                `Cannot convert the keys of ${failures.length} rows, so nothing was changed. Fix or delete these rows, then restart:\n${failures.join('\n')}`
             )
         }
     })
@@ -113,8 +117,11 @@ export async function up(db: Kysely<DB>): Promise<void> {
     )
 }
 
-/** Returns an Ed25519 public key raw; throws for a key of another algorithm. */
-function rawEd25519PublicKey(publicKey: string): string {
+/**
+ * Returns an Ed25519 public key raw. Refuses a key of another algorithm, which
+ * versions before this migration cannot use in any form.
+ */
+function ed25519OnlyRawPublicKey(publicKey: string): string {
     if (signingAlgorithmOf(publicKey) !== 'ed25519') {
         throw new Error(
             `its key is ${signingAlgorithmOf(publicKey)}, which versions before this migration cannot use`
@@ -131,7 +138,7 @@ export async function down(db: Kysely<DB>): Promise<void> {
     await convertKeys(
         db,
         async ({ publicKey, privateKey }) => {
-            const rawPublicKey = rawEd25519PublicKey(publicKey)
+            const rawPublicKey = ed25519OnlyRawPublicKey(publicKey)
             if (privateKey === null) {
                 return { publicKey: rawPublicKey, privateKey }
             }
@@ -148,6 +155,6 @@ export async function down(db: Kysely<DB>): Promise<void> {
                 ]).toString('base64'),
             }
         },
-        rawEd25519PublicKey
+        ed25519OnlyRawPublicKey
     )
 }

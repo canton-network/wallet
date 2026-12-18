@@ -21,6 +21,10 @@ const TABLES = ['wallets', 'messages_raw'] as const
  * Converts every public key; namespaces stay as they are. A conversion throws
  * for a value the migration cannot handle. Nothing is written unless every
  * value converts: the error lists every value that did not.
+ *
+ * Failing the whole migration keeps the store to one format and stops the
+ * gateway until an operator fixes or deletes the listed rows, as other
+ * migrations do with data they cannot migrate.
  */
 async function convertPublicKeys(
     db: Kysely<DB>,
@@ -54,7 +58,7 @@ async function convertPublicKeys(
         }
         if (failures.length > 0) {
             throw new Error(
-                `Cannot convert ${failures.length} public keys, so nothing was changed:\n${failures.join('\n')}`
+                `Cannot convert ${failures.length} public keys, so nothing was changed. Fix or delete the rows holding them, then restart:\n${failures.join('\n')}`
             )
         }
     })

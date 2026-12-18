@@ -6,10 +6,11 @@ import type { Kysely } from 'kysely'
 import type { DB } from '../schema.ts'
 import { isPostgres } from '../utils.ts'
 
-// Postgres B-tree index entries hold at most about 2.7 kB, less than the public keys of some
-// algorithms (an ML-DSA-87 SPKI key is 3488 base64 characters). A hash index stores a hash of
-// the key instead and serves the exact-match lookups by public key. SQLite indexes have no such
-// limit, so its index stays as it is.
+// Postgres B-tree index entries hold at most about 2.7 kB. This is forward-looking: an
+// ML-DSA-65 SPKI key (2632 base64 characters) still fits, but an ML-DSA-87 one (3488), which
+// is not supported yet, would not. A hash index stores a hash of the key instead and serves
+// the exact-match lookups by public key. SQLite indexes have no such limit, so its index
+// stays as it is.
 const INDEX = 'idx_signing_keys_public_key'
 
 export async function up(db: Kysely<DB>): Promise<void> {
@@ -23,7 +24,7 @@ export async function up(db: Kysely<DB>): Promise<void> {
         .execute()
 }
 
-// Fails if a public key is too long for a B-tree index has been stored since.
+// Fails if a public key too long for a B-tree index was stored after `up` ran.
 export async function down(db: Kysely<DB>): Promise<void> {
     if (!(await isPostgres(db))) return
     await db.schema.dropIndex(INDEX).ifExists().execute()
