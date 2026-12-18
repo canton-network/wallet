@@ -241,6 +241,11 @@ export class FakeLoopServer {
         if (link) link.status = 'revoked'
     }
 
+    grantKeys(subject: string): void {
+        const link = this.approvedLink({ subject, issuer: ISSUER })
+        if (link) link.pool += 3
+    }
+
     issueCode(code: string): void {
         this.codes.add(code.replaceAll('-', '').slice(4))
     }

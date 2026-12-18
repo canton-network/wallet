@@ -28,6 +28,7 @@ export interface LoopLink {
     linked: boolean
     link_url: string
     accepts_code: boolean
+    key_available: boolean
 }
 
 export interface LoopKey {
@@ -95,7 +96,8 @@ const parseLink: Parser<LoopLink> = (body) => {
         typeof body.linked !== 'boolean' ||
         typeof body.link_url !== 'string' ||
         !/^https?:\/\//.test(body.link_url) ||
-        typeof body.accepts_code !== 'boolean'
+        typeof body.accepts_code !== 'boolean' ||
+        typeof body.key_available !== 'boolean'
     ) {
         return undefined
     }
@@ -103,6 +105,7 @@ const parseLink: Parser<LoopLink> = (body) => {
         linked: body.linked,
         link_url: body.link_url,
         accepts_code: body.accepts_code,
+        key_available: body.key_available,
     }
 }
 

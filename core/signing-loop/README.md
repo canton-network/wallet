@@ -33,7 +33,7 @@ Every call is made for the gateway user, identified by the `sub` and `iss` claim
 
 Loop only creates keys for a gateway user who is linked to a Loop account. Users link once, by signing in to the gateway's identity provider from Loop or, on devnet and localnet, with a code. A partner API key works with one of the two, for one participant and synchronizer. For linking by sign-in it's also for one identity provider.
 
-A user who isn't linked yet gets a Connect Loop step when they pick Loop as the signing provider of a new wallet. It shows the address of the Linked apps page in Loop and, if Loop gives them a code, a field for it.
+A user who isn't linked yet gets a Connect Loop step when they pick Loop as the signing provider of a new wallet. It shows the address of the Linked apps page in Loop and, if Loop gives them a code, a field for it. A user who has used all the keys they approved gets the same step without the field, and approves more keys on that page.
 
 ### What Loop needs from you
 

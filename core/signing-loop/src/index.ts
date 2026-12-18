@@ -21,7 +21,12 @@ import {
 } from '@canton-network/core-signing-lib'
 import { ed25519RawPublicKey } from '@canton-network/core-signing-scheme'
 
-import { LoopClient, type LoopClientConfig, type LoopRequest } from './loop.ts'
+import {
+    LoopClient,
+    type LoopClientConfig,
+    type LoopLink,
+    type LoopRequest,
+} from './loop.ts'
 
 export type LoopConfig = LoopClientConfig
 
@@ -38,6 +43,16 @@ const malformedCode: SigningError = {
 }
 
 const isError = (value: object): value is SigningError => 'error' in value
+
+// A linked user who has used all their keys approves more on the link page, which gives no code
+function toLinkStatus(link: LoopLink): LinkStatus {
+    if (link.linked && link.key_available) return { status: 'linked' }
+    return {
+        status: 'not-linked',
+        linkUrl: link.link_url,
+        acceptsCode: !link.linked && link.accepts_code,
+    }
+}
 
 // signed without a signature is reported as pending so the gateway asks again with getTransaction
 function toTransaction({
@@ -74,22 +89,17 @@ export default class LoopSigningDriver implements SigningDriverInterface<
         iss,
     }: ClaimsFor<'sub' | 'iss'>): Promise<LinkStatus | SigningError> => {
         const link = await this.client.getLink(sub, iss)
-        if (isError(link)) return link
-        if (link.linked) return { status: 'linked' }
-        return {
-            status: 'not-linked',
-            linkUrl: link.link_url,
-            acceptsCode: link.accepts_code,
-        }
+        return isError(link) ? link : toLinkStatus(link)
     }
 
     public connect = async (
         { sub, iss }: ClaimsFor<'sub' | 'iss'>,
         code: string
     ): Promise<LinkStatus | SigningError> => {
-        const link = await this.status({ sub, iss })
-        if (isError(link) || link.status === 'linked') return link
-        if (!link.acceptsCode) return notSupported
+        const link = await this.client.getLink(sub, iss)
+        if (isError(link)) return link
+        if (link.linked) return toLinkStatus(link)
+        if (!link.accepts_code) return notSupported
 
         // Loop reads a key name as a code only if it looks like one
         const name = code.trim()

@@ -235,6 +235,28 @@ describe('LoopSigningDriver', () => {
             expect(sent()).toEqual(['GET /api/v1/gateway-signer/link'])
         })
 
+        test('sends a user who has used all their keys back to Loop for more', async () => {
+            const moreKeys = { ...notLinked, acceptsCode: false }
+            loop.link(userId, 1)
+            await createKey('alice')
+
+            expect(await driver.status(claims)).toEqual(moreKeys)
+            expect(await controller().createKey({ name: 'bob' })).toEqual({
+                error: 'key_approval_required',
+                error_description: `Open Loop to approve more keys: ${LINK_URL}`,
+            })
+
+            loop.received.length = 0
+            expect(await driver.connect(claims, 'LOOP-ABCD-2345')).toEqual(
+                moreKeys
+            )
+            expect(sent()).toEqual(['GET /api/v1/gateway-signer/link'])
+
+            loop.grantKeys(userId)
+            expect(await driver.status(claims)).toEqual({ status: 'linked' })
+            expect((await createKey('bob')).name).toBe('bob')
+        })
+
         test('passes errors from Loop through', async () => {
             loop.enabled = false
             const unavailable = {
@@ -827,11 +849,20 @@ describe('LoopSigningDriver', () => {
                 linked: false,
                 link_url: LINK_URL,
                 accepts_code: false,
+                key_available: false,
             }
+            loop.replyOnce(200, JSON.stringify(link))
+            expect(await driver.status(claims)).toEqual({
+                status: 'not-linked',
+                linkUrl: LINK_URL,
+                acceptsCode: false,
+            })
             for (const body of [
                 { ...link, link_url: 'javascript:alert(1)' },
                 { ...link, linked: 'false' },
                 { ...link, accepts_code: 'false' },
+                { ...link, key_available: 'false' },
+                { linked: true, link_url: LINK_URL, accepts_code: false },
             ]) {
                 loop.replyOnce(200, JSON.stringify(body))
                 expect(await driver.status(claims)).toEqual(httpError(200))
