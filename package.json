@@ -109,5 +109,5 @@
             "pnpm oxfmt --no-error-on-unmatched-pattern"
         ]
     },
-    "packageManager": "pnpm@12.25.1"
+    "packageManager": "pnpm@12.30.1"
 }
