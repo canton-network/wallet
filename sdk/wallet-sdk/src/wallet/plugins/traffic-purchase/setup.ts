@@ -40,9 +40,10 @@ import {
     TrafficPurchaser,
     type ConversionRate_Update,
 } from '@canton-network/core-traffic-purchase'
-import type { Numeric, PartyId } from '@canton-network/core-types'
+import type { PartyId } from '@canton-network/core-types'
 
 import {
+    isPositiveWholeNumber,
     parseAndNormalizeDamlDecimal,
     sameDecimal,
     sameInstant,
@@ -456,6 +457,20 @@ export function assertSetupParams(params: SetupTrafficParams): void {
             )
         }
         seen.add(key)
+
+        // A Daml `Int` with no `ensure` on it: the ledger would store a zero or
+        // a negative ceiling and then refuse every purchase against it.
+        const { maxTrafficPerPurchase } = rate
+        if (
+            maxTrafficPerPurchase !== undefined &&
+            !isPositiveWholeNumber(maxTrafficPerPurchase)
+        ) {
+            throw new Error(
+                `Failed to plan a traffic setup for paymaster ${paymaster}: maxTrafficPerPurchase ` +
+                    `for instrument ${rate.instrumentId.id} of ${rate.instrumentId.admin} must be ` +
+                    `a positive whole number of bytes, got "${maxTrafficPerPurchase}"`
+            )
+        }
     }
 }
 
@@ -473,7 +488,7 @@ function conversionRateArguments(
         ),
         // A Daml `Optional` is the value itself, or null for `None`.
         expiresAt: spec.expiresAt?.toISOString() ?? null,
-        maxTrafficPerPurchase: optionalDecimal(spec.maxTrafficPerPurchase),
+        maxTrafficPerPurchase: spec.maxTrafficPerPurchase ?? null,
     }
 }
 
@@ -495,17 +510,8 @@ function conversionRateUpdateArguments(
             'the conversion rate'
         ),
         newExpiresAt: spec.expiresAt?.toISOString() ?? null,
-        newMaxTrafficPerPurchase: optionalDecimal(spec.maxTrafficPerPurchase),
+        newMaxTrafficPerPurchase: spec.maxTrafficPerPurchase ?? null,
     }
-}
-
-function optionalDecimal(value: Numeric | undefined): Numeric | null {
-    return value === undefined
-        ? null
-        : parseAndNormalizeDamlDecimal(
-              value,
-              'the maximum traffic per purchase'
-          )
 }
 
 /**
@@ -530,14 +536,7 @@ export function sameConversionRate(
         sameOptional(
             onLedger.maxTrafficPerPurchase,
             wanted.maxTrafficPerPurchase,
-            (ledger, value) =>
-                sameDecimal(
-                    ledger,
-                    parseAndNormalizeDamlDecimal(
-                        value,
-                        'the maximum traffic per purchase'
-                    )
-                )
+            (ledger, value) => ledger === value
         )
     )
 }

@@ -65,6 +65,11 @@ export function parseAndNormalizeDamlDecimal(
     return parseAsDamlDecimal(value, field).toFixed()
 }
 
+/** Whether a figure is a positive whole number, as a count of traffic bytes is. */
+export function isPositiveWholeNumber(value: Numeric): boolean {
+    return /^[1-9]\d*$/.test(value)
+}
+
 /** Sums holding amounts the way `ConversionRate_ValidateAssets` does. */
 export function sumAmounts(amounts: Numeric[]): Numeric {
     return amounts

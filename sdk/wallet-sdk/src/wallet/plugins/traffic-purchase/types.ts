@@ -231,7 +231,8 @@ export type ConversionRateSpec = {
      */
     expiresAt?: Date
     /**
-     * Ceiling on a single purchase, in bytes. Unbounded when left out.
+     * Ceiling on a single purchase: a positive whole number of bytes, as the
+     * model's `Optional Int`. Unbounded when left out.
      *
      * Bounds the damage from a misplaced decimal point in `conversionRate`.
      */

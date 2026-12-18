@@ -18,7 +18,7 @@ import {
     toDisclosedContract,
 } from '../../namespace/utils/disclosedContracts.ts'
 import { ParsedURL } from '../../namespace/utils/url.ts'
-import { assetNeededFor, sumAmounts } from './pricing.ts'
+import { assetNeededFor, isPositiveWholeNumber, sumAmounts } from './pricing.ts'
 import { assertSetupParams, planTrafficSetup, trafficSetupOf } from './setup.ts'
 import type {
     ActiveTrafficSetup,
@@ -446,7 +446,7 @@ export class TrafficPurchasePlugin extends SDKPlugin<
         if (params.trafficAmount !== undefined) {
             const { trafficAmount, conversionRate } = params
 
-            if (!/^[1-9]\d*$/.test(trafficAmount)) {
+            if (!isPositiveWholeNumber(trafficAmount)) {
                 this.ctx.error.throw({
                     message: `trafficAmount must be a positive whole number of bytes, got "${trafficAmount}".`,
                     type: 'BadRequest',

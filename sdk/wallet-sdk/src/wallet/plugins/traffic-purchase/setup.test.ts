@@ -237,6 +237,19 @@ describe('traffic setup', () => {
                 )
             ).toThrow(/two conversion rates for instrument/)
         })
+
+        it.each(['1048576.5', '0', '-1', '1e6'])(
+            'rejects a maxTrafficPerPurchase of %s',
+            (maxTrafficPerPurchase) => {
+                expect(() =>
+                    assertSetupParams(
+                        setupParams({
+                            conversionRates: [spec({ maxTrafficPerPurchase })],
+                        })
+                    )
+                ).toThrow()
+            }
+        )
     })
 
     describe('sameConversionRate', () => {
@@ -280,7 +293,7 @@ describe('traffic setup', () => {
             const withExpiry: ActiveConversionRate = {
                 ...onLedger,
                 expiresAt: '2030-01-01T00:00:00Z',
-                maxTrafficPerPurchase: '2097152.0000000000',
+                maxTrafficPerPurchase: '2097152',
             }
             expect(
                 sameConversionRate(
