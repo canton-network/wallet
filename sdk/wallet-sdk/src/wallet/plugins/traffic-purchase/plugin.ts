@@ -8,10 +8,7 @@ import {
     type TrafficPurchaser_PurchaseCredits,
 } from '@canton-network/core-traffic-purchase'
 import type { Numeric } from '@canton-network/core-types'
-import {
-    AuthTokenProvider,
-    type AccessTokenProvider,
-} from '@canton-network/core-wallet-auth'
+import { AuthTokenProvider } from '@canton-network/core-wallet-auth'
 
 import { SDKPlugin, type SDKPluginContext } from '../../init/plugin.ts'
 import type { PreparedCommand } from '../../namespace/transactions/types.ts'
@@ -21,6 +18,7 @@ import { assetNeededFor, sumAmounts } from './pricing.ts'
 import type {
     GetPaymasterTermsParams,
     PaymasterTerms,
+    PaymasterTokenProvider,
     PurchaseTrafficParams,
     TrafficPurchasePluginConfig,
 } from './types.ts'
@@ -47,7 +45,7 @@ export class TrafficPurchasePlugin extends SDKPlugin<
     'token'
 > {
     /** Token providers for paymaster APIs, by normalised `paymasterApiUrl`. */
-    private readonly paymasterAuth: Map<string, AccessTokenProvider>
+    private readonly paymasterAuth: Map<string, PaymasterTokenProvider>
 
     constructor(
         ctx: SDKPluginContext<'token'>,
@@ -57,7 +55,7 @@ export class TrafficPurchasePlugin extends SDKPlugin<
         this.paymasterAuth = new Map(
             (config.paymasters ?? []).map(({ apiUrl, auth }) => [
                 new ParsedURL(ctx, apiUrl).href,
-                new AuthTokenProvider(auth),
+                'getAccessToken' in auth ? auth : new AuthTokenProvider(auth),
             ])
         )
     }

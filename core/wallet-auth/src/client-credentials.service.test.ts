@@ -199,10 +199,11 @@ describe('ClientCredentialsService', () => {
         )
         recorder.assertLogged({
             category,
-            level: 'debug',
+            level: 'info',
             rawMessage: 'Fetched admin token for clientId: {clientId}',
             properties: { clientId: 'cid', configUrl },
         })
+        expect(JSON.stringify(recorder.records)).not.toContain('jwt')
     })
 
     it('logs and propagates discovery failures through the service factory', async () => {

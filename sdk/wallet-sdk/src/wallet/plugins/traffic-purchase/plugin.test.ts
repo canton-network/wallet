@@ -354,6 +354,93 @@ describe('TrafficPurchasePlugin', () => {
             expect(authorization()).toEqual([null, null])
         })
 
+        it('sends no cookies, and follows no redirect with a token', async () => {
+            servePaymaster()
+            const configured = new (TrafficPurchasePlugin.configure({
+                paymasters: [
+                    {
+                        apiUrl: 'http://paymaster.example',
+                        auth: { getAccessToken: async () => 'api-key' },
+                    },
+                ],
+            }))(pluginCtx)
+            const requestInits = () =>
+                vi.mocked(fetch).mock.calls.map(([, init]) => ({
+                    credentials: init?.credentials,
+                    redirect: init?.redirect,
+                }))
+
+            await configured.getPaymasterTerms(termsParams)
+            expect(requestInits()).toEqual([
+                { credentials: 'omit', redirect: 'error' },
+                { credentials: 'omit', redirect: 'error' },
+            ])
+
+            vi.mocked(fetch).mockClear()
+            await plugin.getPaymasterTerms(termsParams)
+            expect(requestInits()).toEqual([
+                { credentials: 'omit', redirect: 'follow' },
+                { credentials: 'omit', redirect: 'follow' },
+            ])
+        })
+
+        it('sends an opaque token from a configured provider', async () => {
+            servePaymaster()
+            const configured = new (TrafficPurchasePlugin.configure({
+                paymasters: [
+                    {
+                        apiUrl: 'http://paymaster.example',
+                        auth: { getAccessToken: async () => 'api-key' },
+                    },
+                ],
+            }))(pluginCtx)
+
+            await configured.getPaymasterTerms(termsParams)
+
+            expect(
+                vi
+                    .mocked(fetch)
+                    .mock.calls.map(([request, init]) =>
+                        new Request(request, init).headers.get('Authorization')
+                    )
+            ).toEqual(['Bearer api-key', 'Bearer api-key'])
+        })
+
+        it.each([
+            ['an empty body', {}],
+            ['a null body', null],
+            [
+                'a rate without its conversionRate',
+                {
+                    conversionRateId: 'served-cr-cid',
+                    instrumentId: { admin: 'dso::1', id: 'Amulet' },
+                    disclosedContracts: [],
+                },
+            ],
+        ])('reports a rate served as %s as Unexpected', async (_, rate) => {
+            vi.stubGlobal(
+                'fetch',
+                vi.fn(async (request: Request) =>
+                    Response.json(
+                        request.url.includes('/traffic-purchaser')
+                            ? servedPurchaser
+                            : rate
+                    )
+                )
+            )
+            rejectOnError()
+
+            await expect(plugin.getPaymasterTerms(termsParams)).rejects.toThrow(
+                'rejected'
+            )
+            expect(mock.ctx.error.throw).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    message: expect.stringContaining('unexpected body'),
+                    type: 'Unexpected',
+                })
+            )
+        })
+
         it('rejects a served rate for another instrument', async () => {
             servePaymaster({
                 ...servedRate,

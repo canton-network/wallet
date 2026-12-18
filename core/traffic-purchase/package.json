@@ -41,7 +41,8 @@
         "@daml/types": "catalog:",
         "@logtape/logtape": "catalog:",
         "@mojotech/json-type-validation": "catalog:",
-        "openapi-fetch": "catalog:"
+        "openapi-fetch": "catalog:",
+        "zod": "catalog:"
     },
     "devDependencies": {
         "rolldown": "catalog:",
