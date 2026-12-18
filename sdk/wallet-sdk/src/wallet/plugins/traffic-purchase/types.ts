@@ -301,18 +301,21 @@ export type TrafficSetupRate = {
  * Nothing has been submitted: the paymaster signs for itself, so the caller
  * drives either `sdk.ledger.internal.submit({ commands, actAs: [paymaster] })`
  * for a participant-hosted paymaster, or
- * `sdk.ledger.prepare({ partyId: paymaster, commands }).sign(key).execute(...)`
- * for an external one.
+ * `sdk.ledger.prepare({ partyId: paymaster, commands: [command] }).sign(key).execute(...)`
+ * once per command for an external one: interactive submission takes one
+ * command per transaction.
  */
 export type TrafficSetupPlan = {
     /** The paymaster the contracts are signed by. */
     paymaster: PartyId
     /**
-     * Everything to submit, in one transaction.
+     * Everything to submit, in one transaction where the paymaster is
+     * participant-hosted.
      *
-     * Creates and exercises come back in one list on purpose, so a setup takes
-     * effect whole or not at all: a purchaser with no rate sells nothing, and a
-     * rate with no purchaser cannot be bought at. Empty when the ledger already
+     * Creates and exercises come back in one list on purpose, so such a setup
+     * takes effect whole or not at all: a purchaser with no rate sells nothing,
+     * and a rate with no purchaser cannot be bought at. An external paymaster
+     * submits them one by one, and calls `setup` again if one fails. Empty when the ledger already
      * says what the params ask for, which is the point of converging rather
      * than an edge case.
      */

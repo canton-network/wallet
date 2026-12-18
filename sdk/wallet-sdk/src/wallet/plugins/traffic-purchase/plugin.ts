@@ -263,12 +263,15 @@ export class TrafficPurchasePlugin extends SDKPlugin<
      * out is set to `None` -- while an instrument no spec mentions is not
      * touched at all, so a partial call cannot withdraw an instrument from sale.
      *
-     * Nothing is submitted here: the paymaster signs for itself, so the caller
-     * drives `sdk.ledger.internal.submit({ commands, actAs: [paymaster] })` for
-     * a participant-hosted paymaster, or
-     * `sdk.ledger.prepare({ partyId: paymaster, commands })` for an external
-     * one. Everything planned goes on in a single transaction, so a setup takes
-     * effect whole or not at all.
+     * Nothing is submitted here: the paymaster signs for itself. A
+     * participant-hosted paymaster submits the whole plan in one transaction
+     * with `sdk.ledger.internal.submit({ commands, actAs: [paymaster] })`, so
+     * the setup takes effect whole or not at all. An external paymaster
+     * prepares each command on its own with
+     * `sdk.ledger.prepare({ partyId: paymaster, commands: [command] })`, since
+     * interactive submission takes one command per transaction; if one of
+     * those fails, calling `setup` again plans only what is still missing.
+     * Either way, an empty `commands` means there is nothing to submit.
      *
      * The model's DAR must already be vetted on the participant, and the
      * paymaster party must already exist -- deploying a package and allocating

@@ -109,7 +109,7 @@ await sdk.ledger
 `setup` plans the paymaster's side: one `TrafficPurchaser`, and one `ConversionRate` per
 instrument it accepts. It reads what is already on the ledger and returns only the commands that
 are missing, so calling it again with the same params returns no commands. It does not submit;
-the paymaster signs the commands in one transaction:
+the paymaster signs the commands in one transaction, when there are any:
 
 ```ts
 const plan = await sdk.trafficPurchase.setup({
@@ -127,8 +127,11 @@ if (plan.commands.length > 0) {
         commands: plan.commands,
         actAs: [paymaster],
     })
-})
+}
 ```
+
+An external paymaster prepares and signs each command on its own, since interactive submission
+takes one command per transaction. If one fails, calling `setup` again plans only what is left.
 
 Each rate spec is the rate's whole terms: a field left out is cleared. Instruments not named are
 left alone. A changed rate is repriced through `ConversionRate_Update`, which gives it a new
