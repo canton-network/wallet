@@ -55,19 +55,46 @@ export const signingAlgorithmOfSignature = (
 }
 
 /**
+ * Whether the bytes are DER: a SEQUENCE of the two INTEGERs r and s (RFC 3279).
+ * Checks only this structure, not the sizes of r and s for the curve.
+ */
+const isDerEcdsaSignature = (bytes: Uint8Array): boolean => {
+    // ECDSA signatures are shorter than 128 bytes, so every DER length is a single byte
+    if (bytes[0] !== 0x30 || bytes[1] !== bytes.length - 2) {
+        return false
+    }
+    let offset = 2
+    for (let integer = 0; integer < 2; integer++) {
+        const length = bytes[offset + 1]
+        if (bytes[offset] !== 0x02 || !length) {
+            return false
+        }
+        offset += 2 + length
+    }
+    return offset === bytes.length
+}
+
+/**
  * The signing algorithm of a signature made with the private key of `publicKey`.
  * Throws if the signature is not of that key's algorithm, for example an Ed25519
- * signature for an ML-DSA-65 key, so the mismatch fails before the ledger rejects it.
+ * signature for an ML-DSA-65 key or an ECDSA signature that is not DER, so the
+ * mismatch fails before the ledger rejects it.
  */
 export const signingAlgorithmOfSignatureBy = (
     signature: string,
     publicKey: PublicKey
 ): SigningAlgorithm => {
     const keyAlgorithm = signingAlgorithmOf(publicKey)
+    const bytes = base64ToBytes(signature)
     if (!hasFixedLengthSignatures(keyAlgorithm)) {
+        if (!isDerEcdsaSignature(bytes)) {
+            throw new Error(
+                `The signature is not DER, but the public key is an ${keyAlgorithm} key, whose signatures must be DER`
+            )
+        }
         return keyAlgorithm
     }
-    const length = base64ToBytes(signature).length
+    const length = bytes.length
     if (length !== SIGNATURE_LENGTHS[keyAlgorithm]) {
         throw new Error(
             `The signature has ${length} bytes, but the public key is a ${keyAlgorithm} key, whose signatures have ${SIGNATURE_LENGTHS[keyAlgorithm]} bytes`
