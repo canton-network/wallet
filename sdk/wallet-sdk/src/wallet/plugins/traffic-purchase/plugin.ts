@@ -355,7 +355,8 @@ export class TrafficPurchasePlugin extends SDKPlugin<
      *
      * Straight to the service rather than through the ACS cache: converging on
      * what the ledger says now is the whole point, and a cached answer could
-     * plan a create for a contract that is already there.
+     * plan a create for a contract that is already there. Paged, because the
+     * unpaged endpoint fails with 413 past the participant's list limit.
      *
      * The filter this builds already asks for `includeCreatedEventBlob`, so one
      * read yields both the arguments to converge on and the blobs a buyer's
@@ -363,14 +364,17 @@ export class TrafficPurchasePlugin extends SDKPlugin<
      * contracts are its own: it is the sole signatory of both templates.
      */
     private async readActiveSetup(paymaster: PartyId) {
-        return this.ctx.namespace.ledger.acsReader.raw.readJsContracts({
-            parties: [paymaster],
-            templateIds: [
-                TrafficPurchaser.templateId,
-                ConversionRate.templateId,
-            ],
-            filterByParty: true,
-        })
+        return this.ctx.namespace.ledger.acsReader.paginated.raw.readJsContracts(
+            {
+                parties: [paymaster],
+                templateIds: [
+                    TrafficPurchaser.templateId,
+                    ConversionRate.templateId,
+                ],
+                filterByParty: true,
+                continueUntilCompletion: true,
+            }
+        )
     }
 
     /**

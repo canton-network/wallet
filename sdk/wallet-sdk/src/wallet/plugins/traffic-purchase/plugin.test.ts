@@ -32,7 +32,9 @@ const token = {
 }
 
 // The setup path reads the paymaster's contracts through the ledger namespace.
-const ledger = { acsReader: { raw: { readJsContracts: vi.fn() } } }
+const ledger = {
+    acsReader: { paginated: { raw: { readJsContracts: vi.fn() } } },
+}
 
 const pluginCtx = {
     ...mock.ctx,
@@ -551,7 +553,9 @@ describe('TrafficPurchasePlugin', () => {
         }
 
         const serveContracts = (contracts: object[]) =>
-            ledger.acsReader.raw.readJsContracts.mockResolvedValue(contracts)
+            ledger.acsReader.paginated.raw.readJsContracts.mockResolvedValue(
+                contracts
+            )
 
         it('plans the purchaser and the rate on an empty ledger', async () => {
             const read = serveContracts([])
@@ -565,6 +569,7 @@ describe('TrafficPurchasePlugin', () => {
                     ConversionRate.templateId,
                 ],
                 filterByParty: true,
+                continueUntilCompletion: true,
             })
             expect(plan.trafficPurchaser).toEqual({ status: 'created' })
             expect(plan.conversionRates).toEqual([
