@@ -5,6 +5,11 @@
  * Interface for persistent storage of signing driver data.
  * Provides granular operations for keys, transactions, and configuration
  * to enable efficient partial updates and performance optimization.
+ *
+ * All public keys passed to and returned by this store are base64 SPKI (see
+ * {@link SigningKey.publicKey}). Convert a public key held in another form
+ * before passing it, e.g. with `toSpkiPublicKey` from
+ * `@canton-network/core-signing-scheme`.
  */
 export interface SigningDriverStore {
     // Key management
@@ -69,8 +74,13 @@ export interface SigningDriverStore {
 export interface SigningKey {
     id: string
     name: string
+    /** Base64 DER X.509 SubjectPublicKeyInfo (SPKI). */
     publicKey: string
-    privateKey?: string // Optional for external signing providers
+    /**
+     * Base64 DER PKCS#8 PrivateKeyInfo. Optional for external signing
+     * providers.
+     */
+    privateKey?: string
     metadata?: Record<string, unknown> // Driver-specific data (e.g., derivation path)
     createdAt: Date
     updatedAt: Date
@@ -83,6 +93,7 @@ export interface SigningTransaction {
     id: string
     hash: string
     signature?: string
+    /** Base64 DER X.509 SubjectPublicKeyInfo (SPKI) of the signing key. */
     publicKey: string
     status: SigningDriverStatus
     metadata?: Record<string, unknown> // Driver-specific data
