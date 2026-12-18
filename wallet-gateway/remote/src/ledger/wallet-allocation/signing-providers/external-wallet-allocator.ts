@@ -1,7 +1,11 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import type { SigningDriverInterface } from '@canton-network/core-signing-lib'
+import type {
+    SigningAlgorithm,
+    SigningDriverInterface,
+} from '@canton-network/core-signing-lib'
+import { signingAlgorithmOf } from '@canton-network/core-signing-scheme'
 import { WALLET_DISABLED_REASON } from '@canton-network/core-types'
 import type { AuthContext } from '@canton-network/core-wallet-auth'
 import { getSigningController } from '@canton-network/core-wallet-services'
@@ -20,13 +24,18 @@ import type {
 } from '../../../user-api/rpc-gen/typings.ts'
 import type { PartyAllocationService } from '../../party-allocation-service.ts'
 import {
+    DEFAULT_SIGNING_ALGORITHM,
     handleSigningProviderError,
     type WalletAllocationOptions,
     type WalletAllocator,
 } from '../wallet-allocation-service.ts'
 import { finalizeWallet } from './utils.ts'
 
-type GetOrCreateKeyOptions = { keyName?: KeyName; partyHint: PartyHint }
+type GetOrCreateKeyOptions = {
+    keyName?: KeyName
+    partyHint: PartyHint
+    signingAlgorithm?: SigningAlgorithm
+}
 
 export class ExternalWalletAllocator implements WalletAllocator {
     constructor(
@@ -58,12 +67,21 @@ export class ExternalWalletAllocator implements WalletAllocator {
                 this.logger.warn(message)
                 throw new Error(message)
             }
+            if (opts.signingAlgorithm !== undefined) {
+                const keyAlgorithm = signingAlgorithmOf(key.publicKey)
+                if (keyAlgorithm !== opts.signingAlgorithm) {
+                    throw new Error(
+                        `Key ${opts.keyName} is a ${keyAlgorithm} key, but ${opts.signingAlgorithm} was requested`
+                    )
+                }
+            }
             return key
         } else {
             const key = await driver
                 .createKey({
                     name: opts.partyHint,
-                    signingAlgorithm: 'ed25519',
+                    signingAlgorithm:
+                        opts.signingAlgorithm ?? DEFAULT_SIGNING_ALGORITHM,
                 })
                 .then(handleSigningProviderError)
 
@@ -82,6 +100,7 @@ export class ExternalWalletAllocator implements WalletAllocator {
         const key = await this.getOrCreateKey(authContext, {
             keyName: options.keyName,
             partyHint,
+            signingAlgorithm: options.signingAlgorithm,
         })
 
         const namespace = await this.partyAllocator.createFingerprintFromKey(

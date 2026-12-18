@@ -740,6 +740,22 @@ describe('userController wallets', () => {
         expect(generateTopology).not.toHaveBeenCalled()
     })
 
+    it('rejects a signing algorithm other than ed25519 before it creates a key', async () => {
+        const controller = await setup(inMemoryStore())
+
+        await expect(
+            controller.createWallet({
+                ...createParams('alice'),
+                signingAlgorithm: 'ml-dsa-65',
+            })
+        ).rejects.toThrow('Signing algorithm ml-dsa-65 not supported')
+
+        expect(await signingStore.listSigningKeys(authContext.userId)).toEqual(
+            []
+        )
+        expect(generateTopology).not.toHaveBeenCalled()
+    })
+
     it("falls back to the ledger's synchronizer", async () => {
         const getStore = inMemoryStore()
         const controller = await setup(getStore)
