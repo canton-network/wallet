@@ -104,4 +104,34 @@ await sdk.ledger
   The paymaster's participant reads that exercise and credits the account. No contract is created
   for the credit.
 
+### Selling traffic as a paymaster
+
+`setup` plans the paymaster's side: one `TrafficPurchaser`, and one `ConversionRate` per
+instrument it accepts. It reads what is already on the ledger and returns only the commands that
+are missing, so calling it again with the same params returns no commands. It does not submit;
+the paymaster signs the commands in one transaction:
+
+```ts
+const plan = await sdk.trafficPurchase.setup({
+    paymaster,
+    conversionRates: [
+        {
+            instrumentId: { admin: dso, id: 'Amulet' },
+            conversionRate: '1048576',
+        },
+    ],
+})
+
+await sdk.ledger.internal.submit({
+    commands: plan.commands,
+    actAs: [paymaster],
+})
+```
+
+Each rate spec is the rate's whole terms: a field left out is cleared. Instruments not named are
+left alone. A changed rate is repriced through `ConversionRate_Update`, which gives it a new
+contract id. `readTrafficSetup(paymaster)` returns what is live, which helps when `setup` refuses
+a paymaster with two purchasers or an instrument with two live rates. The model's DAR must be
+vetted and the paymaster party allocated first.
+
 For more guides, examples and code snippets, see the [docs](https://docs.digitalasset.com/integrate/devnet/index.html).
