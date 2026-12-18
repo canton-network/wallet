@@ -6,5 +6,10 @@
             "@daml.js/*": ["../../damljs/traffic-purchase-models/*"]
         }
     },
-    "include": ["src"]
+    "include": ["src"],
+    "references": [
+        {
+            "path": "../wallet-auth"
+        }
+    ]
 }

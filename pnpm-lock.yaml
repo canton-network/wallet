@@ -1799,12 +1799,24 @@ importers:
 
   core/traffic-purchase:
     dependencies:
+      '@canton-network/core-wallet-auth':
+        specifier: 'workspace:'
+        version: link:../wallet-auth
       '@daml/types':
         specifier: 'catalog:'
         version: 3.8.1
+      '@logtape/logtape':
+        specifier: 'catalog:'
+        version: 2.4.3
       '@mojotech/json-type-validation':
         specifier: 'catalog:'
         version: 3.1.0
+      openapi-fetch:
+        specifier: 'catalog:'
+        version: 0.17.0
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.7
     devDependencies:
       rolldown:
         specifier: 'catalog:'
