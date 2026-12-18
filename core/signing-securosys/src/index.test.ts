@@ -446,10 +446,11 @@ describe('SecurosysSigningDriver', () => {
 
         const result = await driver
             .controller(claims)
-            .createKey({ name: 'new-key' })
+            .createKey({ name: 'new-key', signingAlgorithm: 'ed25519' })
 
         expect(mockClient.createKey).toHaveBeenCalledWith({
             name: 'new-key',
+            signingAlgorithm: 'ed25519',
         })
         expect(result).toEqual({
             id: 'new-key',
@@ -463,7 +464,7 @@ describe('SecurosysSigningDriver', () => {
 
         const result = await driver
             .controller(claims)
-            .createKey({ name: 'new-key' })
+            .createKey({ name: 'new-key', signingAlgorithm: 'ed25519' })
 
         expect(result).toEqual({
             error: 'create_key_error',

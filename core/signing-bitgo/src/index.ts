@@ -22,6 +22,8 @@ import {
     type SubscribeTransactionsParams,
     type SubscribeTransactionsResult,
     type Transaction,
+    type SigningAlgorithm,
+    unsupportedSigningAlgorithm,
 } from '@canton-network/core-signing-lib'
 import { toSpkiPublicKey } from '@canton-network/core-signing-scheme'
 import { z } from 'zod'
@@ -61,6 +63,7 @@ export default class BitGoSigningDriver implements SigningDriverInterface {
     public partyMode = PartyMode.EXTERNAL
     public signingProvider = SigningProvider.BITGO
     public label = 'BitGo'
+    public signingAlgorithms: readonly SigningAlgorithm[] = ['ed25519']
 
     public controller = () =>
         buildController({
@@ -222,6 +225,14 @@ export default class BitGoSigningDriver implements SigningDriverInterface {
             createKey: async (
                 params: CreateKeyParams
             ): Promise<CreateKeyResult> => {
+                const unsupported = unsupportedSigningAlgorithm(
+                    this,
+                    params.signingAlgorithm
+                )
+                if (unsupported) {
+                    return unsupported
+                }
+
                 try {
                     const key = await this.handler.createKey(params.name)
                     return {

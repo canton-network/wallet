@@ -621,7 +621,10 @@ describe('DfnsSigningDriver', () => {
 
     test('createKey returns created key', async () => {
         const controller = createTestDriver().controller()
-        const result = await controller.createKey({ name: TEST_KEY_NAME })
+        const result = await controller.createKey({
+            name: TEST_KEY_NAME,
+            signingAlgorithm: 'ed25519',
+        })
 
         assertNotRpcError(result)
         expect(result).toMatchObject({
@@ -636,12 +639,30 @@ describe('DfnsSigningDriver', () => {
             new Error('Provided auth token is not scoped')
         )
         const controller = createTestDriver().controller()
-        const result = await controller.createKey({ name: 'test-wallet' })
+        const result = await controller.createKey({
+            name: 'test-wallet',
+            signingAlgorithm: 'ed25519',
+        })
 
         expect(isRpcError(result)).toBe(true)
         if (isRpcError(result)) {
             expect(result.error).toBe('creation_error')
         }
+    })
+
+    test('createKey returns bad_arguments for ML-DSA-65 without calling Dfns', async () => {
+        const controller = createTestDriver().controller()
+        const result = await controller.createKey({
+            name: TEST_KEY_NAME,
+            signingAlgorithm: 'ml-dsa-65',
+        })
+
+        expect(result).toEqual({
+            error: 'bad_arguments',
+            error_description:
+                'DFNS does not support the signing algorithm ml-dsa-65. Supported signing algorithms: ed25519.',
+        })
+        expect(dfnsHandlerMock.createKey).not.toHaveBeenCalled()
     })
 
     test('getConfiguration roundtrips for setConfiguration', async () => {

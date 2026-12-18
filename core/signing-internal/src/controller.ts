@@ -11,6 +11,7 @@ import {
     type SigningDriverStore,
     type SigningTransaction,
     type SigningKey,
+    unsupportedSigningAlgorithm,
 } from '@canton-network/core-signing-lib'
 import type {
     SignTransactionParams,
@@ -31,6 +32,7 @@ import type {
     SignMessageParams,
     SignMessageResult,
     ClaimsFor,
+    SigningAlgorithm,
 } from '@canton-network/core-signing-lib'
 import {
     signingAlgorithmOf,
@@ -67,6 +69,10 @@ export class InternalSigningDriver implements SigningDriverInterface<'sub'> {
     public partyMode = PartyMode.EXTERNAL
     public signingProvider = SigningProvider.WALLET_KERNEL
     public label = 'Wallet Gateway (development only)'
+    public signingAlgorithms: readonly SigningAlgorithm[] = [
+        'ed25519',
+        'ml-dsa-65',
+    ]
     public requiredClaims = ['sub'] as const
 
     constructor(store: SigningDriverStore) {
@@ -303,8 +309,17 @@ export class InternalSigningDriver implements SigningDriverInterface<'sub'> {
                     })
                 }
 
-                const { publicKey, privateKey } =
-                    await signingScheme('ed25519').createKeyPair()
+                const unsupported = unsupportedSigningAlgorithm(
+                    this,
+                    params.signingAlgorithm
+                )
+                if (unsupported) {
+                    return unsupported
+                }
+
+                const { publicKey, privateKey } = await signingScheme(
+                    params.signingAlgorithm
+                ).createKeyPair()
                 const id = globalThis.crypto.randomUUID()
 
                 const now = new Date()

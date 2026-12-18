@@ -128,7 +128,7 @@ describe('BitGoSigningDriver', () => {
         it('returns key with derived Ed25519 publicKey', async () => {
             const result = await createDriver()
                 .controller()
-                .createKey({ name: 'my-key' })
+                .createKey({ name: 'my-key', signingAlgorithm: 'ed25519' })
             throwWhenRpcError(result)
             expect(result).toEqual({
                 id: WALLET_ID,
@@ -148,7 +148,7 @@ describe('BitGoSigningDriver', () => {
                 coin: 'tcanton',
             })
                 .controller()
-                .createKey({ name: 'fail' })
+                .createKey({ name: 'fail', signingAlgorithm: 'ed25519' })
             expect(isRpcError(result)).toBe(true)
             if (isRpcError(result))
                 expect(result.error).toBe('create_key_error')
@@ -160,7 +160,7 @@ describe('BitGoSigningDriver', () => {
             )
             const result = await createDriver()
                 .controller()
-                .createKey({ name: 'fail' })
+                .createKey({ name: 'fail', signingAlgorithm: 'ed25519' })
             expect(isRpcError(result)).toBe(true)
             if (isRpcError(result)) {
                 expect(result.error).toBe('create_key_error')
