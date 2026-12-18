@@ -84,11 +84,11 @@ function toHex(base64String?: string): string | undefined {
     return base64String && Buffer.from(base64String, 'base64').toString('hex')
 }
 
-// Get Fireblocks hex format from base64 raw or SPKI
+/** Fireblocks' hex form of a public key given raw or SPKI */
 const toFireblocksPublicKey = (publicKey: string): string =>
     toHex(ed25519RawPublicKey(publicKey))
 
-// Get Base64 SPKI from Fireblocks hex format
+/** The base64 SPKI form of a public key given in Fireblocks' hex form */
 function fromFireblocksPublicKey(publicKey: string): string
 function fromFireblocksPublicKey(publicKey?: string): string | undefined
 function fromFireblocksPublicKey(publicKey?: string): string | undefined {
@@ -204,25 +204,40 @@ export default class FireblocksSigningDriver implements SigningDriverInterface<'
             getTransaction: async (
                 params: GetTransactionParams
             ): Promise<GetTransactionResult> => {
-                const tx = await this.fireblocks.getTransaction(
-                    sub,
-                    params.txId
-                )
-                if (tx) {
+                try {
+                    const tx = await this.fireblocks.getTransaction(
+                        sub,
+                        params.txId
+                    )
+                    if (!tx) {
+                        return {
+                            error: 'transaction_not_found',
+                            error_description:
+                                'The requested transaction does not exist.',
+                        }
+                    }
+                    let publicKey: string | undefined
+                    try {
+                        publicKey = fromFireblocksPublicKey(tx.publicKey)
+                    } catch (error) {
+                        return {
+                            error: 'unsupported_key',
+                            error_description: `Fireblocks returned public key ${tx.publicKey} for transaction ${tx.txId}, which is not a supported key: ${(error as Error).message}`,
+                        }
+                    }
                     return {
                         txId: tx.txId,
                         status: tx.status,
                         signature: toBase64(tx.signature),
-                        publicKey: fromFireblocksPublicKey(tx.publicKey),
+                        publicKey,
                         ...(tx.failureReason && {
                             failureReason: tx.failureReason,
                         }),
                     } as GetTransactionResult
-                } else {
+                } catch (error) {
                     return {
-                        error: 'transaction_not_found',
-                        error_description:
-                            'The requested transaction does not exist.',
+                        error: 'fetch_error',
+                        error_description: (error as Error).message,
                     }
                 }
             },

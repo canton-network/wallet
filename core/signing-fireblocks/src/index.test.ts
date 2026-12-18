@@ -334,6 +334,42 @@ describe('FireblocksSigningDriver', () => {
         })
     })
 
+    it('getTransaction returns fetch_error when Fireblocks fails', async () => {
+        const { controller } = await setupTest()
+        fireblocksHandlerMock.getTransaction.mockRejectedValueOnce(
+            new Error('fetch failed')
+        )
+
+        const result = await controller.getTransaction({
+            txId: TEST_TRANSACTION_HASH,
+        })
+
+        expect(result).toEqual({
+            error: 'fetch_error',
+            error_description: 'fetch failed',
+        })
+    })
+
+    it('getTransaction returns unsupported_key when the public key is not a supported key', async () => {
+        const { controller } = await setupTest()
+        const publicKey = '02'.repeat(33)
+        fireblocksHandlerMock.getTransaction.mockResolvedValueOnce({
+            ...FAKE_TRANSACTION,
+            publicKey,
+        })
+
+        const result = await controller.getTransaction({
+            txId: TEST_TRANSACTION_HASH,
+        })
+
+        expect(result).toEqual({
+            error: 'unsupported_key',
+            error_description: expect.stringContaining(
+                `Fireblocks returned public key ${publicKey} for transaction ${TEST_TRANSACTION_HASH}, which is not a supported key`
+            ),
+        })
+    })
+
     it('getTransaction includes signature and publicKey when returned', async () => {
         const { controller } = await setupTest()
 
