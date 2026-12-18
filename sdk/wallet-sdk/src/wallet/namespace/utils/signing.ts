@@ -86,18 +86,21 @@ export const signingAlgorithmOfSignatureBy = (
 ): SigningAlgorithm => {
     const keyAlgorithm = signingAlgorithmOf(publicKey)
     const bytes = base64ToBytes(signature)
-    if (!hasFixedLengthSignatures(keyAlgorithm)) {
-        if (!isDerEcdsaSignature(bytes)) {
-            throw new Error(
-                `The signature is not DER, but the public key is an ${keyAlgorithm} key, whose signatures must be DER`
-            )
-        }
-        return keyAlgorithm
-    }
-    const length = bytes.length
-    if (length !== SIGNATURE_LENGTHS[keyAlgorithm]) {
+    if (
+        cantonSigningSpecs[keyAlgorithm].signatureFormat ===
+            'SIGNATURE_FORMAT_DER' &&
+        !isDerEcdsaSignature(bytes)
+    ) {
         throw new Error(
-            `The signature has ${length} bytes, but the public key is a ${keyAlgorithm} key, whose signatures have ${SIGNATURE_LENGTHS[keyAlgorithm]} bytes`
+            `The signature is not DER, but the public key is an ${keyAlgorithm} key, whose signatures must be DER`
+        )
+    }
+    if (
+        hasFixedLengthSignatures(keyAlgorithm) &&
+        bytes.length !== SIGNATURE_LENGTHS[keyAlgorithm]
+    ) {
+        throw new Error(
+            `The signature has ${bytes.length} bytes, but the public key is a ${keyAlgorithm} key, whose signatures have ${SIGNATURE_LENGTHS[keyAlgorithm]} bytes`
         )
     }
     return keyAlgorithm
