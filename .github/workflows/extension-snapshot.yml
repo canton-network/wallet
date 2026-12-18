@@ -7,7 +7,7 @@
 # tagged extension-snapshot/<version>-<commit>.
 
 name: Extension snapshot
-run-name: Extension snapshot (${{ inputs.ref || github.ref_name }})
+run-name: Extension snapshot (${{ github.ref_name }})
 
 on:
     workflow_dispatch:
@@ -21,11 +21,13 @@ permissions:
     contents: read
 
 concurrency:
-    group: extension-snapshot-${{ inputs.ref || github.ref }}
+    group: extension-snapshot
     cancel-in-progress: false
 
 jobs:
     snapshot:
+        # Snapshots are only built from main. Dispatching from another branch skips the job.
+        if: github.ref == 'refs/heads/main'
         runs-on: ubuntu-26.04
         permissions:
             contents: write
@@ -33,7 +35,6 @@ jobs:
             - name: Checkout
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
-                  ref: ${{ inputs.ref || github.ref }}
                   persist-credentials: false
 
             - uses: ./.github/actions/setup_pnpm/initial
