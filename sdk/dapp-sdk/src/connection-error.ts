@@ -1,7 +1,7 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { errorCodes } from '@canton-network/core-rpc-errors'
+import { errorCodes, isJsonRpcErrorLike } from '@canton-network/core-rpc-errors'
 import type { HttpErrorData } from '@canton-network/core-rpc-transport'
 import type {
     WalletPickerError,
@@ -22,7 +22,6 @@ const REMOTE_WALLET_DOCS_URL = docsUrl(
  * It sets `status` for an HTTP error response, and `cause` to the TypeError fetch rejected with when it got no response.
  */
 type TransportError = {
-    code?: unknown
     data?: Partial<HttpErrorData> & { cause?: unknown }
 }
 
@@ -39,8 +38,8 @@ export const toWalletPickerError = (
         error instanceof Error && error.message.trim().length > 0
             ? error.message
             : 'Failed to connect wallet'
-    // Not `instanceof JsonRpcError`, which fails for errors from another copy of @metamask/rpc-errors
-    const { code, data } = (error ?? {}) as TransportError
+    const code = isJsonRpcErrorLike(error) ? error.code : undefined
+    const { data } = (error ?? {}) as TransportError
     const status = data?.status
     const message =
         status === undefined || errorMessage === `HTTP ${status}`
