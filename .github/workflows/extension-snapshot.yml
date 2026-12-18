@@ -11,11 +11,6 @@ run-name: Extension snapshot (${{ github.ref_name }})
 
 on:
     workflow_dispatch:
-        inputs:
-            ref:
-                description: Branch, tag or SHA to build (defaults to the selected branch)
-                required: false
-                type: string
 
 permissions:
     contents: read
@@ -43,7 +38,7 @@ jobs:
               run: pnpm run generate:all
 
             - name: Build
-              run: pnpm run build:all
+              run: pnpm exec nx build wallet-gateway/extension
 
             - name: Zip (Chrome and Firefox)
               working-directory: wallet-gateway/extension
@@ -54,7 +49,7 @@ jobs:
             - name: Name the snapshots
               id: meta
               run: |
-                  sha=$(git rev-parse --short=8 HEAD)
+                  sha=${GITHUB_SHA::8}
                   version=$(node -p "require('./wallet-gateway/extension/package.json').version")
                   mkdir -p snapshot
                   for browser in chrome firefox; do
@@ -68,19 +63,19 @@ jobs:
 
             - name: Publish prerelease
               env:
+                  COMMIT: ${{ github.sha }}
                   GH_TOKEN: ${{ github.token }}
                   TAG: ${{ steps.meta.outputs.tag }}
               run: |
-                  commit=$(git rev-parse HEAD)
                   if gh release view "$TAG" >/dev/null 2>&1; then
                     echo "Release $TAG exists; replacing its assets."
                     gh release upload "$TAG" snapshot/*.zip --clobber
                   else
                     gh release create "$TAG" snapshot/*.zip \
-                      --target "$commit" \
+                      --target "$COMMIT" \
                       --prerelease \
                       --title "Extension snapshot $TAG" \
-                      --notes "Unsigned snapshot build of the wallet extension from commit $commit. These are for testing only and do not update automatically."
+                      --notes "Unsigned snapshot build of the wallet extension from commit $COMMIT. These are for testing only and do not update automatically."
                   fi
 
             - name: Summary
