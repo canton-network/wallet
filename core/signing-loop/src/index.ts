@@ -39,9 +39,6 @@ const malformedCode: SigningError = {
 
 const isError = (value: object): value is SigningError => 'error' in value
 
-const toRawPublicKey = (publicKey: string): string =>
-    Buffer.from(ed25519RawPublicKey(publicKey)).toString('base64')
-
 // signed without a signature is reported as pending so the gateway asks again with getTransaction
 function toTransaction({
     tx_id,
@@ -139,7 +136,7 @@ export default class LoopSigningDriver implements SigningDriverInterface<
                 }
                 let publicKey: string
                 try {
-                    publicKey = toRawPublicKey(keyIdentifier.publicKey)
+                    publicKey = ed25519RawPublicKey(keyIdentifier.publicKey)
                 } catch (error) {
                     return {
                         error: 'invalid_request',
