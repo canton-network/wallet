@@ -56,6 +56,20 @@ describe('DappSyncProvider', () => {
         })
     })
 
+    it('stops listening to the transport once closed', () => {
+        const unsubscribe = vi.fn()
+        const transport: RpcTransport = {
+            submit: vi.fn(),
+            onNotification: () => unsubscribe,
+        }
+        const provider = new DappSyncProvider(transport)
+
+        provider.close()
+        provider.close()
+
+        expect(unsubscribe).toHaveBeenCalledOnce()
+    })
+
     it('uses WindowTransport when no transport is provided', async () => {
         const postMessageSpy = vi
             .spyOn(window, 'postMessage')
