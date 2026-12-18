@@ -31,9 +31,12 @@ const token = {
     },
 }
 
+// The setup path reads the paymaster's contracts through the ledger namespace.
+const ledger = { acsReader: { raw: { readJsContracts: vi.fn() } } }
+
 const pluginCtx = {
     ...mock.ctx,
-    namespace: { token },
+    namespace: { token, ledger },
 } as unknown as SDKPluginContext<'token'>
 
 const baseParams = {
@@ -547,11 +550,8 @@ describe('TrafficPurchasePlugin', () => {
             conversionRates: [{ instrumentId, conversionRate: '1048576' }],
         }
 
-        // The plugin reads the paymaster's contracts straight from the ledger.
         const serveContracts = (contracts: object[]) =>
-            vi
-                .spyOn(plugin['acsReader'].raw, 'readJsContracts')
-                .mockResolvedValue(contracts as never)
+            ledger.acsReader.raw.readJsContracts.mockResolvedValue(contracts)
 
         it('plans the purchaser and the rate on an empty ledger', async () => {
             const read = serveContracts([])

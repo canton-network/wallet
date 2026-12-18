@@ -1,7 +1,6 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { ACSReader } from '@canton-network/core-acs-reader'
 import {
     ConversionRate,
     TrafficPurchaseApiError,
@@ -55,14 +54,12 @@ export class TrafficPurchasePlugin extends SDKPlugin<
 > {
     /** Token providers for paymaster APIs, by normalised `paymasterApiUrl`. */
     private readonly paymasterAuth: Map<string, PaymasterTokenProvider>
-    private readonly acsReader: ACSReader
 
     constructor(
         ctx: SDKPluginContext<'token'>,
         config: TrafficPurchasePluginConfig = {}
     ) {
         super('trafficPurchase', ctx)
-        this.acsReader = new ACSReader(ctx.ledgerProvider)
         this.paymasterAuth = new Map(
             (config.paymasters ?? []).map(({ apiUrl, auth }) => [
                 new ParsedURL(ctx, apiUrl).href,
@@ -366,7 +363,7 @@ export class TrafficPurchasePlugin extends SDKPlugin<
      * contracts are its own: it is the sole signatory of both templates.
      */
     private async readActiveSetup(paymaster: PartyId) {
-        return this.acsReader.raw.readJsContracts({
+        return this.ctx.namespace.ledger.acsReader.raw.readJsContracts({
             parties: [paymaster],
             templateIds: [
                 TrafficPurchaser.templateId,
