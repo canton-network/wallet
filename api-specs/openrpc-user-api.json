@@ -295,6 +295,10 @@
                                 "title": "keyName",
                                 "type": "string",
                                 "description": "Name of signing provider's key to use for the wallet."
+                            },
+                            "signingAlgorithm": {
+                                "$ref": "#/components/schemas/SigningAlgorithm",
+                                "description": "Signing algorithm of the key to create for the wallet. Defaults to ed25519. Must be one of the signing provider's signingAlgorithms."
                             }
                         },
                         "required": ["partyHint", "signingProviderId"]
@@ -1584,6 +1588,14 @@
                                         "title": "label",
                                         "type": "string",
                                         "description": "The name to show for the signing provider."
+                                    },
+                                    "signingAlgorithms": {
+                                        "title": "signingAlgorithms",
+                                        "type": "array",
+                                        "items": {
+                                            "$ref": "#/components/schemas/SigningAlgorithm"
+                                        },
+                                        "description": "Signing algorithms of the keys the signing provider can create and sign with. Empty when the provider's keys are not managed by the Wallet Gateway, for example participant-held keys."
                                     }
                                 },
                                 "required": ["id", "label"]
@@ -1708,6 +1720,12 @@
     ],
     "components": {
         "schemas": {
+            "SigningAlgorithm": {
+                "title": "SigningAlgorithm",
+                "type": "string",
+                "enum": ["ed25519", "ml-dsa-65"],
+                "description": "Signing algorithm of a key."
+            },
             "Null": {
                 "title": "Null",
                 "type": "null",
