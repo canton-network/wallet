@@ -25,6 +25,8 @@ import {
     type SubscribeTransactionsParams,
     type SubscribeTransactionsResult,
     type Transaction,
+    type SigningAlgorithm,
+    unsupportedSigningAlgorithm,
 } from '@canton-network/core-signing-lib'
 import {
     ed25519RawPublicKey,
@@ -139,6 +141,7 @@ export default class DsrvSigningDriver implements SigningDriverInterface<'sub'> 
     public requiredClaims = ['sub'] as const
     public signingProvider = SigningProvider.DSRV
     public label = 'DSRV'
+    public signingAlgorithms: readonly SigningAlgorithm[] = ['ed25519']
 
     public controller = ({ sub }: ClaimsFor<'sub'>) => {
         // The Wallet Gateway user is sent along for the signing API's audit
@@ -149,6 +152,14 @@ export default class DsrvSigningDriver implements SigningDriverInterface<'sub'> 
             createKey: async (
                 params: CreateKeyParams
             ): Promise<CreateKeyResult> => {
+                const unsupported = unsupportedSigningAlgorithm(
+                    this,
+                    params.signingAlgorithm
+                )
+                if (unsupported) {
+                    return unsupported
+                }
+
                 try {
                     const result = await this.client.createKey({
                         name: params.name,

@@ -6,11 +6,13 @@ import {
     isRpcError,
     type Key,
     type Methods,
+    type SigningAlgorithm,
     type Transaction,
 } from '@canton-network/core-signing-lib'
 import {
     createKeyPair,
     signingAlgorithmOf,
+    signingScheme,
     ed25519RawPublicKey,
     toSpkiPublicKey,
 } from '@canton-network/core-signing-scheme'
@@ -53,7 +55,10 @@ interface TestValues {
 
 const nextTurn = () => new Promise<void>((resolve) => setImmediate(resolve))
 
-async function setupTest(keyName: string = TEST_KEY_NAME): Promise<TestValues> {
+async function setupTest(
+    keyName: string = TEST_KEY_NAME,
+    signingAlgorithm: SigningAlgorithm = 'ed25519'
+): Promise<TestValues> {
     const db = connection({
         connection: { type: 'memory' },
     })
@@ -66,7 +71,7 @@ async function setupTest(keyName: string = TEST_KEY_NAME): Promise<TestValues> {
 
     const signingDriver = new InternalSigningDriver(store)
     const controller = signingDriver.controller({ sub: authContext.userId })
-    const key = await controller.createKey({ name: keyName })
+    const key = await controller.createKey({ name: keyName, signingAlgorithm })
     assertNotRpcError(key)
     return {
         signingDriver,
@@ -87,6 +92,45 @@ test('key creation', async () => {
             (k: Key) => k.id === key.id && k.publicKey === key.publicKey
         )
     ).toBeDefined()
+})
+
+test('creates an ML-DSA-65 key and signs transactions with it', async () => {
+    const { controller, key } = await setupTest(TEST_KEY_NAME, 'ml-dsa-65')
+    expect(signingAlgorithmOf(key.publicKey)).toBe('ml-dsa-65')
+
+    const tx = await controller.signTransaction({
+        tx: TEST_TRANSACTION,
+        txHash: TEST_TRANSACTION_HASH,
+        keyIdentifier: { publicKey: key.publicKey },
+    })
+
+    assertNotRpcError(tx)
+    expect(tx.status).toBe('signed')
+    await expect(
+        signingScheme('ml-dsa-65').verifySignedTxHash(
+            TEST_TRANSACTION_HASH,
+            key.publicKey,
+            tx.signature ?? ''
+        )
+    ).resolves.toBe(true)
+})
+
+test('createKey returns bad_arguments and creates no key for an unsupported algorithm', async () => {
+    const { controller } = await setupTest()
+
+    const result = await controller.createKey({
+        name: 'unsupported',
+        signingAlgorithm: 'rsa' as SigningAlgorithm,
+    })
+
+    expect(result).toEqual({
+        error: 'bad_arguments',
+        error_description:
+            'Wallet Gateway (development only) does not support the signing algorithm rsa. Supported signing algorithms: ed25519, ml-dsa-65.',
+    })
+    const keys = await controller.getKeys()
+    assertNotRpcError(keys)
+    expect(keys.keys?.map((k) => k.name)).toEqual([TEST_KEY_NAME])
 })
 
 test('transaction signature', async () => {
