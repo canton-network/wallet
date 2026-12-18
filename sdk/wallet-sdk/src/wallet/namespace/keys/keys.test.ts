@@ -5,7 +5,7 @@ import {
     signingScheme,
     signTransactionHash,
     verifySignedTxHash,
-    type SigningAlgorithm,
+    type LocalSigningAlgorithm,
 } from '@canton-network/core-signing-scheme'
 import { base64ToBytes } from '@canton-network/core-types'
 import { describe, it, expect } from 'vitest'
@@ -90,7 +90,9 @@ describe('Keys namespace', () => {
         const keys = new KeysNamespace()
 
         await expect(
-            keys.generate({ algorithm: 'rsa' as unknown as SigningAlgorithm })
+            keys.generate({
+                algorithm: 'rsa' as unknown as LocalSigningAlgorithm,
+            })
         ).rejects.toThrow('Unsupported signing algorithm: rsa')
     })
 })

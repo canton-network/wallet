@@ -55,6 +55,7 @@ export {
     getPublicKeyFromPrivate,
     signingScheme,
     type KeyPair,
+    type LocalSigningAlgorithm,
     type PrivateKey,
     type PublicKey,
     type SigningAlgorithm,

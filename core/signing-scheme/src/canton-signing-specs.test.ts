@@ -26,6 +26,21 @@ describe('cantonSigningSpecs', () => {
                 signingAlgorithmSpec: 'SIGNING_ALGORITHM_SPEC_ML_DSA_65',
                 signatureFormat: 'SIGNATURE_FORMAT_CONCAT',
             },
+            'ecdsa-p256': {
+                keySpec: 'SIGNING_KEY_SPEC_EC_P256',
+                signingAlgorithmSpec: 'SIGNING_ALGORITHM_SPEC_EC_DSA_SHA_256',
+                signatureFormat: 'SIGNATURE_FORMAT_DER',
+            },
+            'ecdsa-p384': {
+                keySpec: 'SIGNING_KEY_SPEC_EC_P384',
+                signingAlgorithmSpec: 'SIGNING_ALGORITHM_SPEC_EC_DSA_SHA_384',
+                signatureFormat: 'SIGNATURE_FORMAT_DER',
+            },
+            'ecdsa-secp256k1': {
+                keySpec: 'SIGNING_KEY_SPEC_EC_SECP256K1',
+                signingAlgorithmSpec: 'SIGNING_ALGORITHM_SPEC_EC_DSA_SHA_256',
+                signatureFormat: 'SIGNATURE_FORMAT_DER',
+            },
         })
     })
 
