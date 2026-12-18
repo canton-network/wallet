@@ -52,6 +52,19 @@ export function assetNeededFor(traffic: Numeric, rate: Numeric): Numeric {
         .toFixed()
 }
 
+/**
+ * Checks that a figure is a Daml `Decimal`, and returns it as the ledger spells
+ * one: plain base-10, so exponent notation is refused here rather than at the
+ * participant. A figure that goes onto the ledger goes through this, so it is
+ * the figure a later call compares against.
+ */
+export function parseAndNormalizeDamlDecimal(
+    value: Numeric,
+    field: string
+): Numeric {
+    return parseAsDamlDecimal(value, field).toFixed()
+}
+
 /** Sums holding amounts the way `ConversionRate_ValidateAssets` does. */
 export function sumAmounts(amounts: Numeric[]): Numeric {
     return amounts
@@ -60,4 +73,44 @@ export function sumAmounts(amounts: Numeric[]): Numeric {
             new DamlDecimal(0)
         )
         .toFixed()
+}
+
+/**
+ * Whether two Daml `Decimal`s are the same number.
+ *
+ * Compared as numbers rather than as strings, because the ledger normalises
+ * what it stores to 10 decimal places: a `conversionRate` sent as `'1048576'`
+ * reads back as `'1048576.0000000000'`. Comparing the two spellings would
+ * reprice a rate on every call, which is the one thing converging a setup
+ * exists to avoid.
+ */
+export function sameDecimal(first: Numeric, second: Numeric): boolean {
+    return parseAsDamlDecimal(first, 'the amount').equals(
+        parseAsDamlDecimal(second, 'the amount')
+    )
+}
+
+/**
+ * Whether a timestamp the ledger rendered is the instant a `Date` names.
+ *
+ * Compared as an instant rather than as a string, because the ledger drops
+ * trailing zeros from the fractional seconds: an `expiresAt` sent as
+ * `...:56.700Z` reads back as `...:56.7Z`.
+ *
+ * Anything finer than a millisecond counts as a difference. `Date.parse` drops
+ * sub-millisecond digits, so a timestamp stored with microseconds would
+ * otherwise compare equal to the millisecond a `Date` can name. Reporting the
+ * difference costs one update, which rewrites the field at the precision this
+ * SDK can express; it is stable from then on.
+ */
+export function sameInstant(onLedger: string, wanted: Date): boolean {
+    const parsed = Date.parse(onLedger)
+    if (Number.isNaN(parsed) || parsed !== wanted.getTime()) return false
+    return !hasSubMillisecondPrecision(onLedger)
+}
+
+/** Whether an ISO-8601 timestamp carries a non-zero digit past the millisecond. */
+function hasSubMillisecondPrecision(timestamp: string): boolean {
+    const fraction = /\.(\d+)/.exec(timestamp)?.[1]
+    return fraction !== undefined && /[1-9]/.test(fraction.slice(3))
 }
