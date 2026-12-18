@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { WalletType } from '@canton-network/core-types'
+import type { SigningAlgorithm } from '@canton-network/core-wallet-user-rpc-client'
 
 import { DOCS_PAGES } from './docs-pages.ts'
 import { type DocsAnchor, docsUrl } from './docs.ts'
@@ -15,8 +16,24 @@ import { type DocsAnchor, docsUrl } from './docs.ts'
  * a provider differently, and it is the only place for the hints.
  */
 
-/** A signing provider to choose from, with the name to show for it */
-export type SigningProviderOption = { id: string; label: string }
+/**
+ * A signing provider to choose from, with the name to show for it and the
+ * signing algorithms of the keys it can create, when there is a choice
+ */
+export type SigningProviderOption = {
+    id: string
+    label: string
+    signingAlgorithms?: ReadonlyArray<SigningAlgorithm> | undefined
+}
+
+const SIGNING_ALGORITHM_LABELS: Record<SigningAlgorithm, string> = {
+    ed25519: 'Ed25519',
+    'ml-dsa-65': 'ML-DSA-65 (post-quantum)',
+}
+
+/** The name to show for a signing algorithm */
+export const signingAlgorithmLabel = (algorithm: SigningAlgorithm): string =>
+    SIGNING_ALGORITHM_LABELS[algorithm] ?? algorithm
 
 type ProviderText = { label: string; hint?: string }
 

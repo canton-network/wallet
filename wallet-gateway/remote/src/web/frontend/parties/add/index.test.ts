@@ -299,6 +299,96 @@ describe('UserUiAddParty', () => {
         )
     })
 
+    describe('signing algorithm', () => {
+        const getAlgorithmSelect = (el: UserUiAddParty) =>
+            getCreateForm(el)?.shadowRoot?.querySelector<HTMLSelectElement>(
+                '#signing-algorithm'
+            ) ?? null
+
+        const selectProvider = async (el: UserUiAddParty, id: string) => {
+            await waitForSigningProviders(el)
+            await waitUntil(() =>
+                Array.from(getSigningProviderSelect(el)?.options ?? []).some(
+                    (option) => option.value === id
+                )
+            )
+            const select = getSigningProviderSelect(el)!
+            select.value = id
+            select.dispatchEvent(new Event('change', { bubbles: true }))
+            await getCreateForm(el)!.updateComplete
+        }
+
+        beforeEach(() => {
+            requestHandlers.listSigningProviders = async () => ({
+                signingProviders: [
+                    {
+                        id: 'participant',
+                        label: 'participant',
+                        signingAlgorithms: [],
+                    },
+                    {
+                        id: 'wallet-kernel',
+                        label: 'wallet-kernel',
+                        signingAlgorithms: ['ed25519', 'ml-dsa-65'],
+                    },
+                ],
+            })
+        })
+
+        it('offers the algorithms of the selected provider, the first one selected', async () => {
+            const el = await renderElement()
+            await selectProvider(el, 'wallet-kernel')
+
+            const select = getAlgorithmSelect(el)
+            expect(
+                Array.from(select?.options ?? []).map((option) => [
+                    option.value,
+                    option.textContent?.trim(),
+                ])
+            ).toEqual([
+                ['ed25519', 'Ed25519'],
+                ['ml-dsa-65', 'ML-DSA-65 (post-quantum)'],
+            ])
+            expect(select?.value).toBe('ed25519')
+        })
+
+        it('shows no algorithm select for a provider without algorithms', async () => {
+            const el = await renderElement()
+            await selectProvider(el, 'participant')
+
+            expect(getAlgorithmSelect(el)).toBeNull()
+        })
+
+        it('creates the party with the chosen algorithm', async () => {
+            const createWallet = vi.fn(async () => ({
+                wallet: makeWallet({ status: 'allocated' }),
+            }))
+            requestHandlers.createWallet = createWallet
+
+            const el = await renderElement()
+            await selectProvider(el, 'wallet-kernel')
+            const select = getAlgorithmSelect(el)!
+            select.value = 'ml-dsa-65'
+            select.dispatchEvent(new Event('change', { bubbles: true }))
+            const form = getCreateForm(el)!
+            await form.updateComplete
+            form.shadowRoot!.querySelector('form')!.dispatchEvent(
+                new SubmitEvent('submit', { cancelable: true })
+            )
+
+            await waitUntil(() => createWallet.mock.calls.length > 0)
+            expect(createWallet).toHaveBeenCalledWith({
+                method: 'createWallet',
+                params: {
+                    primary: false,
+                    partyHint: '',
+                    signingProviderId: 'wallet-kernel',
+                    signingAlgorithm: 'ml-dsa-65',
+                },
+            })
+        })
+    })
+
     it('loads keys when a vault enabled signing provider is selected and sorts alphabetically', async () => {
         let resolveKeys!: (value: { keys: Array<Key> }) => void
         const keysDeferred = new Promise<{ keys: Array<Key> }>((resolve) => {
