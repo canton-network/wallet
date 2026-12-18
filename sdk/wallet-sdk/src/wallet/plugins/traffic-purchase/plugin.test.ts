@@ -630,5 +630,20 @@ describe('TrafficPurchasePlugin', () => {
                 ],
             })
         })
+
+        it('refuses a ConversionRate it cannot decode as unexpected', async () => {
+            serveContracts([
+                purchaserContract,
+                { ...rateContract, createArgument: { paymaster } },
+            ])
+            rejectOnError()
+
+            await expect(plugin.readTrafficSetup(paymaster)).rejects.toThrow(
+                'rejected'
+            )
+            expect(mock.ctx.error.throw).toHaveBeenCalledWith(
+                expect.objectContaining({ type: 'Unexpected' })
+            )
+        })
     })
 })

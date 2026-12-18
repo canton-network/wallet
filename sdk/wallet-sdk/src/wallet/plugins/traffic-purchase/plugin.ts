@@ -11,6 +11,7 @@ import {
 import type { Numeric, PartyId } from '@canton-network/core-types'
 import { AuthTokenProvider } from '@canton-network/core-wallet-auth'
 
+import type { SDKErrorType } from '../../error/types.ts'
 import { SDKPlugin, type SDKPluginContext } from '../../init/plugin.ts'
 import type { PreparedCommand } from '../../namespace/transactions/types.ts'
 import {
@@ -284,7 +285,8 @@ export class TrafficPurchasePlugin extends SDKPlugin<
      * rather than resolved by guessing -- see the note in `setup.ts`.
      *
      * @throws {SDKError} `BadRequest` if the params can't converge, or the
-     * ledger holds two purchasers or two live rates for a named instrument.
+     * ledger holds two purchasers or two live rates for a named instrument;
+     * `Unexpected` if it holds a `ConversionRate` this SDK cannot decode.
      */
     public async setup(params: SetupTrafficParams): Promise<TrafficSetupPlan> {
         const { paymaster } = params
@@ -294,8 +296,11 @@ export class TrafficPurchasePlugin extends SDKPlugin<
 
         const contracts = await this.readActiveSetup(paymaster)
 
-        const existing = this.withErrorHandling(() =>
-            trafficSetupOf(paymaster, contracts)
+        // Only a contract this SDK cannot decode fails here: the ledger's doing,
+        // not the caller's.
+        const existing = this.withErrorHandling(
+            () => trafficSetupOf(paymaster, contracts),
+            'Unexpected'
         )
         const plan = this.withErrorHandling(() =>
             planTrafficSetup(existing, params)
@@ -348,8 +353,9 @@ export class TrafficPurchasePlugin extends SDKPlugin<
         paymaster: PartyId
     ): Promise<ActiveTrafficSetup> {
         const contracts = await this.readActiveSetup(paymaster)
-        return this.withErrorHandling(() =>
-            trafficSetupOf(paymaster, contracts)
+        return this.withErrorHandling(
+            () => trafficSetupOf(paymaster, contracts),
+            'Unexpected'
         )
     }
 
@@ -427,7 +433,10 @@ export class TrafficPurchasePlugin extends SDKPlugin<
         }
     }
 
-    private withErrorHandling<T>(compute: () => T): T {
+    private withErrorHandling<T>(
+        compute: () => T,
+        type: SDKErrorType = 'BadRequest'
+    ): T {
         try {
             return compute()
         } catch (originalError) {
@@ -436,7 +445,7 @@ export class TrafficPurchasePlugin extends SDKPlugin<
                     originalError instanceof Error
                         ? originalError.message
                         : String(originalError),
-                type: 'BadRequest',
+                type,
                 originalError,
             })
         }

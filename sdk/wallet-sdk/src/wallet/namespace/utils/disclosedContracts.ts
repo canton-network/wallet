@@ -46,7 +46,7 @@ export function toDisclosedContract(
                 `Contract ${contract.contractId} came back without a created event blob, ` +
                 'so it cannot be disclosed. The reading party has to be a stakeholder on ' +
                 'it, and the filter has to ask for the blob.',
-            type: 'BadRequest',
+            type: 'Unexpected',
         })
     }
 
