@@ -1,7 +1,15 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest'
+import {
+    afterEach,
+    beforeEach,
+    describe,
+    expect,
+    expectTypeOf,
+    it,
+    vi,
+} from 'vitest'
 
 import * as mock from '../../__tests__/mocks.ts'
 import type { SDKInterface } from '../../index.ts'
@@ -79,6 +87,21 @@ describe('TrafficPurchasePlugin', () => {
             plain.registerPlugins([TrafficPurchasePlugin])
             return withToken.registerPlugins([TrafficPurchasePlugin])
                 .trafficPurchase
+        }
+
+        expectTypeOf(register).returns.toEqualTypeOf<TrafficPurchasePlugin>()
+    })
+
+    it('registers configured only on an SDK extended with token', () => {
+        // Only type-checked, never called.
+        const register = (
+            plain: SDKInterface,
+            withToken: SDKInterface<'token'>
+        ) => {
+            const Configured = TrafficPurchasePlugin.configure({})
+            // @ts-expect-error the plugin pays through the token namespace
+            plain.registerPlugins([Configured])
+            return withToken.registerPlugins([Configured]).trafficPurchase
         }
 
         expectTypeOf(register).returns.toEqualTypeOf<TrafficPurchasePlugin>()
@@ -200,5 +223,297 @@ describe('TrafficPurchasePlugin', () => {
         expect(mock.ctx.error.throw).toHaveBeenCalledWith(
             expect.objectContaining({ type: 'BadRequest' })
         )
+    })
+
+    describe('getPaymasterTerms', () => {
+        const disclosure = (contractId: string) => ({
+            templateId: 'template',
+            contractId,
+            createdEventBlob: `blob-${contractId}`,
+            synchronizerId: 'synchronizer',
+        })
+
+        const servedPurchaser = {
+            trafficPurchaserId: 'served-tp-cid',
+            paymaster: 'pm::1',
+            paymasterReceiver: 'served-receiver::1',
+            disclosedContracts: [disclosure('served-tp-cid')],
+        }
+
+        const servedRate = {
+            conversionRateId: 'served-cr-cid',
+            instrumentId: { admin: 'dso::1', id: 'Amulet' },
+            conversionRate: '1048576',
+            maxTrafficPerPurchase: '10485760',
+            disclosedContracts: [disclosure('served-cr-cid')],
+        }
+
+        const termsParams = {
+            paymasterApiUrl: 'http://paymaster.example',
+            instrumentId: 'Amulet',
+            registryUrl: 'http://example.com',
+        }
+
+        const servePaymaster = (rate: object = servedRate) =>
+            vi.stubGlobal(
+                'fetch',
+                vi.fn(async (request: Request) =>
+                    Response.json(
+                        request.url.includes('/traffic-purchaser')
+                            ? servedPurchaser
+                            : rate
+                    )
+                )
+            )
+
+        afterEach(() => {
+            vi.unstubAllGlobals()
+        })
+
+        it('returns the served terms', async () => {
+            servePaymaster()
+
+            await expect(
+                plugin.getPaymasterTerms(termsParams)
+            ).resolves.toEqual({
+                trafficPurchaserCid: 'served-tp-cid',
+                conversionRateCid: 'served-cr-cid',
+                paymasterReceiver: 'served-receiver::1',
+                conversionRate: '1048576',
+                expiresAt: undefined,
+                maxTrafficPerPurchase: '10485760',
+                disclosedContracts: [
+                    disclosure('served-tp-cid'),
+                    disclosure('served-cr-cid'),
+                ],
+            })
+        })
+
+        it('spreads into purchaseTraffic in either mode', async () => {
+            servePaymaster()
+            token.v1.utxos.list.mockResolvedValue([holding('holding-1', '5')])
+            const terms = await plugin.getPaymasterTerms(termsParams)
+            const buyer = {
+                purchaser: 'buyer::1',
+                instrumentId: 'Amulet',
+                registryUrl: 'http://example.com',
+                targetAccount: 'buyer::1',
+            }
+
+            const [command, disclosed] = await plugin.purchaseTraffic({
+                ...terms,
+                ...buyer,
+                trafficAmount: '2097152',
+            })
+            await plugin.purchaseTraffic({
+                ...terms,
+                ...buyer,
+                inputUtxos: ['holding-1'],
+            })
+
+            expect(token.v1.transfer.factory).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    recipient: 'served-receiver::1',
+                    amount: '2',
+                })
+            )
+            expect(command.ExerciseCommand.contractId).toBe('served-tp-cid')
+            expect(disclosed.map((d) => d.contractId)).toEqual([
+                'served-tp-cid',
+                'served-cr-cid',
+            ])
+        })
+
+        it('sends credentials only to a paymaster configured with them', async () => {
+            servePaymaster()
+            // AuthTokenProvider only hands out tokens that decode as a JWT.
+            const jwt = `${btoa('{"alg":"none"}')}.${btoa('{"sub":"buyer"}')}.`
+            const configured = new (TrafficPurchasePlugin.configure({
+                paymasters: [
+                    {
+                        apiUrl: 'http://paymaster.example',
+                        auth: { method: 'static', token: jwt },
+                    },
+                ],
+            }))(pluginCtx)
+            const authorization = () =>
+                vi
+                    .mocked(fetch)
+                    .mock.calls.map(([request, init]) =>
+                        new Request(request, init).headers.get('Authorization')
+                    )
+
+            await configured.getPaymasterTerms(termsParams)
+            expect(authorization()).toEqual([`Bearer ${jwt}`, `Bearer ${jwt}`])
+
+            vi.mocked(fetch).mockClear()
+            await configured.getPaymasterTerms({
+                ...termsParams,
+                paymasterApiUrl: 'http://other-paymaster.example',
+            })
+            expect(authorization()).toEqual([null, null])
+        })
+
+        it('sends no cookies, and follows no redirect with a token', async () => {
+            servePaymaster()
+            const configured = new (TrafficPurchasePlugin.configure({
+                paymasters: [
+                    {
+                        apiUrl: 'http://paymaster.example',
+                        auth: { getAccessToken: async () => 'api-key' },
+                    },
+                ],
+            }))(pluginCtx)
+            const requestInits = () =>
+                vi.mocked(fetch).mock.calls.map(([, init]) => ({
+                    credentials: init?.credentials,
+                    redirect: init?.redirect,
+                }))
+
+            await configured.getPaymasterTerms(termsParams)
+            expect(requestInits()).toEqual([
+                { credentials: 'omit', redirect: 'error' },
+                { credentials: 'omit', redirect: 'error' },
+            ])
+
+            vi.mocked(fetch).mockClear()
+            await plugin.getPaymasterTerms(termsParams)
+            expect(requestInits()).toEqual([
+                { credentials: 'omit', redirect: 'follow' },
+                { credentials: 'omit', redirect: 'follow' },
+            ])
+        })
+
+        it('sends an opaque token from a configured provider', async () => {
+            servePaymaster()
+            const configured = new (TrafficPurchasePlugin.configure({
+                paymasters: [
+                    {
+                        apiUrl: 'http://paymaster.example',
+                        auth: { getAccessToken: async () => 'api-key' },
+                    },
+                ],
+            }))(pluginCtx)
+
+            await configured.getPaymasterTerms(termsParams)
+
+            expect(
+                vi
+                    .mocked(fetch)
+                    .mock.calls.map(([request, init]) =>
+                        new Request(request, init).headers.get('Authorization')
+                    )
+            ).toEqual(['Bearer api-key', 'Bearer api-key'])
+        })
+
+        it.each([
+            ['an empty body', {}],
+            ['a null body', null],
+            [
+                'a rate without its conversionRate',
+                {
+                    conversionRateId: 'served-cr-cid',
+                    instrumentId: { admin: 'dso::1', id: 'Amulet' },
+                    disclosedContracts: [],
+                },
+            ],
+        ])('reports a rate served as %s as Unexpected', async (_, rate) => {
+            vi.stubGlobal(
+                'fetch',
+                vi.fn(async (request: Request) =>
+                    Response.json(
+                        request.url.includes('/traffic-purchaser')
+                            ? servedPurchaser
+                            : rate
+                    )
+                )
+            )
+            rejectOnError()
+
+            await expect(plugin.getPaymasterTerms(termsParams)).rejects.toThrow(
+                'rejected'
+            )
+            expect(mock.ctx.error.throw).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    message: expect.stringContaining('unexpected body'),
+                    type: 'Unexpected',
+                })
+            )
+        })
+
+        it('rejects a served rate for another instrument', async () => {
+            servePaymaster({
+                ...servedRate,
+                instrumentId: { admin: 'other::1', id: 'Amulet' },
+            })
+            rejectOnError()
+
+            await expect(plugin.getPaymasterTerms(termsParams)).rejects.toThrow(
+                'rejected'
+            )
+            expect(mock.ctx.error.throw).toHaveBeenCalledWith(
+                expect.objectContaining({ type: 'Unexpected' })
+            )
+        })
+
+        it('reports a paymaster without a rate for the instrument as NotFound', async () => {
+            vi.stubGlobal(
+                'fetch',
+                vi.fn(async (request: Request) =>
+                    request.url.includes('/traffic-purchaser')
+                        ? Response.json(servedPurchaser)
+                        : Response.json({}, { status: 404 })
+                )
+            )
+            rejectOnError()
+
+            await expect(plugin.getPaymasterTerms(termsParams)).rejects.toThrow(
+                'rejected'
+            )
+            expect(mock.ctx.error.throw).toHaveBeenCalledWith(
+                expect.objectContaining({ type: 'NotFound' })
+            )
+        })
+
+        it.each([
+            [401, 'Unauthenticated'],
+            [403, 'Unauthorized'],
+        ])('reports a paymaster %i as %s', async (status, type) => {
+            vi.stubGlobal(
+                'fetch',
+                vi.fn(async () => Response.json({}, { status }))
+            )
+            rejectOnError()
+
+            await expect(plugin.getPaymasterTerms(termsParams)).rejects.toThrow(
+                'rejected'
+            )
+            expect(mock.ctx.error.throw).toHaveBeenCalledWith(
+                expect.objectContaining({ type })
+            )
+        })
+
+        it('reports a paymaster error with the response body as its cause', async () => {
+            const body = { error: 'paymaster is down' }
+            vi.stubGlobal(
+                'fetch',
+                vi.fn(async () => Response.json(body, { status: 500 }))
+            )
+            rejectOnError()
+
+            await expect(plugin.getPaymasterTerms(termsParams)).rejects.toThrow(
+                'rejected'
+            )
+            expect(mock.ctx.error.throw).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    message: expect.stringContaining('answered 500 for GET'),
+                    type: 'Unexpected',
+                    originalError: expect.objectContaining({
+                        status: 500,
+                        cause: body,
+                    }),
+                })
+            )
+        })
     })
 })

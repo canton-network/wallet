@@ -3,6 +3,10 @@
 
 import type { LedgerCommonSchemas } from '@canton-network/core-ledger-client-types'
 import type { Numeric, PartyId } from '@canton-network/core-types'
+import type {
+    AccessTokenProvider,
+    TokenProviderConfig,
+} from '@canton-network/core-wallet-auth'
 
 import type { URLInput } from '../../namespace/utils/url.ts'
 
@@ -43,14 +47,20 @@ export type PurchaseTrafficAmount =
            * The ledger prices the purchase from the contract, but the cost has
            * to be worked out before the registry is asked about the transfer --
            * so the caller states the rate it believes it is buying at. A rate
-           * repriced since makes the ledger reject the purchase rather than
-           * settle at a stale price.
+           * repriced since makes the ledger reject the purchase, as repricing
+           * archives the contract. The ledger does not compare this figure with
+           * the contract's: it charges at the contract's rate, up to the value
+           * of the holdings spent.
            */
           conversionRate: Numeric
       }
     | {
           trafficAmount?: never
-          conversionRate?: never
+          /**
+           * Ignored: spending in full needs no rate. Accepted so the result of
+           * `getPaymasterTerms` can be spread in as it is.
+           */
+          conversionRate?: Numeric | undefined
           /**
            * The holdings to spend in full. Required here so a purchase never
            * spends holdings the caller did not pick.
@@ -85,8 +95,9 @@ export type PurchaseTrafficParams = {
      *
      * Stated rather than read off the contract: the buyer is not a stakeholder
      * on it, and the registry has to be asked about a transfer to a *specific*
-     * receiver before anything is submitted. A receiver that disagrees with the
-     * contract makes the ledger reject the purchase.
+     * receiver before anything is submitted. The ledger pays the receiver the
+     * contract names and does not compare it with this one; whether a mismatch
+     * is rejected depends on the registry.
      */
     paymasterReceiver: PartyId
     /**
@@ -131,3 +142,54 @@ export type PurchaseTrafficParams = {
      */
     disclosedContracts?: LedgerCommonSchemas['DisclosedContract'][]
 } & PurchaseTrafficAmount
+
+/** What `getPaymasterTerms` takes. */
+export type GetPaymasterTermsParams = {
+    /**
+     * Base URL of the paymaster's traffic-purchase off-ledger API, e.g.
+     * `https://paymaster.example`.
+     */
+    paymasterApiUrl: URLInput
+    /** As in {@link PurchaseTrafficParams}. */
+    instrumentId: string
+    /** As in {@link PurchaseTrafficParams}. */
+    registryUrl: URLInput
+}
+
+/**
+ * A paymaster's terms for buying traffic with one instrument, as its off-ledger
+ * API serves them. Spread into `purchaseTraffic`'s params.
+ */
+export type PaymasterTerms = {
+    trafficPurchaserCid: ContractIdString
+    conversionRateCid: ContractIdString
+    paymasterReceiver: PartyId
+    /** Traffic bytes per unit of the instrument. */
+    conversionRate: Numeric
+    /** When the rate stops being accepted. Never, when absent. */
+    expiresAt?: string | undefined
+    /** The most traffic one purchase at this rate may buy. No limit, when absent. */
+    maxTrafficPerPurchase?: Numeric | undefined
+    /** The `TrafficPurchaser` and `ConversionRate` disclosures. */
+    disclosedContracts: LedgerCommonSchemas['DisclosedContract'][]
+}
+
+/** Hands out the bearer token for a paymaster API, which need not be a JWT. */
+export type PaymasterTokenProvider = Pick<AccessTokenProvider, 'getAccessToken'>
+
+/** What `TrafficPurchasePlugin.configure` takes. */
+export type TrafficPurchasePluginConfig = {
+    /**
+     * Paymasters whose off-ledger API needs credentials, by the
+     * `paymasterApiUrl` passed to `getPaymasterTerms`. Requests to any other
+     * paymaster carry none, so a token only goes to the URL it is listed for.
+     *
+     * `auth` is a token provider config, whose tokens must be JWTs, or any
+     * object with `getAccessToken()`, for a paymaster that takes opaque tokens
+     * such as an API key.
+     */
+    paymasters?: {
+        apiUrl: URLInput
+        auth: TokenProviderConfig | PaymasterTokenProvider
+    }[]
+}
