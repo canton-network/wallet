@@ -150,7 +150,7 @@ Once the signature is generated, the topology transactions can be submitted to t
 
 ## Multi-hosting a party
 
-Only the validators that host a party hold its data, so a party hosted on a single validator depends entirely on that validator for availability, recovery and trust. We recommend that you multi-host your parties. A multi-hosted party is hosted on more than one validator, and every hosting validator holds a replica of the party's data. This can be several validators run by the same entity, which is the most common case for wallets, or validators run by different entities, which also reduces how much you need to trust any one operator.
+Only the validators that host a party hold its data, so a party hosted on a single validator depends entirely on that validator for availability, recovery and trust. We recommend that you multi-host your parties. A multi-hosted party is hosted on more than one validator, and every hosting validator holds a replica of the party's data. Ideally, the vadlidators should be operated by different entities, which reduces how much you need to trust any one operator.
 
 A multi-hosted party also has a **confirmation threshold**: the number of its confirming validators that must approve a transaction before the party is considered to have confirmed it. A higher threshold improves security, since more validators would have to be compromised to approve an invalid transaction. A lower threshold improves availability, since fewer validators need to be online. See [Confirming participant node](https://docs.canton.network/overview/reference/external-party#confirming-participant-node) and [Decentralized validation](https://docs.canton.network/overview/reference/decentralization#decentralized-validation).
 
