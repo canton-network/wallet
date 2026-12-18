@@ -1242,6 +1242,9 @@ importers:
       '@canton-network/core-signing-scheme':
         specifier: 'workspace:'
         version: link:../signing-scheme
+      '@logtape/logtape':
+        specifier: 'catalog:'
+        version: 2.4.3
     devDependencies:
       '@types/node':
         specifier: 'catalog:'

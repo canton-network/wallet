@@ -497,6 +497,31 @@ describe('BlockdaemonSigningDriver', () => {
         })
     })
 
+    test('getKeys leaves out keys that are not Ed25519', async () => {
+        mockClient.getKeys.mockResolvedValue([
+            { id: 'key-1', name: 'Key 1', publicKey },
+            // 33 bytes: not a key of an algorithm the signing scheme supports
+            {
+                id: 'key-2',
+                name: 'Key 2',
+                publicKey: Buffer.alloc(33, 2).toString('base64'),
+            },
+        ] as Key[])
+
+        const result = await driver.controller(claims).getKeys()
+
+        expect(result).toEqual({
+            keys: [
+                {
+                    id: 'key-1',
+                    name: 'Key 1',
+                    publicKey: spkiPublicKey,
+                    userIdentifier: userId,
+                },
+            ],
+        })
+    })
+
     test('getKeys returns fetch_error when the client throws', async () => {
         mockClient.getKeys.mockRejectedValue(new Error('keys failed'))
 

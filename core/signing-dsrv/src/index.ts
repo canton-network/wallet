@@ -28,6 +28,7 @@ import {
 } from '@canton-network/core-signing-lib'
 import {
     ed25519RawPublicKey,
+    signingAlgorithmOf,
     toSpkiPublicKey,
 } from '@canton-network/core-signing-scheme'
 import { getLogger } from '@logtape/logtape'
@@ -117,6 +118,30 @@ function errorDescription(error: unknown): string {
         : (error as Error).message
 }
 
+/**
+ * Returns the Ed25519 keys, raw or SPKI. The signing API returns keys without
+ * their algorithm, so it is read from the public key. Keys of other algorithms
+ * are left out with a warning instead of failing the whole list.
+ *
+ * TODO: Ed25519 is the only algorithm this driver signs with. When DSRV
+ * supports another one, such as ML-DSA-65, implement signing with it in this
+ * driver first, then keep its keys here too.
+ */
+function filterEd25519Keys(keys: Key[]): Key[] {
+    return keys.filter((key) => {
+        try {
+            if (signingAlgorithmOf(key.publicKey) === 'ed25519') return true
+        } catch {
+            // not a key of a supported algorithm
+        }
+        logger.warn(
+            'Leaving out key {keyId} ({keyName}): it is not an Ed25519 key',
+            { keyId: key.id, keyName: key.name }
+        )
+        return false
+    })
+}
+
 function toKey(key: Key): Key {
     return {
         id: key.id,
@@ -170,7 +195,7 @@ export default class DsrvSigningDriver implements SigningDriverInterface<'sub'> 
                     const result = await this.client.getKeys()
                     return isApiError(result)
                         ? toRpcError(result)
-                        : { keys: result.keys.map(toKey) }
+                        : { keys: filterEd25519Keys(result.keys).map(toKey) }
                 } catch (error) {
                     return {
                         error: 'fetch_error',

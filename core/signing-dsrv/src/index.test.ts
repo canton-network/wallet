@@ -122,6 +122,30 @@ describe('DsrvSigningDriver', () => {
             })
         })
 
+        test('leaves out keys that are not Ed25519', async () => {
+            fetchMock.mockResolvedValue(
+                jsonResponse({
+                    keys: [
+                        { id: 'key-1', name: 'alice', publicKey: PUBLIC_KEY },
+                        // 33 bytes: not a key of an algorithm the signing scheme supports
+                        {
+                            id: 'key-2',
+                            name: 'bob',
+                            publicKey: Buffer.alloc(33, 2).toString('base64'),
+                        },
+                    ],
+                })
+            )
+
+            const result = await driver.controller(claims).getKeys()
+
+            expect(result).toEqual({
+                keys: [
+                    { id: 'key-1', name: 'alice', publicKey: SPKI_PUBLIC_KEY },
+                ],
+            })
+        })
+
         test('returns fetch_error when the request fails', async () => {
             fetchMock.mockRejectedValue(new Error('connection refused'))
 

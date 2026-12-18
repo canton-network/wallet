@@ -12,6 +12,7 @@ import {
     type GetTransactionResult,
     type GetTransactionsParams,
     type GetTransactionsResult,
+    type Key,
     type KeyIdentifier,
     PartyMode,
     type SetConfigurationParams,
@@ -25,7 +26,10 @@ import {
     type SubscribeTransactionsParams,
     type SubscribeTransactionsResult,
 } from '@canton-network/core-signing-lib'
-import { toSpkiPublicKey } from '@canton-network/core-signing-scheme'
+import {
+    signingAlgorithmOf,
+    toSpkiPublicKey,
+} from '@canton-network/core-signing-scheme'
 import { getLogger } from '@logtape/logtape'
 
 import {
@@ -52,6 +56,30 @@ const logger = getLogger([
     'signing-securosys',
     'SecurosysSigningDriver',
 ])
+
+/**
+ * Returns the Ed25519 keys, raw or SPKI, telling them by the public key. The
+ * signing API may return keys of other algorithms, which are left out with a
+ * warning instead of failing the whole list.
+ *
+ * TODO: Ed25519 is the only algorithm this driver signs with. When Securosys
+ * supports another one, such as ML-DSA-65, implement signing with it in this
+ * driver first, then keep its keys here too.
+ */
+function filterEd25519Keys(keys: Key[]): Key[] {
+    return keys.filter((key) => {
+        try {
+            if (signingAlgorithmOf(key.publicKey) === 'ed25519') return true
+        } catch {
+            // not a key of a supported algorithm
+        }
+        logger.warn(
+            'Leaving out key {keyId} ({keyName}): it is not an Ed25519 key',
+            { keyId: key.id, keyName: key.name }
+        )
+        return false
+    })
+}
 
 export type SecurosysConfig = SecurosysTSBClientConfig
 
@@ -240,7 +268,7 @@ export default class SecurosysSigningDriver implements SigningDriverInterface<'s
 
             getKeys: async (): Promise<GetKeysResult> => {
                 try {
-                    const keys = await this.client.getKeys()
+                    const keys = filterEd25519Keys(await this.client.getKeys())
                     return {
                         keys: keys.map((key) => ({
                             id: key.id,

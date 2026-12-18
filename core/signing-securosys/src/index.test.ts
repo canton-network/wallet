@@ -2,7 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import type { Key, Transaction } from '@canton-network/core-signing-lib'
-import { toSpkiPublicKey } from '@canton-network/core-signing-scheme'
+import {
+    signingScheme,
+    toSpkiPublicKey,
+} from '@canton-network/core-signing-scheme'
 import {
     afterEach,
     beforeEach,
@@ -409,6 +412,34 @@ describe('SecurosysSigningDriver', () => {
                 id: 'key-1',
                 name: 'key-1',
                 publicKey: walletPublicKey,
+            },
+        ] as Key[])
+
+        const result = await driver.controller(claims).getKeys()
+
+        expect(result).toEqual({
+            keys: [
+                {
+                    id: 'key-1',
+                    name: 'key-1',
+                    publicKey: walletSpkiPublicKey,
+                    userIdentifier: userId,
+                },
+            ],
+        })
+    })
+
+    it('getKeys leaves out keys that are not Ed25519', async () => {
+        const { publicKey: mlDsaPublicKey } =
+            await signingScheme('ml-dsa-65').createKeyPair()
+        mockClient.getKeys.mockResolvedValue([
+            { id: 'key-1', name: 'key-1', publicKey: walletPublicKey },
+            { id: 'key-2', name: 'key-2', publicKey: mlDsaPublicKey },
+            // 33 bytes: not a key of an algorithm the signing scheme supports
+            {
+                id: 'key-3',
+                name: 'key-3',
+                publicKey: Buffer.alloc(33, 2).toString('base64'),
             },
         ] as Key[])
 
