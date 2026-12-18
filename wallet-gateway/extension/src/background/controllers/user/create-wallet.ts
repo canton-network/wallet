@@ -55,7 +55,10 @@ export async function createKernelWallet({
     synchronizerId?: string
 }): Promise<Wallet> {
     const driver = getSigningController(signingDriver, authContext)
-    const key = await driver.createKey({ name: keyName ?? partyHint })
+    const key = await driver.createKey({
+        name: keyName ?? partyHint,
+        signingAlgorithm: 'ed25519',
+    })
     if (isRpcError(key)) {
         throw signingError('create key', key.error_description)
     }

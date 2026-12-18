@@ -11,6 +11,7 @@ import {
     type SigningDriverStore,
     type SigningTransaction,
     type SigningKey,
+    unsupportedSigningAlgorithm,
 } from '@canton-network/core-signing-lib'
 import type {
     SignTransactionParams,
@@ -31,13 +32,13 @@ import type {
     SignMessageParams,
     SignMessageResult,
     ClaimsFor,
+    SigningAlgorithm,
 } from '@canton-network/core-signing-lib'
 import {
     isLocalSigningAlgorithm,
     signingAlgorithmOf,
     signingScheme,
     toSpkiPublicKey,
-    type SigningAlgorithm,
 } from '@canton-network/core-signing-scheme'
 
 interface InternalKey {
@@ -67,7 +68,7 @@ const convertInternalTransaction = (tx: InternalTransaction): Transaction => {
  * The error for a stored key of an algorithm the signing scheme only
  * recognises and cannot sign with, such as ECDSA.
  */
-const unsupportedKeyError = (keyId: string, algorithm: SigningAlgorithm) => ({
+const unsupportedKeyError = (keyId: string, algorithm: string) => ({
     error: 'unsupported_key',
     error_description: `Key ${keyId} is an ${algorithm} key, which Wallet Gateway cannot sign with.`,
 })
@@ -78,6 +79,10 @@ export class InternalSigningDriver implements SigningDriverInterface<'sub'> {
     public partyMode = PartyMode.EXTERNAL
     public signingProvider = SigningProvider.WALLET_KERNEL
     public label = 'Wallet Gateway (development only)'
+    public signingAlgorithms: readonly SigningAlgorithm[] = [
+        'ed25519',
+        'ml-dsa-65',
+    ]
     public requiredClaims = ['sub'] as const
 
     constructor(store: SigningDriverStore) {
@@ -323,8 +328,17 @@ export class InternalSigningDriver implements SigningDriverInterface<'sub'> {
                     })
                 }
 
-                const { publicKey, privateKey } =
-                    await signingScheme('ed25519').createKeyPair()
+                const unsupported = unsupportedSigningAlgorithm(
+                    this,
+                    params.signingAlgorithm
+                )
+                if (unsupported) {
+                    return unsupported
+                }
+
+                const { publicKey, privateKey } = await signingScheme(
+                    params.signingAlgorithm
+                ).createKeyPair()
                 const id = globalThis.crypto.randomUUID()
 
                 const now = new Date()

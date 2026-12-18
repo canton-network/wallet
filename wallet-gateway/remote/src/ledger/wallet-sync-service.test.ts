@@ -177,7 +177,10 @@ describe('WalletSyncService - resolveSigningProvider', () => {
         const controller = internalDriver.controller({
             sub: authContext.userId,
         })
-        const key = await controller.createKey({ name: 'test-key' })
+        const key = await controller.createKey({
+            name: 'test-key',
+            signingAlgorithm: 'ed25519',
+        })
 
         if ('error' in key) {
             throw new Error(
@@ -1101,7 +1104,7 @@ describe('WalletSyncService - multi-network features', () => {
             )
             const key = await internalDriver
                 .controller({ sub: authContext.userId })
-                .createKey({ name: 'test-key' })
+                .createKey({ name: 'test-key', signingAlgorithm: 'ed25519' })
             if ('error' in key) {
                 throw new Error(
                     `Failed to create key in test: ${key.error_description}`

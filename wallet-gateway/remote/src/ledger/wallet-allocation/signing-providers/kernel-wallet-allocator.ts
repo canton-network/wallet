@@ -46,6 +46,7 @@ export class KernelWalletAllocator implements WalletAllocator {
         const key = await driver
             .createKey({
                 name: partyHint,
+                signingAlgorithm: 'ed25519',
             })
             .then(handleSigningProviderError)
 

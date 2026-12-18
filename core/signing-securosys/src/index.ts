@@ -25,6 +25,8 @@ import {
     type SignTransactionResult,
     type SubscribeTransactionsParams,
     type SubscribeTransactionsResult,
+    type SigningAlgorithm,
+    unsupportedSigningAlgorithm,
 } from '@canton-network/core-signing-lib'
 import {
     signingAlgorithmOf,
@@ -95,6 +97,7 @@ export default class SecurosysSigningDriver implements SigningDriverInterface<'s
     public partyMode = PartyMode.EXTERNAL
     public signingProvider = SECUROSYS_SIGNING_PROVIDER
     public label = 'Securosys'
+    public signingAlgorithms: readonly SigningAlgorithm[] = ['ed25519']
     public requiredClaims = ['sub'] as const
 
     public controller = ({ sub }: ClaimsFor<'sub'>) =>
@@ -288,6 +291,14 @@ export default class SecurosysSigningDriver implements SigningDriverInterface<'s
             createKey: async (
                 params: CreateKeyParams
             ): Promise<CreateKeyResult> => {
+                const unsupported = unsupportedSigningAlgorithm(
+                    this,
+                    params.signingAlgorithm
+                )
+                if (unsupported) {
+                    return unsupported
+                }
+
                 try {
                     const key = await this.client.createKey(params)
                     return {

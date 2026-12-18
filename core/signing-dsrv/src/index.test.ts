@@ -60,7 +60,7 @@ describe('DsrvSigningDriver', () => {
 
             const result = await driver
                 .controller(claims)
-                .createKey({ name: 'alice' })
+                .createKey({ name: 'alice', signingAlgorithm: 'ed25519' })
 
             expect(lastRequest()).toEqual({
                 url: `${BASE_URL}/api/signing/createKey`,
@@ -80,7 +80,7 @@ describe('DsrvSigningDriver', () => {
 
             const result = await driver
                 .controller(claims)
-                .createKey({ name: 'alice' })
+                .createKey({ name: 'alice', signingAlgorithm: 'ed25519' })
 
             expect(result).toEqual({
                 error: 'create_key_error',
@@ -560,7 +560,10 @@ describe('DsrvSigningDriver', () => {
                 jsonResponse({ txId: 'dsrv-tx-1', status: 'pending' })
             )
 
-            await withToken.createKey({ name: 'alice' })
+            await withToken.createKey({
+                name: 'alice',
+                signingAlgorithm: 'ed25519',
+            })
             expect(lastHeaders()).toMatchObject({
                 Authorization: 'Bearer gw-token',
             })

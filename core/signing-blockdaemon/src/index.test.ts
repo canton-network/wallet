@@ -117,6 +117,7 @@ describe('BlockdaemonSigningDriver', () => {
     test('createKey calls client.createKey with correct params', async () => {
         const createKeyParams = {
             name: 'new-key',
+            signingAlgorithm: 'ed25519' as const,
         }
 
         const mockResponse = {
@@ -538,7 +539,7 @@ describe('BlockdaemonSigningDriver', () => {
 
         const result = await driver
             .controller(claims)
-            .createKey({ name: 'new-key' })
+            .createKey({ name: 'new-key', signingAlgorithm: 'ed25519' })
 
         expect(result).toEqual({
             error: 'create_key_error',

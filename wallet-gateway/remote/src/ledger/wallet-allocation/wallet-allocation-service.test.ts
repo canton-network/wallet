@@ -526,6 +526,7 @@ describe('WalletAllocationService', () => {
             ).toHaveBeenCalledWith({ sub: authContext.userId })
             expect(mockController.createKey).toHaveBeenCalledWith({
                 name: 'bob',
+                signingAlgorithm: 'ed25519',
             })
         })
 
@@ -1779,6 +1780,7 @@ describe('WalletAllocationService', () => {
             }
             expect(controller.createKey).toHaveBeenCalledWith({
                 name: 'alice',
+                signingAlgorithm: 'ed25519',
             })
             expect(controller.signTransaction).toHaveBeenCalledWith(
                 expect.objectContaining({

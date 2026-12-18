@@ -275,11 +275,14 @@
                                 "type": "string",
                                 "description": "A human readable name for the key."
                             },
+                            "signingAlgorithm": {
+                                "$ref": "#/components/schemas/SigningAlgorithm"
+                            },
                             "extraParams": {
                                 "$ref": "#/components/schemas/ExtraParams"
                             }
                         },
-                        "required": ["name"]
+                        "required": ["name", "signingAlgorithm"]
                     }
                 }
             ],
@@ -431,6 +434,12 @@
                 "type": "object",
                 "additionalProperties": true,
                 "description": "Signing provider specific parameters, passed through to the signing driver as-is. Keys not supported by the driver are ignored."
+            },
+            "SigningAlgorithm": {
+                "title": "SigningAlgorithm",
+                "type": "string",
+                "enum": ["ed25519", "ml-dsa-65"],
+                "description": "Signing algorithm of a key. Drivers reject algorithms they do not support."
             },
             "Key": {
                 "title": "Key",
