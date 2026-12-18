@@ -57,7 +57,9 @@ function makeUtxos(batchSize: number) {
                     templateId: 'tid',
                     contractId: 'cid',
                     createdAt: new Date().toISOString(),
+                    createdEventBlob: 'blob',
                 },
+                synchronizerId: 'syncId::123',
             },
             fetchedAtOffset: 10,
         }

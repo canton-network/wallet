@@ -169,14 +169,15 @@ export class MergeDelegationNamespace {
             this.ctx.commonCtx.error
         )
 
-        const disclosedContractsFromInputUtxos: DisclosedContract[] = utxos.map(
-            (u): DisclosedContract => ({
-                templateId: u.activeContract.createdEvent!.templateId!,
-                contractId: u.activeContract.createdEvent!.contractId!,
-                createdEventBlob:
-                    u.activeContract.createdEvent!.createdEventBlob!,
-                synchronizerId: u.activeContract.synchronizerId!,
-            })
+        const disclosedContractsFromInputUtxos = utxos.map(
+            ({ activeContract }) =>
+                toDisclosedContract(
+                    {
+                        ...activeContract.createdEvent,
+                        synchronizerId: activeContract.synchronizerId,
+                    },
+                    this.ctx.commonCtx.error
+                )
         )
 
         const disclosedContracts: DisclosedContract[] = [
