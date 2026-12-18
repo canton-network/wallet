@@ -1,6 +1,7 @@
 {
     "extends": "../../tsconfig.base.json",
     "compilerOptions": {
+        "types": ["node"],
         "paths": {
             "@daml/types": ["./node_modules/@daml/types"],
             "@daml.js/*": ["../../damljs/traffic-purchase-models/*"]
@@ -10,6 +11,15 @@
     "references": [
         {
             "path": "../wallet-auth"
+        },
+        {
+            "path": "../types"
+        },
+        {
+            "path": "../provider-ledger"
+        },
+        {
+            "path": "../ledger-client-types"
         }
     ]
 }

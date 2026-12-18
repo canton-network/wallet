@@ -10,7 +10,9 @@ import { base } from '../../tsdown.base.ts'
 
 export default defineConfig({
     ...base,
-    entry: ['src/index.ts'],
+    // `paymaster` is a separate entry: it is Node-only (`node:http`), and the
+    // main entry must stay usable in a browser.
+    entry: { index: 'src/index.ts', paymaster: 'src/paymaster/index.ts' },
     tsconfig: 'tsconfig.lib.json',
     alias: {
         '@daml.js': resolve(
