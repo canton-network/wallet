@@ -25,6 +25,13 @@ export function defaultConfig(): StoreInternalConfig {
                 type: 'self_signed',
                 issuer: 'unsafe-auth',
             },
+            {
+                id: 'idp-devnet-da',
+                type: 'oauth',
+                issuer: 'https://digitalasset-dev.auth0.com',
+                configUrl:
+                    'https://digitalasset-dev.auth0.com/.well-known/openid-configuration',
+            },
         ],
         networks: [
             {
@@ -84,6 +91,29 @@ export function defaultConfig(): StoreInternalConfig {
                 },
                 ledgerApi: {
                     baseUrl: 'http://127.0.0.1:5003',
+                },
+            },
+            {
+                id: 'canton:devnet-da',
+                name: 'Devnet DA',
+                description:
+                    'Devnet configuration for a DA hosted validator. This is purely an example that will not work out of the box.',
+                identityProviderId: 'idp-devnet-da',
+                auth: {
+                    method: 'authorization_code',
+                    clientId: 'PLACEHOLDER',
+                    scope: 'openid daml_ledger_api offline_access',
+                    audience: 'https://canton.network.global',
+                },
+                adminAuth: {
+                    method: 'client_credentials',
+                    scope: 'daml_ledger_api',
+                    audience: 'https://canton.network.global',
+                    clientId: 'PLACEHOLDER',
+                    clientSecret: 'PLACEHOLDER',
+                },
+                ledgerApi: {
+                    baseUrl: 'https://json-api.<PLACEHOLDER>/api/json-api',
                 },
             },
         ],

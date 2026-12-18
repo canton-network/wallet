@@ -36,7 +36,7 @@ const wallet: Wallet = {
     status: 'allocated',
     hint: 'party',
     signingProviderId: SigningProvider.WALLET_KERNEL,
-    publicKey: 'wallet-public-key',
+    publicKey: btoa('\x07'.repeat(32)), // raw Ed25519
     namespace: 'namespace',
     userId: 'user-1',
     networkId: 'network1',
@@ -1713,6 +1713,108 @@ describe('TransactionService', () => {
                     },
                 })
                 expect(result).toEqual({ updateId: 'kernel-update-1' })
+            })
+
+            it('labels the signature of an ML-DSA-65 wallet with its spec', async () => {
+                const mlDsaWallet: Wallet = {
+                    ...wallet,
+                    // SPKI ML-DSA-65: DER prefix and a 1952-byte key
+                    publicKey: btoa(
+                        String.fromCharCode(
+                            0x30,
+                            0x82,
+                            0x07,
+                            0xb2,
+                            0x30,
+                            0x0b,
+                            0x06,
+                            0x09,
+                            0x60,
+                            0x86,
+                            0x48,
+                            0x01,
+                            0x65,
+                            0x03,
+                            0x04,
+                            0x03,
+                            0x12,
+                            0x03,
+                            0x82,
+                            0x07,
+                            0xa1,
+                            0x00
+                        ) + '\x07'.repeat(1952)
+                    ),
+                }
+                const signTransaction = vi
+                    .fn()
+                    .mockResolvedValue({ signature: 'kernel-signature' })
+                const service = createService(
+                    createStore(signedTransaction),
+                    {
+                        [SigningProvider.WALLET_KERNEL]: createDriver({
+                            signTransaction,
+                        }),
+                    },
+                    notifier
+                )
+                const postWithRetry = vi
+                    .fn()
+                    .mockResolvedValue({ updateId: 'kernel-update-1' })
+
+                await service.execute(
+                    authContext.userId,
+                    mlDsaWallet,
+                    signedTransaction,
+                    executeParams,
+                    { postWithRetry } as unknown as LedgerClient,
+                    authContext,
+                    network
+                )
+
+                expect(resolvePostBody(postWithRetry)).toMatchObject({
+                    partySignatures: {
+                        signatures: [
+                            {
+                                signatures: [
+                                    {
+                                        format: 'SIGNATURE_FORMAT_CONCAT',
+                                        signingAlgorithmSpec:
+                                            'SIGNING_ALGORITHM_SPEC_ML_DSA_65',
+                                    },
+                                ],
+                            },
+                        ],
+                    },
+                })
+            })
+
+            it('rejects a wallet with an unsupported key before signing', async () => {
+                const signTransaction = vi.fn()
+                const service = createService(
+                    createStore(signedTransaction),
+                    {
+                        [SigningProvider.WALLET_KERNEL]: createDriver({
+                            signTransaction,
+                        }),
+                    },
+                    notifier
+                )
+                const postWithRetry = vi.fn()
+
+                await expect(
+                    service.execute(
+                        authContext.userId,
+                        { ...wallet, publicKey: btoa('\x07'.repeat(16)) },
+                        signedTransaction,
+                        executeParams,
+                        { postWithRetry } as unknown as LedgerClient,
+                        authContext,
+                        network
+                    )
+                ).rejects.toThrow('not a key of a supported signing algorithm')
+                expect(signTransaction).not.toHaveBeenCalled()
+                expect(postWithRetry).not.toHaveBeenCalled()
             })
 
             it('builds a fresh submissionId for every executeAndWait attempt', async () => {

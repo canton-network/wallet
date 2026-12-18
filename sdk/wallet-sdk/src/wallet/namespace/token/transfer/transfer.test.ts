@@ -19,7 +19,9 @@ const { ctx, mockLogger } = mock
 const mockTokenStandard = {
     listContractsByInterface: vi.fn(),
     registriesToAssets: vi.fn(),
+    core: { getInputHoldingsCids: vi.fn() },
     transfer: {
+        fetchTransferFactoryChoiceContext: vi.fn(),
         createAcceptTransferInstruction: vi.fn(),
         createWithdrawTransferInstruction: vi.fn(),
         createRejectTransferInstruction: vi.fn(),
@@ -154,6 +156,53 @@ describe('token transfer namespace', () => {
             undefined,
             undefined,
             undefined
+        )
+    })
+
+    it('prices a transfer with the registry factory', async () => {
+        mockTokenStandard.registriesToAssets.mockResolvedValue([
+            {
+                admin: 'admin-a',
+                id: 'Amulet',
+                registryUrl: 'http://registry.com',
+            },
+        ])
+        mockTokenStandard.core.getInputHoldingsCids.mockResolvedValue([
+            'holding-1',
+        ])
+        mockTokenStandard.transfer.fetchTransferFactoryChoiceContext.mockResolvedValue(
+            {
+                factoryId: 'factory-1',
+                transferKind: 'direct',
+                choiceContext: {
+                    choiceContextData: { values: { k: 'v' } },
+                    disclosedContracts: ['disclosed'],
+                },
+            }
+        )
+
+        const factory = await transfer.factory(defaultTransferParams)
+
+        const priced =
+            mockTokenStandard.transfer.fetchTransferFactoryChoiceContext.mock
+                .calls[0][1]
+        expect(factory).toEqual({
+            factoryId: 'factory-1',
+            transferKind: 'direct',
+            transfer: priced.transfer,
+            context: { values: { k: 'v' } },
+            disclosedContracts: ['disclosed'],
+        })
+        expect(factory.transfer).toEqual(
+            expect.objectContaining({
+                sender: 'alice::abc',
+                receiver: 'bob:def',
+                amount: '100',
+                instrumentId: { admin: 'admin-a', id: 'Amulet' },
+                inputHoldingCids: ['holding-1'],
+                // No memo given, so none is added.
+                meta: { values: {} },
+            })
         )
     })
 

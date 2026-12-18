@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { PartyMode, SigningProvider } from '@canton-network/core-signing-lib'
+import { toSpkiPublicKey } from '@canton-network/core-signing-scheme'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import DsrvSigningDriver from './index.ts'
@@ -9,6 +10,7 @@ import DsrvSigningDriver from './index.ts'
 const BASE_URL = 'http://signing.example'
 const userId = 'user-1'
 const claims = { sub: userId }
+const PUBLIC_KEY = 'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8='
 
 const jsonResponse = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), {
@@ -49,7 +51,7 @@ describe('DsrvSigningDriver', () => {
                 jsonResponse({
                     id: 'key-1',
                     name: 'alice',
-                    publicKey: 'pk-1',
+                    publicKey: PUBLIC_KEY,
                     createdAt: '2026-01-01T00:00:00.000Z',
                 })
             )
@@ -65,7 +67,7 @@ describe('DsrvSigningDriver', () => {
             expect(result).toEqual({
                 id: 'key-1',
                 name: 'alice',
-                publicKey: 'pk-1',
+                publicKey: PUBLIC_KEY,
             })
         })
 
@@ -90,7 +92,7 @@ describe('DsrvSigningDriver', () => {
             fetchMock.mockResolvedValue(
                 jsonResponse({
                     keys: [
-                        { id: 'key-1', name: 'alice', publicKey: 'pk-1' },
+                        { id: 'key-1', name: 'alice', publicKey: PUBLIC_KEY },
                         { id: 'key-2', name: 'bob', publicKey: 'pk-2' },
                     ],
                 })
@@ -104,7 +106,7 @@ describe('DsrvSigningDriver', () => {
             })
             expect(result).toEqual({
                 keys: [
-                    { id: 'key-1', name: 'alice', publicKey: 'pk-1' },
+                    { id: 'key-1', name: 'alice', publicKey: PUBLIC_KEY },
                     { id: 'key-2', name: 'bob', publicKey: 'pk-2' },
                 ],
             })
@@ -126,7 +128,7 @@ describe('DsrvSigningDriver', () => {
         const signParams = {
             tx: 'prepared-tx',
             txHash: 'tx-hash',
-            keyIdentifier: { publicKey: 'pk-1' },
+            keyIdentifier: { publicKey: PUBLIC_KEY },
             internalTxId: 'internal-1',
         }
 
@@ -154,16 +156,57 @@ describe('DsrvSigningDriver', () => {
             await driver.controller(claims).signTransaction({
                 tx: 'prepared-tx',
                 txHash: 'tx-hash',
-                keyIdentifier: { publicKey: 'pk-1' },
+                keyIdentifier: { publicKey: PUBLIC_KEY },
                 extraParams: { txPurpose: 'topology' },
             })
 
             expect(lastRequest().body).toEqual({
                 tx: 'prepared-tx',
                 txHash: 'tx-hash',
-                keyIdentifier: { publicKey: 'pk-1' },
+                keyIdentifier: { publicKey: PUBLIC_KEY },
                 requestedBy: userId,
             })
+        })
+
+        test('forwards a public key in SPKI form as the raw key', async () => {
+            fetchMock.mockResolvedValue(
+                jsonResponse({ txId: 'dsrv-tx-1', status: 'pending' })
+            )
+
+            await driver.controller(claims).signTransaction({
+                tx: 'prepared-tx',
+                txHash: 'tx-hash',
+                keyIdentifier: { publicKey: toSpkiPublicKey(PUBLIC_KEY) },
+            })
+
+            expect(lastRequest().body).toMatchObject({
+                keyIdentifier: { publicKey: PUBLIC_KEY },
+            })
+
+            fetchMock.mockResolvedValue(jsonResponse({ transactions: [] }))
+            await driver.controller(claims).getTransactions({
+                publicKeys: [toSpkiPublicKey(PUBLIC_KEY)],
+            })
+
+            expect(lastRequest().body).toEqual({ publicKeys: [PUBLIC_KEY] })
+        })
+
+        test('returns an error for a value that is not a public key', async () => {
+            const controller = driver.controller(claims)
+
+            const signed = await controller.signTransaction({
+                tx: 'prepared-tx',
+                txHash: 'tx-hash',
+                keyIdentifier: { publicKey: 'not-a-key' },
+            })
+            expect(signed).toMatchObject({ error: 'signing_error' })
+
+            const transactions = await controller.getTransactions({
+                publicKeys: ['not-a-key'],
+            })
+            expect(transactions).toMatchObject({ error: 'fetch_error' })
+
+            expect(fetchMock).not.toHaveBeenCalled()
         })
 
         test('passes a refusal from the signing API on as an RPC error', async () => {
@@ -221,7 +264,7 @@ describe('DsrvSigningDriver', () => {
                     txId: 'dsrv-tx-1',
                     status: 'signed',
                     signature: 'sig-1',
-                    publicKey: 'pk-1',
+                    publicKey: PUBLIC_KEY,
                     metadata: { internalTxId: 'internal-1' },
                 })
             )
@@ -238,7 +281,7 @@ describe('DsrvSigningDriver', () => {
                 txId: 'dsrv-tx-1',
                 status: 'signed',
                 signature: 'sig-1',
-                publicKey: 'pk-1',
+                publicKey: PUBLIC_KEY,
                 metadata: { internalTxId: 'internal-1' },
             })
         })
@@ -344,14 +387,14 @@ describe('DsrvSigningDriver', () => {
 
             const result = await driver.controller(claims).getTransactions({
                 txIds: ['dsrv-tx-1', 'dsrv-tx-2'],
-                publicKeys: ['pk-1'],
+                publicKeys: [PUBLIC_KEY],
             })
 
             expect(lastRequest()).toEqual({
                 url: `${BASE_URL}/api/signing/getTransactions`,
                 body: {
                     txIds: ['dsrv-tx-1', 'dsrv-tx-2'],
-                    publicKeys: ['pk-1'],
+                    publicKeys: [PUBLIC_KEY],
                 },
             })
             expect(result).toEqual({
@@ -371,9 +414,9 @@ describe('DsrvSigningDriver', () => {
 
             const result = await driver
                 .controller(claims)
-                .getTransactions({ publicKeys: ['pk-1'] })
+                .getTransactions({ publicKeys: [PUBLIC_KEY] })
 
-            expect(lastRequest().body).toEqual({ publicKeys: ['pk-1'] })
+            expect(lastRequest().body).toEqual({ publicKeys: [PUBLIC_KEY] })
             expect(result).toEqual({ transactions: [] })
         })
 
@@ -423,7 +466,7 @@ describe('DsrvSigningDriver', () => {
     test('signMessage is not allowed', async () => {
         const result = await driver.controller(claims).signMessage({
             message: 'hello',
-            keyIdentifier: { publicKey: 'pk-1' },
+            keyIdentifier: { publicKey: PUBLIC_KEY },
         })
 
         expect(result).toEqual({
@@ -490,7 +533,7 @@ describe('DsrvSigningDriver', () => {
             await withToken.signTransaction({
                 tx: 'tx',
                 txHash: 'hash',
-                keyIdentifier: { publicKey: 'pk-1' },
+                keyIdentifier: { publicKey: PUBLIC_KEY },
             })
             expect(lastHeaders()).toMatchObject({
                 Authorization: 'Bearer gw-token',
@@ -540,7 +583,7 @@ describe('DsrvSigningDriver', () => {
                 .signTransaction({
                     tx: 'tx',
                     txHash: 'hash',
-                    keyIdentifier: { publicKey: 'pk-1' },
+                    keyIdentifier: { publicKey: PUBLIC_KEY },
                 })
 
             expect(result).toEqual({

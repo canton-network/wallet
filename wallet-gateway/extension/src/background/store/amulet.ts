@@ -22,6 +22,13 @@ const DEFAULT_AMULET_SETTINGS: AmuletSettingsByNetwork = {
         scanUrl: 'http://scan.localhost:4000/api/scan',
         registryUrl: 'http://scan.localhost:4000',
     },
+    'canton:devnet-da': {
+        validatorUrl: 'https://wallet.<PLACEHOLDER>/api/validator',
+        scanUrl:
+            'https://scan.sv-2.dev.global.canton.network.digitalasset.com/api/scan',
+        registryUrl:
+            'https://scan.sv-2.dev.global.canton.network.digitalasset.com',
+    },
 }
 
 /**

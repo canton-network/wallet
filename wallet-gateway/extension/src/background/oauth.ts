@@ -8,9 +8,11 @@ import {
     fetchOidcDiscovery,
     type OAuthPrompt,
 } from '@canton-network/core-wallet-auth'
+import { getLogger } from '@logtape/logtape'
 import { browser } from 'wxt/browser'
 
 import { AuthErrorName } from '@/shared/auth-protocol.ts'
+const logger = getLogger(['wallet-extension', 'oauth'])
 
 export class SignInFailedError extends Error {
     constructor(message: string, options?: ErrorOptions) {
@@ -65,6 +67,8 @@ export async function signInWithAuthorizationCode({
         codeChallenge: challenge,
     })
 
+    logger.debug('Launching auth flow', { url, redirectUri })
+
     let callbackUrl: string | undefined
     try {
         callbackUrl = await browser.identity.launchWebAuthFlow({
@@ -73,6 +77,7 @@ export async function signInWithAuthorizationCode({
         })
     } catch (error) {
         // Closing the window lands here too.
+        logger.error('Sign-in was cancelled or failed.', { error })
         throw new SignInFailedError('Sign-in was cancelled or failed.', {
             cause: error,
         })

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { ed25519RawPublicKey } from '@canton-network/core-signing-scheme'
+import { base64ToBytes } from '@canton-network/core-types'
 import { base64url, calculateJwkThumbprint, type JWK } from 'jose'
 
 import { jwtExpiresAt } from './auth-utils.ts'
@@ -21,7 +22,9 @@ export class SelfIssuedTokenService {
         return {
             kty: 'OKP',
             crv: 'Ed25519',
-            x: base64url.encode(ed25519RawPublicKey(publicKeyBase64)),
+            x: base64url.encode(
+                base64ToBytes(ed25519RawPublicKey(publicKeyBase64))
+            ),
         }
     }
 

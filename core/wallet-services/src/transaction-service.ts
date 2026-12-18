@@ -18,6 +18,10 @@ import {
     type SignTransactionParams,
 } from '@canton-network/core-signing-lib'
 import {
+    cantonSigningSpecs,
+    signingAlgorithmOf,
+} from '@canton-network/core-signing-scheme'
+import {
     type AuthContext,
     AuthTokenProvider,
 } from '@canton-network/core-wallet-auth'
@@ -574,6 +578,9 @@ export class TransactionService {
         authContext: AuthContext
     ): Promise<ExecuteResult> {
         const { partyId } = executeParams
+        // throws for an unsupported key before anything is signed
+        const { signatureFormat, signingAlgorithmSpec } =
+            cantonSigningSpecs[signingAlgorithmOf(wallet.publicKey)]
         let rawSignature: string
 
         if (transaction.externalTxId) {
@@ -647,9 +654,8 @@ export class TransactionService {
                                     {
                                         signature,
                                         signedBy,
-                                        format: 'SIGNATURE_FORMAT_CONCAT',
-                                        signingAlgorithmSpec:
-                                            'SIGNING_ALGORITHM_SPEC_ED25519',
+                                        format: signatureFormat,
+                                        signingAlgorithmSpec,
                                     },
                                 ],
                             },

@@ -7,6 +7,9 @@
         },
         {
             "path": "../rpc-errors"
+        },
+        {
+            "path": "../types"
         }
     ]
 }

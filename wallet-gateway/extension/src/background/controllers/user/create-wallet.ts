@@ -10,7 +10,11 @@ import {
     SigningProvider,
     type SigningDriverInterface,
 } from '@canton-network/core-signing-lib'
-import { fingerprint } from '@canton-network/core-signing-scheme'
+import {
+    cantonSigningSpecs,
+    fingerprint,
+    signingAlgorithmOf,
+} from '@canton-network/core-signing-scheme'
 import type { AuthContext } from '@canton-network/core-wallet-auth'
 import { getSigningController } from '@canton-network/core-wallet-services'
 import {
@@ -59,6 +63,9 @@ export async function createKernelWallet({
         throw new Error('Signing driver returned no public key')
     }
 
+    // throws for an unsupported key before anything is signed
+    const { signatureFormat, signingAlgorithmSpec } =
+        cantonSigningSpecs[signingAlgorithmOf(key.publicKey)]
     const resolvedSynchronizerId =
         synchronizerId ?? (await ledgerClient.getSynchronizerId())
     const namespace = await fingerprint(key.publicKey)
@@ -98,10 +105,10 @@ export async function createKernelWallet({
         topology.topologyTransactions.map((transaction) => ({ transaction })),
         [
             {
-                format: 'SIGNATURE_FORMAT_CONCAT',
+                format: signatureFormat,
                 signature: signed.signature,
                 signedBy: namespace,
-                signingAlgorithmSpec: 'SIGNING_ALGORITHM_SPEC_ED25519',
+                signingAlgorithmSpec,
             },
         ]
     )

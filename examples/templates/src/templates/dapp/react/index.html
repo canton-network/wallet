@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>Canton dApp</title>
+        <script>
+            // Basecoat's dark theme applies under `html.dark`: follow the system
+            {
+                const dark = matchMedia('(prefers-color-scheme: dark)')
+                const apply = () =>
+                    document.documentElement.classList.toggle(
+                        'dark',
+                        dark.matches
+                    )
+                apply()
+                dark.addEventListener('change', apply)
+            }
+        </script>
+        <script type="module" src="/src/index.tsx"></script>
+    </head>
+    <body>
+        <div id="root"></div>
+    </body>
+</html>

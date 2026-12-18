@@ -444,11 +444,12 @@ export const toSpkiPublicKey = (publicKey: PublicKey): PublicKey => {
 }
 
 /**
- * Returns the raw 32 bytes of an Ed25519 public key, raw or SPKI, for example
- * for an Ed25519 JWK. Throws for a key of another algorithm.
+ * Returns the base64 raw form of an Ed25519 public key, raw or SPKI, for
+ * stores and signing providers that hold Ed25519 keys raw. Throws for a key of
+ * another algorithm.
  */
-export const ed25519RawPublicKey = (publicKey: PublicKey): Uint8Array =>
-    toRaw(ed25519, base64ToBytes(publicKey))
+export const ed25519RawPublicKey = (publicKey: PublicKey): PublicKey =>
+    bytesToBase64(toRaw(ed25519, base64ToBytes(publicKey)))
 
 /**
  * Whether two public keys are the same key, which is when Canton gives them the
