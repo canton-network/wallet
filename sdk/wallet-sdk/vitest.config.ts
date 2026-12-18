@@ -8,9 +8,6 @@ import { browserProject, coverage, nodeProject } from '../../vitest.base.ts'
 export default defineConfig({
     test: {
         coverage: coverage({ thresholds: { branches: 65 } }),
-        projects: [
-            nodeProject({ exclude: ['src/**/*.integration.test.ts'] }),
-            browserProject({ exclude: ['src/**/*.integration.test.ts'] }),
-        ],
+        projects: [nodeProject(), browserProject()],
     },
 })

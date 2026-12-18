@@ -2448,6 +2448,9 @@ importers:
       '@canton-network/core-token-standard-v2':
         specifier: 'workspace:'
         version: link:../../../core/token-standard-v2
+      '@canton-network/core-traffic-purchase':
+        specifier: 'workspace:'
+        version: link:../../../core/traffic-purchase
       '@canton-network/core-tx-hashing':
         specifier: 'workspace:'
         version: link:../../../core/tx-hashing
