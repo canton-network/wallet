@@ -11,6 +11,7 @@ import {
 import {
     createKeyPair,
     signingAlgorithmOf,
+    signingScheme,
     ed25519RawPublicKey,
     toSpkiPublicKey,
 } from '@canton-network/core-signing-scheme'
@@ -191,6 +192,92 @@ test.each([
         }
     }
 )
+
+test('signs with a stored ML-DSA-65 key', async () => {
+    const { controller, store } = await setupTest()
+    const scheme = signingScheme('ml-dsa-65')
+    const mlDsa = await scheme.createKeyPair()
+    const now = new Date()
+    await store.setSigningKey(authContext.userId, {
+        id: 'ml-dsa',
+        name: 'ml-dsa',
+        ...mlDsa,
+        createdAt: now,
+        updatedAt: now,
+    })
+    const keyIdentifier = { publicKey: mlDsa.publicKey }
+
+    const tx = await controller.signTransaction({
+        tx: TEST_TRANSACTION,
+        txHash: TEST_TRANSACTION_HASH,
+        keyIdentifier,
+    })
+    assertNotRpcError(tx)
+    expect(tx.status).toBe('signed')
+    expect(
+        await scheme.verifySignedTxHash(
+            TEST_TRANSACTION_HASH,
+            mlDsa.publicKey,
+            tx.signature ?? ''
+        )
+    ).toBe(true)
+
+    const message = await controller.signMessage({
+        message: TEST_MESSAGE,
+        keyIdentifier,
+    })
+    assertNotRpcError(message)
+    // verifySignedTxHash checks a signature over the bytes it is given, so it
+    // also checks a message signature when given the message's UTF-8 bytes
+    expect(
+        await scheme.verifySignedTxHash(
+            Buffer.from(TEST_MESSAGE, 'utf8').toString('base64'),
+            mlDsa.publicKey,
+            message.signature ?? ''
+        )
+    ).toBe(true)
+})
+
+test('signs with a key stored before the SPKI migration, given its raw or SPKI public key', async () => {
+    const db = connection({ connection: { type: 'memory' } })
+    const umzug = migrator(db)
+    await umzug.up({ to: '003-alter-date-fields.js' })
+    const store = new StoreSql(db, authContext)
+    // As stored before: a raw public key and tweetnacl's 64-byte private key
+    const legacy = createKeyPair()
+    const now = new Date()
+    await store.setSigningKey(authContext.userId, {
+        id: 'legacy',
+        name: 'legacy',
+        ...legacy,
+        createdAt: now,
+        updatedAt: now,
+    })
+
+    await umzug.up()
+
+    const controller = new InternalSigningDriver(store).controller({
+        sub: authContext.userId,
+    })
+    for (const publicKey of [
+        legacy.publicKey,
+        toSpkiPublicKey(legacy.publicKey),
+    ]) {
+        const tx = await controller.signTransaction({
+            tx: TEST_TRANSACTION,
+            txHash: TEST_TRANSACTION_HASH,
+            keyIdentifier: { publicKey },
+        })
+        assertNotRpcError(tx)
+        expect(
+            nacl.sign.detached.verify(
+                Buffer.from(TEST_TRANSACTION_HASH, 'base64'),
+                Buffer.from(tx.signature ?? '', 'base64'),
+                Buffer.from(legacy.publicKey, 'base64')
+            )
+        ).toBe(true)
+    }
+})
 
 test('returns bad_arguments for a value that is not a public key', async () => {
     const { controller } = await setupTest()
