@@ -4,6 +4,7 @@
 import type {
     KeyName,
     PartyHint,
+    SigningAlgorithm,
     SigningProviderId,
 } from '@canton-network/core-wallet-user-rpc-client'
 import { html, nothing } from 'lit'
@@ -11,6 +12,7 @@ import { customElement, property, state } from 'lit/decorators.js'
 
 import { chevronDownIcon } from '../icons/index.ts'
 import {
+    signingAlgorithmLabel,
     signingProviderHint,
     signingProviderLabel,
 } from '../signing-providers.ts'
@@ -22,7 +24,9 @@ export class WalletCreateEvent extends Event {
         public partyHint: PartyHint,
         public signingProviderId: SigningProviderId,
         public primary: boolean,
-        public keyName?: KeyName | undefined
+        public keyName?: KeyName | undefined,
+        /** Set when the signing provider offers a choice of algorithms */
+        public signingAlgorithm?: SigningAlgorithm | undefined
     ) {
         super('wallet-create', { bubbles: true, composed: true })
     }
@@ -45,6 +49,8 @@ class WgWalletCreateForm extends WgWalletForm {
     @property() accessor selectedSigningProvider = ''
     @state() accessor isPrimaryValue = false
     @state() accessor publicKeyValue = ''
+    /** The chosen algorithm, empty until one is chosen: then the first one applies */
+    @state() accessor signingAlgorithmValue: SigningAlgorithm | '' = ''
 
     protected onSubmit = (event: SubmitEvent) => {
         event.preventDefault()
@@ -63,9 +69,27 @@ class WgWalletCreateForm extends WgWalletForm {
                 this.partyHint,
                 this.selectedSigningProvider,
                 this.isPrimaryValue,
-                keyName
+                keyName,
+                this.selectedSigningAlgorithm
             )
         )
+    }
+
+    /** The signing algorithms the selected provider can create keys of */
+    private get signingAlgorithms(): ReadonlyArray<SigningAlgorithm> {
+        return (
+            this.signingProviders.find(
+                (provider) => provider.id === this.selectedSigningProvider
+            )?.signingAlgorithms ?? []
+        )
+    }
+
+    private get selectedSigningAlgorithm(): SigningAlgorithm | undefined {
+        const algorithms = this.signingAlgorithms
+        return this.signingAlgorithmValue &&
+            algorithms.includes(this.signingAlgorithmValue)
+            ? this.signingAlgorithmValue
+            : algorithms[0]
     }
 
     private get showPublicKeySelect(): boolean {
@@ -79,6 +103,7 @@ class WgWalletCreateForm extends WgWalletForm {
         const signingProviderId = (event.target as HTMLSelectElement).value
         this.selectedSigningProvider = signingProviderId
         this.publicKeyValue = ''
+        this.signingAlgorithmValue = ''
         this.dispatchEvent(new SigningProviderChangeEvent(signingProviderId))
     }
 
@@ -96,6 +121,11 @@ class WgWalletCreateForm extends WgWalletForm {
 
     private onPublicKeyChange = (event: Event) => {
         this.publicKeyValue = (event.target as HTMLSelectElement).value
+    }
+
+    private onSigningAlgorithmChange = (event: Event) => {
+        this.signingAlgorithmValue = (event.target as HTMLSelectElement)
+            .value as SigningAlgorithm
     }
 
     private onPrimaryChange = (event: Event) => {
@@ -185,6 +215,49 @@ class WgWalletCreateForm extends WgWalletForm {
                 </p>
             </div>
 
+            ${
+                this.signingAlgorithms.length > 0
+                    ? html`
+                          <div class="field-group d-flex flex-column">
+                              <label
+                                  for="signing-algorithm"
+                                  class="form-label field-label mb-0"
+                              >
+                                  Signing algorithm
+                                  <span class="required">*</span>
+                              </label>
+                              <div class="select-wrap">
+                                  <select
+                                      .value=${this.selectedSigningAlgorithm ?? ''}
+                                      @change=${this.onSigningAlgorithmChange}
+                                      ?disabled=${this.submitting}
+                                      class="form-select field-control"
+                                      id="signing-algorithm"
+                                      required
+                                  >
+                                      ${this.signingAlgorithms.map(
+                                          (algorithm) =>
+                                              html`<option
+                                                  value=${algorithm}
+                                                  .selected=${
+                                                      this.selectedSigningAlgorithm ===
+                                                      algorithm
+                                                  }
+                                              >
+                                                  ${signingAlgorithmLabel(
+                                                      algorithm
+                                                  )}
+                                              </option>`
+                                      )}
+                                  </select>
+                                  <span class="select-chevron"
+                                      >${chevronDownIcon}</span
+                                  >
+                              </div>
+                          </div>
+                      `
+                    : nothing
+            }
             ${
                 this.showPublicKeySelect
                     ? html`

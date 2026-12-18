@@ -12,6 +12,7 @@ import type {
     Key,
     ListWalletsParams,
     Session,
+    SigningAlgorithm,
     SyncWalletsResult,
     Wallet,
     WalletStatus,
@@ -165,12 +166,16 @@ export function buildCreateWalletParams(input: {
     partyHint: string
     signingProviderId: string
     keyName?: string | undefined
+    signingAlgorithm?: SigningAlgorithm | undefined
 }): CreateWalletParams {
     return {
         primary: input.primary,
         partyHint: input.partyHint,
         signingProviderId: input.signingProviderId,
         ...(input.keyName && { keyName: input.keyName }),
+        ...(input.signingAlgorithm && {
+            signingAlgorithm: input.signingAlgorithm,
+        }),
     }
 }
 

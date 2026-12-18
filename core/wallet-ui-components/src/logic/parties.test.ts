@@ -150,6 +150,20 @@ describe('buildCreateWalletParams', () => {
             keyName: 'k',
         })
     })
+
+    it('includes signingAlgorithm only when it is set', () => {
+        const base = {
+            primary: false,
+            partyHint: 'alice',
+            signingProviderId: 'wallet-kernel',
+        }
+        expect(
+            buildCreateWalletParams({ ...base, signingAlgorithm: undefined })
+        ).toEqual(base)
+        expect(
+            buildCreateWalletParams({ ...base, signingAlgorithm: 'ml-dsa-65' })
+        ).toEqual({ ...base, signingAlgorithm: 'ml-dsa-65' })
+    })
 })
 
 describe('network resolution', () => {
