@@ -15,13 +15,13 @@ This package provides a TypeScript SDK for interacting with the Canton Network, 
 Install the SDK with your package manager of choice
 
 ```shell
-$ npm install @canton-network/wallet-sdk
+npm install @canton-network/wallet-sdk
 ```
 
 or
 
 ```shell
-$ pnpm add @canton-network/wallet-sdk
+pnpm add @canton-network/wallet-sdk
 ```
 
 ## Getting Started
@@ -122,9 +122,11 @@ const plan = await sdk.trafficPurchase.setup({
     ],
 })
 
-await sdk.ledger.internal.submit({
-    commands: plan.commands,
-    actAs: [paymaster],
+if (plan.commands.length > 0) {
+    await sdk.ledger.internal.submit({
+        commands: plan.commands,
+        actAs: [paymaster],
+    })
 })
 ```
 
