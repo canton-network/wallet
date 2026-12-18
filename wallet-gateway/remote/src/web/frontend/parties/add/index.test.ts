@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {
+    SigningProviderChangeEvent,
+    SigningProviderConnectEvent,
     WalletCreateEvent,
     type WgPageHeader,
     type WgWalletCreateForm,
@@ -111,6 +113,7 @@ describe('UserUiAddParty', () => {
                     { id: 'key-2', name: 'Vault B', publicKey: 'pk2' },
                 ],
             }),
+            getSigningProviderStatus: async () => ({ status: 'linked' }),
         }
         mockRequest.mockImplementation(async (request) => {
             const handler = requestHandlers[request.method]
@@ -381,5 +384,257 @@ describe('UserUiAddParty', () => {
             'info'
         )
         expect(form?.publicKeys).toEqual([])
+    })
+
+    describe('connecting a signing provider', () => {
+        const notLinked = {
+            status: 'not-linked',
+            linkUrl: 'https://loop.example/gateway',
+            acceptsCode: true,
+        }
+
+        const renderWithProviders = async () => {
+            requestHandlers.listSigningProviders = async () => ({
+                signingProviders: [
+                    { id: 'participant', label: 'Participant Node' },
+                    { id: 'fireblocks', label: 'Fireblocks' },
+                    { id: 'loop', label: 'Loop' },
+                ],
+            })
+            const el = await renderElement()
+            await waitForSigningProviders(el)
+            return el
+        }
+
+        const select = (el: UserUiAddParty, signingProviderId: string) =>
+            getCreateForm(el)!.dispatchEvent(
+                new SigningProviderChangeEvent(signingProviderId)
+            )
+
+        const connect = (el: UserUiAddParty, code?: string) =>
+            getCreateForm(el)!.dispatchEvent(
+                new SigningProviderConnectEvent('loop', code)
+            )
+
+        const waitForStatus = (el: UserUiAddParty, status: unknown) =>
+            vi.waitFor(() => {
+                const form = getCreateForm(el)
+                expect(form?.signingProviderStatusLoading).toBe(false)
+                expect(form?.signingProviderStatus).toEqual(status)
+            })
+
+        const requestsOf = (method: string) =>
+            mockRequest.mock.calls
+                .map(([request]) => request)
+                .filter((request) => request.method === method)
+
+        it('asks an unlinked user to connect before listing keys', async () => {
+            requestHandlers.getSigningProviderStatus = async () => notLinked
+            const el = await renderWithProviders()
+
+            select(el, 'loop')
+
+            await waitForStatus(el, notLinked)
+            expect(requestsOf('getSigningProviderStatus')).toEqual([
+                {
+                    method: 'getSigningProviderStatus',
+                    params: { signingProviderId: 'loop' },
+                },
+            ])
+            expect(requestsOf('listSigningProviderKeys')).toEqual([])
+            expect(handleErrorToast).not.toHaveBeenCalled()
+
+            select(el, 'participant')
+            await waitForStatus(el, undefined)
+        })
+
+        it('connects with a code', async () => {
+            requestHandlers.getSigningProviderStatus = async () => notLinked
+            const linked = {
+                status: 'linked',
+                message: 'Loop connected (a***)',
+            }
+            requestHandlers.connectSigningProvider = async () => linked
+            const el = await renderWithProviders()
+            select(el, 'loop')
+            await waitForStatus(el, notLinked)
+
+            connect(el, 'LOOP-AB2C-DE34')
+
+            await waitForStatus(el, linked)
+            await vi.waitFor(() =>
+                expect(getCreateForm(el)?.publicKeys).toHaveLength(2)
+            )
+            expect(requestsOf('connectSigningProvider')).toEqual([
+                {
+                    method: 'connectSigningProvider',
+                    params: {
+                        signingProviderId: 'loop',
+                        code: 'LOOP-AB2C-DE34',
+                    },
+                },
+            ])
+            expect(showToast.mock.calls).toEqual([
+                ['Connected', linked.message, 'success'],
+            ])
+        })
+
+        it('keeps the step after a wrong code', async () => {
+            const error = new Error('Unknown or expired Loop code')
+            requestHandlers.getSigningProviderStatus = async () => notLinked
+            requestHandlers.connectSigningProvider = async () => {
+                throw error
+            }
+            const el = await renderWithProviders()
+            select(el, 'loop')
+            await waitForStatus(el, notLinked)
+
+            connect(el, 'LOOP-WXYZ-2345')
+
+            await vi.waitFor(() =>
+                expect(handleErrorToast).toHaveBeenCalledWith(error)
+            )
+            await waitForStatus(el, notLinked)
+            expect(showToast).not.toHaveBeenCalled()
+        })
+
+        it('checks again whether the user connected elsewhere', async () => {
+            let status: object = { ...notLinked, acceptsCode: false }
+            requestHandlers.getSigningProviderStatus = async () => status
+            const el = await renderWithProviders()
+            select(el, 'loop')
+            await waitForStatus(el, status)
+
+            connect(el)
+            await vi.waitFor(() =>
+                expect(showToast).toHaveBeenCalledWith(
+                    'Not connected yet',
+                    "Connect your account on the signing provider's page first.",
+                    'info'
+                )
+            )
+
+            status = { status: 'linked' }
+            connect(el)
+            await waitForStatus(el, status)
+            expect(showToast).toHaveBeenCalledOnce()
+            expect(requestsOf('connectSigningProvider')).toEqual([])
+        })
+
+        it('ignores the status of a provider that is no longer selected', async () => {
+            let resolveLoop!: (status: object) => void
+            requestHandlers.getSigningProviderStatus = ({ params }) =>
+                (params as { signingProviderId: string }).signingProviderId ===
+                'loop'
+                    ? new Promise((resolve) => {
+                          resolveLoop = resolve
+                      })
+                    : { status: 'linked' }
+            const el = await renderWithProviders()
+
+            select(el, 'loop')
+            await vi.waitFor(() =>
+                expect(getCreateForm(el)?.signingProviderStatusLoading).toBe(
+                    true
+                )
+            )
+            select(el, 'participant')
+            await waitForStatus(el, undefined)
+            select(el, 'fireblocks')
+            await waitForStatus(el, { status: 'linked' })
+            await vi.waitFor(() =>
+                expect(getCreateForm(el)?.publicKeys).toHaveLength(2)
+            )
+
+            resolveLoop(notLinked)
+            await new Promise((resolve) => setTimeout(resolve))
+            await waitForStatus(el, { status: 'linked' })
+            expect(requestsOf('listSigningProviderKeys')).toEqual([
+                {
+                    method: 'listSigningProviderKeys',
+                    params: { signingProviderId: 'fireblocks' },
+                },
+            ])
+        })
+
+        it('leaves the form usable when the status cannot be read', async () => {
+            const error = new Error('Loop is unreachable')
+            requestHandlers.getSigningProviderStatus = async () => {
+                throw error
+            }
+            const el = await renderWithProviders()
+
+            select(el, 'loop')
+
+            await vi.waitFor(() =>
+                expect(handleErrorToast).toHaveBeenCalledWith(error)
+            )
+            await waitForStatus(el, undefined)
+            expect(handleErrorToast).toHaveBeenCalledOnce()
+        })
+
+        it('asks the user to connect if that is why the party was not created', async () => {
+            const error = new Error(
+                `Error from signing driver: Connect Loop first: ${notLinked.linkUrl}`
+            )
+            requestHandlers.createWallet = async () => {
+                throw error
+            }
+            const el = await renderWithProviders()
+            select(el, 'loop')
+            await waitForStatus(el, { status: 'linked' })
+
+            const create = async () => {
+                getCreateForm(el)!.dispatchEvent(
+                    new WalletCreateEvent('alice', 'loop', false)
+                )
+                await el.updateComplete
+                expect(getCreateForm(el)?.submitting).toBe(true)
+                await vi.waitFor(() =>
+                    expect(getCreateForm(el)?.submitting).toBe(false)
+                )
+            }
+
+            await create()
+            requestHandlers.getSigningProviderStatus = async () => {
+                throw new Error('status failed')
+            }
+            await create()
+            expect(handleErrorToast.mock.calls).toEqual([[error], [error]])
+
+            requestHandlers.getSigningProviderStatus = async () => notLinked
+            await create()
+            await waitForStatus(el, notLinked)
+            expect(handleErrorToast).toHaveBeenCalledTimes(2)
+        })
+
+        it('shows the error if the party was not created for another reason', async () => {
+            const error = new Error('Ledger API unreachable')
+            requestHandlers.createWallet = async () => {
+                throw error
+            }
+            const el = await renderWithProviders()
+            select(el, 'loop')
+            await waitForStatus(el, { status: 'linked' })
+
+            requestHandlers.getSigningProviderStatus = async () => ({
+                ...notLinked,
+                acceptsCode: false,
+            })
+            getCreateForm(el)!.dispatchEvent(
+                new WalletCreateEvent('alice', 'loop', false)
+            )
+            await el.updateComplete
+            expect(getCreateForm(el)?.submitting).toBe(true)
+            await vi.waitFor(() =>
+                expect(getCreateForm(el)?.submitting).toBe(false)
+            )
+
+            expect(handleErrorToast.mock.calls).toEqual([[error]])
+            expect(getCreateForm(el)?.signingProviderStatus).toEqual({
+                status: 'linked',
+            })
+            expect(requestsOf('getSigningProviderStatus')).toHaveLength(2)
+        })
     })
 })

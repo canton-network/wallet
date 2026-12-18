@@ -47,6 +47,8 @@ import type { ListApiKeys } from './typings.ts'
 import type { RemoveApiKey } from './typings.ts'
 import type { ListSigningProviders } from './typings.ts'
 import type { ListSigningProviderKeys } from './typings.ts'
+import type { GetSigningProviderStatus } from './typings.ts'
+import type { ConnectSigningProvider } from './typings.ts'
 import type { GetWallet } from './typings.ts'
 import type { ChangeSigningProvider } from './typings.ts'
 
@@ -95,6 +97,8 @@ export type Methods = {
     removeApiKey: RemoveApiKey
     listSigningProviders: ListSigningProviders
     listSigningProviderKeys: ListSigningProviderKeys
+    getSigningProviderStatus: GetSigningProviderStatus
+    connectSigningProvider: ConnectSigningProvider
     getWallet: GetWallet
     changeSigningProvider: ChangeSigningProvider
 }
@@ -147,6 +151,8 @@ function buildController(methods: Methods) {
         removeApiKey: methods.removeApiKey,
         listSigningProviders: methods.listSigningProviders,
         listSigningProviderKeys: methods.listSigningProviderKeys,
+        getSigningProviderStatus: methods.getSigningProviderStatus,
+        connectSigningProvider: methods.connectSigningProvider,
         getWallet: methods.getWallet,
         changeSigningProvider: methods.changeSigningProvider,
     }

@@ -65,6 +65,7 @@ export type SigningProviderName =
     | 'fireblocks'
     | 'securosys'
     | 'bitgo'
+    | 'loop'
 
 export type ExternalSigningProvider = Exclude<
     SigningProviderName,
@@ -398,6 +399,8 @@ export class WalletGateway {
         partyHint: string
         signingProvider: SigningProviderName
         vaultName?: string
+        /** For a user who has to connect the signing provider first */
+        linkCode?: string | undefined
         primary?: boolean
     }): Promise<string> {
         return test.step(`wallet gateway: create ${args.signingProvider} party ${args.partyHint} if it does not exist`, async () => {
@@ -459,6 +462,21 @@ export class WalletGateway {
                     `the form should offer the Fireblocks vault ${args.vaultName}`
                 ).toBeAttached()
                 await vaultSelect.selectOption({ label: args.vaultName })
+            }
+            if (args.linkCode !== undefined) {
+                const codeField = (await this.page()).getByLabel('Code', {
+                    exact: true,
+                })
+                await codeField.fill(args.linkCode)
+                await (
+                    await this.page()
+                )
+                    .getByRole('button', { name: 'Connect', exact: true })
+                    .click()
+                await expect(
+                    codeField,
+                    'the Connect step should go away once the code is accepted'
+                ).toBeHidden()
             }
             if (args.primary) {
                 await (

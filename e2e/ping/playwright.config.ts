@@ -13,6 +13,7 @@ loadEnv({ quiet: true, path: ['.env', '.env.local'] })
 const blockdaemonApiUrl = process.env.BLOCKDAEMON_API_URL
 const dfnsApiUrl = process.env.DFNS_BASE_URL
 const fireblocksApiPath = process.env.FIREBLOCKS_API_PATH
+const loopApiUrl = process.env.LOOP_API_URL
 
 const webServers: Extract<PlaywrightTestConfig['webServer'], unknown[]> = []
 const isLocalhost = (url: URL) =>
@@ -68,10 +69,27 @@ if (fireblocksApiPath) {
     }
 }
 
+if (loopApiUrl) {
+    const url = new URL(loopApiUrl)
+    if (isLocalhost(url)) {
+        const healthUrl = `${url.origin}/_healthz`
+        webServers.push({
+            command:
+                'pnpm --filter @canton-network/e2e-ping mock:signing-providers:loop',
+            url: healthUrl,
+            reuseExistingServer: !process.env.CI,
+            timeout: 30 * 1000,
+            stdout: 'pipe',
+            stderr: 'pipe',
+        })
+    }
+}
+
 const externalSigningProviderTests = [
     '**/blockdaemon.spec.ts',
     '**/dfns.spec.ts',
     '**/fireblocks.spec.ts',
+    '**/loop.spec.ts',
 ]
 
 // Fork PR workflows set CI_SECRET_DEPENDENCY to "false" (repo vars unavailable).

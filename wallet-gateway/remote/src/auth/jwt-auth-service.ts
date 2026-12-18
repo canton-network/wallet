@@ -100,6 +100,7 @@ async function verifySelfSignedToken(
     return {
         userId: payload.sub,
         accessToken: jwt,
+        issuer: idp.issuer,
         ...(email ? { email } : {}),
     }
 }
@@ -239,6 +240,7 @@ async function verifySelfIssuedToken(
     return {
         userId: wallet.userId,
         accessToken: jwt,
+        issuer: partyId,
         ...(email ? { email } : {}),
     }
 }
@@ -409,6 +411,7 @@ export const jwtAuthService = (store: Store, logger: Logger): AuthService => {
                 const authContext: AuthContext = {
                     userId: payload.sub,
                     accessToken: jwt,
+                    issuer: idp.issuer,
                 }
 
                 const email =

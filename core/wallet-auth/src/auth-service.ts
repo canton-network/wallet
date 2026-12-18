@@ -10,6 +10,7 @@ export type AuthContext =
     | {
           userId: UserId
           accessToken: string
+          issuer?: string
           email?: string
           isApiKey?: false
           /** Tokenless self-issued login session, set only while accessToken is empty. */
@@ -20,6 +21,7 @@ export type AuthContext =
           userId: UserId
           ledgerUserId: UserId
           accessToken: string
+          issuer?: string
           email?: string
       }
 

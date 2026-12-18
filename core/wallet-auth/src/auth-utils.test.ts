@@ -1,12 +1,13 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { SignJWT } from 'jose'
+import { SignJWT, type JWTPayload } from 'jose'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
 import { IdpUnavailableError } from './auth-service.ts'
 import type { TokenProviderConfig } from './auth-token-provider.ts'
 import {
+    jwtIssuer,
     jwtUserEmail,
     jwtUserId,
     jwtExpiresAt,
@@ -92,6 +93,19 @@ describe('Auth Utils', () => {
             .sign(new TextEncoder().encode('secret'))
 
         expect(jwtUserEmail(token)).toBe(expected)
+    })
+
+    it.each([
+        ['https://idp.example.com', 'https://idp.example.com'],
+        ['', undefined],
+        [42, undefined],
+        [undefined, undefined],
+    ])('extracts iss claim %j as %j', async (iss, expected) => {
+        const token = await new SignJWT({ iss } as JWTPayload)
+            .setProtectedHeader({ alg: 'HS256' })
+            .sign(new TextEncoder().encode('secret'))
+
+        expect(jwtIssuer(token)).toBe(expected)
     })
 
     it('extracts the exp claim as a date', async () => {

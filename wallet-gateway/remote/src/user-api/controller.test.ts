@@ -127,11 +127,23 @@ vi.mock('@canton-network/core-wallet-services', async (importOriginal) => {
     }
 })
 
-vi.mock('../ledger/wallet-allocation/wallet-allocation-service.ts', () => ({
-    WalletAllocationService: vi.fn(function WalletAllocationServiceMock() {
-        return walletAllocationMocks
-    }),
-}))
+vi.mock(
+    '../ledger/wallet-allocation/wallet-allocation-service.ts',
+    async (importOriginal) => {
+        const actual =
+            await importOriginal<
+                typeof import('../ledger/wallet-allocation/wallet-allocation-service.ts')
+            >()
+        return {
+            ...actual,
+            WalletAllocationService: vi.fn(
+                function WalletAllocationServiceMock() {
+                    return walletAllocationMocks
+                }
+            ),
+        }
+    }
+)
 
 vi.mock('../ledger/wallet-sync-service.ts', () => ({
     WalletSyncService: vi.fn(function WalletSyncServiceMock() {
@@ -555,6 +567,139 @@ describe('userController', () => {
                     { id: SigningProvider.FIREBLOCKS, label: 'Fireblocks' },
                 ],
             })
+        })
+    })
+
+    describe('linking to a signing provider', () => {
+        const notLinked = {
+            status: 'not-linked',
+            linkUrl: 'https://loop.example/gateway',
+            acceptsCode: true,
+        }
+        const unreachable = {
+            error: 'unavailable',
+            error_description: 'Loop is unreachable',
+        }
+        const loopParams = { signingProviderId: SigningProvider.LOOP }
+        const context = { ...auth, issuer: idp.issuer }
+        const claims = { sub: auth.userId, iss: idp.issuer }
+
+        const createLoopController = async (driver: Record<string, unknown>) =>
+            createController(
+                await createStore(logger, context),
+                notificationService,
+                logger,
+                context,
+                {
+                    [SigningProvider.LOOP]: {
+                        requiredClaims: ['sub', 'iss'],
+                        ...driver,
+                    },
+                }
+            )
+
+        it('returns the status of the connected user', async () => {
+            const status = vi.fn().mockResolvedValue(notLinked)
+            const controller = await createLoopController({ status })
+
+            await expect(
+                controller.getSigningProviderStatus(loopParams)
+            ).resolves.toEqual(notLinked)
+            expect(status).toHaveBeenCalledWith(claims)
+        })
+
+        it('reports signing providers without linking as linked', async () => {
+            const controller = await createLoopController({})
+
+            await expect(
+                controller.getSigningProviderStatus(loopParams)
+            ).resolves.toEqual({ status: 'linked' })
+        })
+
+        it('links the connected user with a code', async () => {
+            const linked = {
+                status: 'linked',
+                message: 'Loop connected (a***)',
+            }
+            const connect = vi.fn().mockResolvedValue(linked)
+            const controller = await createLoopController({ connect })
+
+            await expect(
+                controller.connectSigningProvider({
+                    ...loopParams,
+                    code: 'LOOP-ABCD-2345',
+                })
+            ).resolves.toEqual(linked)
+            expect(connect).toHaveBeenCalledWith(claims, 'LOOP-ABCD-2345')
+        })
+
+        it('reports a wrong code as invalid input', async () => {
+            const controller = await createLoopController({
+                connect: async () => ({
+                    error: 'invalid_code',
+                    error_description: 'Unknown or expired Loop code',
+                }),
+            })
+
+            await expect(
+                controller.connectSigningProvider({
+                    ...loopParams,
+                    code: 'LOOP-ABCD-2345',
+                })
+            ).rejects.toMatchObject({
+                code: errorCodes.rpc.invalidInput,
+                message: 'Unknown or expired Loop code',
+            })
+        })
+
+        it('throws the other errors of the signing provider', async () => {
+            const controller = await createLoopController({
+                status: async () => unreachable,
+                connect: async () => unreachable,
+            })
+
+            await expect(
+                controller.getSigningProviderStatus(loopParams)
+            ).rejects.toThrow('Error from signing driver: Loop is unreachable')
+            await expect(
+                controller.connectSigningProvider({ ...loopParams, code: 'x' })
+            ).rejects.toThrow('Error from signing driver: Loop is unreachable')
+        })
+
+        it('throws for a signing provider that is not configured or takes no code', async () => {
+            const controller = await createLoopController({})
+            const dfnsParams = { signingProviderId: SigningProvider.DFNS }
+
+            await expect(
+                controller.getSigningProviderStatus(dfnsParams)
+            ).rejects.toThrow('Signing provider dfns not supported')
+            await expect(
+                controller.connectSigningProvider({ ...dfnsParams, code: 'x' })
+            ).rejects.toThrow('Signing provider dfns does not take a code')
+            await expect(
+                controller.connectSigningProvider({ ...loopParams, code: 'x' })
+            ).rejects.toThrow('Signing provider loop does not take a code')
+        })
+
+        it('needs a connected user', async () => {
+            const status = vi.fn()
+            const connect = vi.fn()
+            const controller = createController(
+                await createStore(logger, undefined),
+                notificationService,
+                logger,
+                undefined,
+                { [SigningProvider.LOOP]: { status, connect } }
+            )
+
+            await expect(
+                controller.getSigningProviderStatus(loopParams)
+            ).rejects.toThrow('User is not connected')
+            await expect(
+                controller.connectSigningProvider({ ...loopParams, code: 'x' })
+            ).rejects.toThrow('User is not connected')
+            expect(status).not.toHaveBeenCalled()
+            expect(connect).not.toHaveBeenCalled()
         })
     })
 

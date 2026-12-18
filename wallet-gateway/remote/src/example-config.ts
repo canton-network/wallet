@@ -64,6 +64,10 @@ export default {
             baseUrl: 'https://api.dsrv.example',
             bearerTokenEnv: 'DSRV_SIGNING_API_TOKEN',
         },
+        loop: {
+            baseUrl: 'https://api.loop.example',
+            apiKeyEnv: 'LOOP_API_KEY',
+        },
     },
     signingStore: {
         connection: {

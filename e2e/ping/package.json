@@ -10,7 +10,8 @@
         "mock:signing-providers": "node tests/mock-signing-providers-server.ts all",
         "mock:signing-providers:blockdaemon": "node tests/mock-signing-providers-server.ts blockdaemon",
         "mock:signing-providers:dfns": "node tests/mock-signing-providers-server.ts dfns",
-        "mock:signing-providers:fireblocks": "node tests/mock-signing-providers-server.ts fireblocks"
+        "mock:signing-providers:fireblocks": "node tests/mock-signing-providers-server.ts fireblocks",
+        "mock:signing-providers:loop": "node tests/mock-signing-providers-server.ts loop"
     },
     "devDependencies": {
         "@canton-network/core-rpc-errors": "workspace:",

@@ -129,6 +129,7 @@ export class TransactionService {
             case SigningProvider.SECUROSYS:
             case SigningProvider.FIREBLOCKS:
             case SigningProvider.BLOCKDAEMON:
+            case SigningProvider.LOOP:
             case SigningProvider.DSRV: {
                 return this.signWithDriver(
                     driver,

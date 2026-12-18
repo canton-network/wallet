@@ -146,6 +146,12 @@ permissions:
   signing API did not accept the bearer token: check the env var named by
   `signingProviders.dsrv.bearerTokenEnv` and restart after changing it. A wallet or transaction
   that stays pending is waiting on the signing API, for example for an approval.
+- **Loop**: `signingProviders.loop.baseUrl` set, the API key in the env var named by
+  `signingProviders.loop.apiKeyEnv`, and the Loop API reachable from the Wallet Gateway at
+  `{baseUrl}/api/v1/gateway-signer/*`. A user who has not linked their account yet, or has used
+  all the keys they approved in Loop, can't create a party until they finish the **Connect Loop**
+  step in the form. A wallet or transaction that stays pending is waiting for the user to approve
+  it in Loop.
 
 See [Signing providers](signing-providers.mdx) for each
 provider's setup.
