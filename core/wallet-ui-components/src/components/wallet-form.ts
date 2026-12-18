@@ -149,8 +149,27 @@ export abstract class WgWalletForm extends BaseElement {
             }
 
             .key-option {
+                display: flex;
+                align-items: baseline;
+                gap: var(--wg-space-2);
                 padding: var(--wg-space-2) 14px;
                 cursor: pointer;
+            }
+
+            .key-option-name {
+                flex: 1;
+                min-width: 0;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+
+            .key-option-key {
+                flex: none;
+                color: var(--wg-text-secondary);
+                font-family: var(--bs-font-monospace);
+                font-size: var(--wg-font-size-sm);
+                font-weight: normal;
             }
 
             .key-option.active {

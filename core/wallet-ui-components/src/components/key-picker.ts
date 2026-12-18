@@ -28,10 +28,10 @@ export class KeyChangeEvent extends Event {
 
 /**
  * A required autocomplete of a signing provider's keys, which can be many.
- * Its list shows every key's name; typing narrows it by name, and pasting a
+ * Its list shows every key's name and an excerpt of its public key, which
+ * tells apart keys of the same name; typing narrows it by name, and pasting a
  * whole public key or fingerprint narrows it to that key.
- * The public key and fingerprint of the selected key show below it, as they
- * are too long for the list.
+ * The public key and fingerprint of the selected key show below it.
  *
  * It renders into the light DOM, so its input stays in the form around it,
  * which then validates it, and the styles of that form's shadow root apply.
@@ -132,6 +132,14 @@ class WgKeyPicker extends BaseElement {
 
     private optionId(index: number) {
         return `${this.fieldId}-option-${index}`
+    }
+
+    /**
+     * The id of an option's public key excerpt, which describes the option
+     * rather than adding to its name
+     */
+    private optionKeyId(index: number) {
+        return `${this.optionId(index)}-key`
     }
 
     /** Opens the full list at the selected key */
@@ -330,11 +338,18 @@ class WgKeyPicker extends BaseElement {
                         role="option"
                         aria-selected=${key === selected ? 'true' : 'false'}
                         @click=${() => this.select(key)}
+                        aria-describedby=${this.optionKeyId(index)}
                         @mousemove=${() => {
                             this.active = index
                         }}
                     >
-                        ${key.name}
+                        <span class="key-option-name">${key.name}</span>
+                        <span
+                            class="key-option-key"
+                            id=${this.optionKeyId(index)}
+                            aria-hidden="true"
+                            >${excerpt(key.publicKey)}</span
+                        >
                     </li>`
             )}
         </ul>`
