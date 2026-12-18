@@ -347,7 +347,7 @@ export type WalletStatus = 'initialized' | 'allocated' | 'removed'
 export type Hint = string
 /**
  *
- * The public key of the party.
+ * The public key of the party, as base64 DER X.509 SubjectPublicKeyInfo (SPKI). For a party hosted by the participant, which holds its keys, this is the party's namespace instead.
  *
  */
 export type PublicKey = string
