@@ -38,10 +38,12 @@ const WALLET_KEYS = {
     namespace: NAMESPACE,
 }
 
-async function seed(db: Kysely<DB>) {
-    await insertIdp(db, { id: 'idp-1' })
-    await insertNetwork(db, { id: 'network-1', idpId: 'idp-1' })
-    for (const [partyId, publicKey] of Object.entries(WALLET_KEYS)) {
+/** Inserts a wallet of alice on network-1 for each party ID and public key. */
+async function insertWallets(
+    db: Kysely<DB>,
+    publicKeys: Record<string, string>
+) {
+    for (const [partyId, publicKey] of Object.entries(publicKeys)) {
         await insertWallet(db, {
             partyId,
             publicKey,
@@ -49,6 +51,12 @@ async function seed(db: Kysely<DB>) {
             networkId: 'network-1',
         })
     }
+}
+
+async function seed(db: Kysely<DB>) {
+    await insertIdp(db, { id: 'idp-1' })
+    await insertNetwork(db, { id: 'network-1', idpId: 'idp-1' })
+    await insertWallets(db, WALLET_KEYS)
     await insertMessageRaw(db, {
         id: 'message-1',
         kind: 'regular',
@@ -93,6 +101,40 @@ forEachDialect('migration 024 - public keys to SPKI', ({ getDb }) => {
             namespace: NAMESPACE,
         })
         expect(await messageKeys(db)).toEqual([SPKI_KEY])
+    })
+
+    test('keeps SPKI Ed25519 and ML-DSA keys', async () => {
+        const db = getDb()
+        await migrateUpToBefore(db, TARGET)
+        await seed(db)
+        await insertWallets(db, {
+            'spki-ed25519': SPKI_KEY,
+            'ml-dsa': ML_DSA_KEY,
+        })
+
+        await migrateUpThrough(db, TARGET)
+
+        expect(await walletKeys(db)).toMatchObject({
+            'spki-ed25519': SPKI_KEY,
+            'ml-dsa': ML_DSA_KEY,
+        })
+    })
+
+    test('converts hex keys left by older signing-fireblocks versions, lowercase and uppercase', async () => {
+        const db = getDb()
+        await migrateUpToBefore(db, TARGET)
+        await seed(db)
+        await insertWallets(db, {
+            'hex-lower': HEX_KEY,
+            'hex-upper': HEX_KEY.toUpperCase(),
+        })
+
+        await migrateUpThrough(db, TARGET)
+
+        expect(await walletKeys(db)).toMatchObject({
+            'hex-lower': HEX_KEY_SPKI,
+            'hex-upper': HEX_KEY_SPKI,
+        })
     })
 
     test('changes nothing when it runs again', async () => {

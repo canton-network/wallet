@@ -107,16 +107,61 @@ forEachDialect(
             ])
         })
 
-        test('changes nothing when it runs again', async () => {
+        test('keeps SPKI Ed25519 and ML-DSA keys, also when it runs again', async () => {
             const db = getDb()
             await migrateUpToBefore(db, TARGET)
             await seed(db)
+            await insertSigningKey(db, {
+                id: 'ml-dsa',
+                userId: 'alice',
+                publicKey: ML_DSA.publicKey,
+                privateKey: ML_DSA.privateKey,
+            })
+            await insertSigningTransaction(db, {
+                id: 'ml-dsa-tx',
+                userId: 'alice',
+                publicKey: ML_DSA.publicKey,
+            })
             await migrateUpThrough(db, TARGET)
             const afterFirstRun = await keys(db)
+            const transactionsAfterFirstRun = await transactionKeys(db)
+            expect(afterFirstRun).toMatchObject({
+                current: CURRENT,
+                'ml-dsa': ML_DSA,
+            })
+            expect(transactionsAfterFirstRun).toEqual(
+                expect.arrayContaining([
+                    toSpkiPublicKey(LEGACY.publicKey),
+                    ML_DSA.publicKey,
+                ])
+            )
 
             await up(db)
 
             expect(await keys(db)).toEqual(afterFirstRun)
+            expect((await transactionKeys(db)).sort()).toEqual(
+                transactionsAfterFirstRun.sort()
+            )
+        })
+
+        test('changes nothing, signing keys included, when a transaction public key does not convert', async () => {
+            const db = getDb()
+            await migrateUpToBefore(db, TARGET)
+            await seed(db)
+            await insertSigningTransaction(db, {
+                id: 'unexpected-tx',
+                userId: 'alice',
+                publicKey: 'not-a-key',
+            })
+            const before = await keys(db)
+
+            await expect(up(db)).rejects.toThrow(
+                'transactions of public key not-a-key'
+            )
+            expect(await keys(db)).toEqual(before)
+            expect((await transactionKeys(db)).sort()).toEqual(
+                [LEGACY.publicKey, 'not-a-key'].sort()
+            )
         })
 
         test.each([
