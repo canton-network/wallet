@@ -531,7 +531,7 @@ describe('userController', () => {
     })
 
     describe('listSigningProviders', () => {
-        it('returns the registered signing provider ids and their names', async () => {
+        it('returns the registered signing provider ids, names and signing algorithms', async () => {
             const store = await createStore(logger, auth)
             const controller = createController(
                 store,
@@ -541,8 +541,12 @@ describe('userController', () => {
                 {
                     [SigningProvider.PARTICIPANT]: {
                         label: 'Participant Node',
+                        signingAlgorithms: [],
                     },
-                    [SigningProvider.FIREBLOCKS]: { label: 'Fireblocks' },
+                    [SigningProvider.WALLET_KERNEL]: {
+                        label: 'Wallet Gateway',
+                        signingAlgorithms: ['ed25519', 'ml-dsa-65'],
+                    },
                 }
             )
 
@@ -551,8 +555,13 @@ describe('userController', () => {
                     {
                         id: SigningProvider.PARTICIPANT,
                         label: 'Participant Node',
+                        signingAlgorithms: [],
                     },
-                    { id: SigningProvider.FIREBLOCKS, label: 'Fireblocks' },
+                    {
+                        id: SigningProvider.WALLET_KERNEL,
+                        label: 'Wallet Gateway',
+                        signingAlgorithms: ['ed25519', 'ml-dsa-65'],
+                    },
                 ],
             })
         })
@@ -2623,6 +2632,32 @@ describe('userController', () => {
                 false,
                 SigningProvider.WALLET_KERNEL,
                 { keyName: 'key-1' }
+            )
+        })
+
+        it('passes the requested signing algorithm to the wallet allocation service', async () => {
+            const store = await createStore(logger, auth)
+            walletAllocationMocks.createWallet.mockResolvedValue(primaryWallet)
+            const controller = createController(
+                store,
+                notificationService,
+                logger,
+                auth,
+                walletKernelDriver
+            )
+
+            await controller.createWallet({
+                partyHint: 'bob',
+                signingProviderId: SigningProvider.WALLET_KERNEL,
+                signingAlgorithm: 'ml-dsa-65',
+            })
+
+            expect(walletAllocationMocks.createWallet).toHaveBeenCalledWith(
+                auth,
+                'bob',
+                false,
+                SigningProvider.WALLET_KERNEL,
+                { signingAlgorithm: 'ml-dsa-65' }
             )
         })
 

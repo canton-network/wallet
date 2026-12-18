@@ -4,6 +4,7 @@
 import {
     type Error as SigningProviderError,
     type Keys,
+    type KeyAlgorithm,
     type SigningDriverInterface,
     SigningProvider,
     PartyMode,
@@ -25,7 +26,12 @@ import { KernelWalletAllocator } from './signing-providers/kernel-wallet-allocat
 export type WalletAllocationOptions = {
     grantRights?: boolean
     keyName?: KeyName
+    /** Algorithm of the key to create, {@link DEFAULT_SIGNING_ALGORITHM} when absent */
+    signingAlgorithm?: KeyAlgorithm
 }
+
+/** Algorithm of the keys created for wallets when the caller does not choose one */
+export const DEFAULT_SIGNING_ALGORITHM: KeyAlgorithm = 'ed25519'
 
 export interface WalletAllocator {
     createWallet(
@@ -119,6 +125,17 @@ export class WalletAllocationService {
         signingProviderId: SigningProvider,
         options: WalletAllocationOptions = {}
     ): Promise<Wallet> {
+        const { signingAlgorithm } = options
+        const supported =
+            this.signingDrivers[signingProviderId]?.signingAlgorithms ?? []
+        if (
+            signingAlgorithm !== undefined &&
+            !supported.includes(signingAlgorithm)
+        ) {
+            throw new Error(
+                `Signing provider ${signingProviderId} does not support the signing algorithm ${signingAlgorithm}. Supported signing algorithms: ${supported.join(', ') || 'none'}.`
+            )
+        }
         return this.getAllocator(signingProviderId).createWallet(
             authContext,
             partyHint,

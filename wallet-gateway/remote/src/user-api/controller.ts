@@ -640,7 +640,12 @@ export const userController = ({
                 partyHint,
                 primary ?? false,
                 signingProviderId as SigningProvider,
-                { ...(params.keyName && { keyName: params.keyName }) }
+                {
+                    ...(params.keyName && { keyName: params.keyName }),
+                    ...(params.signingAlgorithm && {
+                        signingAlgorithm: params.signingAlgorithm,
+                    }),
+                }
             )
 
             const ledgerClient = new LedgerClient({
@@ -1475,7 +1480,11 @@ export const userController = ({
         listSigningProviders:
             async (): Promise<ListSigningProvidersResult> => ({
                 signingProviders: Object.entries(drivers).map(
-                    ([id, driver]) => ({ id, label: driver.label })
+                    ([id, driver]) => ({
+                        id,
+                        label: driver.label,
+                        signingAlgorithms: [...driver.signingAlgorithms],
+                    })
                 ),
             }),
         listSigningProviderKeys: async (
