@@ -631,6 +631,19 @@ describe('TrafficPurchasePlugin', () => {
             })
         })
 
+        it('reports two purchasers as they are, where setup refuses', async () => {
+            const second = { ...purchaserContract, contractId: 'tp-2' }
+            serveContracts([purchaserContract, second, rateContract])
+
+            const live = await plugin.readTrafficSetup(paymaster)
+            expect(
+                live.trafficPurchasers.map((purchaser) => purchaser.contractId)
+            ).toEqual(['tp-1', 'tp-2'])
+
+            rejectOnError()
+            await expect(plugin.setup(setupParams)).rejects.toThrow('rejected')
+        })
+
         it('refuses a ConversionRate it cannot decode as unexpected', async () => {
             serveContracts([
                 purchaserContract,
