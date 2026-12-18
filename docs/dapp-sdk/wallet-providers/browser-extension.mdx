@@ -75,7 +75,8 @@ import { DappSDK, ExtensionAdapter } from '@canton-network/dapp-sdk'
 const transport = new CallbackTransport({
     // Your background answers with a JSON-RPC response.
     request: (request) => chrome.runtime.sendMessage({ type: 'dapp-request', request }),
-    // Optional: CIP-103 events, such as `statusChanged`, pushed by your background.
+    // CIP-103 events pushed by your background: `statusChanged` tells the SDK that the
+    // session ended, `txChanged` and `accountsChanged` reach the dApp.
     subscribe: (handler) => {
         const listener = (message: { type: string; method: string; params?: unknown }) => {
             if (message.type === 'dapp-notification') handler(message.method, message.params)

@@ -275,12 +275,12 @@ export type CallbackTransportOptions = {
      */
     request: (request: JsonRpcRequest) => Promise<JsonRpcResponse | undefined>
     /**
-     * Subscribes a handler to the wallet's notifications. Called once for
-     * every `onNotification` call; the function it returns must stop
-     * delivering to that handler. Without it, the transport has no
-     * `onNotification`.
+     * Subscribes a handler to the wallet's notifications, the CIP-103 events
+     * such as `statusChanged`, which tells a dApp its session ended. Called
+     * once for every `onNotification` call; the function it returns must
+     * stop delivering to that handler.
      */
-    subscribe?: ((handler: NotificationHandler) => () => void) | undefined
+    subscribe: (handler: NotificationHandler) => () => void
 }
 
 /**
@@ -291,14 +291,10 @@ export type CallbackTransportOptions = {
  * do, rejects with a `JsonRpcError`.
  */
 export class CallbackTransport implements RpcTransport {
-    readonly onNotification?: (handler: NotificationHandler) => () => void
+    constructor(private readonly options: CallbackTransportOptions) {}
 
-    constructor(private readonly options: CallbackTransportOptions) {
-        const { subscribe } = options
-        if (subscribe) {
-            this.onNotification = (handler) => subscribe.call(options, handler)
-        }
-    }
+    onNotification = (handler: NotificationHandler): (() => void) =>
+        this.options.subscribe(handler)
 
     submit = async (payload: RequestPayload): Promise<SuccessResponse> => {
         let response: unknown

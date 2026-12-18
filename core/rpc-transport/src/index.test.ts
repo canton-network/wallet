@@ -154,13 +154,15 @@ describe('HttpTransport', () => {
 })
 
 describe('CallbackTransport', () => {
+    const subscribe = () => () => {}
+
     it('sends a JSON-RPC request and resolves with its result', async () => {
         const request = vi.fn(async ({ id }: JsonRpcRequest) =>
             jsonRpcResponse(id ?? null, { result: { accounts: [] } })
         )
 
         await expect(
-            new CallbackTransport({ request }).submit({
+            new CallbackTransport({ request, subscribe }).submit({
                 method: 'listAccounts',
             })
         ).resolves.toEqual({ result: { accounts: [] } })
@@ -173,6 +175,7 @@ describe('CallbackTransport', () => {
 
     it("rejects with the wallet's error", async () => {
         const transport = new CallbackTransport({
+            subscribe,
             request: async ({ id }) =>
                 jsonRpcResponse(id ?? null, {
                     error: { code: -32601, message: 'Method not found' },
@@ -188,6 +191,7 @@ describe('CallbackTransport', () => {
 
     it('rejects as unavailable when the wallet is unreachable', async () => {
         const transport = new CallbackTransport({
+            subscribe,
             request: async () => {
                 throw new Error('Extension context invalidated.')
             },
@@ -203,6 +207,7 @@ describe('CallbackTransport', () => {
 
     it('keeps a JsonRpcError the callback rejects with', async () => {
         const transport = new CallbackTransport({
+            subscribe,
             request: async () => {
                 throw new JsonRpcError(errorCodes.provider.unauthorized, 'No')
             },
@@ -215,6 +220,7 @@ describe('CallbackTransport', () => {
 
     it('keeps the code of a JSON-RPC error from another copy of rpc-errors', async () => {
         const transport = new CallbackTransport({
+            subscribe,
             request: async () => {
                 throw { code: errorCodes.provider.unauthorized, message: 'No' }
             },
@@ -233,6 +239,7 @@ describe('CallbackTransport', () => {
 
     it('rejects as unavailable when the wallet sends no response', async () => {
         const transport = new CallbackTransport({
+            subscribe,
             request: async () => undefined,
         })
 
@@ -243,6 +250,7 @@ describe('CallbackTransport', () => {
 
     it('resolves with a null result', async () => {
         const transport = new CallbackTransport({
+            subscribe,
             request: async ({ id }) =>
                 jsonRpcResponse(id ?? null, { result: null }),
         })
@@ -261,6 +269,7 @@ describe('CallbackTransport', () => {
         ['a number', 0],
     ])('rejects %s as an invalid response', async (_, response) => {
         const transport = new CallbackTransport({
+            subscribe,
             request: async () => response as never,
         })
 
@@ -282,7 +291,7 @@ describe('CallbackTransport', () => {
         })
         const handler = vi.fn()
 
-        transport.onNotification?.(handler)()
+        transport.onNotification(handler)()
 
         expect(subscribe).toHaveBeenCalledWith(handler)
         expect(unsubscribe).toHaveBeenCalledOnce()
@@ -299,14 +308,8 @@ describe('CallbackTransport', () => {
         }
         const handler = vi.fn()
 
-        new CallbackTransport(options).onNotification?.(handler)
+        new CallbackTransport(options).onNotification(handler)
 
         expect(options.handlers).toEqual([handler])
-    })
-
-    it('has no notifications without a subscribe callback', () => {
-        expect(
-            new CallbackTransport({ request: vi.fn() }).onNotification
-        ).toBeUndefined()
     })
 })

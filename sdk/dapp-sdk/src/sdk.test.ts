@@ -873,6 +873,7 @@ describe('DappSDK', () => {
                                     ? connectedStatus()
                                     : connectedResult(),
                         }),
+                    subscribe: () => () => {},
                 }),
             })
             const postMessage = vi.spyOn(window, 'postMessage')
