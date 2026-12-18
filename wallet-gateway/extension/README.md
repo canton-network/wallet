@@ -4,7 +4,14 @@ The wallet extension runs in Chrome and Firefox. It uses [WXT](https://wxt.dev) 
 
 ## Installation Instructions
 
-To install a packaged build of the extension, first unzip the downloaded archive, then follow the steps for your browser.
+To install a packaged build of the extension, first download and unzip the archive for your browser, then follow the steps for your browser.
+
+| Browser | Download                                                                                                        |
+| ------- | --------------------------------------------------------------------------------------------------------------- |
+| Chrome  | [chrome-wallet-extension.zip](https://github.com/user-attachments/files/36221959/chrome-wallet-extension.zip)   |
+| Firefox | [firefox-wallet-extension.zip](https://github.com/user-attachments/files/36221960/firefox-wallet-extension.zip) |
+
+These are static snapshots uploaded on 11 December 2026, built from the repository around that date (the exact commit was not recorded). They do not update as the extension changes. To get a current build, run `pnpm --filter @canton-network/extension zip` (Chrome) or `pnpm --filter @canton-network/extension zip:firefox` (Firefox) from the repository root after [workspace setup](../../README.md#getting-started).
 
 ### Chrome
 
