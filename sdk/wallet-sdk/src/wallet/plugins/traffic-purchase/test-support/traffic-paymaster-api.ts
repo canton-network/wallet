@@ -129,9 +129,9 @@ export class TrafficPaymasterApi {
             send(
                 response,
                 error instanceof ApiError ? error.status : 500,
-                error instanceof Error
+                error instanceof ApiError
                     ? { error: error.message }
-                    : { error: String(error) }
+                    : { error: 'Internal server error' }
             )
         }
     }
