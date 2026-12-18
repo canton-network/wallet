@@ -20,6 +20,9 @@ const CANTON_MAX_COMMANDS_IN_FLIGHT = 256
 
 const SCAN_CACHED_BY_PARTY_TTL = '1s'
 
+const TRAFFIC_PURCHASE_TEST_PAYMASTER =
+    'traffic_paymaster::1220313650fcfa8a3df4a1d087681311409972377d327af18281c371bc5c5e27c00c'
+
 function ensureComposeOverride() {
     fs.mkdirSync(path.dirname(GENERATED_COMPOSE_OVERRIDE), { recursive: true })
     fs.writeFileSync(
@@ -32,6 +35,21 @@ function ensureComposeOverride() {
             `        canton.participants.app-provider.ledger-api.command-service.max-commands-in-flight = ${CANTON_MAX_COMMANDS_IN_FLIGHT}`,
             `        canton.participants.app-user.ledger-api.command-service.max-commands-in-flight = ${CANTON_MAX_COMMANDS_IN_FLIGHT}`,
             `        canton.participants.sv.ledger-api.command-service.max-commands-in-flight = ${CANTON_MAX_COMMANDS_IN_FLIGHT}`,
+            // The /v2/traffic/* endpoints of the JSON Ledger API only exist on a
+            // participant that runs with traffic-enforcement.enabled = true, which
+            // stock LocalNet leaves off. Enforcement itself stays off: enforce-cost-on-submissions = false
+            '      ADDITIONAL_CONFIG_TRAFFIC_ENFORCEMENT: |-',
+            '        canton.participants.app-user.traffic-enforcement {',
+            '          enabled = true',
+            '          enforce-cost-on-submissions = false',
+            '          traffic-enforcement-server {',
+            '            type = internal',
+            '            top-up {',
+            '              type = daml-credit',
+            `              paymasters = ["${TRAFFIC_PURCHASE_TEST_PAYMASTER}"]`,
+            '            }',
+            '          }',
+            '        }',
             '  splice:',
             '    environment:',
             '      ADDITIONAL_CONFIG_SCAN_CACHE: |-',
