@@ -6,12 +6,16 @@ The wallet extension runs in Chrome and Firefox. It uses [WXT](https://wxt.dev) 
 
 To install a packaged build of the extension, first download and unzip the archive for your browser, then follow the steps for your browser.
 
-| Browser | Download                                                                                                        |
-| ------- | --------------------------------------------------------------------------------------------------------------- |
-| Chrome  | [chrome-wallet-extension.zip](https://github.com/user-attachments/files/36221959/chrome-wallet-extension.zip)   |
-| Firefox | [firefox-wallet-extension.zip](https://github.com/user-attachments/files/36221960/firefox-wallet-extension.zip) |
+We publish pre-release snapshots of the extension to GitHub. You can look for the latest release here: https://github.com/canton-network/wallet/releases?q=Extension+snapshot&expanded=true
 
-These are static snapshots uploaded on 11 December 2026, built from the repository around that date (the exact commit was not recorded). They do not update as the extension changes. To get a current build, run `pnpm --filter @canton-network/extension zip` (Chrome) or `pnpm --filter @canton-network/extension zip:firefox` (Firefox) from the repository root after [workspace setup](../../README.md#getting-started).
+Direct download links for the latest snapshot (`0.0.1-09283b0b`, published Dec 18th 2026) are below.
+
+| Browser | Download                                                                                                                                                                                                |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Chrome  | [canton-wallet-extension-chrome-0.0.1-09283b0b.zip](https://github.com/canton-network/wallet/releases/download/extension-snapshot%2F0.0.1-09283b0b/canton-wallet-extension-chrome-0.0.1-09283b0b.zip)   |
+| Firefox | [canton-wallet-extension-firefox-0.0.1-09283b0b.zip](https://github.com/canton-network/wallet/releases/download/extension-snapshot%2F0.0.1-09283b0b/canton-wallet-extension-firefox-0.0.1-09283b0b.zip) |
+
+It is also possible to build the latest extension from the repository codebase. To get a current build, run `pnpm --filter @canton-network/extension zip` (Chrome) or `pnpm --filter @canton-network/extension zip:firefox` (Firefox) from the repository root after [workspace setup](../../README.md#getting-started).
 
 ### Chrome
 
