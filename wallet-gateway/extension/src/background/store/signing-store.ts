@@ -10,6 +10,12 @@ import type {
     SigningKey,
     SigningTransaction,
 } from '@canton-network/core-signing-lib'
+import {
+    ed25519RawPublicKey,
+    getPublicKeyFromPrivate,
+    toPkcs8PrivateKey,
+    toSpkiPublicKey,
+} from '@canton-network/core-signing-scheme'
 
 import type { Vault } from '../vault/index.ts'
 
@@ -26,12 +32,75 @@ type SigningTransactionRecord = Omit<
 > &
     Timestamps & { signedAt?: string }
 
-/** Vault values must be JSON, so dates are ISO strings. */
+/**
+ * Vault values must be JSON, so dates are ISO strings.
+ *
+ * Version 2: public keys are SPKI and private keys are PKCS#8. Version 1 held
+ * raw Ed25519 public keys and tweetnacl's 64-byte private keys (the seed
+ * followed by the public key).
+ */
 interface SigningStoreData {
-    version: 1
+    version: 2
     keys: SigningKeyRecord[]
     transactions: SigningTransactionRecord[]
     configs: Record<string, SigningDriverConfig>
+}
+
+type StoredSigningStoreData =
+    | SigningStoreData
+    | (Omit<SigningStoreData, 'version'> & { version: 1 })
+
+/** Returns the PKCS#8 form of an Ed25519 private key; throws unless it is the private key of the public key. */
+function pkcs8PrivateKey(privateKey: string, publicKey: string): string {
+    if (
+        getPublicKeyFromPrivate(privateKey) !== ed25519RawPublicKey(publicKey)
+    ) {
+        throw new Error('its private key does not belong to its public key')
+    }
+    return toPkcs8PrivateKey(privateKey, 'ed25519')
+}
+
+/**
+ * Upgrades version 1 data, whose keys are all Ed25519. Throws, naming every key
+ * and transaction it cannot convert but never their keys, unless all convert.
+ * The vault then keeps the data as it is, and the next read tries again.
+ */
+function upgrade(data: StoredSigningStoreData): SigningStoreData {
+    if (data.version === 2) return data
+    const failures: string[] = []
+    const convert = <T>(row: string, fn: () => T): T | undefined => {
+        try {
+            return fn()
+        } catch (error) {
+            failures.push(`${row}: ${(error as Error).message}`)
+            return undefined
+        }
+    }
+    const upgraded: SigningStoreData = {
+        ...data,
+        version: 2,
+        keys: data.keys.map((key) => ({
+            ...key,
+            ...convert(`signing key ${key.id}`, () => ({
+                publicKey: toSpkiPublicKey(key.publicKey),
+                ...(key.privateKey && {
+                    privateKey: pkcs8PrivateKey(key.privateKey, key.publicKey),
+                }),
+            })),
+        })),
+        transactions: data.transactions.map((tx) => ({
+            ...tx,
+            ...convert(`transaction ${tx.id}`, () => ({
+                publicKey: toSpkiPublicKey(tx.publicKey),
+            })),
+        })),
+    }
+    if (failures.length > 0) {
+        throw new Error(
+            `Cannot upgrade the signing store, ${failures.length} keys do not convert:\n${failures.join('\n')}`
+        )
+    }
+    return upgraded
 }
 
 const toKey = (record: SigningKeyRecord): SigningKey => ({
@@ -77,9 +146,20 @@ export function createVaultSigningStore(
     vault: Pick<Vault, 'defineItem'>
 ): SigningDriverStore {
     // Never log the value. It holds private keys.
-    const item = vault.defineItem<SigningStoreData>('signingStore', {
-        fallback: { version: 1, keys: [], transactions: [], configs: {} },
+    const vaultItem = vault.defineItem<StoredSigningStoreData>('signingStore', {
+        fallback: { version: 2, keys: [], transactions: [], configs: {} },
     })
+    // Version 1 data is upgraded and saved on the first read.
+    const item = {
+        getValue: async (): Promise<SigningStoreData> => {
+            const data = await vaultItem.getValue()
+            return data.version === 2
+                ? data
+                : ((await vaultItem.update(upgrade)) as SigningStoreData)
+        },
+        update: (fn: (data: SigningStoreData) => SigningStoreData) =>
+            vaultItem.update((data) => fn(upgrade(data))),
+    }
     const keys = async () => (await item.getValue()).keys.map(toKey)
 
     const setSigningKeys = async (newKeys: SigningKey[]): Promise<void> => {

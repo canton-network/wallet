@@ -14,6 +14,7 @@ export {
     publicKeysEqual,
     signingAlgorithmOf,
     signingScheme,
+    toPkcs8PrivateKey,
     toSpkiPublicKey,
     type KeyPair,
     type PrivateKey,

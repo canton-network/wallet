@@ -198,10 +198,11 @@
                                 "title": "publicKeys",
                                 "type": "array",
                                 "items": {
-                                    "title": "publicKey",
-                                    "type": "string"
+                                    "title": "publicKeyInput",
+                                    "type": "string",
+                                    "description": "Public key, base64-encoded DER SPKI. A raw Ed25519 key is also accepted."
                                 },
-                                "description": "List of public keys to filter transactions by"
+                                "description": "List of public keys to filter transactions by."
                             },
                             "extraParams": {
                                 "$ref": "#/components/schemas/ExtraParams"
@@ -381,9 +382,9 @@
                 "additionalProperties": false,
                 "properties": {
                     "publicKey": {
-                        "title": "publicKey",
+                        "title": "publicKeyInput",
                         "type": "string",
-                        "description": "Public key to use to sign the transaction."
+                        "description": "Public key, base64-encoded DER SPKI. A raw Ed25519 key is also accepted."
                     },
                     "id": {
                         "title": "id",
@@ -400,9 +401,9 @@
                 "additionalProperties": false,
                 "properties": {
                     "publicKey": {
-                        "title": "publicKey",
+                        "title": "publicKeyInput",
                         "type": "string",
-                        "description": "Public key to use to sign the transaction."
+                        "description": "Public key, base64-encoded DER SPKI. A raw Ed25519 key is also accepted."
                     },
                     "id": {
                         "title": "id",
@@ -449,7 +450,7 @@
                     "publicKey": {
                         "title": "publicKey",
                         "type": "string",
-                        "description": "Public key associated with the key (base64 encoded)."
+                        "description": "Public key, base64-encoded DER SPKI."
                     }
                 },
                 "required": ["id", "name", "publicKey"]
@@ -515,7 +516,7 @@
                     "publicKey": {
                         "title": "publicKey",
                         "type": "string",
-                        "description": "Public key used to sign the transaction."
+                        "description": "Public key, base64-encoded DER SPKI."
                     },
                     "metadata": {
                         "title": "metadata",
