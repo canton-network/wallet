@@ -454,7 +454,7 @@ export function createTxApprovals({
         const id = txApprovalPortId(port.name)
         if (id === undefined) return
         // A content script could otherwise cancel a prompt.
-        if (port.sender === undefined || !isTrustedSender(port.sender)) {
+        if (!isTrustedSender(port.sender)) {
             port.disconnect()
             return
         }

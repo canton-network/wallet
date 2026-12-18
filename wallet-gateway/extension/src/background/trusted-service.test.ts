@@ -36,6 +36,10 @@ describe('isTrustedSender', () => {
     ])('$sender → $trusted', ({ url, trusted }) => {
         expect(isTrustedSender({ id, url })).toBe(trusted)
     })
+
+    it('refuses a port without a sender', () => {
+        expect(isTrustedSender(undefined)).toBe(false)
+    })
 })
 
 class CodedError extends Error {

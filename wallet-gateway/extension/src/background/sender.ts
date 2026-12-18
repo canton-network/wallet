@@ -41,7 +41,7 @@ export function dappSenderOrigin(
         | Pick<Browser.runtime.MessageSender, 'id' | 'origin' | 'url'>
         | undefined
 ): string | undefined {
-    if (sender && isTrustedSender(sender)) return EXTENSION_ORIGIN
+    if (isTrustedSender(sender)) return EXTENSION_ORIGIN
     return senderOrigin(sender)
 }
 

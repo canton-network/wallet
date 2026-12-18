@@ -207,7 +207,7 @@ export function createSiteApprovals({
         const id = siteApprovalPortId(port.name)
         if (id === undefined) return
         // A content script could otherwise cancel a prompt.
-        if (port.sender === undefined || !isTrustedSender(port.sender)) {
+        if (!isTrustedSender(port.sender)) {
             port.disconnect()
             return
         }
