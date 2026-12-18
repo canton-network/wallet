@@ -2,25 +2,34 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {
+    ConversionRate,
     TrafficPurchaseApiError,
     TrafficPurchaseClient,
     TrafficPurchaser,
     type TrafficPurchaser_PurchaseCredits,
 } from '@canton-network/core-traffic-purchase'
-import type { Numeric } from '@canton-network/core-types'
+import type { Numeric, PartyId } from '@canton-network/core-types'
 import { AuthTokenProvider } from '@canton-network/core-wallet-auth'
 
+import type { SDKErrorType } from '../../error/types.ts'
 import { SDKPlugin, type SDKPluginContext } from '../../init/plugin.ts'
 import type { PreparedCommand } from '../../namespace/transactions/types.ts'
-import { dedupeDisclosedContracts } from '../../namespace/utils/disclosedContracts.ts'
+import {
+    dedupeDisclosedContracts,
+    toDisclosedContract,
+} from '../../namespace/utils/disclosedContracts.ts'
 import { ParsedURL } from '../../namespace/utils/url.ts'
-import { assetNeededFor, sumAmounts } from './pricing.ts'
+import { assetNeededFor, isPositiveWholeNumber, sumAmounts } from './pricing.ts'
+import { assertSetupParams, planTrafficSetup, trafficSetupOf } from './setup.ts'
 import type {
+    ActiveTrafficSetup,
     GetPaymasterTermsParams,
     PaymasterTerms,
     PaymasterTokenProvider,
     PurchaseTrafficParams,
+    SetupTrafficParams,
     TrafficPurchasePluginConfig,
+    TrafficSetupPlan,
 } from './types.ts'
 
 /** Allowed delay of execute after prepare operation */
@@ -238,6 +247,146 @@ export class TrafficPurchasePlugin extends SDKPlugin<
     }
 
     /**
+     * Works out what a paymaster's ledger needs in order to sell traffic, and
+     * returns the commands that get it there.
+     *
+     * Idempotent by design. The ledger is meant to carry one `TrafficPurchaser`
+     * per paymaster and one `ConversionRate` per instrument that paymaster
+     * accepts, so this reads what is already there and plans only the
+     * difference: what is missing is created, a rate whose terms have changed is
+     * repriced through `ConversionRate_Update`, and one that already matches is
+     * left alone. Calling it twice with the same params plans nothing at all;
+     * the result says which of the three applies to each rate, since repricing
+     * replaces a contract and invalidates any disclosure a buyer cached for it.
+     *
+     * Convergence is scoped to what the call names. Each `ConversionRateSpec` is
+     * the whole intended terms of its rate rather than a patch -- a field left
+     * out is set to `None` -- while an instrument no spec mentions is not
+     * touched at all, so a partial call cannot withdraw an instrument from sale.
+     *
+     * Nothing is submitted here: the paymaster signs for itself. A
+     * participant-hosted paymaster submits the whole plan in one transaction
+     * with `sdk.ledger.internal.submit({ commands, actAs: [paymaster] })`, so
+     * the setup takes effect whole or not at all. An external paymaster
+     * prepares each command on its own with
+     * `sdk.ledger.prepare({ partyId: paymaster, commands: [command] })`, since
+     * interactive submission takes one command per transaction; if one of
+     * those fails, calling `setup` again plans only what is still missing.
+     * Either way, an empty `commands` means there is nothing to submit.
+     *
+     * The model's DAR must already be vetted on the participant, and the
+     * paymaster party must already exist -- deploying a package and allocating
+     * a party are an operator's steps (`sdk.ledger.dar.upload`,
+     * `sdk.party.internal.allocate`), not this method's.
+     *
+     * What it cannot do is serialise itself against another setup running at the
+     * same moment. A paymaster that ends up with two purchasers, or an
+     * instrument with two live rates, is reported with both contract ids named
+     * rather than resolved by guessing -- see the note in `setup.ts`.
+     *
+     * @throws {SDKError} `BadRequest` if the params can't converge, or the
+     * ledger holds two purchasers or two live rates for a named instrument;
+     * `Unexpected` if it holds a `ConversionRate` this SDK cannot decode.
+     */
+    public async setup(params: SetupTrafficParams): Promise<TrafficSetupPlan> {
+        const { paymaster } = params
+        // Refused before the read, so a call that could never converge does not
+        // spend a round trip on an ACS it is not going to use.
+        this.withErrorHandling(() => assertSetupParams(params))
+
+        const contracts = await this.readActiveSetup(paymaster)
+
+        // Only a contract this SDK cannot decode fails here: the ledger's doing,
+        // not the caller's.
+        const existing = this.withErrorHandling(
+            () => trafficSetupOf(paymaster, contracts),
+            'Unexpected'
+        )
+        const plan = this.withErrorHandling(() =>
+            planTrafficSetup(existing, params)
+        )
+
+        // Only the contracts the plan leaves alone can be disclosed: a created
+        // or repriced one has no contract id until the caller's transaction
+        // commits.
+        const reused = new Set(
+            [
+                plan.trafficPurchaser.contractId,
+                ...plan.conversionRates.map((rate) => rate.contractId),
+            ].filter((contractId) => contractId !== undefined)
+        )
+        const disclosedContracts = dedupeDisclosedContracts(
+            contracts
+                .filter((contract) => reused.has(contract.contractId))
+                .map((contract) =>
+                    toDisclosedContract(contract, this.ctx.error)
+                )
+        )
+
+        this.ctx.logger.debug(
+            {
+                paymaster,
+                commands: plan.commands.length,
+                trafficPurchaser: plan.trafficPurchaser.status,
+                conversionRates: plan.conversionRates.map((rate) => ({
+                    instrumentId: rate.instrumentId,
+                    status: rate.status,
+                })),
+            },
+            'Planned a traffic setup'
+        )
+
+        return { ...plan, disclosedContracts }
+    }
+
+    /**
+     * Everything of a paymaster's traffic setup that is live on the ledger.
+     *
+     * One ACS read filtered to the two templates. Useful on its own to diagnose
+     * what `setup` refuses: a paymaster carrying two `TrafficPurchaser`s, or an
+     * instrument priced by two live `ConversionRate`s.
+     *
+     * Needs no rights beyond the ones a setup already needs in order to submit,
+     * since acting as a party implies reading as it.
+     */
+    public async readTrafficSetup(
+        paymaster: PartyId
+    ): Promise<ActiveTrafficSetup> {
+        const contracts = await this.readActiveSetup(paymaster)
+        return this.withErrorHandling(
+            () => trafficSetupOf(paymaster, contracts),
+            'Unexpected'
+        )
+    }
+
+    /**
+     * Reads the paymaster's `TrafficPurchaser` and `ConversionRate` contracts.
+     *
+     * Straight to the service rather than through the ACS cache: converging on
+     * what the ledger says now is the whole point, and a cached answer could
+     * plan a create for a contract that is already there. Paged, because the
+     * unpaged endpoint fails with 413 past the participant's list limit.
+     *
+     * The filter this builds already asks for `includeCreatedEventBlob`, so one
+     * read yields both the arguments to converge on and the blobs a buyer's
+     * disclosures need. Filtering to the paymaster is enough to say the
+     * contracts are its own: it is the sole signatory of both templates.
+     */
+    private async readActiveSetup(paymaster: PartyId) {
+        return this.ctx.namespace.ledger.acsReader.paginated.raw.readJsContracts(
+            {
+                parties: [paymaster],
+                templateIds: [
+                    TrafficPurchaser.templateId,
+                    ConversionRate.templateId,
+                ],
+                filterByParty: true,
+                continueUntilCompletion: true,
+            }
+        )
+    }
+
+    /**
      * Runs a read against a paymaster and reports any failure as an `SDKError`.
      *
      * The HTTP status determines the error type. A failure without a status,
@@ -284,7 +433,10 @@ export class TrafficPurchasePlugin extends SDKPlugin<
         }
     }
 
-    private withErrorHandling<T>(compute: () => T): T {
+    private withErrorHandling<T>(
+        compute: () => T,
+        type: SDKErrorType = 'BadRequest'
+    ): T {
         try {
             return compute()
         } catch (originalError) {
@@ -293,7 +445,7 @@ export class TrafficPurchasePlugin extends SDKPlugin<
                     originalError instanceof Error
                         ? originalError.message
                         : String(originalError),
-                type: 'BadRequest',
+                type,
                 originalError,
             })
         }
@@ -310,7 +462,7 @@ export class TrafficPurchasePlugin extends SDKPlugin<
         if (params.trafficAmount !== undefined) {
             const { trafficAmount, conversionRate } = params
 
-            if (!/^[1-9]\d*$/.test(trafficAmount)) {
+            if (!isPositiveWholeNumber(trafficAmount)) {
                 this.ctx.error.throw({
                     message: `trafficAmount must be a positive whole number of bytes, got "${trafficAmount}".`,
                     type: 'BadRequest',

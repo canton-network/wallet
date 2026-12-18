@@ -15,13 +15,13 @@ This package provides a TypeScript SDK for interacting with the Canton Network, 
 Install the SDK with your package manager of choice
 
 ```shell
-$ npm install @canton-network/wallet-sdk
+npm install @canton-network/wallet-sdk
 ```
 
 or
 
 ```shell
-$ pnpm add @canton-network/wallet-sdk
+pnpm add @canton-network/wallet-sdk
 ```
 
 ## Getting Started
@@ -103,5 +103,44 @@ await sdk.ledger
 - **Crediting.** The purchase exercises `TrafficCreditReporter_PublishCredit` for `targetAccount`.
   The paymaster's participant reads that exercise and credits the account. No contract is created
   for the credit.
+
+### Selling traffic as a paymaster
+
+`setup` plans the paymaster's side: one `TrafficPurchaser`, and one `ConversionRate` per
+instrument it accepts. It reads what is already on the ledger and returns only the commands that
+are missing, so calling it again with the same params returns no commands. It does not submit;
+the paymaster signs the commands in one transaction, when there are any:
+
+```ts
+const plan = await sdk.trafficPurchase.setup({
+    paymaster,
+    conversionRates: [
+        {
+            instrumentId: { admin: dso, id: 'Amulet' },
+            conversionRate: '1048576',
+        },
+    ],
+})
+
+if (plan.commands.length > 0) {
+    await sdk.ledger.internal.submit({
+        commands: plan.commands,
+        actAs: [paymaster],
+    })
+}
+```
+
+An external paymaster prepares and signs each command on its own, since interactive submission
+takes one command per transaction. If one fails, calling `setup` again plans only what is left.
+
+Run `setup` from one place, such as a deployment step, not from every replica on start-up. The
+templates have no contract key, so two setups planned at the same moment can both create a
+purchaser or a rate, and later calls refuse until the extra contract is archived.
+
+Each rate spec is the rate's whole terms: a field left out is cleared. Instruments not named are
+left alone. A changed rate is repriced through `ConversionRate_Update`, which gives it a new
+contract id. `readTrafficSetup(paymaster)` returns what is live, which helps when `setup` refuses
+a paymaster with two purchasers or an instrument with two live rates. The model's DAR must be
+vetted and the paymaster party allocated first.
 
 For more guides, examples and code snippets, see the [docs](https://docs.digitalasset.com/integrate/devnet/index.html).

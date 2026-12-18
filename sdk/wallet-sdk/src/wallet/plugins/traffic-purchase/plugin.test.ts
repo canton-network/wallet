@@ -2,6 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {
+    ConversionRate,
+    TrafficPurchaser,
+} from '@canton-network/core-traffic-purchase'
+import {
     afterEach,
     beforeEach,
     describe,
@@ -27,9 +31,14 @@ const token = {
     },
 }
 
+// The setup path reads the paymaster's contracts through the ledger namespace.
+const ledger = {
+    acsReader: { paginated: { raw: { readJsContracts: vi.fn() } } },
+}
+
 const pluginCtx = {
     ...mock.ctx,
-    namespace: { token },
+    namespace: { token, ledger },
 } as unknown as SDKPluginContext<'token'>
 
 const baseParams = {
@@ -513,6 +522,140 @@ describe('TrafficPurchasePlugin', () => {
                         cause: body,
                     }),
                 })
+            )
+        })
+    })
+
+    describe('setup', () => {
+        const paymaster = 'paymaster::1'
+        const instrumentId = { admin: 'dso::1', id: 'Amulet' }
+        const purchaserContract = {
+            templateId: TrafficPurchaser.templateId,
+            contractId: 'tp-1',
+            createArgument: { paymaster, paymasterReceiver: paymaster },
+            createdEventBlob: 'blob-tp-1',
+            synchronizerId: 'synchronizer',
+        }
+        const rateContract = {
+            templateId: ConversionRate.templateId,
+            contractId: 'cr-1',
+            createArgument: {
+                paymaster,
+                instrumentId,
+                conversionRate: '1048576.0000000000',
+            },
+            createdEventBlob: 'blob-cr-1',
+            synchronizerId: 'synchronizer',
+        }
+        const setupParams = {
+            paymaster,
+            conversionRates: [{ instrumentId, conversionRate: '1048576' }],
+        }
+
+        const serveContracts = (contracts: object[]) =>
+            ledger.acsReader.paginated.raw.readJsContracts.mockResolvedValue(
+                contracts
+            )
+
+        it('plans the purchaser and the rate on an empty ledger', async () => {
+            const read = serveContracts([])
+
+            const plan = await plugin.setup(setupParams)
+
+            expect(read).toHaveBeenCalledWith({
+                parties: [paymaster],
+                templateIds: [
+                    TrafficPurchaser.templateId,
+                    ConversionRate.templateId,
+                ],
+                filterByParty: true,
+                continueUntilCompletion: true,
+            })
+            expect(plan.trafficPurchaser).toEqual({ status: 'created' })
+            expect(plan.conversionRates).toEqual([
+                { instrumentId, status: 'created' },
+            ])
+            expect(plan.commands).toHaveLength(2)
+            expect(plan.disclosedContracts).toEqual([])
+        })
+
+        it('plans nothing, and discloses both, when the ledger already matches', async () => {
+            serveContracts([purchaserContract, rateContract])
+
+            const plan = await plugin.setup(setupParams)
+
+            expect(plan.commands).toEqual([])
+            expect(plan.disclosedContracts).toEqual([
+                {
+                    templateId: TrafficPurchaser.templateId,
+                    contractId: 'tp-1',
+                    createdEventBlob: 'blob-tp-1',
+                    synchronizerId: 'synchronizer',
+                },
+                {
+                    templateId: ConversionRate.templateId,
+                    contractId: 'cr-1',
+                    createdEventBlob: 'blob-cr-1',
+                    synchronizerId: 'synchronizer',
+                },
+            ])
+        })
+
+        it('refuses params that cannot converge before reading the ledger', async () => {
+            const read = serveContracts([])
+            rejectOnError()
+
+            await expect(
+                plugin.setup({ paymaster, conversionRates: [] })
+            ).rejects.toThrow('rejected')
+            expect(mock.ctx.error.throw).toHaveBeenCalledWith(
+                expect.objectContaining({ type: 'BadRequest' })
+            )
+            expect(read).not.toHaveBeenCalled()
+        })
+
+        it('reads the setup that is live on the ledger', async () => {
+            serveContracts([purchaserContract, rateContract])
+
+            await expect(plugin.readTrafficSetup(paymaster)).resolves.toEqual({
+                trafficPurchasers: [
+                    { contractId: 'tp-1', paymasterReceiver: paymaster },
+                ],
+                conversionRates: [
+                    {
+                        contractId: 'cr-1',
+                        instrumentId,
+                        conversionRate: '1048576.0000000000',
+                    },
+                ],
+            })
+        })
+
+        it('reports two purchasers as they are, where setup refuses', async () => {
+            const second = { ...purchaserContract, contractId: 'tp-2' }
+            serveContracts([purchaserContract, second, rateContract])
+
+            const live = await plugin.readTrafficSetup(paymaster)
+            expect(
+                live.trafficPurchasers.map((purchaser) => purchaser.contractId)
+            ).toEqual(['tp-1', 'tp-2'])
+
+            rejectOnError()
+            await expect(plugin.setup(setupParams)).rejects.toThrow('rejected')
+        })
+
+        it('refuses a ConversionRate it cannot decode as unexpected', async () => {
+            serveContracts([
+                purchaserContract,
+                { ...rateContract, createArgument: { paymaster } },
+            ])
+            rejectOnError()
+
+            await expect(plugin.readTrafficSetup(paymaster)).rejects.toThrow(
+                'rejected'
+            )
+            expect(mock.ctx.error.throw).toHaveBeenCalledWith(
+                expect.objectContaining({ type: 'Unexpected' })
             )
         })
     })
