@@ -22,6 +22,9 @@
             "path": "../rpc-errors"
         },
         {
+            "path": "../signing-scheme"
+        },
+        {
             "path": "../tx-parser"
         },
         {
