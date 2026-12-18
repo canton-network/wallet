@@ -15,6 +15,10 @@ describe('traffic pricing', () => {
             expect(assetNeededFor('1048576', '1048576')).toBe('1')
         })
 
+        it('rounds up to avoid undercharging when the division is inexact', () => {
+            expect(assetNeededFor('1', '3')).toBe('0.3333333334')
+        })
+
         it('rejects a non-positive rate', () => {
             expect(() => assetNeededFor('10', '0')).toThrow()
         })
