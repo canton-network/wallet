@@ -53,7 +53,7 @@ Parties are formatted as `name::fingerprint`. The party name or hint is freely c
 
 If you want to be able to derive your Party IDs from the public key, you can either use a static Party Name, and therefore derive the key from the fingerprint, or derive Party Name from the public key, too.
 
-To use a party, you must **onboard** it by submitting a topology transaction that authorizes a node to host it. The designated node must then submit a matching transaction to officially accept the hosting request. See [Creating an External Party](../party-management/index.mdx) for step-by-step instructions.
+To use a party, you must **onboard** it by submitting a topology transaction that authorizes a node to host it. The designated node must then submit a matching transaction to officially accept the hosting request. For better security and availability, we recommend authorizing more than one node to host the party. See [Multi-hosting a party](../party-management/index.mdx#multi-hosting-a-party). See [Creating an External Party](../party-management/index.mdx) for step-by-step instructions.
 
 #### Party Hosting
 
@@ -66,6 +66,8 @@ Crucially, even though a validator hosts a party, the party retains ultimate con
 
 To participate in the network, a party must designate one or more validator nodes to host their data. This relationship, known as **Party Hosting**, is established through a **topology transaction**.
 
+A party hosted on more than one validator is called a **multi-hosted party**. Its hosting validators can act as confirming participant nodes, and the party can require a threshold of them to confirm each transaction. Multi-hosting distributes trust across several validators, which improves both security and availability. See [Multi-hosted parties](https://docs.canton.network/appdev/deep-dives/external-signing#multi-hosted-parties).
+
 #### Advice on using Parties for wallet providers
 
 Unlike Ethereum or Bitcoin addresses, creating parties has a cost associated to them and they create state on the validator node which means that they're not as ephemeral as on other chains. Therefore, it's suggested to avoid using parties for use cases such as “deposit addresses”.
@@ -73,6 +75,7 @@ Unlike Ethereum or Bitcoin addresses, creating parties has a cost associated to 
 - For wallets, it's suggested to aim for one Party per key pair to represent the wallet.
 - For custodians, it's suggested aiming for one Party per account/wallet.
 - For exchanges, it's suggested aiming for one, or few parties for the exchange vault and using memo tags for tracking deposits. See here for more information.
+- For all of the above, we recommend multi-hosting your parties on multiple confirming validators rather than relying on a single validator.
 
 ### Consequences & Implications
 
@@ -92,7 +95,7 @@ However, this architecture has the consequence of decentralized data access, as 
 
 #### Implications for Wallet Providers
 
-To offer services on the Canton Network, you will need a **validator node to host your parties and your customers' parties**. You have two options for this: you can **self-host** a node or use a [node-as-a-service provider](https://canton.foundation/validators/).
+To offer services on the Canton Network, you will need a **validator node to host your parties and your customers' parties**. You have two options for this: you can **self-host** a node or use a [node-as-a-service provider](https://canton.foundation/validators/). Whether you self-host or use a provider, we recommend multi-hosting your parties on more than one validator, so that no single validator is a single point of failure or compromise.
 
 For **wallets and custodians**, this means your role extends beyond just safekeeping assets; you are also responsible for **safekeeping your customers' data** and preserving their privacy.
 

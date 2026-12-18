@@ -58,6 +58,8 @@ Create the SDK with an auth configuration and the URL of the ledger API, generat
 - `await sdk.keys.generate({ algorithm: 'ed25519' })` creates the key pair. Keep the private key safe: it signs everything the party does.
 - The `partyHint` makes the party easier to recognize. It is optional but recommended.
 
+This creates a party hosted on a single validator. For production, we recommend [multi-hosting the party](party-management/index.mdx#multi-hosting-a-party) on multiple confirming validators.
+
 ## Next steps
 
 - [Creating an External Party](party-management/index.mdx): the same flow step by step, with key pairs, fingerprints and topology transactions.
