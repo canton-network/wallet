@@ -2,6 +2,46 @@
 
 The wallet extension runs in Chrome and Firefox. It uses [WXT](https://wxt.dev) for browser entrypoints, React and MUI for the extension pages, TanStack Router for navigation, and TanStack Query for remote data.
 
+## Installation Instructions
+
+To install a packaged build of the extension, first download and unzip the archive for your browser, then follow the steps for your browser.
+
+We publish pre-release snapshots of the extension to GitHub. You can look for the latest release here: https://github.com/canton-network/wallet/releases?q=Extension+snapshot&expanded=true
+
+Direct download links for the latest snapshot (`0.0.1-09283b0b`, published Dec 18th 2026) are below.
+
+| Browser | Download                                                                                                                                                                                                |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Chrome  | [canton-wallet-extension-chrome-0.0.1-09283b0b.zip](https://github.com/canton-network/wallet/releases/download/extension-snapshot%2F0.0.1-09283b0b/canton-wallet-extension-chrome-0.0.1-09283b0b.zip)   |
+| Firefox | [canton-wallet-extension-firefox-0.0.1-09283b0b.zip](https://github.com/canton-network/wallet/releases/download/extension-snapshot%2F0.0.1-09283b0b/canton-wallet-extension-firefox-0.0.1-09283b0b.zip) |
+
+It is also possible to build the latest extension from the repository codebase. To get a current build, run `pnpm --filter @canton-network/extension zip` (Chrome) or `pnpm --filter @canton-network/extension zip:firefox` (Firefox) from the repository root after [workspace setup](../../README.md#getting-started).
+
+### Chrome
+
+1. Open Chrome.
+2. Navigate to `chrome://extensions`.
+3. Enable **Developer mode** (top-right corner).
+4. Click **Load unpacked**.
+5. Select the unzipped extension directory.
+6. The extension is now installed and enabled.
+
+Official guide: [Load an unpacked extension](https://developer.chrome.com/docs/extensions/get-started/tutorial/hello-world).
+
+### Mozilla Firefox
+
+1. Open Firefox.
+2. Navigate to `about:debugging`.
+3. Select **This Firefox** in the sidebar.
+4. Click **Load Temporary Add-on**.
+5. Navigate to the unzipped extension directory.
+6. Select `manifest.json`.
+7. The extension is now installed.
+
+Official guide: [Temporary installation in Firefox](https://www.extensionworkshop.com/documentation/develop/temporary-installation-in-firefox/).
+
+> **Note:** The "LocalNet" and "Local (OAuth IDP)" networks are loaded for development purposes. To access your own validator, you need to load a new network.
+
 ## Development commands
 
 These commands run from the repository root after [workspace setup](../../README.md#getting-started).
