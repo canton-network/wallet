@@ -315,15 +315,17 @@ export type TrafficSetupPlan = {
      * Creates and exercises come back in one list on purpose, so such a setup
      * takes effect whole or not at all: a purchaser with no rate sells nothing,
      * and a rate with no purchaser cannot be bought at. An external paymaster
-     * submits them one by one, and calls `setup` again if one fails. Empty when the ledger already
-     * says what the params ask for, which is the point of converging rather
-     * than an edge case.
+     * submits them one by one, and calls `setup` again if one fails. Empty
+     * when the ledger already says what the params ask for, which is the point
+     * of converging rather than an edge case.
      */
     commands: WrappedCommand<'CreateCommand' | 'ExerciseCommand'>[]
     /**
      * The `TrafficPurchaser` a purchase exercises `TrafficPurchaser_PurchaseCredits`
      * on. `contractId` is present only when an existing one is reused, and
      * `status` is never `'updated'`: the template has no choice that changes it.
+     * Once the commands are submitted, `readTrafficSetup` returns the ids of
+     * what they created.
      */
     trafficPurchaser: {
         contractId?: ContractIdString
@@ -333,10 +335,12 @@ export type TrafficSetupPlan = {
     conversionRates: TrafficSetupRate[]
     /**
      * The paymaster's contracts as disclosures, for a buyer's `purchaseTraffic`.
+     * Submitting the plan needs none of them: the paymaster is a stakeholder of
+     * its own contracts.
      *
      * Only covers the contracts this plan leaves alone -- a created or repriced
-     * one has no contract id yet, and is resolved once the commands have been
-     * submitted and its contract id is known.
+     * one has no contract id yet. Calling `setup` again once the commands are
+     * submitted plans nothing and discloses them all.
      */
     disclosedContracts: LedgerCommonSchemas['DisclosedContract'][]
 }

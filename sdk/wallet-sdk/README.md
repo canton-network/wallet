@@ -133,6 +133,10 @@ if (plan.commands.length > 0) {
 An external paymaster prepares and signs each command on its own, since interactive submission
 takes one command per transaction. If one fails, calling `setup` again plans only what is left.
 
+Run `setup` from one place, such as a deployment step, not from every replica on start-up. The
+templates have no contract key, so two setups planned at the same moment can both create a
+purchaser or a rate, and later calls refuse until the extra contract is archived.
+
 Each rate spec is the rate's whole terms: a field left out is cleared. Instruments not named are
 left alone. A changed rate is repriced through `ConversionRate_Update`, which gives it a new
 contract id. `readTrafficSetup(paymaster)` returns what is live, which helps when `setup` refuses
