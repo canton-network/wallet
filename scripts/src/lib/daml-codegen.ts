@@ -85,6 +85,8 @@ export function runDamlBuild(workingDir: string): void {
                 }
             )
         }
+        // Otherwise codegen would go on with a DAR left by an earlier build.
+        throw new Error(`"dpm build" failed in ${workingDir}`, { cause: err })
     }
 }
 

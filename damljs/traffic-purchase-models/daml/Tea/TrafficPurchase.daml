@@ -68,8 +68,13 @@ assetNeededFor : Int -> Decimal -> Decimal
 assetNeededFor traffic rate
   | rate <= 0.0 = error "conversion rate must be positive"
   | otherwise =
-      Numeric.roundCeiling @10
-        (Numeric.div @37 (intToDecimal traffic) rate)
+      -- `/` rounds half-even, so it lands at most half a step below the exact
+      -- quotient. The product of two 10-decimal values is exact at scale 20.
+      let amount = intToDecimal traffic
+          quotient = amount / rate
+      in if Numeric.mul @20 quotient rate < Numeric.cast @20 amount
+          then quotient + Numeric.epsilon
+          else quotient
 
 -- | Validate `value` as a TEA account id: at most 255 characters, matching
 -- `^[A-Za-z0-9@^$.!`\-#+'~_|:() ]+(?:/[A-Za-z0-9@^$.!`\-#+'~_|:() ]+)*$`, i.e.
