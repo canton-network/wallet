@@ -30,7 +30,7 @@ function parseAsDamlDecimal(value: Numeric, fieldName: string): Decimal {
     return new DamlDecimal(value)
 }
 
-function assertPositiveRate(rate: Numeric): Decimal {
+export function assertPositiveRate(rate: Numeric): Decimal {
     const conversionRate = parseAsDamlDecimal(rate, 'conversion rate')
     if (conversionRate.lessThanOrEqualTo(0)) {
         throw new Error(

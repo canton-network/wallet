@@ -238,6 +238,30 @@ describe('traffic setup', () => {
             ).toThrow(/two conversion rates for instrument/)
         })
 
+        it.each(['0', '-1', 'abc'])(
+            'rejects a conversionRate of %s',
+            (conversionRate) => {
+                expect(() =>
+                    assertSetupParams(
+                        setupParams({
+                            conversionRates: [spec({ conversionRate })],
+                        })
+                    )
+                ).toThrow()
+            }
+        )
+
+        it.each([new Date(Date.now() - 1000), new Date(Number.NaN)])(
+            'rejects an expiresAt of %s',
+            (expiresAt) => {
+                expect(() =>
+                    assertSetupParams(
+                        setupParams({ conversionRates: [spec({ expiresAt })] })
+                    )
+                ).toThrow()
+            }
+        )
+
         it.each(['1048576.5', '0', '-1', '1e6'])(
             'rejects a maxTrafficPerPurchase of %s',
             (maxTrafficPerPurchase) => {

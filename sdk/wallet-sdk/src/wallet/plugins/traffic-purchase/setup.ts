@@ -43,6 +43,7 @@ import {
 import type { PartyId } from '@canton-network/core-types'
 
 import {
+    assertPositiveRate,
     isPositiveWholeNumber,
     parseAndNormalizeDamlDecimal,
     sameDecimal,
@@ -457,6 +458,21 @@ export function assertSetupParams(params: SetupTrafficParams): void {
             )
         }
         seen.add(key)
+
+        // The model's `ensure conversionRate > 0.0`, refused before a submit.
+        assertPositiveRate(rate.conversionRate)
+
+        // Written so an invalid `Date` is refused too.
+        if (
+            rate.expiresAt !== undefined &&
+            !(rate.expiresAt.getTime() > Date.now())
+        ) {
+            throw new Error(
+                `Failed to plan a traffic setup for paymaster ${paymaster}: the rate for ` +
+                    `instrument ${rate.instrumentId.id} of ${rate.instrumentId.admin} would ` +
+                    `already have expired at ${String(rate.expiresAt)}`
+            )
+        }
 
         // A Daml `Int` with no `ensure` on it: the ledger would store a zero or
         // a negative ceiling and then refuse every purchase against it.
