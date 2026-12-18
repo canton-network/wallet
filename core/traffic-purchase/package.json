@@ -26,6 +26,12 @@
             "import": "./dist/index.js",
             "require": "./dist/index.cjs",
             "default": "./dist/index.js"
+        },
+        "./paymaster": {
+            "types": "./dist/paymaster.d.ts",
+            "import": "./dist/paymaster.js",
+            "require": "./dist/paymaster.cjs",
+            "default": "./dist/paymaster.js"
         }
     },
     "publishConfig": {
@@ -37,6 +43,9 @@
         "clean": "rm -rf dist"
     },
     "dependencies": {
+        "@canton-network/core-ledger-client-types": "workspace:",
+        "@canton-network/core-provider-ledger": "workspace:",
+        "@canton-network/core-types": "workspace:",
         "@canton-network/core-wallet-auth": "workspace:",
         "@daml/types": "catalog:",
         "@logtape/logtape": "catalog:",
@@ -45,9 +54,11 @@
         "zod": "catalog:"
     },
     "devDependencies": {
+        "@types/node": "catalog:",
         "rolldown": "catalog:",
         "tsdown": "catalog:",
-        "typescript": "catalog:"
+        "typescript": "catalog:",
+        "vitest": "catalog:"
     },
     "nx": {
         "targets": {
