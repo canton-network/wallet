@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {
-    JsonRpcError,
+    isJsonRpcErrorLike,
     providerErrors,
     rpcErrors,
     toJsonRpcError,
@@ -269,7 +269,8 @@ export type CallbackTransportOptions = {
      * Answers a JSON-RPC request with a JSON-RPC response: `result` when the
      * wallet handled it (`null` for no value), `error` when it refused it.
      * No answer, or a rejection, means the wallet couldn't be reached, unless
-     * it rejects with a `JsonRpcError`. Any other answer rejects the request
+     * it rejects with a JSON-RPC error, an object with a numeric `code`,
+     * which the transport keeps. Any other answer rejects the request
      * with an internal error.
      */
     request: (request: JsonRpcRequest) => Promise<JsonRpcResponse | undefined>
@@ -306,7 +307,7 @@ export class CallbackTransport implements RpcTransport {
                 jsonRpcRequest(crypto.randomUUID(), payload)
             )
         } catch (error) {
-            if (error instanceof JsonRpcError) throw error
+            if (isJsonRpcErrorLike(error)) throw toJsonRpcError(error)
             // As a failed fetch for HttpTransport: the wallet wasn't reached.
             const { message, data } = toJsonRpcError(error)
             throw rpcErrors.resourceUnavailable({ message, data })

@@ -213,6 +213,24 @@ describe('CallbackTransport', () => {
         ).rejects.toMatchObject({ code: errorCodes.provider.unauthorized })
     })
 
+    it('keeps the code of a JSON-RPC error from another copy of rpc-errors', async () => {
+        const transport = new CallbackTransport({
+            request: async () => {
+                throw { code: errorCodes.provider.unauthorized, message: 'No' }
+            },
+        })
+
+        const error = await transport
+            .submit({ method: 'status' })
+            .catch((e: unknown) => e)
+
+        expect(error).toBeInstanceOf(JsonRpcError)
+        expect(error).toMatchObject({
+            code: errorCodes.provider.unauthorized,
+            message: 'No',
+        })
+    })
+
     it('rejects as unavailable when the wallet sends no response', async () => {
         const transport = new CallbackTransport({
             request: async () => undefined,
