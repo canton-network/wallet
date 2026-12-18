@@ -28,6 +28,7 @@ This guide provides tailored information and examples to wallet providers and ex
 - [Preparing and Signing a Transaction](./preparing-and-signing-transactions/index.mdx)
 - [Signing Transactions from Third-Party dApps](./signing-transactions-from-dapps/index.mdx)
 - [Transfer Types](./transfer-types/index.mdx)
+- [Buying and Selling Traffic](./buying-traffic/index.mdx)
 - [Performing a CC Tap on DevNet or LocalNet](./performing-a-cc-tap/index.mdx)
 - [User Management](./user-management/index.mdx)
 
