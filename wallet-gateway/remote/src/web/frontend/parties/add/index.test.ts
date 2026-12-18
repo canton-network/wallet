@@ -574,7 +574,9 @@ describe('UserUiAddParty', () => {
         })
 
         it('asks the user to connect if that is why the party was not created', async () => {
-            const error = new Error('create failed')
+            const error = new Error(
+                `Error from signing driver: Connect Loop first: ${notLinked.linkUrl}`
+            )
             requestHandlers.createWallet = async () => {
                 throw error
             }
@@ -604,6 +606,35 @@ describe('UserUiAddParty', () => {
             await create()
             await waitForStatus(el, notLinked)
             expect(handleErrorToast).toHaveBeenCalledTimes(2)
+        })
+
+        it('shows the error if the party was not created for another reason', async () => {
+            const error = new Error('Ledger API unreachable')
+            requestHandlers.createWallet = async () => {
+                throw error
+            }
+            const el = await renderWithProviders()
+            select(el, 'loop')
+            await waitForStatus(el, { status: 'linked' })
+
+            requestHandlers.getSigningProviderStatus = async () => ({
+                ...notLinked,
+                acceptsCode: false,
+            })
+            getCreateForm(el)!.dispatchEvent(
+                new WalletCreateEvent('alice', 'loop', false)
+            )
+            await el.updateComplete
+            expect(getCreateForm(el)?.submitting).toBe(true)
+            await vi.waitFor(() =>
+                expect(getCreateForm(el)?.submitting).toBe(false)
+            )
+
+            expect(handleErrorToast.mock.calls).toEqual([[error]])
+            expect(getCreateForm(el)?.signingProviderStatus).toEqual({
+                status: 'linked',
+            })
+            expect(requestsOf('getSigningProviderStatus')).toHaveLength(2)
         })
     })
 })

@@ -137,7 +137,12 @@ export class UserUiAddParty extends UserUiAddOrEditParty {
             const status = await this.requestStatus(
                 event.signingProviderId
             ).catch(() => undefined)
-            if (status?.status === 'not-linked') {
+            // Only an error that sends the user to the link page is replaced by the step
+            if (
+                status?.status === 'not-linked' &&
+                error instanceof Error &&
+                error.message.includes(status.linkUrl)
+            ) {
                 this.signingProviderStatus = status
             } else {
                 handleErrorToast(error)
