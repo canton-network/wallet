@@ -2,6 +2,35 @@
 
 The wallet extension runs in Chrome and Firefox. It uses [WXT](https://wxt.dev) for browser entrypoints, React and MUI for the extension pages, TanStack Router for navigation, and TanStack Query for remote data.
 
+## Installation Instructions
+
+To install a packaged build of the extension, first unzip the downloaded archive, then follow the steps for your browser.
+
+### Chrome
+
+1. Open Chrome.
+2. Navigate to `chrome://extensions`.
+3. Enable **Developer mode** (top-right corner).
+4. Click **Load unpacked**.
+5. Select the unzipped extension directory.
+6. The extension is now installed and enabled.
+
+Official guide: [Load an unpacked extension](https://developer.chrome.com/docs/extensions/get-started/tutorial/hello-world).
+
+### Mozilla Firefox
+
+1. Open Firefox.
+2. Navigate to `about:debugging`.
+3. Select **This Firefox** in the sidebar.
+4. Click **Load Temporary Add-on**.
+5. Navigate to the unzipped extension directory.
+6. Select `manifest.json`.
+7. The extension is now installed.
+
+Official guide: [Temporary installation in Firefox](https://www.extensionworkshop.com/documentation/develop/temporary-installation-in-firefox/).
+
+> **Note:** The "LocalNet" and "Local (OAuth IDP)" networks are loaded for development purposes. To access your own validator, you need to load a new network.
+
 ## Development commands
 
 These commands run from the repository root after [workspace setup](../../README.md#getting-started).
