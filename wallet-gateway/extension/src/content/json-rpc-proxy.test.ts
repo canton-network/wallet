@@ -32,8 +32,11 @@ const requestMessage = (
 /** Waits for pending promise callbacks, such as a `.catch` handler. */
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
 
+const pageOrigin = 'https://dapp.example'
+
 describe('createJsonRpcProxyHandler', () => {
-    let page: { postMessage: Mock }
+    const page = { origin: pageOrigin } as Window
+    let postMessage: Mock<(message: unknown, origin?: string) => void>
     let request: Mock<(request: JsonRpcRequest) => Promise<JsonRpcResponse>>
     let sendMessage: Mock<(message: SpliceMessage) => Promise<unknown>>
     let onResponse: Mock
@@ -41,11 +44,10 @@ describe('createJsonRpcProxyHandler', () => {
     let handle: ReturnType<typeof createJsonRpcProxyHandler>
 
     /** Delivers a `message` event the page posted to itself. */
-    const fromPage = (data: unknown) =>
-        handle({ data, source: page as unknown as Window })
+    const fromPage = (data: unknown) => handle({ data, source: page })
 
     beforeEach(() => {
-        page = { postMessage: vi.fn() }
+        postMessage = vi.fn()
         request = vi.fn()
         sendMessage = vi.fn()
         onResponse = vi.fn()
@@ -56,6 +58,7 @@ describe('createJsonRpcProxyHandler', () => {
             notificationRelay: { onResponse },
             presence: { open: openPresence },
             window: page,
+            parentOriginManager: { postMessage },
             runtimeId,
         })
     })
@@ -71,9 +74,12 @@ describe('createJsonRpcProxyHandler', () => {
         await fromPage(requestMessage(connectRequest, runtimeId))
 
         expect(request).toHaveBeenCalledWith(connectRequest)
-        expect(page.postMessage).toHaveBeenCalledWith(
-            { type: WalletEvent.SPLICE_WALLET_RESPONSE, response },
-            '*'
+        expect(postMessage).toHaveBeenCalledWith(
+            {
+                type: WalletEvent.SPLICE_WALLET_RESPONSE,
+                response,
+            },
+            pageOrigin
         )
         expect(onResponse).toHaveBeenCalledWith('connect', {
             isConnected: true,
@@ -109,9 +115,12 @@ describe('createJsonRpcProxyHandler', () => {
 
         await fromPage(requestMessage(connectRequest))
 
-        expect(page.postMessage).toHaveBeenCalledWith(
-            { type: WalletEvent.SPLICE_WALLET_RESPONSE, response },
-            '*'
+        expect(postMessage).toHaveBeenCalledWith(
+            {
+                type: WalletEvent.SPLICE_WALLET_RESPONSE,
+                response,
+            },
+            pageOrigin
         )
         expect(onResponse).not.toHaveBeenCalled()
     })
@@ -121,7 +130,7 @@ describe('createJsonRpcProxyHandler', () => {
 
         await fromPage(requestMessage(connectRequest))
 
-        expect(page.postMessage).toHaveBeenCalledWith(
+        expect(postMessage).toHaveBeenCalledWith(
             {
                 type: WalletEvent.SPLICE_WALLET_RESPONSE,
                 response: {
@@ -133,7 +142,7 @@ describe('createJsonRpcProxyHandler', () => {
                     }),
                 },
             },
-            '*'
+            pageOrigin
         )
         expect(onResponse).not.toHaveBeenCalled()
     })
@@ -144,7 +153,7 @@ describe('createJsonRpcProxyHandler', () => {
         )
 
         expect(request).not.toHaveBeenCalled()
-        expect(page.postMessage).not.toHaveBeenCalled()
+        expect(postMessage).not.toHaveBeenCalled()
         expect(openPresence).not.toHaveBeenCalled()
     })
 
@@ -156,7 +165,7 @@ describe('createJsonRpcProxyHandler', () => {
         })
 
         expect(request).not.toHaveBeenCalled()
-        expect(page.postMessage).not.toHaveBeenCalled()
+        expect(postMessage).not.toHaveBeenCalled()
     })
 
     it('ignores messages from other windows, such as frames', async () => {
@@ -173,7 +182,7 @@ describe('createJsonRpcProxyHandler', () => {
         await fromPage('hello')
 
         expect(request).not.toHaveBeenCalled()
-        expect(page.postMessage).not.toHaveBeenCalled()
+        expect(postMessage).not.toHaveBeenCalled()
     })
 
     it('acknowledges the readiness request', async () => {
@@ -182,9 +191,12 @@ describe('createJsonRpcProxyHandler', () => {
             target: runtimeId,
         })
 
-        expect(page.postMessage).toHaveBeenCalledWith(
-            { type: WalletEvent.SPLICE_WALLET_EXT_ACK, target: runtimeId },
-            '*'
+        expect(postMessage).toHaveBeenCalledWith(
+            {
+                type: WalletEvent.SPLICE_WALLET_EXT_ACK,
+                target: runtimeId,
+            },
+            pageOrigin
         )
     })
 
@@ -203,6 +215,6 @@ describe('createJsonRpcProxyHandler', () => {
         await settle()
 
         expect(sendMessage).toHaveBeenCalledWith(open)
-        expect(page.postMessage).not.toHaveBeenCalled()
+        expect(postMessage).not.toHaveBeenCalled()
     })
 })

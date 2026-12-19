@@ -15,7 +15,6 @@ import type { Wallet } from '@canton-network/core-wallet-user-rpc-client'
 import { html } from 'lit'
 import { customElement, state } from 'lit/decorators.js'
 
-import { detectCurrentOrigin } from '../../listeners.ts'
 import { setLocationHref } from '../../navigation.ts'
 import '../../index.ts'
 import { PAGE_HELP } from '../../page-help.ts'
@@ -48,7 +47,7 @@ export class UserUiEditParty extends UserUiAddOrEditParty {
 
     override async connectedCallback() {
         super.connectedCallback()
-        const currentOrigin = await detectCurrentOrigin()
+        const currentOrigin = await stateManager.currentOrigin.poll()
         this.userClient = await createUserClient(
             await stateManager.accessToken.get(currentOrigin)
         )

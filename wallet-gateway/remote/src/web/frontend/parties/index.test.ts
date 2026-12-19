@@ -17,13 +17,19 @@ import {
     mockRequest,
 } from '../__tests__/test-helpers.ts'
 
-const { mockCreateUserClient, showToast, handleErrorToast, setLocationHref } =
-    vi.hoisted(() => ({
-        mockCreateUserClient: vi.fn(),
-        showToast: vi.fn(),
-        handleErrorToast: vi.fn(),
-        setLocationHref: vi.fn(),
-    }))
+const {
+    mockCreateUserClient,
+    showToast,
+    handleErrorToast,
+    setLocationHref,
+    mockCurrentOriginPoll,
+} = vi.hoisted(() => ({
+    mockCreateUserClient: vi.fn(),
+    showToast: vi.fn(),
+    handleErrorToast: vi.fn(),
+    setLocationHref: vi.fn(),
+    mockCurrentOriginPoll: vi.fn<() => Promise<string>>(),
+}))
 
 vi.mock('../index.ts', () => ({}))
 vi.mock('../navigation.ts', () => ({ setLocationHref }))
@@ -34,7 +40,12 @@ vi.mock('../state-manager.ts', () => ({
     stateManager: {
         accessToken: { get: () => 'test-token' },
         networkId: { get: () => 'network1' },
-        currentOrigin: { get: vi.fn(), set: vi.fn(), clear: vi.fn() },
+        currentOrigin: {
+            get: vi.fn(),
+            set: vi.fn(),
+            clear: vi.fn(),
+            poll: mockCurrentOriginPoll,
+        },
     },
 }))
 vi.mock('../utils.ts', () => ({ showToast }))
@@ -80,6 +91,8 @@ describe('UserUiParties', () => {
         showToast.mockReset()
         handleErrorToast.mockReset()
         setLocationHref.mockReset()
+        mockCurrentOriginPoll.mockReset()
+        mockCurrentOriginPoll.mockResolvedValue('browserext')
         mockCreateUserClient.mockResolvedValue(createMockUserClient())
         mockListWalletsFlow([
             makeWallet({

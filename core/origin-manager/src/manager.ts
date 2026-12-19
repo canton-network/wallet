@@ -4,6 +4,11 @@
 import { SpliceMessageHandshake, WalletEvent } from '@canton-network/core-types'
 import { z } from 'zod'
 
+const HANDSHAKE_TIMEOUT_MS = 10_000
+
+/** What `location.origin` reads on pages with an opaque origin. */
+const OPAQUE_ORIGIN = 'null'
+
 type OriginManagerConstructor = {
     readonly userHandshakeCallback?: (event: MessageEvent) => void
     /**
@@ -56,8 +61,23 @@ abstract class OriginManager {
                 parsedData.data.type !== this.messageToReceive
             )
                 return
+            if (!this.isTrustedSender(event)) {
+                this._logger.warn(
+                    'Ignoring a handshake sent by an untrusted window.',
+                    { origin: event.origin }
+                )
+                return
+            }
             callback(event)
         }
+
+    /**
+     * Whether the window that sent a handshake may complete it. Subclasses
+     * that know their peer window override it to reject any other sender.
+     */
+    protected isTrustedSender(_event: MessageEvent): boolean {
+        return true
+    }
 
     /**
      * Validates and processes incoming handshake messages.
@@ -110,7 +130,7 @@ abstract class OriginManager {
             if (!options?.origin) {
                 this._logger.info('Sending message to all trusted origins')
                 this.trustedOrigins.forEach((origin) => {
-                    establishedWindow.postMessage(message, origin)
+                    this.send(establishedWindow, message, origin)
                 })
                 return true
             }
@@ -125,9 +145,36 @@ abstract class OriginManager {
                 return false
             }
 
-            establishedWindow.postMessage(message, options.origin)
+            return this.send(establishedWindow, message, options.origin)
+        }
+
+    /**
+     * Posts to a trusted origin. Opaque origins (`'null'`: `file:` pages,
+     * sandboxed frames) cannot be specified as a `postMessage` target origin.
+     * To avoid unrestricted cross-window delivery, messages to opaque origins
+     * are not sent.
+     * @returns Boolean which indicates if message was sent or not
+     */
+    private send(
+        targetWindow: Window,
+        message: unknown,
+        origin: Location['origin']
+    ) {
+        if (origin !== OPAQUE_ORIGIN) {
+            targetWindow.postMessage(message, origin)
             return true
         }
+        if (targetWindow !== window) {
+            this._logger.warn(
+                "Can't send the message as an opaque origin is only reachable on this window."
+            )
+            return false
+        }
+        this._logger.warn(
+            "Can't send the message because opaque origin requires unrestricted target origin ('*')."
+        )
+        return false
+    }
 
     /**
      * Sends an arbitrary message to a previously trusted origin.
@@ -145,16 +192,25 @@ abstract class OriginManager {
      * Uses Session Storage to get previously saved origins. Relies on `this.messageToReceive` to work properly, hence it must be called after invoking child `super` call. Does nothing if the value can't be found or properly parsed.
      */
     protected loadOrigins() {
-        const storageValue = sessionStorage.getItem(this.sessionStorageKey)
-        if (!storageValue) {
-            this._logger.info(
-                'Skipping loading origins from session storage as no entries were found.'
+        let storedValue: unknown
+        try {
+            const storageValue = sessionStorage.getItem(this.sessionStorageKey)
+            if (!storageValue) {
+                this._logger.info(
+                    'Skipping loading origins from session storage as no entries were found.'
+                )
+                return
+            }
+            storedValue = JSON.parse(storageValue)
+        } catch {
+            // Storage may be blocked (sandboxed pages) or hold a malformed value
+            // written by the page itself; either way, start without saved origins.
+            this._logger.warn(
+                'Skipping loading origins as session storage is unavailable or malformed.'
             )
             return
         }
-        const persistedOrigins = z
-            .array(z.url())
-            .safeParse(JSON.parse(storageValue))
+        const persistedOrigins = z.array(z.url()).safeParse(storedValue)
 
         if (persistedOrigins.success)
             persistedOrigins.data.forEach((origin) =>
@@ -163,14 +219,21 @@ abstract class OriginManager {
     }
 
     /**
-     * Users Session Storage to save current state of origin set.
+     * Users Session Storage to save current state of origin set. Saving only
+     * spares a new handshake after a reload, so a failure is not fatal.
      */
     private saveOrigins() {
         const storageValue = [...this.trustedOrigins.values()]
-        sessionStorage.setItem(
-            this.sessionStorageKey,
-            JSON.stringify(storageValue)
-        )
+        try {
+            sessionStorage.setItem(
+                this.sessionStorageKey,
+                JSON.stringify(storageValue)
+            )
+        } catch {
+            this._logger.warn(
+                'Could not save origins as session storage is unavailable.'
+            )
+        }
     }
 }
 
@@ -241,6 +304,15 @@ export class ParentWindowOriginManager extends OriginManager {
             )
             return
         }
+        if (origin === OPAQUE_ORIGIN) {
+            // A handshake can't name an opaque origin, so it can only be
+            // trusted up front, through the `trustedOrigins` option.
+            this._logger.warn(
+                "Can't send the message as an opaque origin can't complete a handshake.",
+                { message }
+            )
+            return
+        }
         // origin not registered as trusted
         const eventListener = this.listenerFactory(() => {
             const sent = this.postMessageFactory({
@@ -258,31 +330,69 @@ export class ChildWindowOriginManager extends OriginManager {
     protected readonly messageToReceive =
         WalletEvent.SPLICE_WALLET_BROADCAST_ORIGIN
 
-    private parentWindow: Window
+    private readonly parentWindow: Window | null
+    private readonly pendingMessages: unknown[] = []
+    private pendingMessageTimeout: ReturnType<typeof setTimeout> | undefined
 
     constructor(
         childOptions?: {
-            parentWindow?: Window
+            /**
+             * The window allowed to complete the handshake. Defaults to
+             * `window.opener`; `null` means there is no parent.
+             */
+            parentWindow?: Window | null
         } & OriginManagerConstructor
     ) {
         super(childOptions)
-        this.parentWindow = childOptions?.parentWindow ?? window.opener
+        this.parentWindow =
+            childOptions?.parentWindow === undefined
+                ? (window.opener ?? null)
+                : childOptions.parentWindow
         this.loadOrigins()
+        if (!this.parentWindow) {
+            this._logger.info(
+                'No parent window, so no handshake can complete; not listening for one.'
+            )
+            this.removeListener()
+        }
     }
 
     /**
-     * Replies to parent handshake messages and then removes the listener.
+     * Only the parent window may complete the handshake: another window with
+     * a reference to this one could otherwise claim to be the parent, get its
+     * origin trusted and consume the one-shot listener. With no parent, no
+     * sender is trusted (a sourceless event must not match a `null` parent).
+     */
+    protected override isTrustedSender(event: MessageEvent): boolean {
+        return this.parentWindow !== null && event.source === this.parentWindow
+    }
+
+    /**
+     * Acknowledges the handshake before delivering any queued messages.
      */
     protected readonly classHandshakeCallback = (event: MessageEvent) => {
+        // isTrustedSender only lets the parent window's handshake through.
+        if (!this.parentWindow) return
         this.handshake({
             window: this.parentWindow,
             origin: event.origin,
         })
+        const messages = this.pendingMessages.splice(0)
         this.removeListener()
+        messages.forEach((message) => this.postMessage(message, event.origin))
+    }
+
+    override removeListener() {
+        super.removeListener()
+        this.pendingMessages.length = 0
+        if (this.pendingMessageTimeout !== undefined) {
+            clearTimeout(this.pendingMessageTimeout)
+            this.pendingMessageTimeout = undefined
+        }
     }
 
     /**
-     * Sends a message to the parent window if it exists.
+     * Sends to the parent window, queuing originless messages until an origin is trusted.
      */
     public readonly postMessage = (
         message: unknown,
@@ -297,6 +407,19 @@ export class ChildWindowOriginManager extends OriginManager {
                     message,
                 }
             )
+            return
+        }
+        if (!origin && this.trustedOrigins.size === 0) {
+            this.pendingMessages.push(structuredClone(message))
+            if (this.pendingMessageTimeout === undefined) {
+                this.pendingMessageTimeout = setTimeout(() => {
+                    this.pendingMessages.length = 0
+                    this.pendingMessageTimeout = undefined
+                    this._logger.warn(
+                        'Timed out waiting for the parent handshake; discarding queued messages.'
+                    )
+                }, HANDSHAKE_TIMEOUT_MS)
+            }
             return
         }
         this.postMessageFactory({

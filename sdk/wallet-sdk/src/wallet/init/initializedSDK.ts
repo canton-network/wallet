@@ -293,10 +293,7 @@ export class ExtendedInitializedSDK<
 
     private constructor(
         protected ctx: SDKContext,
-        private extendedInterface: Pick<
-            ExtendedFullSDKInterface,
-            ExtendedItems
-        >,
+        extendedInterface: Pick<ExtendedFullSDKInterface, ExtendedItems>,
         private config: Pick<ExtendedSDKOptions, ExtendedItems>
     ) {
         super(ctx)

@@ -80,7 +80,9 @@ Extends `OriginManager` for use in parent windows. Features:
 Extends `OriginManager` for use in child windows. Features:
 
 - Constructor accepts an optional `parentWindow` parameter (defaults to `window.opener`)
-- `postMessage(message)`: Send a message to the parent window (only succeeds if handshake completed and parentWindow exists)
+- `postMessage(message)`: Send a message to the parent window. If no origin is trusted yet, queue the message and deliver it after a valid handshake, following the acknowledgment.
+- Queued messages are cloned when sent and retain their order. The queue expires 10 seconds after the first queued message if no handshake completes, with a warning that does not include message contents. `removeListener()` also discards queued messages and clears their timeout.
+- `postMessage(message, origin)`: Send only if that specific origin is already trusted; explicitly untrusted targets are not queued.
 - Automatic handshake acknowledgment when receiving origin broadcasts
 - Cleans up listeners after successful handshake
 
@@ -119,7 +121,7 @@ const originManager = new ChildWindowOriginManager()
 // The handshake is automatic; once complete, listener is removed
 
 // Send a message using the safe postMessage method
-// This will only succeed if the handshake is complete and parent window exists
+// If the parent window exists, this waits for a valid handshake when needed
 originManager.postMessage({ type: 'response', data: 'world' })
 ```
 
@@ -129,5 +131,5 @@ originManager.postMessage({ type: 'response', data: 'world' })
 - The handshake protocol ensures that both sides confirm the other's origin
 - Use `postMessage()` method to automatically validate origins before sending
 - The `assert()` method checks if an origin has completed the handshake
-- Attempting `postMessage()` to an unapproved origin will silently fail
+- Messages are never sent to an unapproved origin; originless child messages wait for a valid handshake, while explicitly untrusted targets are rejected with a warning
 - Call `removeListener()` to clean up event listeners when done

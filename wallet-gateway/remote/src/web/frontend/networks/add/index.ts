@@ -11,7 +11,6 @@ import type { Idp } from '@canton-network/core-wallet-user-rpc-client'
 import { css, html } from 'lit'
 import { customElement, state } from 'lit/decorators.js'
 
-import { detectCurrentOrigin } from '../../listeners.ts'
 import { setLocationHref } from '../../navigation.ts'
 import { NETWORK_FORM_DOCS_URLS, PAGE_HELP } from '../../page-help.ts'
 import { createUserClient } from '../../rpc-client.ts'
@@ -46,7 +45,7 @@ export class UserUiAddNetwork extends BaseElement {
 
     private async loadIdps() {
         try {
-            const currentOrigin = await detectCurrentOrigin()
+            const currentOrigin = await stateManager.currentOrigin.poll()
             const userClient = await createUserClient(
                 await stateManager.accessToken.get(currentOrigin)
             )
@@ -67,7 +66,7 @@ export class UserUiAddNetwork extends BaseElement {
         const { auth, adminAuth, serviceAccountAuth } = e.network
 
         try {
-            const currentOrigin = await detectCurrentOrigin()
+            const currentOrigin = await stateManager.currentOrigin.poll()
             const userClient = await createUserClient(
                 await stateManager.accessToken.get(currentOrigin)
             )

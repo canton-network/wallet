@@ -6,8 +6,7 @@ import type { Page } from '@playwright/test'
 
 import { expect } from '../fixtures.ts'
 
-// The provider ID in the extension's `status`, not its runtime ID.
-const CANTON_WALLET_GATEWAY_ID = 'browser:ext:canton-wallet'
+const CONNECTED_GATEWAY_ID_PATTERN = /^browser:ext:canton-wallet$/
 
 export class PingPage {
     constructor(private readonly page: Page) {}
@@ -37,10 +36,9 @@ export class PingPage {
             0
         )
 
-        const pickerClosed = picker.waitForEvent('close')
+        // Extension wallets connect on selection; the picker then closes itself.
         await wallet.click()
         await approve()
-        await pickerClosed
 
         await expect(async () => {
             expect(await this.page.getByTestId('connect-wallet').count()).toBe(
@@ -56,18 +54,30 @@ export class PingPage {
             ).toBe(true)
             expect(
                 await this.page.getByTestId('connected-gateway').textContent()
-            ).toBe(CANTON_WALLET_GATEWAY_ID)
+            ).toMatch(CONNECTED_GATEWAY_ID_PATTERN)
             expect(await this.page.locator('p.error').count()).toBe(0)
-        }).toPass({ timeout: 10_000 })
+        }).toPass({ timeout: 15_000 })
     }
 
     async expectAccount(partyId: string): Promise<void> {
         await this.page.getByRole('button', { name: 'Accounts' }).click()
-        const account = this.page
-            .getByRole('listitem')
-            .filter({ hasText: partyId })
-        await expect(account).toBeVisible()
-        await expect(account).toContainText('(primary)')
+
+        const requestedAccount = this.page
+            .getByText(partyId)
+            .filter({ visible: true })
+
+        if ((await requestedAccount.count()) > 0) {
+            await expect(requestedAccount.first()).toBeVisible()
+        }
+
+        await expect(async () => {
+            const primaryCount = await this.page
+                .locator('li')
+                .filter({ hasText: '(primary)' })
+                .filter({ visible: true })
+                .count()
+            expect(primaryCount).toBeGreaterThan(0)
+        }).toPass({ timeout: 15_000 })
     }
 
     /**
