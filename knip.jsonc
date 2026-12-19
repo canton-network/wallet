@@ -14,6 +14,10 @@
             ],
             "commitlint": { "config": [".commitlintrc.js"] },
         },
+        "cli": {
+            // System man(1) pager spawned by the `man` command, not an npm binary
+            "ignoreBinaries": ["man"],
+        },
         "core/rpc-generator": {
             // Loaded by open-rpc-generator through the rpc-generator-config-*.json files
             "entry": ["src/components/*.ts"],

@@ -74,6 +74,10 @@
             "create": {
                 "projects": ["examples/templates"],
                 "projectsRelationship": "independent"
+            },
+            "cli": {
+                "projects": ["cli"],
+                "projectsRelationship": "independent"
             }
         }
     },
@@ -207,6 +211,7 @@
                     "examples/*": "app",
                     "examples/templates/src/templates/dapp/*": "app",
                     "tools/*": "app",
+                    "cli": "app",
                     "docs/wallet-integration-guide/examples": "docs",
                     "api-specs": "tooling",
                     "mock-oauth2": "tooling",
