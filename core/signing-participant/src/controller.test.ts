@@ -44,7 +44,11 @@ test('unimplemented controller methods throw "Function not implemented."', () =>
         { name: 'getKeys', invoke: () => controller.getKeys() },
         {
             name: 'createKey',
-            invoke: () => controller.createKey({ name: 'key' }),
+            invoke: () =>
+                controller.createKey({
+                    name: 'key',
+                    signingAlgorithm: 'ed25519',
+                }),
         },
         {
             name: 'getConfiguration',

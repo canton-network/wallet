@@ -256,7 +256,10 @@ describe('SigningAPIClient', () => {
                 })
             )
 
-        const result = await client.createKey({ name: 'new-key' })
+        const result = await client.createKey({
+            name: 'new-key',
+            signingAlgorithm: 'ed25519',
+        })
 
         expect(result).toEqual({
             id: finalLabel,
@@ -327,6 +330,7 @@ describe('SigningAPIClient', () => {
 
         await client.createKey({
             name: 'ska-key',
+            signingAlgorithm: 'ed25519',
         })
 
         const body = JSON.parse(initFor('/v1/key').body as string)
@@ -513,7 +517,10 @@ describe('SigningAPIClient', () => {
             )
             .mockResolvedValueOnce(jsonResponse({ signRequestId: 'req-1' }))
 
-        const key = await client.createKey({ name: 'new-wallet-key' })
+        const key = await client.createKey({
+            name: 'new-wallet-key',
+            signingAlgorithm: 'ed25519',
+        })
         await client.signTransaction({
             tx: 'tx-bytes',
             txHash: 'hash-base64',
@@ -594,7 +601,10 @@ describe('SigningAPIClient', () => {
             )
             .mockResolvedValueOnce(jsonResponse({ signRequestId: 'req-1' }))
 
-        const key = await client.createKey({ name: 'wallet-key' })
+        const key = await client.createKey({
+            name: 'wallet-key',
+            signingAlgorithm: 'ed25519',
+        })
         await client.signTransaction({
             tx: 'tx-bytes',
             txHash: 'hash-base64',

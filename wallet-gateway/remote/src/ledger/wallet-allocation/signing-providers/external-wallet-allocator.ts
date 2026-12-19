@@ -61,7 +61,10 @@ export class ExternalWalletAllocator implements WalletAllocator {
             return key
         } else {
             const key = await driver
-                .createKey({ name: opts.partyHint })
+                .createKey({
+                    name: opts.partyHint,
+                    signingAlgorithm: 'ed25519',
+                })
                 .then(handleSigningProviderError)
 
             return key
