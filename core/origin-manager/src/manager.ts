@@ -149,9 +149,10 @@ abstract class OriginManager {
         }
 
     /**
-     * Posts to a trusted origin. An opaque origin (`'null'`: `file:` pages,
-     * sandboxed frames) can't be named as a `postMessage` target, so it is only
-     * reachable on this same window, where `'*'` can't leave the document.
+     * Posts to a trusted origin. Opaque origins (`'null'`: `file:` pages,
+     * sandboxed frames) cannot be specified as a `postMessage` target origin.
+     * To avoid unrestricted cross-window delivery, messages to opaque origins
+     * are not sent.
      * @returns Boolean which indicates if message was sent or not
      */
     private send(
@@ -169,8 +170,10 @@ abstract class OriginManager {
             )
             return false
         }
-        window.postMessage(message, '*')
-        return true
+        this._logger.warn(
+            "Can't send the message because opaque origin requires unrestricted target origin ('*')."
+        )
+        return false
     }
 
     /**
