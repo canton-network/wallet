@@ -58,8 +58,23 @@ abstract class OriginManager {
                 parsedData.data.type !== this.messageToReceive
             )
                 return
+            if (!this.isTrustedSender(event)) {
+                this._logger.warn(
+                    'Ignoring a handshake sent by an untrusted window.',
+                    { origin: event.origin }
+                )
+                return
+            }
             callback(event)
         }
+
+    /**
+     * Whether the window that sent a handshake may complete it. Subclasses
+     * that know their peer window override it to reject any other sender.
+     */
+    protected isTrustedSender(_event: MessageEvent): boolean {
+        return true
+    }
 
     /**
      * Validates and processes incoming handshake messages.
@@ -260,24 +275,49 @@ export class ChildWindowOriginManager extends OriginManager {
     protected readonly messageToReceive =
         WalletEvent.SPLICE_WALLET_BROADCAST_ORIGIN
 
-    private parentWindow: Window
+    private readonly parentWindow: Window | null
     private readonly pendingMessages: unknown[] = []
     private pendingMessageTimeout: ReturnType<typeof setTimeout> | undefined
 
     constructor(
         childOptions?: {
-            parentWindow?: Window
+            /**
+             * The window allowed to complete the handshake. Defaults to
+             * `window.opener`; `null` means there is no parent.
+             */
+            parentWindow?: Window | null
         } & OriginManagerConstructor
     ) {
         super(childOptions)
-        this.parentWindow = childOptions?.parentWindow ?? window.opener
+        this.parentWindow =
+            childOptions?.parentWindow === undefined
+                ? (window.opener ?? null)
+                : childOptions.parentWindow
         this.loadOrigins()
+        if (!this.parentWindow) {
+            this._logger.info(
+                'No parent window, so no handshake can complete; not listening for one.'
+            )
+            this.removeListener()
+        }
+    }
+
+    /**
+     * Only the parent window may complete the handshake: another window with
+     * a reference to this one could otherwise claim to be the parent, get its
+     * origin trusted and consume the one-shot listener. With no parent, no
+     * sender is trusted (a sourceless event must not match a `null` parent).
+     */
+    protected override isTrustedSender(event: MessageEvent): boolean {
+        return this.parentWindow !== null && event.source === this.parentWindow
     }
 
     /**
      * Acknowledges the handshake before delivering any queued messages.
      */
     protected readonly classHandshakeCallback = (event: MessageEvent) => {
+        // isTrustedSender only lets the parent window's handshake through.
+        if (!this.parentWindow) return
         this.handshake({
             window: this.parentWindow,
             origin: event.origin,

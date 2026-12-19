@@ -55,6 +55,30 @@ const { postMessage, exampleOrigin, falseOrigin, sessionStorage } = vi.hoisted(
     }
 )
 
+/**
+ * A message event with the given sender. `MessageEvent` only accepts a real
+ * window as `source`, and the tests stub the parent window with a plain object.
+ */
+const messageFrom = (source: unknown, init: MessageEventInit) => {
+    const event = new MessageEvent('message', init)
+    Object.defineProperty(event, 'source', { value: source })
+    return event
+}
+
+/** The handshake a parent window sends to its child, as sent by `source`. */
+const handshakeFrom = (source: unknown, origin = exampleOrigin) =>
+    messageFrom(source, {
+        data: { type: WalletEvent.SPLICE_WALLET_BROADCAST_ORIGIN, origin },
+        origin,
+    })
+
+/** The acknowledgement a child window sends back to its parent. */
+const ackFrom = (origin = exampleOrigin) =>
+    messageFrom(null, {
+        data: { type: WalletEvent.SPLICE_WALLET_BROADCAST_ORIGIN_ACK, origin },
+        origin,
+    })
+
 describe('manager', () => {
     let eventListenerSpy: Mock<Window['addEventListener']>
     let postMessageSpy: Mock<Window['postMessage']>
@@ -116,15 +140,7 @@ describe('manager', () => {
 
             expect(postMessageSpy).toHaveBeenCalledTimes(1)
 
-            window.dispatchEvent(
-                new MessageEvent('message', {
-                    data: {
-                        type: WalletEvent.SPLICE_WALLET_BROADCAST_ORIGIN_ACK,
-                        origin: exampleOrigin,
-                    },
-                    origin: exampleOrigin,
-                })
-            )
+            window.dispatchEvent(ackFrom())
 
             vi.advanceTimersToNextTimer()
             expect(postMessageSpy).toHaveBeenNthCalledWith(
@@ -141,25 +157,9 @@ describe('manager', () => {
 
         it('should call postMessage for all origins if none were specified', () => {
             const anotherExampleOrigin = 'http://another.example.com'
-            window.dispatchEvent(
-                new MessageEvent('message', {
-                    data: {
-                        type: WalletEvent.SPLICE_WALLET_BROADCAST_ORIGIN_ACK,
-                        origin: exampleOrigin,
-                    },
-                    origin: exampleOrigin,
-                })
-            )
+            window.dispatchEvent(ackFrom())
 
-            window.dispatchEvent(
-                new MessageEvent('message', {
-                    data: {
-                        type: WalletEvent.SPLICE_WALLET_BROADCAST_ORIGIN_ACK,
-                        origin: anotherExampleOrigin,
-                    },
-                    origin: anotherExampleOrigin,
-                })
-            )
+            window.dispatchEvent(ackFrom(anotherExampleOrigin))
 
             parentWindowManager.postMessage('message')
 
@@ -171,30 +171,14 @@ describe('manager', () => {
         })
 
         it('should successfully load origins from session storage', () => {
-            window.dispatchEvent(
-                new MessageEvent('message', {
-                    data: {
-                        type: WalletEvent.SPLICE_WALLET_BROADCAST_ORIGIN_ACK,
-                        origin: exampleOrigin,
-                    },
-                    origin: exampleOrigin,
-                })
-            )
+            window.dispatchEvent(ackFrom())
             expect(sessionStorage.getItem).toHaveBeenCalledExactlyOnceWith(
                 WalletEvent.SPLICE_WALLET_BROADCAST_ORIGIN_ACK
             )
         })
 
         it('should successfully save new state of origins to session storage', () => {
-            window.dispatchEvent(
-                new MessageEvent('message', {
-                    data: {
-                        type: WalletEvent.SPLICE_WALLET_BROADCAST_ORIGIN_ACK,
-                        origin: exampleOrigin,
-                    },
-                    origin: exampleOrigin,
-                })
-            )
+            window.dispatchEvent(ackFrom())
 
             expect(sessionStorage.setItem).toHaveBeenCalledExactlyOnceWith(
                 WalletEvent.SPLICE_WALLET_BROADCAST_ORIGIN_ACK,
@@ -205,15 +189,7 @@ describe('manager', () => {
         it('should send postMessage when origin is allowed', () => {
             const testMessage = { test: 'data' }
 
-            window.dispatchEvent(
-                new MessageEvent('message', {
-                    data: {
-                        type: WalletEvent.SPLICE_WALLET_BROADCAST_ORIGIN_ACK,
-                        origin: exampleOrigin,
-                    },
-                    origin: exampleOrigin,
-                })
-            )
+            window.dispatchEvent(ackFrom())
 
             vi.clearAllMocks()
             postMessageSpy = vi.spyOn(window, 'postMessage')
@@ -264,15 +240,7 @@ describe('manager', () => {
 
             expect(removeEventSpy).toHaveBeenCalledOnce()
 
-            window.dispatchEvent(
-                new MessageEvent('message', {
-                    data: {
-                        type: WalletEvent.SPLICE_WALLET_BROADCAST_ORIGIN,
-                        origin: exampleOrigin,
-                    },
-                    origin: exampleOrigin,
-                })
-            )
+            window.dispatchEvent(handshakeFrom(window.opener))
             vi.advanceTimersByTime(10_000)
 
             expect(postMessage).not.toHaveBeenCalled()
@@ -284,15 +252,7 @@ describe('manager', () => {
         })
 
         it('should properly facilitate a handshake by responding to a message', () => {
-            window.dispatchEvent(
-                new MessageEvent('message', {
-                    data: {
-                        type: WalletEvent.SPLICE_WALLET_BROADCAST_ORIGIN,
-                        origin: exampleOrigin,
-                    },
-                    origin: exampleOrigin,
-                })
-            )
+            window.dispatchEvent(handshakeFrom(window.opener))
 
             expect(postMessage).toHaveBeenCalledExactlyOnceWith(
                 {
@@ -303,18 +263,50 @@ describe('manager', () => {
             )
         })
 
+        it('should ignore a valid handshake sent by a window other than the parent', () => {
+            const otherWindow = { postMessage: vi.fn() }
+            const removeEventSpy = vi.spyOn(window, 'removeEventListener')
+            childWindowManager.postMessage(authSuccessMessage)
+
+            window.dispatchEvent(handshakeFrom(otherWindow, falseOrigin))
+
+            expect(childWindowManager.assert(falseOrigin)).toBe(false)
+            expect(sessionStorage.setItem).not.toHaveBeenCalled()
+            expect(postMessage).not.toHaveBeenCalled()
+            expect(otherWindow.postMessage).not.toHaveBeenCalled()
+            expect(removeEventSpy).not.toHaveBeenCalled()
+            expect(logger.warn).toHaveBeenCalledExactlyOnceWith(
+                'Ignoring a handshake sent by an untrusted window.',
+                { origin: falseOrigin }
+            )
+
+            // The real parent can still complete the handshake afterwards.
+            window.dispatchEvent(handshakeFrom(window.opener))
+
+            expect(postMessage).toHaveBeenLastCalledWith(
+                authSuccessMessage,
+                exampleOrigin
+            )
+        })
+
+        it('should not listen for a handshake when there is no parent window', () => {
+            const removeEventSpy = vi.spyOn(window, 'removeEventListener')
+            const orphanManager = new ChildWindowOriginManager({
+                logger,
+                parentWindow: null,
+            })
+
+            expect(removeEventSpy).toHaveBeenCalledOnce()
+
+            window.dispatchEvent(handshakeFrom(null))
+
+            expect(orphanManager.assert(exampleOrigin)).toBe(false)
+        })
+
         it('should send postMessage when origin is allowed', () => {
             const testMessage = { test: 'data' }
 
-            window.dispatchEvent(
-                new MessageEvent('message', {
-                    data: {
-                        type: WalletEvent.SPLICE_WALLET_BROADCAST_ORIGIN,
-                        origin: exampleOrigin,
-                    },
-                    origin: exampleOrigin,
-                })
-            )
+            window.dispatchEvent(handshakeFrom(window.opener))
 
             vi.clearAllMocks()
 
@@ -335,15 +327,7 @@ describe('manager', () => {
             expect(postMessage).not.toHaveBeenCalled()
 
             const handshake = () =>
-                window.dispatchEvent(
-                    new MessageEvent('message', {
-                        data: {
-                            type: WalletEvent.SPLICE_WALLET_BROADCAST_ORIGIN,
-                            origin: exampleOrigin,
-                        },
-                        origin: exampleOrigin,
-                    })
-                )
+                window.dispatchEvent(handshakeFrom(window.opener))
 
             handshake()
 
@@ -370,7 +354,7 @@ describe('manager', () => {
             childWindowManager.postMessage(authSuccessMessage)
 
             window.dispatchEvent(
-                new MessageEvent('message', {
+                messageFrom(window.opener, {
                     data: {
                         type: WalletEvent.SPLICE_WALLET_BROADCAST_ORIGIN,
                         origin: exampleOrigin,
@@ -396,15 +380,7 @@ describe('manager', () => {
 
             const nextMessage = { test: 'next message' }
             childWindowManager.postMessage(nextMessage)
-            window.dispatchEvent(
-                new MessageEvent('message', {
-                    data: {
-                        type: WalletEvent.SPLICE_WALLET_BROADCAST_ORIGIN,
-                        origin: exampleOrigin,
-                    },
-                    origin: exampleOrigin,
-                })
-            )
+            window.dispatchEvent(handshakeFrom(window.opener))
 
             expect(postMessage).toHaveBeenCalledTimes(2)
             expect(postMessage).toHaveBeenLastCalledWith(
@@ -436,15 +412,7 @@ describe('manager', () => {
             const childWindowOriginManagerWithParentWindow =
                 new ChildWindowOriginManager({ parentWindow })
 
-            window.dispatchEvent(
-                new MessageEvent('message', {
-                    data: {
-                        type: WalletEvent.SPLICE_WALLET_BROADCAST_ORIGIN,
-                        origin: exampleOrigin,
-                    },
-                    origin: exampleOrigin,
-                })
-            )
+            window.dispatchEvent(handshakeFrom(parentWindow))
 
             childWindowOriginManagerWithParentWindow.postMessage('some message')
 
@@ -458,15 +426,7 @@ describe('manager', () => {
         })
 
         it('should successfully save new state of origins to session storage', () => {
-            window.dispatchEvent(
-                new MessageEvent('message', {
-                    data: {
-                        type: WalletEvent.SPLICE_WALLET_BROADCAST_ORIGIN,
-                        origin: exampleOrigin,
-                    },
-                    origin: exampleOrigin,
-                })
-            )
+            window.dispatchEvent(handshakeFrom(window.opener))
 
             expect(sessionStorage.setItem).toHaveBeenCalledExactlyOnceWith(
                 WalletEvent.SPLICE_WALLET_BROADCAST_ORIGIN,

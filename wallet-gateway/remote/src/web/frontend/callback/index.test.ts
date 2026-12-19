@@ -5,6 +5,8 @@ import { fixture, waitUntil } from '@open-wc/testing-helpers'
 import { html } from 'lit'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { TEST_ORIGIN } from '../__tests__/handshake.ts'
+
 const {
     mockRedirectToIntendedOrDefault,
     mockAddUserSession,
@@ -31,7 +33,7 @@ vi.mock('../state-manager.ts', () => ({
         expirationDate: { set: mockExpirationDateSet },
         currentOrigin: {
             get: vi.fn(),
-            poll: vi.fn(),
+            poll: vi.fn().mockResolvedValue(TEST_ORIGIN),
             set: vi.fn(),
             clear: vi.fn(),
         },

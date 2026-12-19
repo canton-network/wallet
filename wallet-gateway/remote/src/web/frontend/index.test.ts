@@ -12,6 +12,7 @@ import { fixture, waitUntil } from '@open-wc/testing-helpers'
 import { html } from 'lit'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { handshakeFrom } from './__tests__/handshake.ts'
 import { createMockUserClient, mockRequest } from './__tests__/test-helpers.ts'
 import {
     DEFAULT_PAGE_REDIRECT,
@@ -27,8 +28,9 @@ const authState = vi.hoisted(() => ({
     intendedPage: undefined as string | undefined,
 }))
 
-const openerState = vi.hoisted(() => {
-    const openerOrigin = 'http://example.com'
+const openerState = await vi.hoisted(async () => {
+    const { TEST_ORIGIN: openerOrigin } =
+        await import('./__tests__/handshake.ts')
     const openerPostMessage = vi.fn()
     const openerWindow = {
         closed: false,
@@ -235,15 +237,7 @@ describe('shareConnection', () => {
     })
 
     it('posts auth success to the opener window', () => {
-        window.dispatchEvent(
-            new MessageEvent('message', {
-                data: {
-                    type: WalletEvent.SPLICE_WALLET_BROADCAST_ORIGIN,
-                    origin: openerState.openerOrigin,
-                },
-                origin: openerState.openerOrigin,
-            })
-        )
+        window.dispatchEvent(handshakeFrom(openerState.openerWindow))
 
         openerState.openerPostMessage.mockClear()
         shareConnection('token-abc', 'session-xyz')

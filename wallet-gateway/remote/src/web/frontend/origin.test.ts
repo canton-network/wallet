@@ -2,7 +2,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { WalletEvent } from '@canton-network/core-types'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+    afterAll,
+    beforeAll,
+    beforeEach,
+    describe,
+    expect,
+    it,
+    vi,
+} from 'vitest'
+
+import { handshakeFrom, TEST_ORIGIN } from './__tests__/handshake.ts'
 
 const mock = vi.hoisted(() => ({
     setCurrentOrigin: vi.fn(),
@@ -17,59 +27,73 @@ vi.mock('./state-manager', () => ({
     },
 }))
 
-describe('origin', () => {
-    beforeEach(() => {
-        vi.resetModules()
-        vi.clearAllMocks()
+const opener = {
+    postMessage: mock.openerPostMessage,
+    origin: TEST_ORIGIN,
+}
 
+// Browser mode caches ES modules, so `vi.resetModules()` can't give each test a
+// fresh `originManager`: import it once, with the opener stub already in place,
+// and clean up after the whole file. The manager stops listening after its
+// first handshake, so this file can only complete one handshake in total.
+describe('origin', () => {
+    const originalOpener = Object.getOwnPropertyDescriptor(window, 'opener')
+    let registeredListenerTypes: string[] = []
+    let originManager: (typeof import('./origin'))['originManager']
+
+    beforeAll(async () => {
+        // Origins trusted by other test files must not leak into this one.
+        sessionStorage.removeItem(WalletEvent.SPLICE_WALLET_BROADCAST_ORIGIN)
         Object.defineProperty(window, 'opener', {
-            value: {
-                postMessage: mock.openerPostMessage,
-                origin: 'http://example.com',
-            },
+            value: opener,
             writable: true,
             configurable: true,
         })
+
+        const addEventListenerSpy = vi.spyOn(window, 'addEventListener')
+        ;({ originManager } = await import('./origin'))
+        registeredListenerTypes = addEventListenerSpy.mock.calls.map(
+            ([type]) => type
+        )
+        addEventListenerSpy.mockRestore()
     })
 
-    it('should initialize the origin manager', async () => {
-        const addEventListenerSpy = vi.spyOn(window, 'addEventListener')
+    beforeEach(() => {
+        vi.clearAllMocks()
+    })
 
-        const { originManager } = await import('./origin')
-
-        try {
-            expect(addEventListenerSpy).toHaveBeenCalledWith(
-                'message',
-                expect.any(Function)
-            )
-        } finally {
-            originManager.removeListener()
-            addEventListenerSpy.mockRestore()
+    afterAll(() => {
+        originManager.removeListener()
+        sessionStorage.removeItem(WalletEvent.SPLICE_WALLET_BROADCAST_ORIGIN)
+        if (originalOpener) {
+            Object.defineProperty(window, 'opener', originalOpener)
+        } else {
+            delete (window as { opener?: unknown }).opener
         }
     })
 
-    it('should set proper origin after successful handshake', async () => {
-        await import('./origin')
+    it('should listen for the handshake on import', () => {
+        expect(registeredListenerTypes).toContain('message')
+    })
 
-        window.dispatchEvent(
-            new MessageEvent('message', {
-                data: {
-                    type: WalletEvent.SPLICE_WALLET_BROADCAST_ORIGIN,
-                    origin: 'http://example.com',
-                },
-                origin: 'http://example.com',
-            })
-        )
+    it('should set the current origin once, after the handshake', () => {
+        window.dispatchEvent(handshakeFrom(opener))
 
         expect(mock.setCurrentOrigin).toHaveBeenCalledExactlyOnceWith(
-            'http://example.com'
+            TEST_ORIGIN
         )
         expect(mock.openerPostMessage).toHaveBeenCalledExactlyOnceWith(
             {
                 type: WalletEvent.SPLICE_WALLET_BROADCAST_ORIGIN_ACK,
                 origin: window.location.origin,
             },
-            'http://example.com'
+            TEST_ORIGIN
         )
+
+        // The listener is one-shot: a repeated handshake changes nothing.
+        window.dispatchEvent(handshakeFrom(opener))
+
+        expect(mock.setCurrentOrigin).toHaveBeenCalledOnce()
+        expect(mock.openerPostMessage).toHaveBeenCalledOnce()
     })
 })

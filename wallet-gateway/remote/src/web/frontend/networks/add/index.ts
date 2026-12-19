@@ -45,7 +45,7 @@ export class UserUiAddNetwork extends BaseElement {
 
     private async loadIdps() {
         try {
-            const currentOrigin = await detectCurrentOrigin()
+            const currentOrigin = await stateManager.currentOrigin.poll()
             const userClient = await createUserClient(
                 await stateManager.accessToken.get(currentOrigin)
             )
