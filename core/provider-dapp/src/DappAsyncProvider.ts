@@ -13,24 +13,17 @@ import SpliceWalletJSONRPCRemoteDAppAPI, {
     type Session,
 } from '@canton-network/core-wallet-dapp-remote-rpc-client'
 
-// Maintain a global SSE connection in-memory to avoid multiple connections
-// per DappAsyncProvider instance.
-type GatewaySSE = {
-    url: string
-    token: string
-    eventSource: EventSource
-    listeners: Set<(event: string, args: unknown[]) => void>
-} | null
+import {
+    type ResolveStreamCredential,
+    subscribeGatewaySSE,
+} from './gateway-sse.ts'
 
-let connection: GatewaySSE = null
-
-function parseSSEData(data: string): unknown[] {
-    try {
-        const parsed = JSON.parse(data)
-        return Array.isArray(parsed) ? parsed : [parsed]
-    } catch {
-        return [data]
-    }
+export type DappAsyncProviderOptions = {
+    /**
+     * Called before every event stream open, including reconnects. Its result
+     * is sent as the `token` query parameter instead of the session token.
+     */
+    resolveStreamCredential?: ResolveStreamCredential
 }
 
 export class DappAsyncProvider extends AbstractProvider<DappAsyncRpcTypes> {
@@ -38,6 +31,9 @@ export class DappAsyncProvider extends AbstractProvider<DappAsyncRpcTypes> {
     private url: URL
     private client: SpliceWalletJSONRPCRemoteDAppAPI
     private status?: Session | undefined
+    private readonly resolveStreamCredential:
+        | ResolveStreamCredential
+        | undefined
     private readonly sseForwarder = (event: string, args: unknown[]) => {
         this.emit(event, ...args)
     }
@@ -50,73 +46,22 @@ export class DappAsyncProvider extends AbstractProvider<DappAsyncRpcTypes> {
     }
 
     private openSSE(url: URL, token: string): void {
-        const sseUrl = new URL('events', url.toString().replace(/\/?$/, '/'))
-        sseUrl.searchParams.set('token', token)
-        const sseUrlString = sseUrl.toString()
-
-        // Reconnect if the URL or token has changed
-        if (
-            connection &&
-            (token !== connection.token || sseUrlString !== connection.url)
-        ) {
-            connection.eventSource.close()
-            connection = null
-        }
-
-        if (!connection) {
-            const eventSource = new EventSource(sseUrlString)
-            const dispatchToProviders =
-                (eventName: string) => (event: MessageEvent) => {
-                    const args = parseSSEData(event.data)
-                    connection?.listeners.forEach((listener) => {
-                        listener(eventName, args)
-                    })
-                }
-
-            eventSource.onmessage = dispatchToProviders('message')
-
-            eventSource.addEventListener(
-                'accountsChanged',
-                dispatchToProviders('accountsChanged')
-            )
-            eventSource.addEventListener(
-                'statusChanged',
-                dispatchToProviders('statusChanged')
-            )
-            eventSource.addEventListener(
-                'connected',
-                dispatchToProviders('connected')
-            )
-            eventSource.addEventListener(
-                'txChanged',
-                dispatchToProviders('txChanged')
-            )
-            eventSource.addEventListener(
-                'messageSignature',
-                dispatchToProviders('messageSignature')
-            )
-
-            eventSource.onerror = () => {
-                if (connection?.url === sseUrlString) {
-                    connection.eventSource.close()
-                    connection = null
-                }
-            }
-
-            connection = {
-                eventSource,
-                url: sseUrlString,
-                token,
-                listeners: new Set(),
-            }
-        }
-
-        connection.listeners.add(this.sseForwarder)
+        subscribeGatewaySSE(
+            url,
+            token,
+            this.sseForwarder,
+            this.resolveStreamCredential
+        )
     }
 
-    constructor(url: URL | string, sessionToken?: string) {
+    constructor(
+        url: URL | string,
+        sessionToken?: string,
+        options: DappAsyncProviderOptions = {}
+    ) {
         super()
         this.url = typeof url === 'string' ? new URL(url) : url
+        this.resolveStreamCredential = options.resolveStreamCredential
 
         if (sessionToken) {
             this.sessionToken = sessionToken
