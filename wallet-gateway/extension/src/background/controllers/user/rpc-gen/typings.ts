@@ -220,6 +220,12 @@ export type SigningProviderId = string
 export type KeyName = string
 /**
  *
+ * Signing algorithm of a key.
+ *
+ */
+export type SigningAlgorithm = 'ed25519' | 'ml-dsa-65'
+/**
+ *
  * User id used while onboarding.
  *
  */
@@ -704,9 +710,16 @@ export type ApiKeysSupported = boolean
  *
  */
 export type Label = string
+/**
+ *
+ * Signing algorithms of the keys the signing provider can create and sign with. Empty when the provider's keys are not managed by the Wallet Gateway, for example participant-held keys.
+ *
+ */
+export type SigningAlgorithms = SigningAlgorithm[]
 export interface SigningProvider {
     id: Id
     label: Label
+    signingAlgorithms?: SigningAlgorithms
 }
 /**
  *
@@ -745,6 +758,7 @@ export interface CreateWalletParams {
     partyHint: PartyHint
     signingProviderId: SigningProviderId
     keyName?: KeyName
+    signingAlgorithm?: SigningAlgorithm
 }
 export interface StartSelfIssuedLoginSessionParams {
     username: Username

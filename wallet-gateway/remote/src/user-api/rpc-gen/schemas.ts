@@ -669,6 +669,13 @@ export const paramSchemas: Record<string, z.ZodType> = {
                 description:
                     "Name of signing provider's key to use for the wallet.",
             },
+            signingAlgorithm: {
+                title: 'SigningAlgorithm',
+                type: 'string',
+                enum: ['ed25519', 'ml-dsa-65'],
+                description:
+                    "Signing algorithm of the key to create for the wallet. Defaults to ed25519. Must be one of the signing provider's signingAlgorithms.",
+            },
         },
         required: ['partyHint', 'signingProviderId'],
     }),

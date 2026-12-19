@@ -48,6 +48,11 @@ export const wallets = ({
                 `Signing provider ${params.signingProviderId} not supported`
             )
         }
+        if (params.signingAlgorithm && params.signingAlgorithm !== 'ed25519') {
+            throw new Error(
+                `Signing algorithm ${params.signingAlgorithm} not supported`
+            )
+        }
         if (!network.adminAuth) {
             throw new Error('No admin auth configured')
         }
