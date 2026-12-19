@@ -14,9 +14,9 @@ exports[`testing doc snippets > compute-transaction-hash.ts 1`] = `undefined`;
 
 exports[`testing doc snippets > config-template.ts 1`] = `undefined`;
 
-exports[`testing doc snippets > create-key-from-mnenomic-phrase.ts 1`] = `undefined`;
-
 exports[`testing doc snippets > create-key-pair.ts 1`] = `undefined`;
+
+exports[`testing doc snippets > create-ml-dsa-65-key-pair.ts 1`] = `undefined`;
 
 exports[`testing doc snippets > create-new-user.ts 1`] = `undefined`;
 
@@ -69,5 +69,9 @@ exports[`testing doc snippets > token-extended.ts 1`] = `undefined`;
 exports[`testing doc snippets > transaction-update-by-id.ts 1`] = `undefined`;
 
 exports[`testing doc snippets > user.ts 1`] = `undefined`;
+
+exports[`testing doc snippets > validator-party.ts 1`] = `undefined`;
+
+exports[`testing doc snippets > verify-transaction-hash.ts 1`] = `undefined`;
 
 exports[`testing doc snippets > withdraw-transfer-instruction.ts 1`] = `undefined`;

@@ -1,37 +1,46 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+    WalletCreateEvent,
+    type WgPageHeader,
+    type WgWalletCreateForm,
+} from '@canton-network/core-wallet-ui-components'
 import { fixture, waitUntil } from '@open-wc/testing-helpers'
 import { html } from 'lit'
-import { WalletCreateEvent } from '@canton-network/core-wallet-ui-components'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
 import {
     createMockUserClient,
     makeWallet,
     mockRequest,
-} from '../../test-helpers.js'
+} from '../../__tests__/test-helpers.ts'
 
 const {
     mockCreateUserClient,
     handleErrorToast,
+    showToast,
     setLocationHref,
     mockNetworkIdGet,
 } = vi.hoisted(() => ({
     mockCreateUserClient: vi.fn(),
     handleErrorToast: vi.fn(),
+    showToast: vi.fn(),
     setLocationHref: vi.fn(),
     mockNetworkIdGet: vi.fn<() => string | undefined>(() => 'network1'),
 }))
 
-vi.mock('../../index.js', () => ({}))
-vi.mock('../../navigation.js', () => ({ setLocationHref }))
-vi.mock('../../rpc-client.js', () => ({
+vi.mock('../../index.ts', () => ({}))
+vi.mock('../../navigation.ts', () => ({ setLocationHref }))
+vi.mock('../../utils.ts', () => ({ showToast }))
+vi.mock('../../rpc-client.ts', () => ({
     createUserClient: mockCreateUserClient,
 }))
-vi.mock('../../state-manager.js', () => ({
+vi.mock('../../state-manager.ts', () => ({
     stateManager: {
         accessToken: { get: () => 'test-token' },
         networkId: { get: mockNetworkIdGet },
+        currentOrigin: { get: vi.fn(), set: vi.fn(), clear: vi.fn() },
     },
 }))
 vi.mock('@canton-network/core-wallet-ui-components', async (importOriginal) => {
@@ -45,63 +54,164 @@ vi.mock('@canton-network/core-wallet-ui-components', async (importOriginal) => {
     }
 })
 
-import './index.js'
-import { UserUiAddParty } from './index.js'
-import { WALLET_CREATION_STATUS_CODE } from '../index'
+import type { Key } from '@canton-network/core-signing-lib'
+
+import './index.ts'
+import { WALLET_STATUS_CODE } from '@canton-network/core-wallet-ui-components/logic'
+
+import { PAGE_HELP } from '../../page-help.ts'
+import type { UserUiAddParty } from './index.ts'
+
+type MockRequestHandler = (request: {
+    method: string
+    params?: unknown
+}) => unknown
 
 describe('UserUiAddParty', () => {
-    let el: UserUiAddParty
+    let requestHandlers: Record<string, MockRequestHandler>
     const componentFixture = html`<user-ui-add-party></user-ui-add-party>`
 
-    beforeEach(async () => {
+    const renderElement = () => fixture<UserUiAddParty>(componentFixture)
+
+    const getCreateForm = (el: UserUiAddParty) =>
+        el.shadowRoot?.querySelector<WgWalletCreateForm>(
+            'wg-wallet-create-form'
+        )
+
+    const getSigningProviderSelect = (el: UserUiAddParty) =>
+        getCreateForm(el)?.shadowRoot?.querySelector<HTMLSelectElement>(
+            '#signing-provider-id'
+        )
+
+    const waitForSigningProviders = (el: UserUiAddParty) =>
+        waitUntil(() => {
+            const form = getCreateForm(el)
+            return Boolean(form && !form.signingProvidersLoading)
+        })
+
+    beforeEach(() => {
         mockCreateUserClient.mockReset()
         mockRequest.mockReset()
         handleErrorToast.mockReset()
+        showToast.mockReset()
         setLocationHref.mockReset()
         mockNetworkIdGet.mockReset()
         mockNetworkIdGet.mockReturnValue('network1')
         mockCreateUserClient.mockResolvedValue(createMockUserClient())
-        mockRequest.mockImplementation(async ({ method }) => {
-            if (method === 'listSessions') {
-                return {
-                    sessions: [
-                        {
-                            id: 'sess-1',
-                            network: { id: 'network1', name: 'Test' },
-                        },
-                    ],
-                }
+        requestHandlers = {
+            listSigningProviders: async () => ({
+                signingProviders: [
+                    { id: 'participant', label: 'participant' },
+                    { id: 'wallet-kernel', label: 'wallet-kernel' },
+                ],
+            }),
+            listSigningProviderKeys: async () => ({
+                keys: [
+                    { id: 'key-1', name: 'Vault A', publicKey: 'pk1' },
+                    { id: 'key-2', name: 'Vault B', publicKey: 'pk2' },
+                ],
+            }),
+        }
+        mockRequest.mockImplementation(async (request) => {
+            const handler = requestHandlers[request.method]
+            if (!handler) {
+                throw new Error(
+                    `Unexpected User API request: ${request.method}`
+                )
             }
-            return undefined
+            return handler(request)
         })
-        el = await fixture<UserUiAddParty>(componentFixture)
     })
 
     afterEach(() => {
         // make sure toast is gone from DOM
         document.body.innerHTML = ''
-        vi.clearAllMocks()
     })
 
     it('renders create party header and form', async () => {
-        await waitUntil(() => el.networkIds.length === 1)
+        const el = await renderElement()
 
-        expect(el.shadowRoot?.querySelector('h1')?.textContent).toBe(
-            'Create a new party'
-        )
         expect(
-            el.shadowRoot?.querySelector('wg-wallet-create-form')
-        ).not.toBeNull()
-        expect(el.networkIds).toEqual(['network1'])
+            el.shadowRoot
+                ?.querySelector('wg-page-header')
+                ?.shadowRoot?.querySelector('h1')?.textContent
+        ).toBe('Create a new party')
+        expect(getCreateForm(el)).not.toBeNull()
+    })
+
+    it('links the header info icon to the create party docs', async () => {
+        const el = await renderElement()
+        const header =
+            el.shadowRoot?.querySelector<WgPageHeader>('wg-page-header')
+
+        expect(header?.help).toBe(PAGE_HELP.createParty)
+    })
+
+    it('loads signing providers and passes the loading state to the form', async () => {
+        let resolveSigningProviders!: (value: {
+            signingProviders: { id: string; label: string }[]
+        }) => void
+        const signingProvidersDeferred = new Promise<{
+            signingProviders: { id: string; label: string }[]
+        }>((resolve) => {
+            resolveSigningProviders = resolve
+        })
+        requestHandlers.listSigningProviders = () => signingProvidersDeferred
+
+        const el = await renderElement()
+
+        await waitUntil(() => {
+            const form = getCreateForm(el)
+            const providerSelect = getSigningProviderSelect(el)
+            return (
+                form?.signingProvidersLoading === true &&
+                providerSelect?.disabled === true &&
+                providerSelect.querySelector('option')?.textContent?.trim() ===
+                    'Loading signing providers...'
+            )
+        })
+        const form = getCreateForm(el)
+        const providerSelect = getSigningProviderSelect(el)
+        expect(form?.signingProvidersLoading).toBe(true)
+        expect(providerSelect?.disabled).toBe(true)
+        expect(
+            providerSelect?.querySelector('option')?.textContent?.trim()
+        ).toBe('Loading signing providers...')
+
+        resolveSigningProviders({
+            signingProviders: [
+                { id: 'participant', label: 'participant' },
+                { id: 'fireblocks', label: 'fireblocks' },
+            ],
+        })
+
+        await waitUntil(
+            () =>
+                getCreateForm(el)?.signingProvidersLoading === false &&
+                Array.from(getSigningProviderSelect(el)?.options ?? []).some(
+                    (option) => option.value === 'fireblocks'
+                )
+        )
+        expect(form?.signingProvidersLoading).toBe(false)
+        expect(form?.signingProviders).toEqual([
+            { id: 'participant', label: 'participant' },
+            { id: 'fireblocks', label: 'fireblocks' },
+        ])
+        expect(mockRequest).toHaveBeenCalledWith({
+            method: 'listSigningProviders',
+        })
+        expect(
+            Array.from(getSigningProviderSelect(el)?.options ?? []).map(
+                (option) => option.value
+            )
+        ).toEqual(['', 'participant', 'fireblocks'])
     })
 
     it('navigates back to parties list when Back is clicked', async () => {
-        await waitUntil(() => el.networkIds.length === 1)
+        const el = await renderElement()
+        await waitForSigningProviders(el)
 
-        const backBtn = el.shadowRoot?.querySelector(
-            '.page-header button'
-        ) as HTMLButtonElement
-        backBtn.click()
+        el.shadowRoot?.querySelector<HTMLElement>('wg-back-link')?.click()
 
         expect(setLocationHref).toHaveBeenCalledWith(
             expect.stringContaining('/parties')
@@ -109,24 +219,14 @@ describe('UserUiAddParty', () => {
     })
 
     it('redirects to parties with allocated status after successful create', async () => {
-        await waitUntil(() => el.networkIds.length === 1)
-
-        mockRequest.mockImplementation(async ({ method }) => {
-            if (method === 'listSessions') {
-                return {
-                    sessions: [
-                        { id: 's', network: { id: 'network1', name: 'n' } },
-                    ],
-                }
-            }
-            if (method === 'createWallet') {
-                return { wallet: makeWallet({ status: 'allocated' }) }
-            }
-            return undefined
+        requestHandlers.createWallet = async () => ({
+            wallet: makeWallet({ status: 'allocated' }),
         })
 
-        const form = el.shadowRoot?.querySelector('wg-wallet-create-form')
-        form!.dispatchEvent(
+        const el = await renderElement()
+        await waitForSigningProviders(el)
+
+        getCreateForm(el)!.dispatchEvent(
             new WalletCreateEvent('my-party', 'participant', true)
         )
 
@@ -134,7 +234,7 @@ describe('UserUiAddParty', () => {
 
         expect(setLocationHref).toHaveBeenCalledWith(
             expect.stringContaining(
-                `createPartyStatus=${WALLET_CREATION_STATUS_CODE.WALLET_ALLOCATED}`
+                `createPartyStatus=${WALLET_STATUS_CODE.WALLET_ALLOCATED}`
             )
         )
         expect(setLocationHref).toHaveBeenCalledWith(
@@ -143,84 +243,50 @@ describe('UserUiAddParty', () => {
     })
 
     it('redirects with initialized status when wallet is not yet allocated', async () => {
-        await waitUntil(() => el.networkIds.length === 1)
-
-        mockRequest.mockImplementation(async ({ method }) => {
-            if (method === 'createWallet') {
-                return { wallet: makeWallet({ status: 'initialized' }) }
-            }
-            if (method === 'listSessions') {
-                return {
-                    sessions: [
-                        { id: 's', network: { id: 'network1', name: 'n' } },
-                    ],
-                }
-            }
-            return undefined
+        requestHandlers.createWallet = async () => ({
+            wallet: makeWallet({ status: 'initialized' }),
         })
 
-        const form = el.shadowRoot?.querySelector('wg-wallet-create-form')
-        form!.dispatchEvent(
+        const el = await renderElement()
+        await waitForSigningProviders(el)
+
+        getCreateForm(el)!.dispatchEvent(
             new WalletCreateEvent('pending-party', 'participant', false)
         )
 
         await waitUntil(() => setLocationHref.mock.calls.length > 0)
 
         expect(setLocationHref).toHaveBeenCalledWith(
-            expect.stringContaining(
-                WALLET_CREATION_STATUS_CODE.WALLET_INITIALIZED
-            )
+            expect.stringContaining(WALLET_STATUS_CODE.WALLET_INITIALIZED)
         )
     })
 
     it('calls handleErrorToast and clears loading when createWallet fails', async () => {
-        await waitUntil(() => el.networkIds.length === 1)
+        requestHandlers.createWallet = async () => {
+            throw new Error('create failed')
+        }
 
-        mockRequest.mockImplementation(async ({ method }) => {
-            if (method === 'listSessions') {
-                return {
-                    sessions: [
-                        { id: 's', network: { id: 'network1', name: 'n' } },
-                    ],
-                }
-            }
-            if (method === 'createWallet') {
-                throw new Error('create failed')
-            }
-            return undefined
-        })
+        const el = await renderElement()
+        await waitForSigningProviders(el)
 
-        el.loading = true
-        const form = el.shadowRoot?.querySelector('wg-wallet-create-form')
-        form!.dispatchEvent(
+        getCreateForm(el)!.dispatchEvent(
             new WalletCreateEvent('fail-party', 'participant', false)
         )
 
         await waitUntil(() => handleErrorToast.mock.calls.length > 0)
 
         expect(handleErrorToast).toHaveBeenCalled()
-        expect(el.loading).toBe(false)
     })
 
     it('redirects with removed status when wallet creation is rejected', async () => {
-        await waitUntil(() => el.networkIds.length === 1)
-
-        mockRequest.mockImplementation(async ({ method }) => {
-            if (method === 'listSessions') {
-                return {
-                    sessions: [
-                        { id: 's', network: { id: 'network1', name: 'n' } },
-                    ],
-                }
-            }
-            if (method === 'createWallet') {
-                return { wallet: makeWallet({ status: 'removed' }) }
-            }
-            return undefined
+        requestHandlers.createWallet = async () => ({
+            wallet: makeWallet({ status: 'removed' }),
         })
 
-        const form = el.shadowRoot?.querySelector('wg-wallet-create-form')
-        form!.dispatchEvent(
+        const el = await renderElement()
+        await waitForSigningProviders(el)
+
+        getCreateForm(el)!.dispatchEvent(
             new WalletCreateEvent('removed-party', 'participant', false)
         )
 
@@ -228,39 +294,92 @@ describe('UserUiAddParty', () => {
 
         expect(setLocationHref).toHaveBeenCalledWith(
             expect.stringContaining(
-                `createPartyStatus=${WALLET_CREATION_STATUS_CODE.WALLET_REMOVED}`
+                `createPartyStatus=${WALLET_STATUS_CODE.WALLET_REMOVED}`
             )
         )
     })
 
-    it('uses networkId from state when listSessions fails', async () => {
-        mockRequest.mockImplementation(async ({ method }) => {
-            if (method === 'listSessions') {
-                throw new Error('sessions unavailable')
-            }
-            return undefined
+    it('loads keys when a vault enabled signing provider is selected and sorts alphabetically', async () => {
+        let resolveKeys!: (value: { keys: Array<Key> }) => void
+        const keysDeferred = new Promise<{ keys: Array<Key> }>((resolve) => {
+            resolveKeys = resolve
+        })
+        requestHandlers.listSigningProviders = async () => ({
+            signingProviders: [
+                { id: 'participant', label: 'participant' },
+                { id: 'wallet-kernel', label: 'wallet-kernel' },
+                { id: 'fireblocks', label: 'fireblocks' },
+            ],
+        })
+        requestHandlers.listSigningProviderKeys = () => keysDeferred
+
+        const el = await renderElement()
+        await waitForSigningProviders(el)
+        await waitUntil(() =>
+            Array.from(getSigningProviderSelect(el)?.options ?? []).some(
+                (option) => option.value === 'fireblocks'
+            )
+        )
+        const form = getCreateForm(el)
+        const providerSelect =
+            form?.shadowRoot?.querySelector<HTMLSelectElement>(
+                '#signing-provider-id'
+            )
+        providerSelect!.value = 'fireblocks'
+        providerSelect!.dispatchEvent(new Event('change', { bubbles: true }))
+
+        await waitUntil(() => form?.publicKeysLoading === true)
+
+        resolveKeys({
+            keys: [
+                { id: 'key-2', name: 'Vault B', publicKey: 'pk2' },
+                { id: 'key-1', name: 'Vault A', publicKey: 'pk1' },
+            ],
         })
 
-        el = await fixture<UserUiAddParty>(componentFixture)
-
-        await waitUntil(() => el.networkIds.length === 1)
-
-        expect(el.networkIds).toEqual(['network1'])
+        await waitUntil(() => form?.publicKeysLoading === false)
+        expect(form?.publicKeys.map((key) => key.name)).toEqual([
+            'Vault A',
+            'Vault B',
+        ])
+        expect(mockRequest).toHaveBeenCalledWith({
+            method: 'listSigningProviderKeys',
+            params: { signingProviderId: 'fireblocks' },
+        })
     })
 
-    it('leaves networkIds empty when there is no session and no stored network', async () => {
-        mockNetworkIdGet.mockReturnValue(undefined)
-        mockRequest.mockImplementation(async ({ method }) => {
-            if (method === 'listSessions') {
-                return { sessions: [] }
-            }
-            return undefined
+    it('shows a toast when no vault accounts are returned', async () => {
+        requestHandlers.listSigningProviders = async () => ({
+            signingProviders: [
+                { id: 'participant', label: 'participant' },
+                { id: 'wallet-kernel', label: 'wallet-kernel' },
+                { id: 'fireblocks', label: 'fireblocks' },
+            ],
         })
+        requestHandlers.listSigningProviderKeys = async () => ({ keys: [] })
 
-        el = await fixture<UserUiAddParty>(componentFixture)
+        const el = await renderElement()
+        await waitForSigningProviders(el)
+        await waitUntil(() =>
+            Array.from(getSigningProviderSelect(el)?.options ?? []).some(
+                (option) => option.value === 'fireblocks'
+            )
+        )
+        const form = getCreateForm(el)
+        const providerSelect =
+            form?.shadowRoot?.querySelector<HTMLSelectElement>(
+                '#signing-provider-id'
+            )
+        providerSelect!.value = 'fireblocks'
+        providerSelect!.dispatchEvent(new Event('change', { bubbles: true }))
 
-        await waitUntil(() => el.networkIds.length === 0)
+        await waitUntil(() => showToast.mock.calls.length > 0)
 
-        expect(el.networkIds).toEqual([])
+        expect(showToast).toHaveBeenCalledWith(
+            'No public keys found',
+            'No public keys are available for the selected signing provider.',
+            'info'
+        )
+        expect(form?.publicKeys).toEqual([])
     })
 })

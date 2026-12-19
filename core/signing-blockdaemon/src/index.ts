@@ -16,16 +16,23 @@ import {
     type SetConfigurationResult,
     type SigningDriverInterface,
     SigningProvider,
-    SignMessageResult,
+    type SignMessageResult,
     type SignTransactionParams,
     type SignTransactionResult,
     type SubscribeTransactionsParams,
     type SubscribeTransactionsResult,
+    type Transaction,
+    type ClaimsFor,
 } from '@canton-network/core-signing-lib'
-import { AuthContext } from '@canton-network/core-wallet-auth'
-import { SigningAPIClient, type CantonCaip2 } from './signing-api-sdk.js'
+import { ed25519RawPublicKey } from '@canton-network/core-signing-scheme'
 
-export { SigningAPIClient, type CantonCaip2 } from './signing-api-sdk.js'
+import { SigningAPIClient, type CantonCaip2 } from './signing-api-sdk.ts'
+
+export {
+    SigningAPIClient,
+    cantonCaip2Values,
+    type CantonCaip2,
+} from './signing-api-sdk.ts'
 
 export interface BlockdaemonConfig {
     baseUrl: string
@@ -33,7 +40,40 @@ export interface BlockdaemonConfig {
     caip2?: CantonCaip2
 }
 
-export default class BlockdaemonSigningDriver implements SigningDriverInterface {
+/**
+ * Blockdaemon reports why it rejected or failed a request in `metadata`, e.g.
+ * `{ ErrorCode: 'M0025', ErrorProperties: { DebugMessage: '…' } }` for a
+ * policy block. Only the code is surfaced, as the reason reaches end users and
+ * dApps, while `ErrorProperties` is internal debug information.
+ */
+function failureReason({ status, metadata }: Transaction): string | undefined {
+    if (status !== 'rejected' && status !== 'failed') {
+        return undefined
+    }
+
+    const reason =
+        status === 'rejected'
+            ? 'Blockdaemon rejected the signing request'
+            : 'Blockdaemon failed to sign the request'
+    const code: unknown = metadata?.ErrorCode
+    return typeof code === 'string' && code
+        ? `${reason} (error code ${code})`
+        : reason
+}
+
+function toTransaction(tx: Transaction): Transaction {
+    const reason = failureReason(tx)
+    return {
+        txId: tx.txId,
+        status: tx.status,
+        ...(tx.signature !== undefined && { signature: tx.signature }),
+        ...(tx.publicKey !== undefined && { publicKey: tx.publicKey }),
+        ...(tx.metadata !== undefined && { metadata: tx.metadata }),
+        ...(reason !== undefined && { failureReason: reason }),
+    }
+}
+
+export default class BlockdaemonSigningDriver implements SigningDriverInterface<'email'> {
     private client: SigningAPIClient
 
     constructor(config: BlockdaemonConfig) {
@@ -46,8 +86,10 @@ export default class BlockdaemonSigningDriver implements SigningDriverInterface 
 
     public partyMode = PartyMode.EXTERNAL
     public signingProvider = SigningProvider.BLOCKDAEMON
+    public label = 'Blockdaemon'
+    public requiredClaims = ['email'] as const
 
-    public controller = (authContext: AuthContext | undefined) =>
+    public controller = ({ email }: ClaimsFor<'email'>) =>
         buildController({
             signTransaction: async (
                 params: SignTransactionParams
@@ -63,25 +105,18 @@ export default class BlockdaemonSigningDriver implements SigningDriverInterface 
                     const tx = await this.client.signTransaction({
                         tx: params.tx,
                         txHash: params.txHash,
-                        keyIdentifier: params.keyIdentifier,
+                        keyIdentifier: {
+                            ...params.keyIdentifier,
+                            publicKey: ed25519RawPublicKey(
+                                params.keyIdentifier.publicKey
+                            ),
+                        },
                         ...(params.internalTxId !== undefined && {
                             internalTxId: params.internalTxId,
                         }),
-                        userIdentifier: authContext?.email,
+                        userIdentifier: email,
                     })
-                    return {
-                        txId: tx.txId,
-                        status: tx.status,
-                        ...(tx.signature !== undefined && {
-                            signature: tx.signature,
-                        }),
-                        ...(tx.publicKey !== undefined && {
-                            publicKey: tx.publicKey,
-                        }),
-                        ...(tx.metadata !== undefined && {
-                            metadata: tx.metadata,
-                        }),
-                    }
+                    return toTransaction(tx)
                 } catch (error) {
                     return {
                         error: 'signing_error',
@@ -106,19 +141,7 @@ export default class BlockdaemonSigningDriver implements SigningDriverInterface 
                     const tx = await this.client.getTransaction({
                         txId: params.txId,
                     })
-                    return {
-                        txId: tx.txId,
-                        status: tx.status,
-                        ...(tx.signature !== undefined && {
-                            signature: tx.signature,
-                        }),
-                        ...(tx.publicKey !== undefined && {
-                            publicKey: tx.publicKey,
-                        }),
-                        ...(tx.metadata !== undefined && {
-                            metadata: tx.metadata,
-                        }),
-                    }
+                    return toTransaction(tx)
                 } catch (error) {
                     return {
                         error: 'transaction_not_found',
@@ -133,24 +156,13 @@ export default class BlockdaemonSigningDriver implements SigningDriverInterface 
                 if (params.publicKeys || params.txIds) {
                     try {
                         const transactions = await this.client.getTransactions({
-                            txIds: params.txIds!,
-                            publicKeys: params.publicKeys!,
-                            userIdentifier: authContext?.email,
+                            txIds: params.txIds,
+                            publicKeys:
+                                params.publicKeys?.map(ed25519RawPublicKey),
+                            userIdentifier: email,
                         })
                         return {
-                            transactions: transactions.map((tx) => ({
-                                txId: tx.txId,
-                                status: tx.status,
-                                ...(tx.signature !== undefined && {
-                                    signature: tx.signature,
-                                }),
-                                ...(tx.publicKey !== undefined && {
-                                    publicKey: tx.publicKey,
-                                }),
-                                ...(tx.metadata !== undefined && {
-                                    metadata: tx.metadata,
-                                }),
-                            })),
+                            transactions: transactions.map(toTransaction),
                         }
                     } catch (error) {
                         return {
@@ -175,7 +187,7 @@ export default class BlockdaemonSigningDriver implements SigningDriverInterface 
                             id: k.id,
                             name: k.name,
                             publicKey: k.publicKey,
-                            userIdentifier: authContext?.email,
+                            userIdentifier: email,
                         })),
                     }
                 } catch (error) {
@@ -192,7 +204,7 @@ export default class BlockdaemonSigningDriver implements SigningDriverInterface 
                 try {
                     const key = await this.client.createKey({
                         name: params.name,
-                        userIdentifier: authContext?.email,
+                        userIdentifier: email,
                     })
                     return {
                         id: key.id,
@@ -231,7 +243,6 @@ export default class BlockdaemonSigningDriver implements SigningDriverInterface 
             // TODO remove comment below and write a test once / if ever implemented
             // v8 ignore next -- @preserve
             subscribeTransactions: async (
-                // eslint-disable-next-line @typescript-eslint/no-unused-vars
                 _params: SubscribeTransactionsParams
             ): Promise<SubscribeTransactionsResult> =>
                 Promise.resolve({} as SubscribeTransactionsResult),

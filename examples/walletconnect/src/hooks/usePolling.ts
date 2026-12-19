@@ -16,7 +16,6 @@ export function usePolling<T>(
     const [error, setError] = useState<string | null>(null)
     const [loading, setLoading] = useState(true)
     const fetcherRef = useRef(fetcher)
-    fetcherRef.current = fetcher
 
     const refresh = useCallback(async () => {
         try {
@@ -31,7 +30,7 @@ export function usePolling<T>(
     }, [])
 
     useEffect(() => {
-        refresh()
+        void refresh()
         const id = setInterval(refresh, intervalMs)
         return () => clearInterval(id)
     }, [refresh, intervalMs])

@@ -1,11 +1,16 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { customElement, property } from 'lit/decorators.js'
-import { BaseElement } from '../internal/base-element'
+import type { Idp } from '@canton-network/core-wallet-user-rpc-client'
 import { css, html } from 'lit'
-import { Idp } from '@canton-network/core-wallet-user-rpc-client'
-import { cardStyles } from '../styles/card'
+import { customElement, property } from 'lit/decorators.js'
+
+import { BaseElement } from '../internal/base-element.ts'
+import { cardStyles } from '../styles/card.ts'
+import { IDP_TYPE_LABELS } from './idp-type.ts'
+import './copy-button.ts'
+import './tooltip.ts'
+import './readonly-badge.ts'
 
 /** Emitted when the user clicks an IDP card to review it */
 export class IdpCardReviewEvent extends Event {
@@ -28,10 +33,12 @@ export class IdpCardUpdateEvent extends Event {
     }
 }
 
+export
 @customElement('idp-card')
-export class IdpCard extends BaseElement {
-    @property({ type: Object }) idp: Idp | null = null
-    @property({ type: Boolean }) readonly = false
+class IdpCard extends BaseElement {
+    @property({ type: Object }) accessor idp: Idp | null = null
+    @property({ type: Boolean }) accessor readonly = false
+    @property({ type: Boolean }) accessor configManaged = false
 
     static styles = [
         BaseElement.styles,
@@ -47,13 +54,25 @@ export class IdpCard extends BaseElement {
                 gap: var(--wg-space-3);
             }
 
-            .idp-card:hover {
+            .idp-card.readonly {
+                cursor: initial;
+            }
+
+            .idp-card:not(.readonly):hover {
                 border-color: var(--wg-accent);
                 box-shadow: var(--wg-shadow-md);
             }
 
+            .card-header {
+                display: flex;
+                align-items: center;
+                gap: var(--wg-space-2);
+            }
+
             .card-title {
                 margin: 0;
+                min-width: 0;
+                overflow-wrap: anywhere;
                 font-size: var(--wg-font-size-base);
                 font-weight: var(--wg-font-weight-bold);
                 color: var(--wg-text);
@@ -111,7 +130,7 @@ export class IdpCard extends BaseElement {
     ]
 
     private _onClick() {
-        if (this.idp) {
+        if (this.idp && !this.readonly) {
             this.dispatchEvent(new IdpCardReviewEvent(this.idp))
         }
     }
@@ -124,43 +143,77 @@ export class IdpCard extends BaseElement {
         }
 
         return html`
-            <article class="wg-card idp-card" @click=${this._onClick}>
-                <p class="card-title">${this.idp.id}</p>
+            <article
+                class="wg-card idp-card${this.readonly ? ' readonly' : ''}"
+                @click=${this._onClick}
+            >
+                <div class="card-header">
+                    <p class="card-title">${this.idp.id}</p>
+                    ${
+                        this.configManaged
+                            ? html`<wg-readonly-badge
+                                  section="idps"
+                              ></wg-readonly-badge>`
+                            : ''
+                    }
+                </div>
 
                 <div class="meta">
                     <div class="meta-row">
                         <p class="meta-title">Type</p>
-                        <p class="meta-value">${this.idp.type}</p>
-                    </div>
-
-                    <div class="meta-row meta-row--copy">
-                        <p class="meta-title">Issuer</p>
-                        <p class="meta-value" title=${this.idp.issuer}>
-                            ${this.idp.issuer}
+                        <p class="meta-value">
+                            ${IDP_TYPE_LABELS[this.idp.type]}
                         </p>
-                        <wg-copy-button
-                            .value=${this.idp.issuer}
-                            label="Copy issuer URL"
-                        ></wg-copy-button>
                     </div>
 
-                    ${'configUrl' in this.idp && this.idp.configUrl
-                        ? html`
-                              <div class="meta-row meta-row--copy">
-                                  <p class="meta-title">Config URL</p>
-                                  <p
-                                      class="meta-value"
-                                      title=${this.idp.configUrl}
-                                  >
-                                      ${this.idp.configUrl}
-                                  </p>
-                                  <wg-copy-button
-                                      .value=${this.idp.configUrl}
-                                      label="Copy config URL"
-                                  ></wg-copy-button>
-                              </div>
-                          `
-                        : ''}
+                    ${
+                        'issuer' in this.idp
+                            ? html`
+                                  <div class="meta-row meta-row--copy">
+                                      <p class="meta-title">Issuer</p>
+                                      <p class="meta-value">
+                                          <wg-tooltip truncate
+                                              >${this.idp.issuer}</wg-tooltip
+                                          >
+                                      </p>
+                                      <wg-copy-button
+                                          .value=${this.idp.issuer}
+                                          label="Copy issuer URL"
+                                      ></wg-copy-button>
+                                  </div>
+                              `
+                            : ''
+                    }
+                    ${
+                        'configUrl' in this.idp && this.idp.configUrl
+                            ? html`
+                                  <div class="meta-row meta-row--copy">
+                                      <p class="meta-title">Config URL</p>
+                                      <p class="meta-value">
+                                          <wg-tooltip truncate
+                                              >${this.idp.configUrl}</wg-tooltip
+                                          >
+                                      </p>
+                                      <wg-copy-button
+                                          .value=${this.idp.configUrl}
+                                          label="Copy config URL"
+                                      ></wg-copy-button>
+                                  </div>
+                              `
+                            : ''
+                    }
+                    ${
+                        this.idp.type === 'oauth' && this.idp.prompt
+                            ? html`
+                                  <div class="meta-row">
+                                      <p class="meta-title">Login prompt</p>
+                                      <p class="meta-value">
+                                          ${this.idp.prompt}
+                                      </p>
+                                  </div>
+                              `
+                            : ''
+                    }
                 </div>
             </article>
         `

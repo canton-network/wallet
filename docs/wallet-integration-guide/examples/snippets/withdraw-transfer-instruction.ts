@@ -4,17 +4,18 @@ export default async function () {
     const sdk = await SDK.create({
         auth: global.TOKEN_PROVIDER_CONFIG_DEFAULT,
         ledgerClientUrl: localNetStaticConfig.LOCALNET_APP_USER_LEDGER_URL,
+        synchronizerId: global.LOCALNET_GLOBAL_SYNCHRONIZER,
         token: global.TOKEN_NAMESPACE_CONFIG,
     })
     const myParty = global.EXISTING_PARTY_1
-    const myPrivateKey = global.EXISTING_PARTY_1_KEYS.privateKey
+    const myKeys = global.EXISTING_PARTY_1_KEYS
 
-    const myPendingTransaction = await sdk.token.transfer.pending(myParty)
+    const myPendingTransaction = await sdk.token.v1.transfer.pending(myParty)
 
     const myPendingTransactionCid = myPendingTransaction[0].contractId
 
     const [withdrawTransferCommand, disclosedContracts] =
-        await sdk.token.transfer.withdraw({
+        await sdk.token.v1.transfer.withdraw({
             transferInstructionCid: myPendingTransactionCid,
             registryUrl: localNetStaticConfig.LOCALNET_REGISTRY_API_URL,
         })
@@ -25,6 +26,6 @@ export default async function () {
             commands: withdrawTransferCommand,
             disclosedContracts: disclosedContracts,
         })
-        .sign(myPrivateKey)
+        .sign(myKeys)
         .execute({ partyId: myParty })
 }

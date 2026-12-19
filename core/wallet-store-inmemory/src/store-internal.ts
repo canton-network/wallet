@@ -1,18 +1,20 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { Logger } from 'pino'
+import { providerErrors } from '@canton-network/core-rpc-errors'
+import type { AccessToken } from '@canton-network/core-types'
 import {
-    AuthContext,
-    UserId,
-    AuthAware,
+    type AuthContext,
+    type UserId,
+    type AuthAware,
     assertConnected,
-    Idp,
+    type Idp,
 } from '@canton-network/core-wallet-auth'
-import {
+import type {
     Store,
     Wallet,
     PartyId,
+    NewSession,
     Session,
     WalletFilter,
     Transaction,
@@ -21,15 +23,27 @@ import {
     TransactionStatusUpdate,
     UserLevelRight,
     MessageRaw,
+    MessageRawKind,
     MessageRawStatusUpdate,
+    ApiKey,
+    ListTransactionsOptions,
+    WalletUniqueConstraint,
 } from '@canton-network/core-wallet-store'
-import { CurrentNetworkWalletFilter } from '@canton-network/core-wallet-store'
+import {
+    assertUniqueSelfIssuedAudience,
+    hashAccessToken,
+    resolveSelfIssuedNetworkByAudiences,
+} from '@canton-network/core-wallet-store'
+import type { CurrentNetworkWalletFilter } from '@canton-network/core-wallet-store'
+import type { Logger } from '@logtape/logtape'
 
-interface UserStorage {
+export interface UserStorage {
     wallets: Array<Wallet>
     transactions: Map<string, Transaction>
     messageRaws: Map<string, MessageRaw>
-    session: Session | undefined
+    /** Keyed by session id. */
+    sessions: Map<string, Session>
+    apiKeys: Map<string, ApiKey>
     userRightsByNetwork: Map<string, Set<UserLevelRight>>
 }
 
@@ -38,7 +52,7 @@ export interface StoreInternalConfig {
     networks: Array<Network>
 }
 
-type Memory = Map<UserId, UserStorage>
+export type Memory = Map<UserId, UserStorage>
 
 // TODO: remove AuthAware and instead provide wrapper in clients
 export class StoreInternal implements Store, AuthAware<StoreInternal> {
@@ -54,7 +68,7 @@ export class StoreInternal implements Store, AuthAware<StoreInternal> {
         authContext?: AuthContext,
         userStorage?: Memory
     ) {
-        this.logger = logger.child({ component: 'StoreInternal' })
+        this.logger = logger.getChild('StoreInternal')
         this.systemStorage = config
         this.authContext = authContext
         this.userStorage = userStorage || new Map()
@@ -76,7 +90,8 @@ export class StoreInternal implements Store, AuthAware<StoreInternal> {
             wallets: [],
             transactions: new Map<string, Transaction>(),
             messageRaws: new Map<string, MessageRaw>(),
-            session: undefined,
+            sessions: new Map<string, Session>(),
+            apiKeys: new Map<string, ApiKey>(),
             userRightsByNetwork: new Map<string, Set<UserLevelRight>>(),
         }
     }
@@ -127,9 +142,50 @@ export class StoreInternal implements Store, AuthAware<StoreInternal> {
         })
     }
 
+    async getWallet(partyId: PartyId): Promise<Wallet | null> {
+        const userId = this.assertConnected()
+        const network = await this.getCurrentNetwork()
+        const constraint: WalletUniqueConstraint = {
+            partyId,
+            networkId: network.id,
+            userId,
+        }
+        return (
+            this.getStorage().wallets.find(
+                (wallet) =>
+                    constraint.networkId === wallet.networkId &&
+                    constraint.partyId === wallet.partyId &&
+                    constraint.userId === wallet.userId
+            ) ?? null
+        )
+    }
+
+    async getWalletByJwt(
+        userId: string,
+        partyId: PartyId,
+        audiences: string[]
+    ): Promise<Wallet | undefined> {
+        const network = resolveSelfIssuedNetworkByAudiences(
+            this.systemStorage.networks,
+            audiences
+        )
+        if (!network) {
+            return undefined
+        }
+
+        return this.userStorage
+            .get(userId)
+            ?.wallets.find(
+                (wallet) =>
+                    wallet.userId === userId &&
+                    wallet.partyId === partyId &&
+                    wallet.networkId === network.id
+            )
+    }
+
     async getPrimaryWallet(): Promise<Wallet | undefined> {
         const wallets = await this.getWallets()
-        return wallets.find((w) => w.primary === true)
+        return wallets.find((w) => w.primary)
     }
 
     async setPrimaryWallet(partyId: PartyId): Promise<void> {
@@ -156,6 +212,24 @@ export class StoreInternal implements Store, AuthAware<StoreInternal> {
             return w
         })
         storage.wallets = wallets
+        this.updateStorage(storage)
+    }
+
+    async setAuthPartyWallet(partyId: PartyId | null): Promise<void> {
+        const network = await this.getCurrentNetwork()
+        const storage = this.getStorage()
+        storage.wallets = storage.wallets.map((wallet) => {
+            if (wallet.networkId !== network.id) return wallet
+            return { ...wallet, isAuthParty: wallet.partyId === partyId }
+        })
+        this.updateStorage(storage)
+    }
+
+    async removeSelfIssuedLoginSession(sessionId: string): Promise<void> {
+        const storage = this.getStorage()
+        const session = storage.sessions.get(sessionId)
+        if (!session || session.accessTokenHash) return
+        storage.sessions.delete(sessionId)
         this.updateStorage(storage)
     }
 
@@ -236,25 +310,97 @@ export class StoreInternal implements Store, AuthAware<StoreInternal> {
     }
 
     // Session methods
-    async getSession(): Promise<Session | undefined> {
-        return this.getStorage().session
+    async getSession(accessToken: AccessToken): Promise<Session | undefined> {
+        const tokenHash = await hashAccessToken(accessToken)
+        return Array.from(this.getStorage().sessions.values()).find(
+            (session) => session.accessTokenHash === tokenHash
+        )
     }
 
-    async setSession(session: Session): Promise<void> {
+    async listSessions(): Promise<Array<Session>> {
+        return Array.from(this.getStorage().sessions.values())
+    }
+
+    async setSession(session: NewSession): Promise<void> {
+        const userId = this.assertConnected()
+        const { accessToken, ...rest } = session
+        const tokenHash = accessToken
+            ? await hashAccessToken(accessToken)
+            : undefined
         const storage = this.getStorage()
-        storage.session = session
+        if (tokenHash) {
+            for (const [id, existingSession] of storage.sessions) {
+                if (
+                    existingSession.origin === session.origin &&
+                    existingSession.accessTokenHash
+                ) {
+                    storage.sessions.delete(id)
+                }
+            }
+        }
+        storage.sessions.set(session.id, {
+            ...rest,
+            ...(tokenHash ? { accessTokenHash: tokenHash } : {}),
+            userId,
+        })
         this.updateStorage(storage)
     }
 
-    async removeSession(): Promise<void> {
+    async removeSession(accessToken: AccessToken): Promise<void> {
+        const tokenHash = await hashAccessToken(accessToken)
         const storage = this.getStorage()
-        storage.session = undefined
+        for (const [id, session] of storage.sessions) {
+            if (session.accessTokenHash === tokenHash) {
+                storage.sessions.delete(id)
+            }
+        }
         this.updateStorage(storage)
+    }
+
+    async getSelfIssuedLoginSession(
+        sessionId: string
+    ): Promise<Session | undefined> {
+        for (const storage of this.userStorage.values()) {
+            const session = storage.sessions.get(sessionId)
+            if (session && !session.accessTokenHash) {
+                return session
+            }
+        }
+        return undefined
+    }
+
+    async upgradeSelfIssuedLoginSession(
+        sessionId: string,
+        accessToken: AccessToken,
+        signedMessageId: string
+    ): Promise<Session> {
+        const tokenHash = await hashAccessToken(accessToken)
+        const storage = this.getStorage()
+        const selfIssuedLoginSession = storage.sessions.get(sessionId)
+        if (!selfIssuedLoginSession || selfIssuedLoginSession.accessTokenHash) {
+            throw new Error('Self-issued login session not found')
+        }
+
+        for (const [id, session] of storage.sessions) {
+            if (
+                id !== sessionId &&
+                session.origin === selfIssuedLoginSession.origin
+            ) {
+                storage.sessions.delete(id)
+            }
+        }
+        const upgraded = {
+            ...selfIssuedLoginSession,
+            accessTokenHash: tokenHash,
+        }
+        storage.sessions.set(sessionId, upgraded)
+        storage.messageRaws.delete(signedMessageId)
+        this.updateStorage(storage)
+        return upgraded
     }
 
     // IDP methods
     async getIdp(idpId: string): Promise<Idp> {
-        this.assertConnected()
         const idps = await this.listIdps()
         const idp = idps.find((i) => i.id === idpId)
         if (!idp) {
@@ -297,8 +443,6 @@ export class StoreInternal implements Store, AuthAware<StoreInternal> {
 
     // Network methods
     async getNetwork(networkId: string): Promise<Network> {
-        this.assertConnected()
-
         const networks = await this.listNetworks()
         if (!networks) throw new Error('No networks available')
 
@@ -308,9 +452,22 @@ export class StoreInternal implements Store, AuthAware<StoreInternal> {
     }
 
     async getCurrentNetwork(): Promise<Network> {
-        const session = this.getStorage().session
-        if (!session) {
-            throw new Error('No session found')
+        const context = this.authContext
+        const selfIssuedLoginSessionId =
+            context && !context.isApiKey ? context.sessionId : undefined
+        const tokenHash = context?.accessToken
+            ? await hashAccessToken(context.accessToken)
+            : undefined
+        const sessions = this.getStorage().sessions
+        const session = tokenHash
+            ? Array.from(sessions.values()).find(
+                  (s) => s.accessTokenHash === tokenHash
+              )
+            : selfIssuedLoginSessionId
+              ? sessions.get(selfIssuedLoginSessionId)
+              : undefined
+        if (!session || (!context?.accessToken && session.accessTokenHash)) {
+            throw providerErrors.unauthorized({ message: 'No session found' })
         }
         const networkId = session.network
         if (!networkId) {
@@ -329,9 +486,24 @@ export class StoreInternal implements Store, AuthAware<StoreInternal> {
         return this.systemStorage.networks
     }
 
+    async getNetworkForTokenVerification(
+        networkId: string
+    ): Promise<Network | undefined> {
+        return this.systemStorage.networks.find(
+            (network) =>
+                network.auth.method === 'self_signed' &&
+                network.id === networkId
+        )
+    }
+
     async updateNetwork(network: Network): Promise<void> {
         this.assertConnected()
-        this.removeNetwork(network.id) // Ensure no duplicates
+        assertUniqueSelfIssuedAudience(
+            this.systemStorage.networks,
+            network,
+            network.id
+        )
+        await this.removeNetwork(network.id) // Ensure no duplicates
         this.systemStorage.networks.push(network)
     }
 
@@ -341,9 +513,9 @@ export class StoreInternal implements Store, AuthAware<StoreInternal> {
         )
         if (networkAlreadyExists) {
             throw new Error(`Network ${network.id} already exists`)
-        } else {
-            this.systemStorage.networks.push(network)
         }
+        assertUniqueSelfIssuedAudience(this.systemStorage.networks, network)
+        this.systemStorage.networks.push(network)
     }
 
     async removeNetwork(networkId: string): Promise<void> {
@@ -361,6 +533,7 @@ export class StoreInternal implements Store, AuthAware<StoreInternal> {
         const payload = updates.payload ?? existing.payload
         const signedAt = updates.signedAt ?? existing.signedAt
         const externalTxId = updates.externalTxId ?? existing.externalTxId
+        const failureReason = updates.failureReason ?? existing.failureReason
 
         return {
             id: existing.id,
@@ -375,6 +548,7 @@ export class StoreInternal implements Store, AuthAware<StoreInternal> {
             }),
             ...(signedAt !== undefined && { signedAt }),
             ...(externalTxId !== undefined && { externalTxId }),
+            ...(failureReason && { failureReason }),
         }
     }
 
@@ -390,24 +564,34 @@ export class StoreInternal implements Store, AuthAware<StoreInternal> {
     async setTransactionSigned(
         transactionId: string,
         signedAt: Date,
-        externalTxId?: string
-    ): Promise<void> {
-        await this.setTransactionStatus(transactionId, 'signed', {
-            signedAt,
-            ...(externalTxId !== undefined && { externalTxId }),
-        })
+        externalTxId?: string,
+        opts?: { expectedStatus: Transaction['status'] }
+    ): Promise<boolean> {
+        return await this.setTransactionStatus(
+            transactionId,
+            'signed',
+            {
+                signedAt,
+                ...(externalTxId !== undefined && { externalTxId }),
+            },
+            opts
+        )
     }
 
     async setTransactionStatus(
         transactionId: string,
         status: Transaction['status'],
-        updates: TransactionStatusUpdate = {}
-    ): Promise<void> {
+        updates: TransactionStatusUpdate = {},
+        opts?: { expectedStatus?: Transaction['status'] }
+    ): Promise<boolean> {
         this.assertConnected()
         const storage = this.getStorage()
         const existing = storage.transactions.get(transactionId)
         if (!existing) {
             throw new Error(`Transaction not found with id: ${transactionId}`)
+        }
+        if (opts?.expectedStatus && existing.status !== opts.expectedStatus) {
+            return false
         }
 
         const updated = this.mergeTransactionStatusUpdate(
@@ -418,6 +602,7 @@ export class StoreInternal implements Store, AuthAware<StoreInternal> {
 
         storage.transactions.set(transactionId, updated)
         this.updateStorage(storage)
+        return true
     }
 
     async getTransaction(
@@ -427,6 +612,14 @@ export class StoreInternal implements Store, AuthAware<StoreInternal> {
         const storage = this.getStorage()
 
         return storage.transactions.get(transactionId)
+    }
+
+    async listAllPendingTransactions(): Promise<Array<Transaction>> {
+        const storage = this.getStorage()
+        return Array.from(storage.transactions.values()).filter(
+            (tx) =>
+                tx.status === 'pending' || tx.status === 'awaiting-signature'
+        )
     }
 
     async getLatestTransactionByCommandId(
@@ -447,11 +640,69 @@ export class StoreInternal implements Store, AuthAware<StoreInternal> {
             })[0]
     }
 
-    async listTransactions(): Promise<Array<Transaction>> {
+    async transactionsCount(): Promise<number> {
         this.assertConnected()
         const storage = this.getStorage()
+        return storage.transactions.size
+    }
 
-        return Array.from(storage.transactions.values())
+    async listTransactions(options?: ListTransactionsOptions) {
+        this.assertConnected()
+        const storage = this.getStorage()
+        const { cursor, limit } = options ?? {}
+        const lim = limit ? Math.min(limit, 100) : 100
+
+        const sortedTxs = Array.from(storage.transactions.values()).sort(
+            (a, b) => {
+                if (a.createdAt && b.createdAt) {
+                    const diff =
+                        new Date(b.createdAt).getTime() -
+                        new Date(a.createdAt).getTime()
+                    if (diff !== 0) return diff
+                } else if (a.createdAt && !b.createdAt) {
+                    return -1
+                } else if (!a.createdAt && b.createdAt) {
+                    return 1
+                }
+
+                return b.id.localeCompare(a.id)
+            }
+        )
+
+        let startIndex = 0
+        if (cursor) {
+            const [cursorDate, cursorId] = cursor.split('::')
+            const index = sortedTxs.findIndex((tx) => {
+                const txDateStr = tx.createdAt
+                    ? new Date(tx.createdAt).toISOString()
+                    : 'null'
+                return txDateStr === cursorDate && tx.id === cursorId
+            })
+            if (index !== -1) {
+                startIndex = index + 1
+            }
+        }
+
+        const pagedTxs = sortedTxs.slice(startIndex, startIndex + lim + 1)
+        const hasNextPage = pagedTxs.length > lim
+        if (hasNextPage) {
+            pagedTxs.pop()
+        }
+
+        if (pagedTxs.length === 0) {
+            return { transactions: [], nextCursor: null }
+        }
+
+        const lastTx = pagedTxs[pagedTxs.length - 1]
+        const d = lastTx.createdAt
+            ? new Date(lastTx.createdAt).toISOString()
+            : 'null'
+        const nextCursor = hasNextPage ? `${d}::${lastTx.id}` : null
+
+        return {
+            transactions: pagedTxs,
+            nextCursor: nextCursor,
+        }
     }
 
     async removeTransaction(transactionId: string): Promise<void> {
@@ -468,13 +719,21 @@ export class StoreInternal implements Store, AuthAware<StoreInternal> {
         updates: MessageRawStatusUpdate = {}
     ): MessageRaw {
         const signedAt = updates.signedAt ?? existing.signedAt
-        const signature = updates.signature ?? existing.signature
+        const signature =
+            updates.signature === null
+                ? undefined
+                : (updates.signature ?? existing.signature)
+        const externalTxId = updates.externalTxId ?? existing.externalTxId
+        const failureReason = updates.failureReason ?? existing.failureReason
+        const { signature: _previousSignature, ...rest } = existing
 
         return {
-            ...existing,
+            ...rest,
             status,
             ...(signedAt !== undefined && { signedAt }),
             ...(signature !== undefined && { signature }),
+            ...(externalTxId !== undefined && { externalTxId }),
+            ...(failureReason !== undefined && { failureReason }),
         }
     }
 
@@ -517,10 +776,12 @@ export class StoreInternal implements Store, AuthAware<StoreInternal> {
         return storage.messageRaws.get(messageId)
     }
 
-    async listMessageRaws(): Promise<Array<MessageRaw>> {
+    async listMessageRaws(kind: MessageRawKind): Promise<Array<MessageRaw>> {
         this.assertConnected()
         const storage = this.getStorage()
-        return Array.from(storage.messageRaws.values())
+        return Array.from(storage.messageRaws.values()).filter(
+            (message) => message.kind === kind
+        )
     }
 
     async removeMessageRaw(messageId: string): Promise<void> {
@@ -529,4 +790,84 @@ export class StoreInternal implements Store, AuthAware<StoreInternal> {
         storage.messageRaws.delete(messageId)
         this.updateStorage(storage)
     }
+
+    // API keys
+    async addApiKey(apiKey: ApiKey): Promise<void> {
+        const userId = this.assertConnected()
+        if (apiKey.userId !== userId) {
+            throw new Error(
+                `ApiKey userId mismatch: expected ${userId}, got ${apiKey.userId}`
+            )
+        }
+
+        const network = await this.getCurrentNetwork()
+        if (apiKey.networkId !== network.id) {
+            throw new Error(
+                `ApiKey networkId mismatch: expected ${network.id}, got ${apiKey.networkId}`
+            )
+        }
+
+        const storage = this.getStorage()
+        storage.apiKeys.set(apiKey.id, apiKey)
+        this.updateStorage(storage)
+    }
+
+    async listApiKeys(): Promise<Array<ApiKey>> {
+        const userId = this.assertConnected()
+        const network = await this.getCurrentNetwork()
+
+        const storage = this.getStorage()
+        const apiKeys = Array.from(storage.apiKeys.values()).sort(
+            byCreatedAtDesc
+        )
+
+        const apiKeysForUser = apiKeys.filter(
+            (apiKey) =>
+                apiKey.userId === userId && apiKey.networkId === network.id
+        )
+
+        return apiKeysForUser
+    }
+
+    async getApiKey(digest: string): Promise<ApiKey | undefined> {
+        const storage = this.getStorage()
+        const apiKeys = Array.from(storage.apiKeys.values())
+        return apiKeys.find((key) => key.digest === digest)
+    }
+
+    async removeApiKey(apiKeyId: string): Promise<void> {
+        const storage = this.getStorage()
+        const apiKey = storage.apiKeys.get(apiKeyId)
+
+        if (!apiKey) {
+            return
+        }
+
+        const userId = this.assertConnected()
+        if (apiKey.userId !== userId) {
+            throw new Error(
+                `ApiKey userId mismatch: expected ${userId}, got ${apiKey.userId}`
+            )
+        }
+
+        const network = await this.getCurrentNetwork()
+        if (apiKey.networkId !== network.id) {
+            throw new Error(
+                `ApiKey networkId mismatch: expected ${network.id}, got ${apiKey.networkId}`
+            )
+        }
+
+        storage.apiKeys.delete(apiKeyId)
+        this.updateStorage(storage)
+    }
+}
+
+const byCreatedAtDesc = (
+    a: { createdAt?: Date | string } | undefined,
+    b: { createdAt?: Date | string } | undefined
+) => {
+    if (!a?.createdAt) return 1
+    if (!b?.createdAt) return -1
+
+    return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
 }

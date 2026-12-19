@@ -1,38 +1,76 @@
 {
     "name": "@canton-network/wallet-gateway-extension",
-    "version": "1.0.0",
+    "version": "0.0.1",
     "private": true,
-    "description": "A client-side Wallet Gateway implementation, as a browser extension",
-    "author": "Alex Matson <alex.matson@digitalasset.com>",
+    "description": "A reference extension based wallet implementation",
     "license": "Apache-2.0",
     "type": "module",
-    "packageManager": "yarn@4.9.4",
     "scripts": {
-        "build": "tsx esbuild.mts",
-        "dev": "WATCH=1 && tsx esbuild.mts",
-        "test": "tsc -b --noEmit",
-        "start": "web-ext run --url http://localhost:8080 --devtools",
-        "clean": "tsc -b --clean; rm -rf ./dist"
-    },
-    "devDependencies": {
-        "@types/node": "^25.3.3",
-        "@types/webextension-polyfill": "^0.12.5",
-        "esbuild": "^0.27.3",
-        "tsx": "^4.21.0",
-        "typescript": "^5.9.3",
-        "web-ext": "^9.3.0"
+        "dev": "wxt",
+        "dev:firefox": "wxt -b firefox",
+        "build": "wxt build",
+        "build:firefox": "wxt build -b firefox",
+        "zip": "wxt zip",
+        "zip:firefox": "wxt zip -b firefox",
+        "typecheck": "tsc --noEmit",
+        "postinstall": "wxt prepare"
     },
     "dependencies": {
-        "@canton-network/core-rpc-errors": "workspace:^",
-        "@canton-network/core-types": "workspace:^",
-        "@canton-network/core-wallet-store": "workspace:^",
-        "@canton-network/core-wallet-ui-components": "workspace:^",
-        "lit": "^3.3.2",
-        "webextension-polyfill": "^0.12.0"
+        "@canton-network/core-ledger-client": "workspace:",
+        "@canton-network/core-ledger-client-types": "workspace:",
+        "@canton-network/core-rpc-errors": "workspace:",
+        "@canton-network/core-signing-internal": "workspace:",
+        "@canton-network/core-signing-lib": "workspace:",
+        "@canton-network/core-signing-scheme": "workspace:",
+        "@canton-network/core-token-standard": "workspace:",
+        "@canton-network/core-token-standard-service": "workspace:",
+        "@canton-network/core-token-standard-v2": "workspace:",
+        "@canton-network/core-tx-hashing": "workspace:",
+        "@canton-network/core-tx-parser": "workspace:",
+        "@canton-network/core-tx-visualizer": "workspace:",
+        "@canton-network/core-types": "workspace:",
+        "@canton-network/core-wallet-auth": "workspace:",
+        "@canton-network/core-wallet-services": "workspace:",
+        "@canton-network/core-wallet-store": "workspace:",
+        "@canton-network/core-wallet-store-inmemory": "workspace:",
+        "@canton-network/core-wallet-ui-components": "workspace:",
+        "@canton-network/core-wallet-user-rpc-client": "workspace:",
+        "@canton-network/wallet-sdk": "workspace:^",
+        "@emotion/react": "catalog:",
+        "@emotion/styled": "catalog:",
+        "@fontsource/inter": "catalog:",
+        "@logtape/logtape": "catalog:",
+        "@mui/icons-material": "catalog:",
+        "@mui/material": "catalog:",
+        "@tanstack/react-query": "catalog:",
+        "@tanstack/react-router": "catalog:",
+        "@webext-core/messaging": "catalog:",
+        "@webext-core/proxy-service": "catalog:",
+        "decimal.js": "catalog:",
+        "react": "catalog:",
+        "react-dom": "catalog:"
     },
-    "repository": {
-        "type": "git",
-        "url": "git+https://github.com/canton-network/wallet.git",
-        "directory": "wallet-gateway/extension"
+    "devDependencies": {
+        "@tanstack/react-devtools": "catalog:",
+        "@tanstack/react-query-devtools": "catalog:",
+        "@tanstack/react-router-devtools": "catalog:",
+        "@tanstack/router-plugin": "catalog:",
+        "@types/react": "catalog:",
+        "@types/react-dom": "catalog:",
+        "@vitest/coverage-v8": "catalog:",
+        "@wxt-dev/module-react": "catalog:",
+        "typescript": "catalog:",
+        "vitest": "catalog:",
+        "web-ext": "catalog:",
+        "wxt": "catalog:"
+    },
+    "nx": {
+        "targets": {
+            "build": {
+                "outputs": [
+                    "{projectRoot}/.output"
+                ]
+            }
+        }
     }
 }

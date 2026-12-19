@@ -1,31 +1,41 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { PartyId } from '@canton-network/core-types'
-import { AssetBody, SDKContext } from '../../sdk.js'
-import { PreparedCommand } from '../transactions/types.js'
-import {
+import type { AmuletService } from '@canton-network/core-amulet-service'
+import type {
+    AssetBody,
+    TokenStandardService,
+} from '@canton-network/core-token-standard-service'
+import type { PartyId } from '@canton-network/core-types'
+import { Decimal } from 'decimal.js'
+
+import { SynchronizerResolver } from '../../init/synchronizer.ts'
+import type { SDKContext } from '../../init/types/context.ts'
+import { LedgerNamespace } from '../ledger/namespace.ts'
+import type { PreparedCommand } from '../transactions/types.ts'
+import { parseAssets, ParsedURL } from '../utils/url.ts'
+import { PreapprovalNamespace } from './preapproval.ts'
+import { TrafficNamespace } from './traffic.ts'
+import type {
     FeaturedAppRight,
     GrantFeaturedAppRightsOptions,
     LookupFeaturedAppRightsOptions,
-} from './types.js'
-import { AmuletService } from '@canton-network/core-amulet-service'
-import { TokenStandardService } from '@canton-network/core-token-standard-service'
-import { TrafficNamespace } from './traffic.js'
-import { LedgerNamespace } from '../ledger/namespace.js'
-import { PreapprovalNamespace } from './preapproval.js'
-import { Decimal } from 'decimal.js'
-import { parseAssets, ParsedURL } from '../utils/url.js'
+    RevokeFeaturedAppRightsOptions,
+} from './types.ts'
+import { resolveProviderParty } from './utils.ts'
 
 const defaultMaxRetries = 10
 const defaultDelayMs = 5000
+/** Scan can lag well beyond ledger completion; match preapproval cancel polling. */
+const defaultRevokeMaxRetries = 30
+const defaultRevokeDelayMs = 10_000
 
 export type AmuletNamespaceConfig = {
     commonCtx: SDKContext
     registry: ParsedURL | AssetBody
     amuletService: AmuletService
     tokenStandardService: TokenStandardService
-    validatorParty: PartyId
+    validatorParty?: PartyId
 }
 
 export class AmuletNamespace {
@@ -43,7 +53,7 @@ export class AmuletNamespace {
             return parseAssets(
                 this.sdkContext.commonCtx,
                 await this.sdkContext.tokenStandardService.registriesToAssets([
-                    this.sdkContext.registry.href,
+                    this.sdkContext.registry,
                 ])
             )[0]
         } else {
@@ -66,9 +76,18 @@ export class AmuletNamespace {
                 new Decimal(amount).toFixed(10),
                 amulet.admin,
                 amulet.id,
-                amulet.registryUrl.toString()
+                amulet.registryUrl
             )
+
+        this.sdkContext.commonCtx.logger.info(tapCommand)
         return [{ ExerciseCommand: tapCommand }, disclosedContracts]
+    }
+
+    /**
+     * Returns whether the configured Amulet network is a development network.
+     */
+    async isDevNet(): Promise<boolean> {
+        return await this.sdkContext.amuletService.isDevNet()
     }
 
     /**
@@ -85,10 +104,15 @@ export class AmuletNamespace {
         amount: string,
         options?: { partyId?: PartyId; synchronizerId?: string }
     ) {
-        const partyId = options?.partyId ?? this.sdkContext.validatorParty
-        const synchronizerId =
-            options?.synchronizerId ??
-            this.sdkContext.commonCtx.defaultSynchronizerId
+        const partyId = resolveProviderParty(
+            this.sdkContext,
+            'tapInternal',
+            options?.partyId
+        )
+        const synchronizerId = await SynchronizerResolver.requireSynchronizerId(
+            this.sdkContext.commonCtx,
+            options?.synchronizerId
+        )
         const [tapCommand, disclosedContracts] = await this.tap(partyId, amount)
 
         return await this.ledger.internal.submit({
@@ -110,13 +134,23 @@ export class AmuletNamespace {
         ): Promise<FeaturedAppRight | undefined> => {
             return this.grantFeatureAppRightsForValidator(options)
         },
+        revoke: async (
+            options: RevokeFeaturedAppRightsOptions = {}
+        ): Promise<boolean> => {
+            return this.revokeFeatureAppRightsForValidator(options)
+        },
     }
 
     private async grantFeatureAppRightsForValidator(
         options: GrantFeaturedAppRightsOptions
     ): Promise<FeaturedAppRight | undefined> {
+        const providerParty = resolveProviderParty(
+            this.sdkContext,
+            'grantFeatureAppRightsForValidator',
+            options.validatorParty
+        )
         const featuredAppRights = await this.lookUpFeaturedAppRights({
-            partyId: this.sdkContext.validatorParty,
+            partyId: providerParty,
             maxRetries: 20,
             delayMs: 1000,
         })
@@ -124,13 +158,14 @@ export class AmuletNamespace {
         if (featuredAppRights) {
             return featuredAppRights
         }
-        const synchronizerId =
-            options.synchronizerId ??
-            this.sdkContext.commonCtx.defaultSynchronizerId
+        const synchronizerId = await SynchronizerResolver.requireSynchronizerId(
+            this.sdkContext.commonCtx,
+            options.synchronizerId
+        )
 
         const [featuredAppCommand, dc] =
             await this.sdkContext.amuletService.selfGrantFeatureAppRight(
-                this.sdkContext.validatorParty,
+                providerParty,
                 synchronizerId
             )
 
@@ -138,13 +173,57 @@ export class AmuletNamespace {
             commands: [{ ExerciseCommand: featuredAppCommand }],
             disclosedContracts: dc,
             synchronizerId,
-            actAs: [this.sdkContext.validatorParty],
+            actAs: [providerParty],
         })
 
         return this.lookUpFeaturedAppRights({
-            partyId: this.sdkContext.validatorParty,
+            partyId: providerParty,
             maxRetries: options.maxRetries ?? defaultMaxRetries,
             delayMs: options.delayMs ?? defaultDelayMs,
+        })
+    }
+
+    private async revokeFeatureAppRightsForValidator(
+        options: RevokeFeaturedAppRightsOptions
+    ): Promise<boolean> {
+        const providerParty = resolveProviderParty(
+            this.sdkContext,
+            'revokeFeatureAppRightsForValidator',
+            options.validatorParty
+        )
+        const featuredAppRights = await this.lookUpFeaturedAppRights({
+            partyId: providerParty,
+            maxRetries: 1,
+            delayMs: 0,
+        })
+
+        if (!featuredAppRights) {
+            return true
+        }
+
+        const synchronizerId = await SynchronizerResolver.requireSynchronizerId(
+            this.sdkContext.commonCtx,
+            options.synchronizerId
+        )
+
+        const [cancelCommand, dc] =
+            await this.sdkContext.amuletService.cancelFeaturedAppRight(
+                featuredAppRights.contract_id,
+                featuredAppRights.template_id
+            )
+
+        await this.ledger.internal.submit({
+            commands: [{ ExerciseCommand: cancelCommand }],
+            disclosedContracts: dc,
+            synchronizerId,
+            actAs: [providerParty],
+        })
+
+        return this.waitUntilNoFeaturedAppRights({
+            partyId: providerParty,
+            contractId: featuredAppRights.contract_id,
+            maxRetries: options.maxRetries ?? defaultRevokeMaxRetries,
+            delayMs: options.delayMs ?? defaultRevokeDelayMs,
         })
     }
 
@@ -179,6 +258,44 @@ export class AmuletNamespace {
 
         return undefined
     }
+
+    private async waitUntilNoFeaturedAppRights(options: {
+        partyId: string
+        contractId: string
+        maxRetries?: number
+        delayMs?: number
+    }): Promise<boolean> {
+        const { partyId, contractId } = options
+        const maxRetries = options.maxRetries ?? defaultRevokeMaxRetries
+        const delayMs = options.delayMs ?? defaultRevokeDelayMs
+
+        for (let attempt = 1; attempt <= maxRetries; attempt++) {
+            const result =
+                await this.sdkContext.amuletService.getFeaturedAppsByParty(
+                    partyId
+                )
+
+            const stillPresent =
+                result &&
+                typeof result === 'object' &&
+                Object.keys(result).length > 0 &&
+                result.contract_id === contractId
+
+            if (!stillPresent) {
+                return true
+            }
+
+            this.sdkContext.commonCtx.logger.info(
+                `featured app rights still present after revoke attempt ${attempt}. retrying again...`
+            )
+
+            if (attempt < maxRetries) {
+                await new Promise((res) => setTimeout(res, delayMs))
+            }
+        }
+
+        return false
+    }
 }
 
 interface FeaturedAppNamespace {
@@ -197,19 +314,24 @@ interface FeaturedAppNamespace {
     grant: (
         options?: GrantFeaturedAppRightsOptions
     ) => Promise<FeaturedAppRight | undefined>
+    /**
+     * Submits a command to revoke featured app rights for validator operator.
+     * Polls Scan until the revoked contract is no longer visible (Scan can lag
+     * behind ledger completion; default wait is up to ~5 minutes).
+     * @returns `true` if no featured app rights remain after revoke.
+     */
+    revoke: (options?: RevokeFeaturedAppRightsOptions) => Promise<boolean>
 }
 
 export async function fetchAmulet(
     amuletCtx: AmuletNamespaceConfig
 ): Promise<AssetBody> {
-    if (amuletCtx.registry instanceof ParsedURL) {
-        return parseAssets(
-            amuletCtx.commonCtx,
-            await amuletCtx.tokenStandardService.registriesToAssets([
-                amuletCtx.registry.href,
-            ])
-        )[0]
-    } else {
-        return amuletCtx.registry
-    }
+    return amuletCtx.registry instanceof ParsedURL
+        ? parseAssets(
+              amuletCtx.commonCtx,
+              await amuletCtx.tokenStandardService.registriesToAssets([
+                  amuletCtx.registry,
+              ])
+          )[0]
+        : amuletCtx.registry
 }

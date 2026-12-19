@@ -1,19 +1,21 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { fixture, waitUntil } from '@open-wc/testing-helpers'
-import { html } from 'lit'
 import {
     WalletAllocateEvent,
     WalletSetPrimaryEvent,
+    WalletsSyncEvent,
 } from '@canton-network/core-wallet-ui-components'
+import { fixture, waitUntil } from '@open-wc/testing-helpers'
+import { html } from 'lit'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
 import {
     createMockUserClient,
     makeWallet,
     mockListWalletsFlow,
     mockRequest,
-} from '../test-helpers.js'
+} from '../__tests__/test-helpers.ts'
 
 const { mockCreateUserClient, showToast, handleErrorToast, setLocationHref } =
     vi.hoisted(() => ({
@@ -23,18 +25,19 @@ const { mockCreateUserClient, showToast, handleErrorToast, setLocationHref } =
         setLocationHref: vi.fn(),
     }))
 
-vi.mock('../index.js', () => ({}))
-vi.mock('../navigation.js', () => ({ setLocationHref }))
-vi.mock('../rpc-client.js', () => ({
+vi.mock('../index.ts', () => ({}))
+vi.mock('../navigation.ts', () => ({ setLocationHref }))
+vi.mock('../rpc-client.ts', () => ({
     createUserClient: mockCreateUserClient,
 }))
-vi.mock('../state-manager.js', () => ({
+vi.mock('../state-manager.ts', () => ({
     stateManager: {
         accessToken: { get: () => 'test-token' },
         networkId: { get: () => 'network1' },
+        currentOrigin: { get: vi.fn(), set: vi.fn(), clear: vi.fn() },
     },
 }))
-vi.mock('../utils.js', () => ({ showToast }))
+vi.mock('../utils.ts', () => ({ showToast }))
 vi.mock('@canton-network/core-wallet-ui-components', async (importOriginal) => {
     const actual =
         await importOriginal<
@@ -46,8 +49,26 @@ vi.mock('@canton-network/core-wallet-ui-components', async (importOriginal) => {
     }
 })
 
-import './index.js'
-import { UserUiParties, WALLET_CREATION_STATUS_CODE } from './index.js'
+import './index.ts'
+import { WALLET_STATUS_CODE } from '@canton-network/core-wallet-ui-components/logic'
+
+import type { UserUiParties } from './index.ts'
+
+// The cards are inside wg-wallet-list's shadow root
+const getCards = async (el: UserUiParties) => {
+    const list = () => el.shadowRoot?.querySelector('wg-wallet-list')
+    await waitUntil(
+        () => list()?.shadowRoot?.querySelectorAll('wg-wallet-card').length,
+        'wallet cards rendered'
+    )
+    return [...list()!.shadowRoot!.querySelectorAll('wg-wallet-card')]
+}
+
+// The title is inside wg-page-header's shadow root
+const getTitle = (el: UserUiParties) =>
+    el.shadowRoot
+        ?.querySelector('wg-page-header')
+        ?.shadowRoot?.querySelector('h1')?.textContent
 
 describe('UserUiParties', () => {
     let el: UserUiParties
@@ -78,7 +99,6 @@ describe('UserUiParties', () => {
     afterEach(() => {
         // make sure toast is gone from DOM
         document.body.innerHTML = ''
-        vi.clearAllMocks()
     })
 
     it('renders parties header and wallet cards after loading wallets', async () => {
@@ -87,8 +107,18 @@ describe('UserUiParties', () => {
             'wallets loaded'
         )
 
-        expect(el.shadowRoot?.querySelector('h1')?.textContent).toBe('Parties')
-        expect(el.shadowRoot?.querySelectorAll('wg-wallet-card').length).toBe(2)
+        expect(getTitle(el)).toBe('Parties')
+        expect(await getCards(el)).toHaveLength(2)
+    })
+
+    it('shows an empty state instead of the list when there are no parties', async () => {
+        mockListWalletsFlow([])
+        const empty = await fixture<UserUiParties>(componentFixture)
+
+        await waitUntil(() => empty.wallets?.length === 0, 'wallets loaded')
+
+        expect(empty.shadowRoot?.querySelector('wg-wallet-list')).toBeNull()
+        expect(empty.shadowRoot?.textContent).toContain('No parties yet.')
     })
 
     it('navigates to add party page when New is clicked', async () => {
@@ -123,7 +153,7 @@ describe('UserUiParties', () => {
         history.replaceState(
             {},
             '',
-            `?createPartyStatus=${WALLET_CREATION_STATUS_CODE.WALLET_INITIALIZED}`
+            `?createPartyStatus=${WALLET_STATUS_CODE.WALLET_INITIALIZED}`
         )
 
         el = await fixture<UserUiParties>(componentFixture)
@@ -152,8 +182,8 @@ describe('UserUiParties', () => {
         })
 
         const wallet = makeWallet({ partyId: 'bob::ns', status: 'allocated' })
-        const cards = el.shadowRoot?.querySelectorAll('wg-wallet-card')
-        cards![1]!.dispatchEvent(new WalletSetPrimaryEvent(wallet))
+        const cards = await getCards(el)
+        cards[1]!.dispatchEvent(new WalletSetPrimaryEvent(wallet))
 
         await waitUntil(() =>
             mockRequest.mock.calls.some(
@@ -186,7 +216,7 @@ describe('UserUiParties', () => {
         })
 
         const wallet = makeWallet({ status: 'initialized' })
-        const card = el.shadowRoot?.querySelector('wg-wallet-card')
+        const card = (await getCards(el))[0]
         card!.dispatchEvent(new WalletAllocateEvent(wallet))
 
         await waitUntil(() => showToast.mock.calls.length > 0)
@@ -215,7 +245,7 @@ describe('UserUiParties', () => {
             return undefined
         })
 
-        const card = el.shadowRoot?.querySelector('wg-wallet-card')
+        const card = (await getCards(el))[0]
         card!.dispatchEvent(new WalletAllocateEvent(makeWallet()))
 
         await waitUntil(() => handleErrorToast.mock.calls.length > 0)
@@ -228,7 +258,7 @@ describe('UserUiParties', () => {
         history.replaceState(
             {},
             '',
-            `?createPartyStatus=${WALLET_CREATION_STATUS_CODE.WALLET_REMOVED}`
+            `?createPartyStatus=${WALLET_STATUS_CODE.WALLET_REMOVED}`
         )
 
         el = await fixture<UserUiParties>(componentFixture)
@@ -264,7 +294,7 @@ describe('UserUiParties', () => {
             return undefined
         })
 
-        const card = el.shadowRoot?.querySelector('wg-wallet-card')
+        const card = (await getCards(el))[0]
         card!.dispatchEvent(new WalletAllocateEvent(makeWallet()))
 
         await waitUntil(() => showToast.mock.calls.length > 0)
@@ -292,7 +322,7 @@ describe('UserUiParties', () => {
             return undefined
         })
 
-        const card = el.shadowRoot?.querySelector('wg-wallet-card')
+        const card = (await getCards(el))[0]
         card!.dispatchEvent(new WalletAllocateEvent(makeWallet()))
 
         await waitUntil(() => showToast.mock.calls.length > 0)
@@ -323,22 +353,65 @@ describe('UserUiParties', () => {
         expect(el.wallets![0]!.partyId).toBe('bob::ns')
     })
 
-    it('reloads wallets when sync-success event is dispatched', async () => {
-        await waitUntil(() => el.wallets !== undefined)
+    describe('wallet sync', () => {
+        const syncResult = { added: ['a'], updated: [], disabled: [] }
+        const callsOf = (method: string) =>
+            mockRequest.mock.calls.filter((c) => c[0]?.method === method)
 
-        const initialCallCount = mockRequest.mock.calls.filter(
-            (c) => c[0]?.method === 'listWallets'
-        ).length
+        const mockSync = (syncWallets: () => unknown) =>
+            mockRequest.mockImplementation(async ({ method }) => {
+                switch (method) {
+                    case 'listSessions':
+                        return { sessions: [] }
+                    case 'listWallets':
+                        return []
+                    case 'isWalletSyncNeeded':
+                        return { walletSyncNeeded: true }
+                    case 'syncWallets':
+                        return syncWallets()
+                }
+            })
 
-        el.shadowRoot
-            ?.querySelector('wg-wallets-sync')
-            ?.dispatchEvent(new Event('sync-success'))
+        const getSync = () => el.shadowRoot!.querySelector('wg-wallets-sync')!
 
-        await waitUntil(
-            () =>
-                mockRequest.mock.calls.filter(
-                    (c) => c[0]?.method === 'listWallets'
-                ).length > initialCallCount
-        )
+        it('marks the sync button when a sync is needed', async () => {
+            mockSync(async () => syncResult)
+            el = await fixture<UserUiParties>(componentFixture)
+
+            await waitUntil(() => getSync().hasAttribute('syncNeeded'))
+        })
+
+        it('syncs, shows a toast and reloads the wallets when wallets-sync is dispatched', async () => {
+            mockSync(async () => syncResult)
+            el = await fixture<UserUiParties>(componentFixture)
+            await waitUntil(() => el.wallets !== undefined)
+            const walletLoads = callsOf('listWallets').length
+
+            getSync().dispatchEvent(new WalletsSyncEvent())
+
+            await waitUntil(() => callsOf('listWallets').length > walletLoads)
+            expect(callsOf('syncWallets')).toHaveLength(1)
+            expect(showToast).toHaveBeenCalledWith(
+                'Wallet Sync Complete',
+                'Added: 1, Updated: 0, Disabled: 0.',
+                'success'
+            )
+            expect(el.syncing).toBe(false)
+        })
+
+        it('shows an error toast when the sync fails', async () => {
+            const error = new Error('sync failed')
+            mockSync(async () => {
+                throw error
+            })
+            el = await fixture<UserUiParties>(componentFixture)
+            await waitUntil(() => el.wallets !== undefined)
+
+            getSync().dispatchEvent(new WalletsSyncEvent())
+
+            await waitUntil(() => handleErrorToast.mock.calls.length > 0)
+            expect(handleErrorToast).toHaveBeenCalledWith(error)
+            expect(el.syncing).toBe(false)
+        })
     })
 })

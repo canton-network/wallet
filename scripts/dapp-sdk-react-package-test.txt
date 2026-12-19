@@ -1,0 +1,34 @@
+// Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
+import {
+    DappProvider,
+    useAccounts,
+    useConnection,
+    useDappSdk,
+    useLedgerApi,
+    usePrepareExecuteAndWait,
+    useTxChanged,
+    type AsyncAction,
+    type Connection,
+    type DappSdk,
+} from '@canton-network/dapp-sdk-react'
+
+type IsAny<T> = 0 extends 1 & T ? true : false
+type AssertNotAny<T extends false> = T
+export type Checks = [
+    AssertNotAny<IsAny<Connection>>,
+    AssertNotAny<IsAny<DappSdk>>,
+    AssertNotAny<IsAny<AsyncAction<string, number>>>,
+    AssertNotAny<IsAny<ReturnType<typeof useAccounts>>>,
+]
+
+// Typecheck only: values must be exported with real types
+export const values = [
+    DappProvider,
+    useConnection,
+    useDappSdk,
+    useLedgerApi,
+    usePrepareExecuteAndWait,
+    useTxChanged,
+]

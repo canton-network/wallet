@@ -3,15 +3,17 @@
 
 import { html, css } from 'lit'
 import { customElement, property } from 'lit/decorators.js'
-import { BaseElement } from '../internal/base-element'
+
+import { BaseElement } from '../internal/base-element.ts'
 
 export type ToastMessageType = 'info' | 'success' | 'error'
 
 const TOAST_DISMISS_DELAY_MS = 5000
 const TOAST_ANIMATION_MS = 250
 
+export
 @customElement('custom-toast')
-export class Toast extends BaseElement {
+class Toast extends BaseElement {
     static styles = [
         BaseElement.styles,
         css`
@@ -37,7 +39,7 @@ export class Toast extends BaseElement {
                 padding-right: calc(var(--wg-space-4) + 1.5rem);
                 background: var(--wg-surface);
                 color: var(--wg-text);
-                border: 1px solid rgba(15, 23, 42, 0.08);
+                border: 1px solid rgba(var(--wg-shade-rgb), 0.08);
                 border-left: 4px solid var(--toast-accent-color);
                 border-radius: var(--wg-radius-lg);
                 box-shadow: var(--wg-shadow-lg);
@@ -152,11 +154,11 @@ export class Toast extends BaseElement {
         `,
     ]
 
-    @property({ type: String }) title = ''
-    @property({ type: String }) message = ''
-    @property({ type: String }) buttonText = 'Dismiss notification'
-    @property({ type: String }) type: ToastMessageType = 'error'
-    @property({ type: Boolean }) closing = false
+    @property({ type: String }) accessor title = ''
+    @property({ type: String }) accessor message = ''
+    @property({ type: String }) accessor buttonText = 'Dismiss notification'
+    @property({ type: String }) accessor type: ToastMessageType = 'error'
+    @property({ type: Boolean }) accessor closing = false
 
     private dismissTimeout: number | undefined
     private removeTimeout: number | undefined
@@ -203,9 +205,9 @@ export class Toast extends BaseElement {
 
         return html`
             <div
-                class="toast-wrapper ${this.type} ${this.closing
-                    ? 'closing'
-                    : ''}"
+                class="toast-wrapper ${this.type} ${
+                    this.closing ? 'closing' : ''
+                }"
                 role=${isAssertive ? 'alert' : 'status'}
                 aria-live=${isAssertive ? 'assertive' : 'polite'}
                 aria-atomic="true"

@@ -1,84 +1,74 @@
 {
     "name": "@canton-network/example-portfolio",
-    "version": "1.5.0",
-    "type": "module",
-    "scripts": {
-        "dev": "vite",
-        "build": "tsc -b && vite build",
-        "e2e": "nx playwright:e2e --ui",
-        "preview": "vite preview",
-        "otc-trade": "tsx ./scripts/otc-trade.ts"
+    "version": "1.19.0",
+    "homepage": "https://github.com/canton-network/wallet/tree/main/examples/portfolio#readme",
+    "bugs": {
+        "url": "https://github.com/canton-network/wallet/issues"
     },
-    "dependencies": {
-        "@canton-network/core-amulet-service": "workspace:^",
-        "@canton-network/core-ledger-client": "workspace:^",
-        "@canton-network/core-provider-ledger": "workspace:^",
-        "@canton-network/core-splice-client": "workspace:^",
-        "@canton-network/core-token-standard": "workspace:^",
-        "@canton-network/core-token-standard-service": "workspace:^",
-        "@canton-network/core-tx-parser": "workspace:^",
-        "@canton-network/core-types": "workspace:^",
-        "@canton-network/core-wallet-auth": "workspace:^",
-        "@canton-network/dapp-sdk": "workspace:^",
-        "@canton-network/wallet-sdk": "workspace:^",
-        "@emotion/react": "^11.14.0",
-        "@emotion/styled": "^11.14.1",
-        "@fontsource/inter": "^5.2.8",
-        "@mui/icons-material": "^9.0.1",
-        "@mui/material": "^9.0.1",
-        "@mui/system": "^9.0.1",
-        "@mui/x-date-pickers": "^9.0.4",
-        "@tanstack/devtools-vite": "^0.6.0",
-        "@tanstack/react-devtools": "^0.10.2",
-        "@tanstack/react-form": "^1.29.1",
-        "@tanstack/react-query": "^5.100.9",
-        "@tanstack/react-query-devtools": "^5.100.9",
-        "@tanstack/react-router": "^1.169.2",
-        "@tanstack/react-router-devtools": "^1.166.13",
-        "@tanstack/router-core": "^1.169.2",
-        "@tanstack/router-plugin": "^1.167.35",
-        "date-fns": "^4.4.0",
-        "decimal.js": "^10.6.0",
-        "pino": "^10.3.1",
-        "react": "^19.2.6",
-        "react-dom": "^19.2.6",
-        "sonner": "^2.0.7",
-        "uuid": "^14.0.0",
-        "zod": "^4.4.3"
-    },
-    "devDependencies": {
-        "@canton-network/core-wallet-test-utils": "workspace:^",
-        "@eslint/js": "^10.0.1",
-        "@inquirer/prompts": "^8.4.2",
-        "@playwright/test": "^1.59.1",
-        "@types/node": "^25.6.1",
-        "@types/react": "^19.2.14",
-        "@types/react-dom": "^19.2.3",
-        "@vitejs/plugin-react": "^5.1.4",
-        "eslint": "^10.3.0",
-        "eslint-plugin-react-hooks": "^7.1.1",
-        "eslint-plugin-react-refresh": "^0.5.2",
-        "globals": "^17.6.0",
-        "nx": "^22.7.1",
-        "tsx": "^4.21.0",
-        "typescript": "~5.9.3",
-        "typescript-eslint": "^8.59.2",
-        "vite": "^7.3.2",
-        "vite-tsconfig-paths": "^6.1.1"
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/canton-network/wallet.git",
+        "directory": "examples/portfolio"
     },
     "files": [
         "dist/**"
     ],
+    "type": "module",
     "publishConfig": {
         "access": "public"
     },
-    "nx": {
-        "targets": {
-            "playwright:e2e": {
-                "dependsOn": [
-                    "^build"
-                ]
-            }
-        }
+    "scripts": {
+        "dev": "vite",
+        "build": "vite build",
+        "preview": "vite preview"
+    },
+    "dependencies": {
+        "@canton-network/core-provider-ledger": "workspace:",
+        "@canton-network/core-token-standard": "workspace:",
+        "@canton-network/core-token-standard-service": "workspace:",
+        "@canton-network/core-token-standard-v2": "workspace:",
+        "@canton-network/core-tx-parser": "workspace:",
+        "@canton-network/core-types": "workspace:",
+        "@canton-network/core-wallet-auth": "workspace:",
+        "@canton-network/core-wallet-ui-components": "workspace:",
+        "@canton-network/dapp-sdk": "workspace:^",
+        "@canton-network/dapp-sdk-react": "workspace:^",
+        "@canton-network/wallet-sdk": "workspace:^",
+        "@emotion/react": "catalog:",
+        "@emotion/styled": "catalog:",
+        "@fontsource/inter": "catalog:",
+        "@logtape/logtape": "catalog:",
+        "@mui/icons-material": "catalog:",
+        "@mui/material": "catalog:",
+        "@mui/system": "catalog:",
+        "@mui/x-date-pickers": "catalog:",
+        "@tanstack/react-devtools": "catalog:",
+        "@tanstack/react-form": "catalog:",
+        "@tanstack/react-query": "catalog:",
+        "@tanstack/react-query-devtools": "catalog:",
+        "@tanstack/react-router": "catalog:",
+        "@tanstack/react-router-devtools": "catalog:",
+        "@tanstack/router-core": "catalog:",
+        "date-fns": "catalog:",
+        "decimal.js": "catalog:",
+        "pino": "catalog:",
+        "react": "catalog:",
+        "react-dom": "catalog:",
+        "react-intersection-observer": "catalog:",
+        "sonner": "catalog:",
+        "zod": "catalog:"
+    },
+    "devDependencies": {
+        "@tanstack/devtools-vite": "catalog:",
+        "@tanstack/router-plugin": "catalog:",
+        "@types/node": "catalog:",
+        "@types/react": "catalog:",
+        "@types/react-dom": "catalog:",
+        "@vitejs/plugin-react": "catalog:",
+        "@vitest/browser-playwright": "catalog:",
+        "@vitest/coverage-v8": "catalog:",
+        "typescript": "catalog:",
+        "vite": "catalog:",
+        "vitest": "catalog:"
     }
 }

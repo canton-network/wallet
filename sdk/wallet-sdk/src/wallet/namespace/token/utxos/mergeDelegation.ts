@@ -1,17 +1,23 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { TokenNamespaceConfig } from '../../../sdk.js'
-import { Metadata } from '@canton-network/core-token-standard'
-import {
+import type { WrappedCommand } from '@canton-network/core-ledger-client-types'
+import type { HoldingView, Metadata } from '@canton-network/core-token-standard'
+import type {
     DisclosedContract,
     ExerciseCommand,
 } from '@canton-network/core-token-standard-service'
-import { Holding, PrettyContract } from '@canton-network/core-tx-parser'
-import { WrappedCommand } from '../../ledger/types.js'
-import { PartyId } from '@canton-network/core-types'
-import { LedgerNamespace } from '../../ledger/index.js'
-import { UtxoNamespace } from './index.js'
+import type { PrettyContract } from '@canton-network/core-tx-parser'
+import type { PartyId } from '@canton-network/core-types'
+
+import type { TokenNamespaceConfig } from '../../../sdk.ts'
+import { LedgerNamespace } from '../../ledger/index.ts'
+import {
+    dedupeDisclosedContracts,
+    toDisclosedContract,
+} from '../../utils/disclosedContracts.ts'
+import { resolveProviderParty } from '../utils.ts'
+import type { UtxoNamespace } from './index.ts'
 
 export class MergeDelegationNamespace {
     private readonly ledger: LedgerNamespace
@@ -22,14 +28,20 @@ export class MergeDelegationNamespace {
         this.ledger = new LedgerNamespace(ctx.commonCtx)
     }
 
-    async setup(synchronizerId: string = '') {
+    async setup(synchronizerId: string = '', validatorParty?: PartyId) {
+        const providerParty = resolveProviderParty(
+            this.ctx,
+            'setup',
+            validatorParty
+        )
+
         const commands = [
             {
                 CreateCommand: {
                     templateId:
                         '#splice-util-token-standard-wallet:Splice.Util.Token.Wallet.MergeDelegation:BatchMergeUtility',
                     createArguments: {
-                        operator: this.ctx.validatorParty,
+                        operator: providerParty,
                     },
                 },
             },
@@ -38,11 +50,20 @@ export class MergeDelegationNamespace {
         return await this.ledger.internal.submit({
             commands,
             synchronizerId,
-            actAs: [this.ctx.validatorParty],
+            actAs: [providerParty],
         })
     }
 
-    async approve(args: { owner: PartyId; synchronizerId?: string }) {
+    async approve(args: {
+        owner: PartyId
+        synchronizerId?: string
+        validatorParty?: PartyId
+    }) {
+        const providerParty = resolveProviderParty(
+            this.ctx,
+            'approve',
+            args.validatorParty
+        )
         const { owner, synchronizerId = '' } = args
 
         const mergeDelegationProposals =
@@ -64,7 +85,10 @@ export class MergeDelegationNamespace {
         }
 
         const disclosedContracts = [
-            this.activeContractToDisclosedContract(mergeDelegationProposal),
+            toDisclosedContract(
+                mergeDelegationProposal,
+                this.ctx.commonCtx.error
+            ),
         ]
 
         const exercise = {
@@ -79,7 +103,7 @@ export class MergeDelegationNamespace {
             commands: [{ ExerciseCommand: exercise }],
             disclosedContracts,
             synchronizerId,
-            actAs: [this.ctx.validatorParty],
+            actAs: [providerParty],
         })
     }
 
@@ -87,8 +111,15 @@ export class MergeDelegationNamespace {
         party: PartyId
         synchronizerId?: string
         nodeLimit?: number
-        inputUtxos?: PrettyContract<Holding>[]
+        inputUtxos?: PrettyContract<HoldingView>[]
+        validatorParty?: PartyId
     }) {
+        const providerParty = resolveProviderParty(
+            this.ctx,
+            'execute',
+            args.validatorParty
+        )
+
         const { party, nodeLimit = 200, inputUtxos, synchronizerId = '' } = args
 
         const utxos =
@@ -117,33 +148,36 @@ export class MergeDelegationNamespace {
                 filterByParty: true,
             })
 
-        const mergeDelegationDisclosedContract =
-            this.activeContractToDisclosedContract(
-                mergeDelegationContractsForUser[0]
-            )
+        const mergeDelegationContract = mergeDelegationContractsForUser[0]
+        const mergeDelegationDisclosedContract = toDisclosedContract(
+            mergeDelegationContract,
+            this.ctx.commonCtx.error
+        )
 
         const batchMergeUtilityContracts =
             await this.ledger.acsReader.readJsContracts({
-                parties: [this.ctx.validatorParty],
+                parties: [providerParty],
                 templateIds: [
                     '#splice-util-token-standard-wallet:Splice.Util.Token.Wallet.MergeDelegation:BatchMergeUtility',
                 ],
                 filterByParty: true,
             })
 
-        const batchMergeUtilityDisclosedContract =
-            this.activeContractToDisclosedContract(
-                batchMergeUtilityContracts[0]
-            )
+        const batchMergeUtilityContract = batchMergeUtilityContracts[0]
+        const batchMergeUtilityDisclosedContract = toDisclosedContract(
+            batchMergeUtilityContract,
+            this.ctx.commonCtx.error
+        )
 
-        const disclosedContractsFromInputUtxos: DisclosedContract[] = utxos.map(
-            (u): DisclosedContract => ({
-                templateId: u.activeContract.createdEvent!.templateId!,
-                contractId: u.activeContract.createdEvent!.contractId!,
-                createdEventBlob:
-                    u.activeContract.createdEvent!.createdEventBlob!,
-                synchronizerId: u.activeContract.synchronizerId!,
-            })
+        const disclosedContractsFromInputUtxos = utxos.map(
+            ({ activeContract }) =>
+                toDisclosedContract(
+                    {
+                        ...activeContract.createdEvent,
+                        synchronizerId: activeContract.synchronizerId,
+                    },
+                    this.ctx.commonCtx.error
+                )
         )
 
         const disclosedContracts: DisclosedContract[] = [
@@ -161,15 +195,14 @@ export class MergeDelegationNamespace {
 
         disclosedContracts.push(...transferCommandDisclosedContracts)
 
-        const uniqueDisclosedContracts = Array.from(
-            new Map(disclosedContracts.map((c) => [c.contractId, c])).values()
-        )
+        const uniqueDisclosedContracts =
+            dedupeDisclosedContracts(disclosedContracts)
 
         transferCommands.map((tc) => {
             const exercise: ExerciseCommand = {
                 templateId:
                     '#splice-util-token-standard-wallet:Splice.Util.Token.Wallet.MergeDelegation:MergeDelegation',
-                contractId: mergeDelegationDisclosedContract.contractId,
+                contractId: mergeDelegationContract.contractId,
                 choice: 'MergeDelegation_Merge',
                 choiceArgument: {
                     optMergeTransfer: {
@@ -194,7 +227,7 @@ export class MergeDelegationNamespace {
         const batchExerciseCommand: ExerciseCommand = {
             templateId:
                 '#splice-util-token-standard-wallet:Splice.Util.Token.Wallet.MergeDelegation:BatchMergeUtility',
-            contractId: batchMergeUtilityDisclosedContract.contractId,
+            contractId: batchMergeUtilityContract.contractId,
             choice: 'BatchMergeUtility_BatchMerge',
             choiceArgument: {
                 mergeCalls: mergeCallInput,
@@ -205,12 +238,22 @@ export class MergeDelegationNamespace {
             commands: [{ ExerciseCommand: batchExerciseCommand }],
             synchronizerId,
             disclosedContracts: uniqueDisclosedContracts,
-            actAs: [this.ctx.validatorParty],
+            actAs: [providerParty],
         })
     }
 
     command = {
-        propose: (args: { owner: PartyId; metadata?: Metadata }) => {
+        propose: (args: {
+            owner: PartyId
+            metadata?: Metadata
+            validatorParty?: PartyId
+        }) => {
+            const providerParty = resolveProviderParty(
+                this.ctx,
+                'propose',
+                args.validatorParty
+            )
+
             const { owner, metadata = { values: {} } } = args
             return {
                 CreateCommand: {
@@ -218,7 +261,7 @@ export class MergeDelegationNamespace {
                         '#splice-util-token-standard-wallet:Splice.Util.Token.Wallet.MergeDelegation:MergeDelegationProposal',
                     createArguments: {
                         delegation: {
-                            operator: this.ctx.validatorParty,
+                            operator: providerParty,
                             owner,
                             meta: metadata,
                         },
@@ -226,18 +269,5 @@ export class MergeDelegationNamespace {
                 },
             }
         },
-    }
-
-    private activeContractToDisclosedContract(
-        data: Awaited<
-            ReturnType<LedgerNamespace['acsReader']['readJsContracts']>
-        >[number]
-    ) {
-        return {
-            templateId: data.templateId,
-            contractId: data.contractId,
-            createdEventBlob: data.createdEventBlob!,
-            synchronizerId: data.synchronizerId,
-        }
     }
 }

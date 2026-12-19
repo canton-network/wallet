@@ -1,51 +1,56 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { dapp } from './dapp-api/server.js'
-import { user } from './user-api/server.js'
-import { web } from './web/server.js'
-import { Logger } from 'pino'
-import {
-    StoreSql,
-    bootstrap,
-    connection,
-    migrator,
-} from '@canton-network/core-wallet-store-sql'
+import { existsSync } from 'fs'
+
 import {
     StoreSql as SigningStoreSql,
     bootstrap as signingBootstrap,
     connection as signingConnection,
     migrator as signingMigrator,
 } from '@canton-network/core-signing-store-sql'
-import { ConfigUtils } from './config/ConfigUtils.js'
-import { SigningProvider } from '@canton-network/core-signing-lib'
-import type { SigningDrivers } from './signing/signing-drivers.js'
-import { ParticipantSigningDriver } from '@canton-network/core-signing-participant'
-import { InternalSigningDriver } from '@canton-network/core-signing-internal'
-import DfnsSigningProvider from '@canton-network/core-signing-dfns'
-import FireblocksSigningProvider from '@canton-network/core-signing-fireblocks'
-import BlockdaemonSigningProvider, {
-    CantonCaip2,
-} from '@canton-network/core-signing-blockdaemon'
-import { jwtAuthService } from './auth/jwt-auth-service.js'
+import {
+    type HASHING_SCHEME_VERSION,
+    NotificationService,
+    SigningWorker,
+} from '@canton-network/core-wallet-services'
+import {
+    StoreSql,
+    bootstrap,
+    upsertIdpsAndNetworks,
+    connection,
+    migrator,
+} from '@canton-network/core-wallet-store-sql'
 import express from 'express'
-import { CliOptions } from './index.js'
-import { jwtAuth } from './middleware/jwtAuth.js'
+import { sql } from 'kysely'
+import type { Logger } from 'pino'
+
+import { jwtAuthService } from './auth/jwt-auth-service.ts'
+import type { Config } from './config/Config.ts'
+import { ConfigUtils } from './config/ConfigUtils.ts'
+import { configManagedIds, deriveUrls } from './config/ConfigUtils.ts'
+import { dapp } from './dapp-api/server.ts'
+import type { CliOptions } from './index.ts'
+import { apiKeyAuth } from './middleware/apiKeyAuth.ts'
+import { errorHandler } from './middleware/errorHandler.ts'
+import { jwtAuth } from './middleware/jwtAuth.ts'
 import {
     authenticatedRateLimiter,
     preAuthIpRateLimiter,
     rateLimiter,
-} from './middleware/rateLimit.js'
-import { Config } from './config/Config.js'
-import { deriveUrls } from './config/ConfigUtils.js'
-import { existsSync } from 'fs'
-import { GATEWAY_VERSION } from './version.js'
-import { sessionHandler } from './middleware/sessionHandler.js'
-import { NotificationService } from './notification/NotificationService.js'
-import { sql } from 'kysely'
-import { Env } from './env.js'
+} from './middleware/rateLimit.ts'
+import { securityHeaders } from './middleware/securityHeaders.ts'
+import { sessionHandler } from './middleware/sessionHandler.ts'
+import { ServerNotices } from './notices/server-notices.ts'
+import { ServerStatusService } from './notices/server-status-service.ts'
+import { registerSigningProviders } from './signing-providers-registration.ts'
+import { createServiceAccountRunContextResolver } from './signing/service-account-session.ts'
+import { user } from './user-api/server.ts'
+import { GATEWAY_VERSION } from './version.ts'
+import { web } from './web/server.ts'
 
 let isReady = false
+let signingWorker: SigningWorker | undefined
 
 async function initializeDatabase(
     config: Config,
@@ -121,11 +126,13 @@ async function initializeDatabase(
                         Number(networksCount.rows[0]?.rowCount ?? 0) > 0
                 }
 
+                // Like the db bootstrap command, only bootstrap if both are
+                // empty. Bootstrap fails for existing rows, and the admin may
+                // have removed all networks at runtime.
                 if (
                     !idpsExists ||
                     !networksExists ||
-                    !idpsHasRows ||
-                    !networksHasRows
+                    (!idpsHasRows && !networksHasRows)
                 ) {
                     logger.warn(
                         'Database exists but required tables are missing or empty. Attempting to bootstrap...'
@@ -157,28 +164,43 @@ async function initializeDatabase(
     // bootstrap database from config file if it did not exist before
     if (!exists) {
         logger.info('Bootstrapping database from config...')
-        await bootstrap(db, config.bootstrap, logger)
+        await bootstrap(db, config.bootstrap)
     }
 
-    return new StoreSql(db, logger)
+    // idps and networks managed by the config file are applied on every start
+    if (config.idps.length > 0 || config.networks.length > 0) {
+        logger.info(
+            {
+                idps: config.idps.map((idp) => idp.id),
+                networks: config.networks.map((network) => network.id),
+            },
+            'Applying identity providers and networks from config...'
+        )
+        await upsertIdpsAndNetworks(db, {
+            idps: config.idps,
+            networks: config.networks,
+        })
+    }
+
+    return new StoreSql(db)
 }
 
 async function initializeSigningDatabase(
-    config: Config,
+    signingStoreConfig: NonNullable<Config['signingStore']>,
     logger: Logger
 ): Promise<SigningStoreSql> {
     logger.info('Checking for signing database migrations...')
 
     let exists = true
-    if (config.signingStore.connection.type === 'sqlite') {
-        exists = existsSync(config.signingStore.connection.database)
+    if (signingStoreConfig.connection.type === 'sqlite') {
+        exists = existsSync(signingStoreConfig.connection.database)
     }
 
-    if (config.signingStore.connection.type === 'postgres') {
+    if (signingStoreConfig.connection.type === 'postgres') {
         const db = signingConnection({
-            ...config.signingStore,
+            ...signingStoreConfig,
             connection: {
-                ...config.signingStore.connection,
+                ...signingStoreConfig.connection,
                 database: 'postgres',
             },
         })
@@ -186,7 +208,7 @@ async function initializeSigningDatabase(
             .raw<{
                 '?column?': number
             }>(
-                `select 1 from pg_database where datname='${config.signingStore.connection.database}';`
+                `select 1 from pg_database where datname='${signingStoreConfig.connection.database}';`
             )
             .execute(db)
         const databaseExist = result.rows.length > 0
@@ -194,7 +216,7 @@ async function initializeSigningDatabase(
             // Ignore error because postgres does not support `create database if nor exists` clause
             await sql
                 .raw(
-                    `create database ${config.signingStore.connection.database};`
+                    `create database ${signingStoreConfig.connection.database};`
                 )
                 .execute(db)
                 .catch(() => {})
@@ -203,7 +225,7 @@ async function initializeSigningDatabase(
         await db.destroy()
     }
 
-    const db = signingConnection(config.signingStore)
+    const db = signingConnection(signingStoreConfig)
     const umzug = signingMigrator(db)
     const pending = await umzug.pending()
 
@@ -221,14 +243,18 @@ async function initializeSigningDatabase(
     // bootstrap database from config file if it did not exist before
     if (!exists) {
         logger.info('Bootstrapping signing database from config...')
-        await signingBootstrap(db, config.signingStore, logger)
+        await signingBootstrap(db)
     }
 
-    return new SigningStoreSql(db, logger)
+    return new SigningStoreSql(db)
 }
 
 export async function initialize(opts: CliOptions, logger: Logger) {
-    const config = ConfigUtils.loadConfigFile(opts.config)
+    const serverNotices = new ServerNotices(
+        logger.child({ component: 'server-notices' })
+    )
+    const { config, warnings } = ConfigUtils.loadConfigFile(opts.config)
+    warnings.forEach((warning) => serverNotices.report(warning))
 
     // Use CLI port override or config port
     const port = opts.port ? Number(opts.port) : config.server.port
@@ -239,6 +265,7 @@ export async function initialize(opts: CliOptions, logger: Logger) {
 
     const app = express()
     app.set('trust proxy', config.server.trustProxy)
+    app.use(securityHeaders())
 
     const server = app.listen(port, () => {
         logger.info(`Remote Wallet Gateway starting on ${serviceUrl})`)
@@ -264,62 +291,21 @@ export async function initialize(opts: CliOptions, logger: Logger) {
         }
     })
 
-    const notificationService = new NotificationService(logger)
+    const notificationService = new NotificationService()
+    const serverStatusService = new ServerStatusService(serverNotices)
 
     const store = await initializeDatabase(config, logger)
-    const signingStore = await initializeSigningDatabase(config, logger)
+    const signingStore = config.signingStore
+        ? await initializeSigningDatabase(config.signingStore, logger)
+        : undefined
     const authService = jwtAuthService(store, logger)
 
-    let apiKey = Env.FIREBLOCKS_API_KEY()
-    let apiSecret = Env.FIREBLOCKS_SECRET()
-
-    if (!apiKey || !apiSecret) {
-        apiKey = 'missing'
-        apiSecret = 'missing'
-        logger.warn('Fireblocks key files are missing')
-    }
-
-    const keyInfo = { apiKey, apiSecret }
-    const userApiKeys = new Map([['user', keyInfo]])
-
-    const drivers: SigningDrivers = {
-        [SigningProvider.PARTICIPANT]: new ParticipantSigningDriver(),
-        [SigningProvider.WALLET_KERNEL]: new InternalSigningDriver(
-            signingStore
-        ),
-        [SigningProvider.FIREBLOCKS]: new FireblocksSigningProvider({
-            defaultKeyInfo: keyInfo,
-            userApiKeys,
-        }),
-        [SigningProvider.BLOCKDAEMON]: new BlockdaemonSigningProvider({
-            baseUrl: Env.BLOCKDAEMON_API_URL(
-                'http://localhost:5080/api/cwp/canton'
-            ),
-            apiKey: Env.BLOCKDAEMON_API_KEY(''),
-            caip2: Env.BLOCKDAEMON_CAIP2('canton:testnet') as CantonCaip2,
-        }),
-    }
-
-    if (
-        Env.DFNS_ORG_ID() &&
-        Env.DFNS_CRED_ID() &&
-        Env.DFNS_PRIVATE_KEY() &&
-        Env.DFNS_AUTH_TOKEN()
-    ) {
-        drivers[SigningProvider.DFNS] = new DfnsSigningProvider({
-            orgId: Env.DFNS_ORG_ID()!,
-            baseUrl: Env.DFNS_BASE_URL('https://api.dfns.io'),
-            credentials: {
-                credId: Env.DFNS_CRED_ID()!,
-                privateKey: Env.DFNS_PRIVATE_KEY()!,
-                authToken: Env.DFNS_AUTH_TOKEN()!,
-            },
-        })
-    } else {
-        logger.warn(
-            'Dfns env vars not fully set — Dfns signing provider will be unavailable'
-        )
-    }
+    const drivers = registerSigningProviders(
+        config.signingProviders,
+        signingStore,
+        logger,
+        serverNotices
+    )
 
     const allowedPaths = {
         [config.server.dappPath]: ['*'],
@@ -329,59 +315,108 @@ export async function initialize(opts: CliOptions, logger: Logger) {
             'listIdps',
             'getUser',
             'selfSignedAccessToken',
+            'startSelfIssuedLoginSession',
+            'listSigningProviders',
+        ],
+    }
+    const selfIssuedLoginPaths = {
+        [config.server.userPath]: [
+            'getSelfIssuedLoginMode',
+            'listSelfIssuedSigningProviderKeys',
+            'createSelfIssuedWallet',
+            'allocateSelfIssuedWallet',
+            'signSelfIssuedAccessToken',
+            'getSignSelfIssuedAccessTokenStatus',
+            'removeSelfIssuedLoginSession',
         ],
     }
 
-    app.use('/api/*splat', express.json())
-    app.use('/api/*splat', preAuthRateLimit)
-    app.use(
-        '/api/*splat',
-        jwtAuth(authService, logger.child({ component: 'JwtHandler' }))
-    )
-    app.use('/api/*splat', postAuthRateLimit)
-    app.use(
-        '/api/*splat',
+    const apiMiddleware = [
+        preAuthRateLimit,
+        apiKeyAuth(
+            store,
+            config.server.dappPath,
+            logger.child({ component: 'ApiKeyHandler' })
+        ),
+        jwtAuth(authService, logger.child({ component: 'JwtHandler' })),
+        postAuthRateLimit,
         sessionHandler(
             store,
             allowedPaths,
-            logger.child({ component: 'SessionHandler' })
-        )
-    )
+            logger.child({ component: 'SessionHandler' }),
+            selfIssuedLoginPaths
+        ),
+    ]
+
+    app.use(config.server.userPath, ...apiMiddleware)
+    app.use(config.server.dappPath, ...apiMiddleware)
 
     logger.info({ ...config.server, port }, 'Server configuration')
 
     const kernelInfo = config.kernel
 
+    const hashingSchemeVersion: HASHING_SCHEME_VERSION =
+        config.hashingScheme?.version ?? 'HASHING_SCHEME_VERSION_V3'
+
+    signingWorker = new SigningWorker({
+        intervalMs: config.server.signingWorker.pollInterval,
+        signingDrivers: drivers,
+        store,
+        resolveRunContext: createServiceAccountRunContextResolver({
+            store,
+            notificationService,
+            logger: logger.child({ component: 'SigningWorker' }),
+        }),
+        hashingSchemeVersion,
+    })
+    signingWorker.start()
+
     // register dapp API handlers
-    dapp(
-        config.server.dappPath,
+    dapp({
+        route: config.server.dappPath,
         app,
         logger,
         server,
         kernelInfo,
-        dappApiUrl,
-        publicUrl,
-        config.server,
+        dappUrl: dappApiUrl,
+        userUrl: publicUrl,
+        serverConfig: config.server,
         notificationService,
-        authService,
-        store
-    )
+        store,
+        deps: { signingDrivers: drivers },
+        hashingSchemeVersion,
+    })
 
     // register user API handlers
-    user(
-        config.server.userPath,
+    user({
+        route: config.server.userPath,
         app,
         logger,
         kernelInfo,
-        publicUrl,
+        userUrl: publicUrl,
         notificationService,
         drivers,
         store,
-        config.server.admin
-    )
+        hashingSchemeVersion,
+        adminUserId: config.server.admin,
+        serverStatus: serverStatusService,
+        configManaged: configManagedIds(config),
+    })
+
+    const { userPath, dappPath } = config.server
+    const isApiPath = (path: string) =>
+        path === userPath ||
+        path === dappPath ||
+        path.startsWith(`${userPath}/`) ||
+        path.startsWith(`${dappPath}/`)
 
     // register web handler
-    web(app, server, userApiUrl)
+    web(app, server, userApiUrl, dappApiUrl, isApiPath)
+
+    app.use(
+        errorHandler(logger.child({ component: 'ErrorHandler' }), isApiPath)
+    )
+
     isReady = true
 
     logger.info(

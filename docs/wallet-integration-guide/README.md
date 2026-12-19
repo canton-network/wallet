@@ -1,15 +1,5 @@
-To preview the docs:
+# Wallet Integration Guide
 
-Run this once from the `docs/wallet-integration-guide` directory:
+The pages under `src/` are shared with the central docs, see [docs/README.md](../README.md#pages-shared-with-the-central-docs).
 
-```sh
-poetry install
-poetry env use 3.13
-poetry update package
-```
-
-Run this to start the docs server:
-
-```sh
-poetry run sphinx-autobuild -c . src build -W
-```
+`src/release-notes/index.rst` stays reStructuredText: the central docs repository reads it to generate the Wallet SDK release notes.

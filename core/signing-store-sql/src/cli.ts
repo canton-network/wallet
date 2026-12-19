@@ -1,14 +1,15 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import { getLogger } from '@logtape/logtape'
 import { Command } from 'commander'
-import { connection } from './store-sql.js'
-import { migrator } from './migrator.js'
-import { pino } from 'pino'
-import { bootstrap } from './bootstrap.js'
-import { StoreConfig } from './schema.js'
 
-const logger = pino({ name: 'main', level: 'debug' })
+import { bootstrap } from './bootstrap.ts'
+import { migrator } from './migrator.ts'
+import type { StoreConfig } from './schema.ts'
+import { connection } from './store-sql.ts'
+
+const logger = getLogger(['core', 'signing-store-sql', 'cli'])
 
 export function createCLI(config: StoreConfig): Command {
     const program = new Command()
@@ -42,8 +43,8 @@ export function createCLI(config: StoreConfig): Command {
             const executed = await umzug.executed()
             const pending = await umzug.pending()
 
-            console.log('Executed migrations:', executed)
-            console.log('Pending migrations:', pending)
+            logger.info('Executed migrations: {executed}', { executed })
+            logger.info('Pending migrations: {pending}', { pending })
 
             await db.destroy()
         })
@@ -57,7 +58,7 @@ export function createCLI(config: StoreConfig): Command {
             const executed = await umzug.executed()
 
             // Rollback all executed migrations in reverse order
-            for (const migration of executed.reverse()) {
+            for (const migration of executed.toReversed()) {
                 await umzug.down({ to: migration.name })
             }
 
@@ -71,7 +72,7 @@ export function createCLI(config: StoreConfig): Command {
         .description('Bootstrap DB from config')
         .action(async () => {
             const db = connection(config)
-            await bootstrap(db, config, logger)
+            await bootstrap(db)
             await db.destroy()
         })
 

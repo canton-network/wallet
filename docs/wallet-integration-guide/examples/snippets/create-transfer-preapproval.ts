@@ -5,16 +5,18 @@ export default async function () {
     const sdk = await SDK.create({
         auth: global.TOKEN_PROVIDER_CONFIG_DEFAULT,
         ledgerClientUrl: localNetStaticConfig.LOCALNET_APP_USER_LEDGER_URL,
+        synchronizerId: global.LOCALNET_GLOBAL_SYNCHRONIZER,
         amulet: global.AMULET_NAMESPACE_CONFIG,
     })
 
     const myParty = global.EXISTING_PARTY_1
-    const myPrivateKey = global.EXISTING_PARTY_1_KEYS.privateKey
+    const myKeys = global.EXISTING_PARTY_1_KEYS
 
     const createPreapprovalCommand =
         await sdk.amulet.preapproval.command.create({
             parties: {
                 receiver: myParty,
+                provider: global.VALIDATOR_OPERATOR_PARTY,
             },
         })
 
@@ -23,7 +25,7 @@ export default async function () {
             partyId: myParty,
             commands: createPreapprovalCommand,
         })
-        .sign(myPrivateKey)
+        .sign(myKeys)
         .execute({
             partyId: myParty,
         })

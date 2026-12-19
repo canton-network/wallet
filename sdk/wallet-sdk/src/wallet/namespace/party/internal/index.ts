@@ -1,11 +1,12 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { Ops } from '@canton-network/core-provider-ledger'
-import { SDKContext } from '../../../sdk.js'
-import { v4 } from 'uuid'
-import { PartyId } from '@canton-network/core-types'
-import { SDKLogger } from '../../../logger/logger.js'
+import type { Ops } from '@canton-network/core-provider-ledger'
+import type { PartyId } from '@canton-network/core-types'
+
+import { SynchronizerResolver } from '../../../init/synchronizer.ts'
+import type { SDKLogger } from '../../../logger/logger.ts'
+import type { SDKContext } from '../../../sdk.ts'
 
 export class InternalPartyNamespace {
     private readonly logger: SDKLogger
@@ -17,7 +18,7 @@ export class InternalPartyNamespace {
      * Allocates a new internal party on the ledger. If no partyHint is provided, a random UUID will be used.
      * Internal parties use the Canton keys for signing and do not use the interactive submission flow.
      */
-    async allocate(
+    public async allocate(
         params: {
             partyHint?: string
             synchronizerId?: string
@@ -41,6 +42,10 @@ export class InternalPartyNamespace {
             }
         }
 
+        const synchronizerId = await SynchronizerResolver.requireSynchronizerId(
+            this.ctx,
+            params.synchronizerId
+        )
         const allocatedParty =
             await this.ctx.ledgerProvider.request<Ops.PostV2Parties>({
                 method: 'ledgerApi',
@@ -48,11 +53,9 @@ export class InternalPartyNamespace {
                     resource: '/v2/parties',
                     requestMethod: 'post',
                     body: {
-                        partyIdHint: params.partyHint ?? v4(),
+                        partyIdHint: params.partyHint ?? crypto.randomUUID(),
                         identityProviderId: '',
-                        synchronizerId:
-                            params.synchronizerId ??
-                            this.ctx.defaultSynchronizerId,
+                        synchronizerId,
                         userId: params.userId ?? this.ctx.userId,
                     },
                 },

@@ -5,18 +5,20 @@
  * Start a local Canton participant using the config file in the canton/ directory.
  */
 
+import { existsSync } from 'fs'
+import path from 'path'
+
+import pm2 from 'pm2'
+
 import {
     SUPPORTED_VERSIONS,
     error,
     info,
     trimNewline,
     getNetworkArg,
-    Network,
+    type Network,
     getArgValue,
-} from './lib/utils.js'
-import { existsSync } from 'fs'
-import pm2 from 'pm2'
-import path from 'path'
+} from './lib/utils.ts'
 
 const processName = 'canton'
 
@@ -78,12 +80,12 @@ async function main() {
                     },
                     function (err) {
                         pm2.launchBus((err, bus) => {
-                            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                            // oxlint-disable-next-line typescript/no-explicit-any
                             bus.on('log:out', (packet: any) => {
                                 if (packet.process.name == processName)
                                     console.log(info(trimNewline(packet.data)))
                             })
-                            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                            // oxlint-disable-next-line typescript/no-explicit-any
                             bus.on('log:err', (packet: any) => {
                                 if (packet.process.name == processName)
                                     console.error(
@@ -102,11 +104,11 @@ async function main() {
     } else {
         console.error(
             error(
-                `Canton binary not found at ${CANTON_BIN}. Please run 'yarn script:fetch:canton' to download it.`
+                `Canton binary not found at ${CANTON_BIN}. Please run 'pnpm script:fetch:canton' to download it.`
             )
         )
         process.exit(1)
     }
 }
 
-main()
+void main()

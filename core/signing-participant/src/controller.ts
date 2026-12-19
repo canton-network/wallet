@@ -3,37 +3,36 @@
 
 import {
     buildController,
-    CreateKeyResult,
-    GetConfigurationResult,
-    GetKeysResult,
-    GetTransactionResult,
-    GetTransactionsResult,
+    type CreateKeyResult,
+    type GetConfigurationResult,
+    type GetKeysResult,
+    type GetTransactionResult,
+    type GetTransactionsResult,
     PartyMode,
-    SetConfigurationResult,
-    SigningDriverInterface,
+    type SetConfigurationResult,
+    type SigningDriverInterface,
     SigningProvider,
-    SignMessageResult,
-    SignTransactionParams,
-    SignTransactionResult,
-    SubscribeTransactionsResult,
+    type SignMessageResult,
+    type SignTransactionParams,
+    type SignTransactionResult,
+    type SubscribeTransactionsResult,
 } from '@canton-network/core-signing-lib'
-import { AuthContext } from '@canton-network/core-wallet-auth'
-import { randomUUID } from 'node:crypto'
 
 export class ParticipantSigningDriver implements SigningDriverInterface {
     public partyMode = PartyMode.INTERNAL
     public signingProvider = SigningProvider.PARTICIPANT
+    public label = 'Participant Node'
+    public requiredClaims = []
 
-    public controller = (
-        authContext: AuthContext | undefined // eslint-disable-line @typescript-eslint/no-unused-vars
-    ) =>
+    public controller = () =>
         buildController({
             signTransaction: async (
                 params: SignTransactionParams
             ): Promise<SignTransactionResult> => {
                 return Promise.resolve({
-                    txId: params.internalTxId || randomUUID(),
+                    txId: params.internalTxId || crypto.randomUUID(),
                     status: 'signed',
+                    signature: 'none',
                 })
             },
             signMessage: async (): Promise<SignMessageResult> => {

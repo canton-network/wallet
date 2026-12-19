@@ -1,24 +1,27 @@
-import { Holding, PrettyContract } from '@canton-network/core-tx-parser'
+import type { HoldingView } from '@canton-network/core-token-standard'
+import type { PrettyContract } from '@canton-network/core-tx-parser'
 import { localNetStaticConfig, SDK } from '@canton-network/wallet-sdk'
-import { pino } from 'pino'
+
+import { configureLogging } from './utils/configure-logging.ts'
 import {
     TOKEN_NAMESPACE_CONFIG,
     TOKEN_PROVIDER_CONFIG_DEFAULT,
     AMULET_NAMESPACE_CONFIG,
-} from './utils/index.js'
-
-const logger = pino({ name: 'v1-05-preapproval', level: 'info' })
+    localNetGlobalSynchronizer,
+} from './utils/index.ts'
+const logger = await configureLogging()
 
 const sdk = await SDK.create({
     auth: TOKEN_PROVIDER_CONFIG_DEFAULT,
     ledgerClientUrl: localNetStaticConfig.LOCALNET_APP_USER_LEDGER_URL,
+    synchronizerId: localNetGlobalSynchronizer,
     token: TOKEN_NAMESPACE_CONFIG,
     amulet: AMULET_NAMESPACE_CONFIG,
 })
 
 await sdk.amulet.tapInternal('1000')
 
-const aliceKeys = sdk.keys.generate()
+const aliceKeys = await sdk.keys.generate({ algorithm: 'ed25519' })
 
 const alice = await sdk.party.external
     .create(aliceKeys.publicKey, {
@@ -38,10 +41,10 @@ await sdk.ledger
         commands: amuletTapCommand,
         disclosedContracts: amuletTapDisclosedContracts,
     })
-    .sign(aliceKeys.privateKey)
+    .sign(aliceKeys)
     .execute({ partyId: alice.partyId })
 
-const bobKeys = sdk.keys.generate()
+const bobKeys = await sdk.keys.generate({ algorithm: 'ed25519' })
 
 const bob = await sdk.party.external
     .create(bobKeys.publicKey, {
@@ -68,7 +71,7 @@ await sdk.ledger
         partyId: bob.partyId,
         commands: createPreapprovalCommand,
     })
-    .sign(bobKeys.privateKey)
+    .sign(bobKeys)
     .execute({
         partyId: bob.partyId,
     })
@@ -84,7 +87,7 @@ const end = performance.now()
 const duration = end - start
 if (duration < 1000) {
     logger.info(
-        `Success! The operation was fast (${duration.toFixed(2)} ms) and fetchOnce status is ${fetchOnceStatus}.`
+        `Success! The operation was fast (${duration.toFixed(2)} ms) and fetchOnce status is ${JSON.stringify(fetchOnceStatus)}.`
     )
 } else {
     logger.warn(
@@ -103,7 +106,7 @@ logger.info({ fetchedPreapprovalStatus }, 'Fetched preapproval status')
 const sentValue = 2000
 
 const [transferCommand, transferDisclosedContracts] =
-    await sdk.token.transfer.create({
+    await sdk.token.v1.transfer.create({
         sender: alice.partyId,
         recipient: bob.partyId,
         amount: sentValue.toString(),
@@ -117,15 +120,15 @@ await sdk.ledger
         commands: transferCommand,
         disclosedContracts: transferDisclosedContracts,
     })
-    .sign(aliceKeys.privateKey)
+    .sign(aliceKeys)
     .execute({ partyId: alice.partyId })
 
 logger.info({ sentValue }, 'Executed transfer from Alice to Bob with value:')
 
-const aliceUtxos = await sdk.token.utxos.list({ partyId: alice.partyId })
-const bobUtxos = await sdk.token.utxos.list({ partyId: bob.partyId })
+const aliceUtxos = await sdk.token.v1.utxos.list({ partyId: alice.partyId })
+const bobUtxos = await sdk.token.v1.utxos.list({ partyId: bob.partyId })
 
-const partyAmuletValue = (utxos: PrettyContract<Holding>[]) =>
+const partyAmuletValue = (utxos: PrettyContract<HoldingView>[]) =>
     utxos.reduce(
         (acc, utxo) => acc + parseFloat(utxo.interfaceViewValue.amount),
         0
@@ -153,7 +156,7 @@ const end2 = performance.now()
 const duration2 = end2 - start2
 if (duration < 1000) {
     logger.info(
-        `Success! The operation was fast (${duration2.toFixed(2)} ms) and fetchOnce status is ${fetchOnceStatusWithPreapproval}.`
+        `Success! The operation was fast (${duration2.toFixed(2)} ms) and fetchOnce status is ${JSON.stringify(fetchOnceStatusWithPreapproval)}.`
     )
 } else {
     logger.warn(
@@ -223,7 +226,7 @@ await sdk.ledger
         commands: cancelPreapprovalCommand,
         disclosedContracts: cancelDisclosedContracts,
     })
-    .sign(bobKeys.privateKey)
+    .sign(bobKeys)
     .execute({
         partyId: bob.partyId,
     })
@@ -245,3 +248,6 @@ const renewedPreapprovalStillActive = preapprovalACS.some(
 if (cancelled === null && !renewedPreapprovalStillActive) {
     logger.info(`Successfully cancelled`)
 }
+
+// Forcefully exit to prevent floating ledger retries from crashing the event loop
+process.exit(0)

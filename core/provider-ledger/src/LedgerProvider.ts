@@ -1,19 +1,27 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { AbstractProvider } from '@canton-network/core-splice-provider'
-import { RequestArgs } from '@canton-network/core-types'
-import { LedgerTypes } from '@canton-network/core-ledger-client-types'
 import {
-    GetEndpoint,
+    type GetEndpoint,
     LedgerClient,
-    PatchEndpoint,
-    PostEndpoint,
+    type PatchEndpoint,
+    type PostEndpoint,
 } from '@canton-network/core-ledger-client'
-import pino from 'pino'
-import { AccessTokenProvider } from '@canton-network/core-wallet-auth'
+import type {
+    LedgerApiCallParams,
+    LedgerApiResultFor,
+    LedgerTypes,
+} from '@canton-network/core-ledger-client-types'
+import { AbstractProvider } from '@canton-network/core-splice-provider'
+import type { RequestArgs } from '@canton-network/core-types'
+import type { AccessTokenProvider } from '@canton-network/core-wallet-auth'
 
 export interface AbstractLedgerProvider {
+    /** Infers the endpoint, and with it the result, from the params. */
+    request<const P extends LedgerApiCallParams>(args: {
+        method: 'ledgerApi'
+        params: P
+    }): Promise<LedgerApiResultFor<P>>
     request<L extends LedgerTypes>(
         args: RequestArgs<L, 'ledgerApi'>
     ): Promise<L['ledgerApi']['result']>
@@ -33,31 +41,29 @@ export class LedgerProvider extends AbstractProvider<LedgerTypes> {
         this.client = new LedgerClient({
             baseUrl: typeof baseUrl === 'string' ? new URL(baseUrl) : baseUrl,
             accessTokenProvider,
-            // TODO: use some generalized logger
-            logger: pino({ name: 'LedgerProvider' }),
         })
     }
 
     /**
+     * Calls the Ledger API. The result is typed by the endpoint the params
+     * name:
      *
-     * Example usage:
+     * const user = await provider.request({
+     *     method: 'ledgerApi',
+     *     params: { requestMethod: 'get', resource: '/v2/authenticated-user' },
+     * })
+     * //    ^ type = `GetV2AuthenticatedUser['ledgerApi']['result']`
      *
-     * const provider = new LedgerProvider(...)
-     *
-     * // Caveat: TypeScript can infer the correct params body based on the method + API path, but the result will be typed as `unknown` without a type argument:
-     *
-     * const result1 = await provider.request({ method: 'ledgerApi', params: { ... } });
-     * //    ^ type = `unknown`
-     *
-     *
-     * // Specify an operation type to get a fully typed result:
-     *
-     * const result2 = await provider.request<Ops.PostV2Parties>({ method: 'ledgerApi', params: { ... } });
-     * //    ^ type = `PostV2Parties['ledgerApi']['result']`
-     *
-     * @param args
-     * @returns
+     * Naming the operation type, as in `provider.request<Ops.PostV2Parties>(...)`,
+     * still works.
      */
+    public async request<const P extends LedgerApiCallParams>(args: {
+        method: 'ledgerApi'
+        params: P
+    }): Promise<LedgerApiResultFor<P>>
+    public async request<L extends LedgerTypes>(
+        args: RequestArgs<L, 'ledgerApi'>
+    ): Promise<L['ledgerApi']['result']>
     public async request<L extends LedgerTypes>(
         args: RequestArgs<L, 'ledgerApi'>
     ): Promise<L['ledgerApi']['result']> {

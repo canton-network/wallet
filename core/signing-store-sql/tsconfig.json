@@ -1,8 +1,15 @@
 {
     "extends": "../../tsconfig.base.json",
     "compilerOptions": {
-        "rootDir": "./src",
-        "outDir": "./dist"
+        "types": []
     },
-    "include": ["src"]
+    "include": ["src"],
+    "references": [
+        {
+            "path": "../wallet-auth"
+        },
+        {
+            "path": "../signing-lib"
+        }
+    ]
 }

@@ -14,29 +14,29 @@ A feature-rich dApp showcasing a wallet portfolio built with the [`@canton-netwo
 
 ## Prerequisites
 
-- Node.js 20+
-- A running [Wallet Gateway](../../docs/dapp-building/wallet-gateway/getting-started/index.md) (default: `http://localhost:3030`)
+- See [`docs/CONTRIBUTING.md`](../../docs/CONTRIBUTING.md) for development environment setup.
+- A running [Wallet Gateway](../../docs/wallet-gateway/quickstart.mdx) (default: `http://localhost:3030`)
 
 ## Running
 
 First, install and build dependencies from the repository root:
 
 ```bash
-yarn install
-yarn build:all
+pnpm install
+pnpm build:all
 ```
 
 Then start the dev server from this directory:
 
 ```bash
 cd examples/portfolio
-yarn dev
+pnpm dev
 ```
 
 Or from the repository root:
 
 ```bash
-yarn workspace @canton-network/example-portfolio dev
+pnpm --filter @canton-network/example-portfolio dev
 ```
 
 The app will be available at [http://localhost:8081](http://localhost:8081).
@@ -47,19 +47,32 @@ The app loads `config.json` at startup and validates it before rendering. The lo
 
 ```json
 {
-    "validatorUrl": "http://localhost:2000/api/validator",
-    "scanProxyUrl": "http://localhost:2000/api/validator",
-    "registries": [] // not currently used
+    "amulet": {
+        "validatorUrl": "http://localhost:2000/api/validator",
+        "registry": "http://scan.localhost:4000/registry/"
+    },
+    "token": {
+        "validatorUrl": "http://localhost:2000/api/validator",
+        "registries": [
+            {
+                "name": "DA Registry",
+                "partyId": "operator::1234567890",
+                "url": "https://apps.da.com/registrar/operator::1234567890/"
+            }
+        ]
+    }
 }
 ```
+
+The `amulet` section configures Canton Coin (Amulet) operations. The `token` section configures token-standard operations and default registries. Registry `partyId` values are optional; when omitted, the app discovers the registry admin party from the registry metadata endpoint.
 
 For static or Docker deployments, replace or mount `/config.json`.
 
 Alternatively, start all services (Wallet Gateway + example dApps) together from the repository root:
 
 ```bash
-yarn start:all     # starts all services via pm2
-yarn stop:all      # stops all services
+pnpm start:all     # starts all services via pm2
+pnpm stop:all      # stops all services
 ```
 
 ## Further Reading

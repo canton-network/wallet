@@ -1,8 +1,18 @@
 {
     "extends": "../../tsconfig.base.json",
     "compilerOptions": {
-        "rootDir": "./src",
-        "outDir": "./dist"
+        "types": ["node"]
     },
-    "include": ["src"]
+    "include": ["src"],
+    "references": [
+        {
+            "path": "../wallet-auth"
+        },
+        {
+            "path": "../types"
+        },
+        {
+            "path": "../ledger-client-types"
+        }
+    ]
 }

@@ -1,0 +1,132 @@
+// Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
+import {
+    type KeysList,
+    SigningProvider,
+} from '@canton-network/core-signing-lib'
+import {
+    BaseElement,
+    handleErrorToast,
+    type PageHelp,
+    type SigningProviderChangeEvent,
+    toRelHref,
+} from '@canton-network/core-wallet-ui-components'
+import { sortKeysByName } from '@canton-network/core-wallet-ui-components/logic'
+import type {
+    SigningProviderId,
+    SigningProviders,
+} from '@canton-network/core-wallet-user-rpc-client'
+import { css, html, type TemplateResult } from 'lit'
+import { state } from 'lit/decorators.js'
+
+import { detectCurrentOrigin } from '../listeners.ts'
+import { setLocationHref } from '../navigation.ts'
+import { createUserClient } from '../rpc-client.ts'
+import { stateManager } from '../state-manager.ts'
+import { showToast } from '../utils.ts'
+
+export abstract class UserUiAddOrEditParty extends BaseElement {
+    protected abstract get form(): TemplateResult
+    protected abstract pageTitle: string
+    protected abstract readonly help: PageHelp
+    protected abstract get showToast(): boolean
+
+    @state() protected accessor submitting = false
+    @state() protected accessor signingProviders: SigningProviders = []
+    @state() protected accessor signingProvidersLoading = false
+    @state() protected accessor publicKeys: KeysList = []
+    @state() protected accessor publicKeysLoading = false
+    @state() accessor selectedSigningProvider = ''
+
+    override connectedCallback() {
+        super.connectedCallback()
+        void this.loadContext()
+    }
+
+    static styles = [
+        BaseElement.styles,
+        css`
+            :host {
+                display: block;
+            }
+
+            .form-wrap {
+                width: 100%;
+            }
+        `,
+    ]
+
+    private navigateBack() {
+        setLocationHref(toRelHref('/parties'))
+    }
+
+    private async loadContext() {
+        this.signingProviders = []
+        this.signingProvidersLoading = true
+        try {
+            const currentOrigin = await detectCurrentOrigin()
+            const userClient = await createUserClient(
+                await stateManager.accessToken.get(currentOrigin)
+            )
+            const result = await userClient.request({
+                method: 'listSigningProviders',
+            })
+            this.signingProviders = result.signingProviders
+        } catch (error) {
+            handleErrorToast(error)
+        } finally {
+            this.signingProvidersLoading = false
+        }
+    }
+
+    protected async getSigningProviderKeys(
+        signingProviderId: SigningProviderId
+    ) {
+        this.publicKeysLoading = true
+        const currentOrigin = await detectCurrentOrigin()
+        try {
+            const userClient = await createUserClient(
+                await stateManager.accessToken.get(currentOrigin)
+            )
+            const { keys } = await userClient.request({
+                method: 'listSigningProviderKeys',
+                params: { signingProviderId },
+            })
+            this.publicKeys = sortKeysByName(keys)
+            if (keys.length === 0 && this.showToast) {
+                showToast(
+                    'No public keys found',
+                    'No public keys are available for the selected signing provider.',
+                    'info'
+                )
+            }
+        } catch (error) {
+            handleErrorToast(error)
+        } finally {
+            this.publicKeysLoading = false
+        }
+    }
+
+    protected async onSigningProviderChange(event: SigningProviderChangeEvent) {
+        this.publicKeys = []
+
+        const { signingProviderId } = event
+        this.selectedSigningProvider = signingProviderId
+        if (signingProviderId === SigningProvider.PARTICIPANT) {
+            return
+        }
+
+        await this.getSigningProviderKeys(signingProviderId)
+    }
+
+    protected render() {
+        return html`
+            <wg-page-header heading=${this.pageTitle} .help=${this.help}>
+                <wg-back-link @click=${this.navigateBack}></wg-back-link>
+            </wg-page-header>
+
+            <div class="form-wrap">${this.form}</div>
+        `
+    }
+}

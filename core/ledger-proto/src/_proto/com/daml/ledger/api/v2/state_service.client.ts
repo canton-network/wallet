@@ -2,24 +2,29 @@
 // @generated from protobuf file "com/daml/ledger/api/v2/state_service.proto" (package "com.daml.ledger.api.v2", syntax proto3)
 // tslint:disable
 //
-// Copyright (c) 2025 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
+// Copyright (c) 2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 //
 import type { RpcTransport } from '@protobuf-ts/runtime-rpc'
 import type { ServiceInfo } from '@protobuf-ts/runtime-rpc'
-import { StateService } from './state_service.js'
-import type { GetLatestPrunedOffsetsResponse } from './state_service.js'
-import type { GetLatestPrunedOffsetsRequest } from './state_service.js'
-import type { GetLedgerEndResponse } from './state_service.js'
-import type { GetLedgerEndRequest } from './state_service.js'
-import type { GetConnectedSynchronizersResponse } from './state_service.js'
-import type { GetConnectedSynchronizersRequest } from './state_service.js'
 import type { UnaryCall } from '@protobuf-ts/runtime-rpc'
 import { stackIntercept } from '@protobuf-ts/runtime-rpc'
-import type { GetActiveContractsResponse } from './state_service.js'
-import type { GetActiveContractsRequest } from './state_service.js'
 import type { ServerStreamingCall } from '@protobuf-ts/runtime-rpc'
 import type { RpcOptions } from '@protobuf-ts/runtime-rpc'
+
+import { StateService } from './state_service.ts'
+import type { ConvertRecordTimeToOffsetResponse } from './state_service.ts'
+import type { ConvertRecordTimeToOffsetRequest } from './state_service.ts'
+import type { GetLatestPrunedOffsetsResponse } from './state_service.ts'
+import type { GetLatestPrunedOffsetsRequest } from './state_service.ts'
+import type { GetLedgerEndResponse } from './state_service.ts'
+import type { GetLedgerEndRequest } from './state_service.ts'
+import type { GetConnectedSynchronizersResponse } from './state_service.ts'
+import type { GetConnectedSynchronizersRequest } from './state_service.ts'
+import type { GetActiveContractsPageResponse } from './state_service.ts'
+import type { GetActiveContractsPageRequest } from './state_service.ts'
+import type { GetActiveContractsResponse } from './state_service.ts'
+import type { GetActiveContractsRequest } from './state_service.ts'
 /**
  * Allows clients to get state from the ledger.
  *
@@ -28,9 +33,14 @@ import type { RpcOptions } from '@protobuf-ts/runtime-rpc'
 export interface IStateServiceClient {
     /**
      * Returns a stream of the snapshot of the active contracts and incomplete (un)assignments at a ledger offset.
-     * If there are no active contracts, the stream returns a single response message with the offset at which the snapshot has been taken.
-     * Clients SHOULD use the offset in the last GetActiveContractsResponse message to continue streaming transactions with the update service.
+     * Once the stream of GetActiveContractsResponses completes,
+     * the client SHOULD begin streaming updates from the update service,
+     * starting at the GetActiveContractsRequest.active_at_offset specified in this request.
      * Clients SHOULD NOT assume that the set of active contracts they receive reflects the state at the ledger end.
+     * If the given offset is different than the ledger end, and there are (un)assignments in-flight at the given offset,
+     * the snapshot may fail with "FAILED_PRECONDITION/PARTICIPANT_PRUNED_DATA_ACCESSED".
+     * Note that it is ok to request acs snapshots for party migration with offsets other than ledger end, because party
+     * migration is not concerned with incomplete (un)assignments.
      *
      * @generated from protobuf rpc: GetActiveContracts
      */
@@ -41,6 +51,19 @@ export interface IStateServiceClient {
         GetActiveContractsRequest,
         GetActiveContractsResponse
     >
+    /**
+     * Returns a page of the snapshot of the active contracts and incomplete (un)assignments at a ledger offset.
+     * Once all pages are fetched by repeated calls to ``GetActiveContractsPage``,
+     * the client SHOULD begin retrieving updates from the update service,
+     * starting at the ``GetActiveContractsPageResponse``.``active_at_offset`` specified in this request.
+     * Clients SHOULD NOT assume that the set of active contracts they receive reflects the state at the ledger end.
+     *
+     * @generated from protobuf rpc: GetActiveContractsPage
+     */
+    getActiveContractsPage(
+        input: GetActiveContractsPageRequest,
+        options?: RpcOptions
+    ): UnaryCall<GetActiveContractsPageRequest, GetActiveContractsPageResponse>
     /**
      * Get the list of connected synchronizers at the time of the query.
      *
@@ -72,6 +95,24 @@ export interface IStateServiceClient {
         input: GetLatestPrunedOffsetsRequest,
         options?: RpcOptions
     ): UnaryCall<GetLatestPrunedOffsetsRequest, GetLatestPrunedOffsetsResponse>
+    /**
+     * Translate syncrhonizer record time to an offset
+     * If the requested record time is earlier that the earliest record time known for the given synchronizer
+     * (either because is is before the connection to the synchronizer was established or because it was already pruned),
+     * the request fails with RECORD_TIME_NOT_FOUND error.
+     * If the requested record time is after the latest record time observed for this synchronizer, the request fails with
+     * RECORD_TIME_NOT_OBSERVED_YET error code. This may be transitional condition until participant node catches up with most recent synchronizer updates.
+     * In such case the caller may retry this request.
+     *
+     * @generated from protobuf rpc: ConvertRecordTimeToOffset
+     */
+    convertRecordTimeToOffset(
+        input: ConvertRecordTimeToOffsetRequest,
+        options?: RpcOptions
+    ): UnaryCall<
+        ConvertRecordTimeToOffsetRequest,
+        ConvertRecordTimeToOffsetResponse
+    >
 }
 /**
  * Allows clients to get state from the ledger.
@@ -85,9 +126,14 @@ export class StateServiceClient implements IStateServiceClient, ServiceInfo {
     constructor(private readonly _transport: RpcTransport) {}
     /**
      * Returns a stream of the snapshot of the active contracts and incomplete (un)assignments at a ledger offset.
-     * If there are no active contracts, the stream returns a single response message with the offset at which the snapshot has been taken.
-     * Clients SHOULD use the offset in the last GetActiveContractsResponse message to continue streaming transactions with the update service.
+     * Once the stream of GetActiveContractsResponses completes,
+     * the client SHOULD begin streaming updates from the update service,
+     * starting at the GetActiveContractsRequest.active_at_offset specified in this request.
      * Clients SHOULD NOT assume that the set of active contracts they receive reflects the state at the ledger end.
+     * If the given offset is different than the ledger end, and there are (un)assignments in-flight at the given offset,
+     * the snapshot may fail with "FAILED_PRECONDITION/PARTICIPANT_PRUNED_DATA_ACCESSED".
+     * Note that it is ok to request acs snapshots for party migration with offsets other than ledger end, because party
+     * migration is not concerned with incomplete (un)assignments.
      *
      * @generated from protobuf rpc: GetActiveContracts
      */
@@ -106,6 +152,29 @@ export class StateServiceClient implements IStateServiceClient, ServiceInfo {
         >('serverStreaming', this._transport, method, opt, input)
     }
     /**
+     * Returns a page of the snapshot of the active contracts and incomplete (un)assignments at a ledger offset.
+     * Once all pages are fetched by repeated calls to ``GetActiveContractsPage``,
+     * the client SHOULD begin retrieving updates from the update service,
+     * starting at the ``GetActiveContractsPageResponse``.``active_at_offset`` specified in this request.
+     * Clients SHOULD NOT assume that the set of active contracts they receive reflects the state at the ledger end.
+     *
+     * @generated from protobuf rpc: GetActiveContractsPage
+     */
+    getActiveContractsPage(
+        input: GetActiveContractsPageRequest,
+        options?: RpcOptions
+    ): UnaryCall<
+        GetActiveContractsPageRequest,
+        GetActiveContractsPageResponse
+    > {
+        const method = this.methods[1],
+            opt = this._transport.mergeOptions(options)
+        return stackIntercept<
+            GetActiveContractsPageRequest,
+            GetActiveContractsPageResponse
+        >('unary', this._transport, method, opt, input)
+    }
+    /**
      * Get the list of connected synchronizers at the time of the query.
      *
      * @generated from protobuf rpc: GetConnectedSynchronizers
@@ -117,7 +186,7 @@ export class StateServiceClient implements IStateServiceClient, ServiceInfo {
         GetConnectedSynchronizersRequest,
         GetConnectedSynchronizersResponse
     > {
-        const method = this.methods[1],
+        const method = this.methods[2],
             opt = this._transport.mergeOptions(options)
         return stackIntercept<
             GetConnectedSynchronizersRequest,
@@ -134,7 +203,7 @@ export class StateServiceClient implements IStateServiceClient, ServiceInfo {
         input: GetLedgerEndRequest,
         options?: RpcOptions
     ): UnaryCall<GetLedgerEndRequest, GetLedgerEndResponse> {
-        const method = this.methods[2],
+        const method = this.methods[3],
             opt = this._transport.mergeOptions(options)
         return stackIntercept<GetLedgerEndRequest, GetLedgerEndResponse>(
             'unary',
@@ -156,11 +225,36 @@ export class StateServiceClient implements IStateServiceClient, ServiceInfo {
         GetLatestPrunedOffsetsRequest,
         GetLatestPrunedOffsetsResponse
     > {
-        const method = this.methods[3],
+        const method = this.methods[4],
             opt = this._transport.mergeOptions(options)
         return stackIntercept<
             GetLatestPrunedOffsetsRequest,
             GetLatestPrunedOffsetsResponse
+        >('unary', this._transport, method, opt, input)
+    }
+    /**
+     * Translate syncrhonizer record time to an offset
+     * If the requested record time is earlier that the earliest record time known for the given synchronizer
+     * (either because is is before the connection to the synchronizer was established or because it was already pruned),
+     * the request fails with RECORD_TIME_NOT_FOUND error.
+     * If the requested record time is after the latest record time observed for this synchronizer, the request fails with
+     * RECORD_TIME_NOT_OBSERVED_YET error code. This may be transitional condition until participant node catches up with most recent synchronizer updates.
+     * In such case the caller may retry this request.
+     *
+     * @generated from protobuf rpc: ConvertRecordTimeToOffset
+     */
+    convertRecordTimeToOffset(
+        input: ConvertRecordTimeToOffsetRequest,
+        options?: RpcOptions
+    ): UnaryCall<
+        ConvertRecordTimeToOffsetRequest,
+        ConvertRecordTimeToOffsetResponse
+    > {
+        const method = this.methods[5],
+            opt = this._transport.mergeOptions(options)
+        return stackIntercept<
+            ConvertRecordTimeToOffsetRequest,
+            ConvertRecordTimeToOffsetResponse
         >('unary', this._transport, method, opt, input)
     }
 }

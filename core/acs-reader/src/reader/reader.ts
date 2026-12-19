@@ -1,15 +1,16 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { AbstractLedgerProvider } from '@canton-network/core-provider-ledger'
-import { AcsOptions, PaginatedAcsOptions } from '../service'
-import { BaseReader } from './base'
+import type { LedgerCommonSchemas } from '@canton-network/core-ledger-client-types'
+import type { AbstractLedgerProvider } from '@canton-network/core-provider-ledger'
+
 import {
     ACSCacheCollection,
-    ACSCacheCollectionOptions,
+    type ACSCacheCollectionOptions,
     PaginatedACSCacheCollection,
-} from '../cache/collection'
-import { LedgerCommonSchemas } from '@canton-network/core-ledger-client-types'
+} from '../cache/collection/index.ts'
+import type { AcsOptions, PaginatedAcsOptions } from '../service.ts'
+import { BaseReader } from './base.ts'
 
 function isPageResponse(
     obj: unknown
@@ -26,7 +27,7 @@ class RawReader extends BaseReader<AcsOptions> {
         super(ledger, cacheOptions)
     }
 
-    public async read(
+    public override async read(
         options: AcsOptions
     ): Promise<LedgerCommonSchemas['JsGetActiveContractsResponse'][]> {
         const resolvedOptions = await this.resolveAcsOptions(options)

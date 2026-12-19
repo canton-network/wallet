@@ -1,15 +1,16 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { AllKnownMetaKeys, matchInterfaceIds } from './constants.js'
-
-import { Holding, TransferInstructionView } from './types.js'
+import type { LedgerCommonSchemas } from '@canton-network/core-ledger-client-types'
 import {
+    type HoldingView,
     HOLDING_INTERFACE_ID,
     TRANSFER_INSTRUCTION_INTERFACE_ID,
+    type Metadata,
 } from '@canton-network/core-token-standard'
 
-import { type LedgerCommonSchemas } from '@canton-network/core-ledger-client-types'
+import { AllKnownMetaKeys, matchInterfaceIds } from './constants.ts'
+import type { TransferInstructionView } from './types.ts'
 
 type ArchivedEvent = LedgerCommonSchemas['ArchivedEvent']
 type CreatedEvent = LedgerCommonSchemas['CreatedEvent']
@@ -33,7 +34,7 @@ export function getInterfaceView(
 }
 
 export type KnownInterfaceView =
-    | { type: 'Holding'; viewValue: Holding }
+    | { type: 'Holding'; viewValue: HoldingView }
     | { type: 'TransferInstruction'; viewValue: TransferInstructionView }
 
 export function getKnownInterfaceView(
@@ -47,7 +48,7 @@ export function getKnownInterfaceView(
     ) {
         return {
             type: 'Holding',
-            viewValue: interfaceView.viewValue as Holding,
+            viewValue: interfaceView.viewValue as HoldingView,
         }
     } else if (
         matchInterfaceIds(
@@ -73,36 +74,28 @@ export function ensureInterfaceViewIsPresent(
     createdEvent: CreatedEvent,
     interfaceId: string
 ): JsInterfaceView {
-    const interfaceView = getInterfaceView(createdEvent)
-    if (!interfaceView) {
+    const view = createdEvent.interfaceViews?.find(
+        (v) => v.interfaceId && matchInterfaceIds(interfaceId, v.interfaceId)
+    )
+
+    if (!view) {
         throw new Error(
-            `Expected to have interface views, but didn't: ${JSON.stringify(
-                createdEvent
-            )}`
+            `Expected to ${createdEvent.contractId} to implement ${interfaceId} found: ${JSON.stringify(createdEvent.interfaceViews?.map((v) => v.interfaceId))}`
         )
     }
-    if (
-        !interfaceView.interfaceId ||
-        !matchInterfaceIds(interfaceId, interfaceView.interfaceId)
-    ) {
-        throw new Error(
-            `Not a ${interfaceId} but a ${
-                interfaceView.interfaceId
-            }: ${JSON.stringify(createdEvent)}`
-        )
-    }
-    return interfaceView
+
+    return view
 }
-
-type Meta = { values: { [key: string]: string } } | undefined
-
-export function mergeMetas(event: ExercisedEvent, extra?: Meta): Meta {
+export function mergeMetas(
+    event: ExercisedEvent,
+    extra?: Metadata
+): Metadata | undefined {
     // Add a type assertion to help TypeScript understand the shape of choiceArgument
     const choiceArgument = event.choiceArgument as
         | {
-              transfer?: { meta?: Meta }
-              extraArgs?: { meta?: Meta }
-              meta?: Meta
+              transfer?: { meta?: Metadata }
+              extraArgs?: { meta?: Metadata }
+              meta?: Metadata
           }
         | undefined
 
@@ -111,7 +104,7 @@ export function mergeMetas(event: ExercisedEvent, extra?: Meta): Meta {
         choiceArgument?.extraArgs?.meta,
         choiceArgument?.meta,
         extra,
-        (event.exerciseResult as { meta?: Meta } | undefined)?.meta,
+        (event.exerciseResult as { meta?: Metadata } | undefined)?.meta,
     ]
     const result: { [key: string]: string } = {}
     lastWriteWins.forEach((meta) => {
@@ -129,7 +122,10 @@ export function mergeMetas(event: ExercisedEvent, extra?: Meta): Meta {
     }
 }
 
-export function getMetaKeyValue(key: string, meta: Meta): string | null {
+export function getMetaKeyValue(
+    key: string,
+    meta: Metadata | undefined
+): string | null {
     return (meta?.values || {})[key] || null
 }
 
@@ -138,7 +134,7 @@ export function getMetaKeyValue(key: string, meta: Meta): string | null {
  * we remove all metadata fields that were fully parsed, and whose content is reflected in the TypeScript structure.
  * Otherwise, the display code has to do so, overloading the user with superfluous metadata entries.
  */
-export function removeParsedMetaKeys(meta: Meta): Meta {
+export function removeParsedMetaKeys(meta: Metadata | undefined): Metadata {
     return {
         values: Object.fromEntries(
             Object.entries(meta?.values || {}).filter(

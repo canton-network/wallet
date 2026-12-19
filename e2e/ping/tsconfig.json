@@ -1,0 +1,16 @@
+{
+    "extends": "../../tsconfig.web.json",
+    "compilerOptions": {
+        "exactOptionalPropertyTypes": false,
+        "types": ["node"]
+    },
+    "include": ["playwright.config.ts", "tests"],
+    "references": [
+        {
+            "path": "../../core/wallet-test-utils"
+        },
+        {
+            "path": "../../core/rpc-errors"
+        }
+    ]
+}

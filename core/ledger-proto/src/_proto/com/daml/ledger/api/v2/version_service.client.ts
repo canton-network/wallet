@@ -2,17 +2,18 @@
 // @generated from protobuf file "com/daml/ledger/api/v2/version_service.proto" (package "com.daml.ledger.api.v2", syntax proto3)
 // tslint:disable
 //
-// Copyright (c) 2025 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
+// Copyright (c) 2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 //
 import type { RpcTransport } from '@protobuf-ts/runtime-rpc'
 import type { ServiceInfo } from '@protobuf-ts/runtime-rpc'
-import { VersionService } from './version_service.js'
 import { stackIntercept } from '@protobuf-ts/runtime-rpc'
-import type { GetLedgerApiVersionResponse } from './version_service.js'
-import type { GetLedgerApiVersionRequest } from './version_service.js'
 import type { UnaryCall } from '@protobuf-ts/runtime-rpc'
 import type { RpcOptions } from '@protobuf-ts/runtime-rpc'
+
+import { VersionService } from './version_service.ts'
+import type { GetLedgerApiVersionResponse } from './version_service.ts'
+import type { GetLedgerApiVersionRequest } from './version_service.ts'
 /**
  * Allows clients to retrieve information about the ledger API version
  *

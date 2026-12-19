@@ -1,0 +1,106 @@
+{
+    "name": "@canton-network/create",
+    "version": "0.1.1",
+    "description": "Canton starter templates",
+    "keywords": [
+        "create",
+        "dapp",
+        "starter",
+        "template",
+        "wallet"
+    ],
+    "homepage": "https://github.com/canton-network/wallet/tree/main/examples/templates#readme",
+    "bugs": {
+        "url": "https://github.com/canton-network/wallet/issues"
+    },
+    "license": "Apache-2.0",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/canton-network/wallet.git",
+        "directory": "examples/templates"
+    },
+    "bin": "./dist/bin.js",
+    "files": [
+        "dist/**"
+    ],
+    "type": "module",
+    "main": "./dist/index.js",
+    "types": "./dist/index.d.ts",
+    "exports": {
+        ".": {
+            "@canton-network/source": "./src/index.ts",
+            "types": "./dist/index.d.ts",
+            "default": "./dist/index.js"
+        }
+    },
+    "publishConfig": {
+        "access": "public"
+    },
+    "scripts": {
+        "build": "tsdown --onSuccess \"tsc -p tsconfig.lib.json\"",
+        "dev": "NODE_ENV=development tsx --watch src/bin.ts",
+        "clean": "rm -rf dist",
+        "flatpack": "pnpm pack --pack-destination \"$FLATPACK_OUTDIR\""
+    },
+    "dependencies": {
+        "@logtape/logtape": "catalog:",
+        "@optique/clack": "catalog:",
+        "@optique/core": "catalog:",
+        "@optique/discover": "catalog:",
+        "@optique/logtape": "catalog:",
+        "@optique/run": "catalog:"
+    },
+    "devDependencies": {
+        "@optique/testing": "catalog:",
+        "@types/node": "catalog:",
+        "@vitest/browser-playwright": "catalog:",
+        "@vitest/coverage-v8": "catalog:",
+        "jsonc-parser": "catalog:",
+        "playwright": "catalog:",
+        "tsdown": "catalog:",
+        "tsx": "catalog:",
+        "typescript": "catalog:",
+        "vitest": "catalog:"
+    },
+    "createConfig": {
+        "templates": [
+            {
+                "name": "dapp-react",
+                "description": "React dApp",
+                "template": "./dist/templates/dapp/react"
+            },
+            {
+                "name": "dapp-vue",
+                "description": "Vue dApp",
+                "template": "./dist/templates/dapp/vue"
+            }
+        ]
+    },
+    "nx": {
+        "namedInputs": {
+            "templates": [
+                "{workspaceRoot}/examples/templates/src/templates/**/*"
+            ]
+        },
+        "targets": {
+            "build": {
+                "inputs": [
+                    "production",
+                    "^production",
+                    "templates"
+                ]
+            },
+            "test": {
+                "dependsOn": [
+                    "^build",
+                    "build"
+                ],
+                "inputs": [
+                    "default",
+                    "^default",
+                    "templates"
+                ]
+            }
+        }
+    }
+}

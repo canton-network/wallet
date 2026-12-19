@@ -18,7 +18,13 @@ import com.digitalasset.canton.version.ProtocolVersion._
 import com.digitalasset.canton.topology.{SynchronizerId, UniqueIdentifier}
 import com.digitalasset.canton.console.commands.ConsoleCommandGroup
 import com.digitalasset.canton.util.BinaryFileUtil
-import com.digitalasset.canton.sequencing.{SequencerConnections, SubmissionRequestAmplification, SequencerConnectionPoolDelays}
+import com.digitalasset.canton.admin.api.client.data.{
+  SequencerConnections,
+  SubmissionRequestAmplification,
+  SequencerConnectionPoolDelays,
+  SubscriptionLivenessLimits,
+}
+import com.digitalasset.nonempty.NonEmpty
 
 
 val cantonDir = "canton"
@@ -52,7 +58,7 @@ val encryptionKey = participant1.keys.secret.generate_encryption_key("participan
 
 participant1.topology.owner_to_key_mappings.propose(
   member = participant1.id.member,
-  keys = com.daml.nonempty.NonEmpty(Seq, sequencerAuthKey, signingKey, encryptionKey),
+  keys = NonEmpty(Seq, sequencerAuthKey, signingKey, encryptionKey),
   signedBy = Seq(namespaceKey.fingerprint, sequencerAuthKey.fingerprint, signingKey.fingerprint),
 )
 
@@ -66,13 +72,19 @@ logger.info("Importing sequencer/mediator data ")
 val synchronizerId = SynchronizerId.tryFromString(better.files.File(s"$synchronizerDir/synchronizer-id").contentAsString)
 logger.info(s"synchronizer id is $synchronizerId")
 
-val testedProtocolVersion = ProtocolVersion.v34
+val testedProtocolVersion = ProtocolVersion.v36
 
 
 val newStaticSynchronizerParameters =
   StaticSynchronizerParameters.defaultsWithoutKMS(protocolVersion = testedProtocolVersion)
 
-val physicalSynchronizerId = com.digitalasset.canton.topology.PhysicalSynchronizerId(synchronizerId, newStaticSynchronizerParameters.toInternal)
+val physicalSynchronizerId = com.digitalasset.canton.topology.PhysicalSynchronizerId(
+  synchronizerId,
+  newStaticSynchronizerParameters.toInternal.fold(
+    err => sys.error(s"Invalid static synchronizer parameters: $err"),
+    identity,
+  ),
+)
 
 migrateNode(
   migratedNode = sequencer1,
@@ -103,7 +115,7 @@ bootstrap.synchronizer(
   mediators = Seq(mediator1),
   synchronizerOwners = Seq(sequencer1),
   synchronizerThreshold = PositiveInt.one,
-  staticSynchronizerParameters = StaticSynchronizerParameters.defaultsWithoutKMS(ProtocolVersion.forSynchronizer),
+  staticSynchronizerParameters = newStaticSynchronizerParameters,
 )
 
 
@@ -129,6 +141,7 @@ participant1.ledger_api.users.create(id = "operator", actAs = Set(operatorParty)
 
 participant1.ledger_api.users.create(id = "operator2", actAs = Set(operatorParty), readAs = Set(operatorParty), primaryParty = Some(operatorParty), participantAdmin = false, isDeactivated = false, annotations = Map("foo" -> "bar", "description" -> "This is a description"))
 
+participant1.ledger_api.users.create(id = "service_account", participantAdmin = false, isDeactivated = false, executeAsAnyParty = true, readAsAnyParty = true)
 
 participant1.ledger_api.identity_provider_config.create("mock-oauth2", isDeactivated = false, jwksUrl = "http://127.0.0.1:8889/jwks", issuer = "http://127.0.0.1:8889", audience = None)
 
@@ -177,7 +190,7 @@ def migrateNode(
     migratedNode.keys.secret.upload(keys, name)
   }
   migratedNode.topology.init_id_from_uid(files.uid)
-  migratedNode.health.wait_for_ready_for_node_topology()
+  migratedNode.health.wait_for_ready_for_initialization()
   migratedNode.topology.transactions
     .import_topology_snapshot(files.authorizedStore, TopologyStoreId.Authorized)
 
@@ -194,7 +207,8 @@ def migrateNode(
           sequencerTrustThreshold,
           sequencerLivenessMargin,
           SubmissionRequestAmplification.NoAmplification,
-          SequencerConnectionPoolDelays.default
+          SequencerConnectionPoolDelays.default,
+          SubscriptionLivenessLimits.default,
         ),
       )
 

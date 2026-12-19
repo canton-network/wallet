@@ -1,25 +1,35 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import { execFileSync } from 'child_process'
+import crypto from 'crypto'
+import * as fs from 'fs'
+import * as path from 'path'
+
+import { load as loadYaml } from 'js-yaml'
+import generateSchema, { astToString } from 'openapi-typescript'
+
+import { generateLedgerProviderTypes } from './lib/ledger-provider-type-generator.ts'
 import {
+    cleanupStaleVersionedFiles,
     downloadAndUnpackTarball,
     downloadToFile,
     ensureDir,
     getRepoRoot,
+    getSupportedCantonVersions,
     info,
-    Network,
+    LEDGER_CLIENTS_PATH,
+    type Network,
     getNetworkArg,
+    pruneStaleApiSpecs,
+    pruneVersionedFiles,
     SPLICE_SPEC_PATH,
-    success,
     SUPPORTED_VERSIONS,
     setSpliceHash,
     hasFlag,
-} from './lib/utils.js'
-import * as fs from 'fs'
-import generateSchema, { astToString } from 'openapi-typescript'
-import * as path from 'path'
-import crypto from 'crypto'
-import { generateLedgerProviderTypes } from './lib/ledger-provider-type-generator.js'
+    warn,
+    success,
+} from './lib/utils.ts'
 
 /**
  * OpenAPI specification details.
@@ -30,6 +40,7 @@ interface OpenApiFileSpec {
     input: string
     output: string
     includeProviderTypes?: boolean
+    generatePaths?: boolean
 }
 
 /**
@@ -44,6 +55,11 @@ interface OpenApiUrlSpec {
     specdir: string
     includeProviderTypes?: boolean
     hash?: string
+    generatePaths?: boolean
+}
+
+interface MinimalParsedSpec {
+    paths?: Record<string, Record<string, unknown>>
 }
 
 type OpenApiSpec = OpenApiFileSpec | OpenApiUrlSpec
@@ -73,6 +89,8 @@ async function fetchSpliceSpecs(
             .digest('hex')
         setSpliceHash(network, 'spliceSpec', newHash)
     }
+
+    pruneStaleApiSpecs('splice')
 }
 
 /**
@@ -80,7 +98,7 @@ async function fetchSpliceSpecs(
  * @param spec OpenApiSpec
  */
 async function generateOpenApiClient(spec: OpenApiSpec) {
-    const { input, output, includeProviderTypes } = spec
+    const { input, output, includeProviderTypes, generatePaths } = spec
     const message =
         spec.input instanceof URL
             ? 'Generating OpenAPI client from url'
@@ -103,6 +121,26 @@ async function generateOpenApiClient(spec: OpenApiSpec) {
         } else {
             filePath = path.join(root, input.toString())
             specs = fs.readFileSync(filePath, 'utf8')
+        }
+
+        if (generatePaths) {
+            const parsedSpec = loadYaml(specs) as MinimalParsedSpec | undefined
+            const apiPaths = parsedSpec?.paths || {}
+            const getRoutes = Object.keys(apiPaths).filter(
+                (p) => apiPaths[p] && 'get' in apiPaths[p]
+            )
+            const postRoutes = Object.keys(apiPaths).filter(
+                (p) => apiPaths[p] && 'post' in apiPaths[p]
+            )
+
+            const pathsFileContent = [
+                `// Generated automatically from OpenAPI spec. Do not edit manually.`,
+                `export const getPaths = ${JSON.stringify(getRoutes, null, 4)} as const;`,
+                `export const postPaths = ${JSON.stringify(postRoutes, null, 4)} as const`,
+            ].join('\n\n')
+
+            const pathsTsOtuput = output.replace('.ts', '-paths.ts')
+            fs.writeFileSync(path.join(root, pathsTsOtuput), pathsFileContent)
         }
 
         console.log(filePath)
@@ -137,6 +175,7 @@ const getSpecs = (
         input: `api-specs/ledger-api/${cantonVersion}/openapi.yaml`,
         output: `core/ledger-client-types/src/generated-clients/openapi-${cantonVersion}.ts`,
         includeProviderTypes: true,
+        generatePaths: true,
     },
     // Splice Scan API
     {
@@ -168,22 +207,97 @@ const getSpecs = (
         input: `api-specs/splice/${spliceVersion}/transfer-instruction-v1.yaml`,
         output: 'core/token-standard/src/generated-clients/splice-api-token-transfer-instruction-v1/transfer-instruction-v1.ts',
     },
+    //splice v2 specs
+    {
+        input: `api-specs/splice/${spliceVersion}/allocation-instruction-v2.yaml`,
+        output: 'core/token-standard-v2/src/generated-clients/splice-api-token-allocation-instruction-v2/allocation-instruction-v2.ts',
+    },
+    {
+        input: `api-specs/splice/${spliceVersion}/allocation-v2.yaml`,
+        output: 'core/token-standard-v2/src/generated-clients/splice-api-token-allocation-v2/allocation-v2.ts',
+    },
+    {
+        input: `api-specs/splice/${spliceVersion}/transfer-instruction-v2.yaml`,
+        output: 'core/token-standard-v2/src/generated-clients/splice-api-token-transfer-instruction-v2/transfer-instruction-v2.ts',
+    },
+    {
+        input: `api-specs/splice/${spliceVersion}/token-metadata-v1.yaml`,
+        output: 'core/token-standard-v2/src/generated-clients/splice-api-token-metadata-v1/token-metadata-v1.ts',
+    },
+    {
+        input: 'api-specs/traffic-purchase/v1/traffic-purchase-v1.yaml',
+        output: 'core/traffic-purchase/src/generated-clients/traffic-purchase-v1/traffic-purchase-v1.ts',
+    },
 ]
+
+/**
+ * Delete the generated ledger clients whose Canton version is no longer supported.
+ *
+ * The version is part of the filename, so a bump writes a new set of files next to the old one
+ * instead of replacing it. Deleting the old set breaks the imports in ledger-client-types, and that
+ * is the point: the compile error is what tells you to repoint them.
+ *
+ * The kept set spans every network. This run only generated the one given by --network, so keeping
+ * just that version would delete the other network's client.
+ */
+function pruneStaleLedgerClients(): void {
+    const removed = pruneVersionedFiles(
+        LEDGER_CLIENTS_PATH,
+        /^openapi-(\d+\.\d+\.\d+)(?:-[a-z-]+)?\.ts$/,
+        getSupportedCantonVersions()
+    )
+
+    if (removed.length === 0) return
+
+    console.log(
+        warn(
+            `Removed ${removed.length} stale OpenAPI client(s):\n  ${removed.join('\n  ')}\n` +
+                'Repoint the imports of core/ledger-client-types/src/index.ts at the current versions.'
+        )
+    )
+}
 
 async function main(network: Network = 'devnet') {
     const updateHash = hasFlag('updateHash')
 
+    // The ledger-api spec is the only one whose output filename embeds the Canton
+    // version; the others overwrite a fixed filename in place. Remove any versioned
+    // output that no longer matches a currently supported Canton version (across all
+    // networks, not just the one being generated for here) before writing new ones,
+    // so version bumps don't leave stale clients behind (#1380).
+    cleanupStaleVersionedFiles(
+        path.join(root, 'core/ledger-client-types/src/generated-clients'),
+        'openapi',
+        Object.values(SUPPORTED_VERSIONS).map(
+            (v) => v.canton.version.split('-')[0]
+        )
+    )
+
     await fetchSpliceSpecs(updateHash, network)
-    Promise.all(
-        getSpecs(
-            SUPPORTED_VERSIONS[network].splice.version,
-            SUPPORTED_VERSIONS[network].canton.version.split('-')[0]
-        ).map(generateOpenApiClient)
-    ).then(() => {
+    const spliceVersion = SUPPORTED_VERSIONS[network].splice.version
+    const specs = getSpecs(
+        spliceVersion,
+        SUPPORTED_VERSIONS[network].canton.version.split('-')[0]
+    )
+    // Awaited, not chained, so the prune runs only once every file is written.
+    await Promise.all(specs.map(generateOpenApiClient)).then(async () => {
+        pruneStaleLedgerClients()
+
+        // oxlint adds the license header. Both skip the ignored ledger clients.
+        const outputs = specs.map((spec) => spec.output)
+        const run = (args: string[]) =>
+            execFileSync(
+                'pnpm',
+                ['exec', ...args, '--no-error-on-unmatched-pattern'],
+                { cwd: root, stdio: 'inherit' }
+            )
+        run(['oxlint', '--fix', ...outputs])
+        run(['oxfmt', `api-specs/splice/${spliceVersion}`, ...outputs])
+
         console.log(
             success('Generated fresh TypeScript clients for all OpenAPI specs')
         )
     })
 }
 
-main(getNetworkArg())
+void main(getNetworkArg())

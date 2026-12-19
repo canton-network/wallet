@@ -1,16 +1,20 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, expect, it, vi, beforeEach } from 'vitest'
+import { providerErrors, rpcErrors } from '@canton-network/core-rpc-errors'
+import { IdpUnavailableError } from '@canton-network/core-wallet-auth'
 import type { Request, Response, NextFunction } from 'express'
-import { jwtAuth } from './jwtAuth.js'
 import { pino } from 'pino'
 import { sink } from 'pino-test'
+import { describe, expect, it, vi, beforeEach } from 'vitest'
+
+import { jwtAuth } from './jwtAuth.ts'
 
 describe('jwtAuth', () => {
     const verifyToken = vi.fn()
     const authService = { verifyToken }
     const logger = pino({ level: 'silent' }, sink())
+
     let next: NextFunction
     let status: ReturnType<typeof vi.fn>
     let json: ReturnType<typeof vi.fn>
@@ -26,6 +30,7 @@ describe('jwtAuth', () => {
         partial: Partial<Request> & {
             headers?: { authorization?: string }
             query?: Record<string, unknown>
+            body?: { id?: number }
         }
     ): Request {
         return {
@@ -88,11 +93,12 @@ describe('jwtAuth', () => {
         expect(next).toHaveBeenCalledOnce()
     })
 
-    it('returns 401 JSON when verification throws', async () => {
+    it('returns a JSON-RPC 401 when verification throws', async () => {
         verifyToken.mockRejectedValue(new Error('bad sig'))
 
         const req = makeReq({
             headers: { authorization: 'Bearer x' },
+            body: { id: 7 },
         })
         const res = makeRes()
         const middleware = jwtAuth(authService, logger)
@@ -102,12 +108,49 @@ describe('jwtAuth', () => {
         expect(next).not.toHaveBeenCalled()
         expect(status).toHaveBeenCalledWith(401)
         expect(json).toHaveBeenCalledWith({
-            error: 'Invalid or expired token: bad sig',
+            jsonrpc: '2.0',
+            id: 7,
+            error: {
+                code: providerErrors.unauthorized().code,
+                message: 'Invalid or expired token',
+            },
         })
     })
 
-    it('stringifies non-Error rejection values in the response', async () => {
-        verifyToken.mockRejectedValue('rejected')
+    it('returns a JSON-RPC 503 instead of 401 when the identity provider is unavailable', async () => {
+        verifyToken.mockRejectedValue(
+            new IdpUnavailableError('connect ECONNREFUSED 10.0.0.1:443')
+        )
+
+        const req = makeReq({
+            headers: { authorization: 'Bearer x' },
+            body: { id: 7 },
+        })
+        const res = makeRes()
+        const middleware = jwtAuth(authService, logger)
+
+        await middleware(req, res, next)
+
+        expect(next).not.toHaveBeenCalled()
+        expect(status).toHaveBeenCalledWith(503)
+        expect(json).toHaveBeenCalledWith({
+            jsonrpc: '2.0',
+            id: 7,
+            error: {
+                code: rpcErrors.resourceUnavailable().code,
+                message:
+                    'Unable to verify the token, identity provider unavailable',
+            },
+        })
+        expect(JSON.stringify(json.mock.calls[0][0])).not.toContain('10.0.0.1')
+    })
+
+    it('does not leak the underlying verification failure to the client', async () => {
+        verifyToken.mockRejectedValue(
+            new Error(
+                'signature doesnt match the secret which is leaked-secret-123'
+            )
+        )
 
         const req = makeReq({
             headers: { authorization: 'Bearer x' },
@@ -117,8 +160,8 @@ describe('jwtAuth', () => {
 
         await middleware(req, res, next)
 
-        expect(json).toHaveBeenCalledWith({
-            error: 'Invalid or expired token: rejected',
-        })
+        const body = JSON.stringify(json.mock.calls[0][0])
+        expect(body).not.toContain('leaked-secret-123')
+        expect(body).toContain('Invalid or expired token')
     })
 })

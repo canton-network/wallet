@@ -1,47 +1,50 @@
 {
     "name": "@canton-network/core-signing-blockdaemon",
-    "version": "1.4.0",
-    "type": "module",
+    "version": "1.21.1",
     "description": "Wallet Gateway signing driver for Blockdaemon",
+    "homepage": "https://github.com/canton-network/wallet/tree/main/core/signing-blockdaemon#readme",
+    "bugs": {
+        "url": "https://github.com/canton-network/wallet/issues"
+    },
     "license": "Apache-2.0",
-    "packageManager": "yarn@4.9.4",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/canton-network/wallet.git",
+        "directory": "core/signing-blockdaemon"
+    },
+    "files": [
+        "dist/**"
+    ],
+    "type": "module",
+    "sideEffects": false,
     "main": "dist/index.cjs",
     "module": "dist/index.js",
     "types": "dist/index.d.ts",
     "exports": {
         ".": {
+            "@canton-network/source": "./src/index.ts",
             "types": "./dist/index.d.ts",
             "import": "./dist/index.js",
             "require": "./dist/index.cjs",
             "default": "./dist/index.js"
         }
     },
-    "scripts": {
-        "build": "tsup --onSuccess \"tsc\"",
-        "clean": "rm -rf ./dist",
-        "test": "vitest run --project node --project browser",
-        "test:coverage": "vitest run --project node --project browser --coverage"
-    },
-    "dependencies": {
-        "@canton-network/core-signing-lib": "workspace:^",
-        "@canton-network/core-wallet-auth": "workspace:^"
-    },
-    "devDependencies": {
-        "@types/node": "^25.3.3",
-        "@vitest/coverage-v8": "^4.1.2",
-        "tsup": "^8.5.1",
-        "typescript": "^5.9.3",
-        "vitest": "^4.1.2"
-    },
-    "files": [
-        "dist/**"
-    ],
     "publishConfig": {
         "access": "public"
     },
-    "repository": {
-        "type": "git",
-        "url": "git+https://github.com/canton-network/wallet.git",
-        "directory": "core/signing-blockdaemon"
+    "scripts": {
+        "build": "tsdown --onSuccess \"tsc -p tsconfig.lib.json\"",
+        "clean": "rm -rf dist"
+    },
+    "dependencies": {
+        "@canton-network/core-signing-lib": "workspace:",
+        "@canton-network/core-signing-scheme": "workspace:"
+    },
+    "devDependencies": {
+        "@types/node": "catalog:",
+        "@vitest/coverage-v8": "catalog:",
+        "tsdown": "catalog:",
+        "typescript": "catalog:",
+        "vitest": "catalog:"
     }
 }

@@ -1,8 +1,15 @@
 {
     "extends": "../../tsconfig.web.json",
-    "compilerOptions": {
-        "rootDir": "./src",
-        "outDir": "./dist"
-    },
-    "include": ["src"]
+    "include": ["src"],
+    "references": [
+        {
+            "path": "../signing-scheme"
+        },
+        {
+            "path": "../rpc-errors"
+        },
+        {
+            "path": "../types"
+        }
+    ]
 }

@@ -1,43 +1,52 @@
-import { useContext, useEffect, useState } from 'react'
+import { handleErrorToast } from '@canton-network/core-wallet-ui-components'
+import { useConnection, useDappSdk } from '@canton-network/dapp-sdk-react'
+
 import './App.css'
-import * as sdk from '@canton-network/dapp-sdk'
-import { useAccounts } from './hooks/useAccounts'
-import { useConnect } from './hooks/useConnect'
-import { Status } from './components/Status'
-import { ErrorContext } from './ErrorContext'
-import { LedgerQuery } from './components/LedgerQuery'
-import { LedgerSubmission } from './components/LedgerSubmission'
-import { Accounts } from './components/Accounts'
-import { PostEvents } from './components/PostEvents'
-import { WindowMessages } from './components/WindowMessages'
-import { useStatus } from './hooks/useStatus'
-import Holdings from './components/Holdings'
+import { useContext, useEffect, useState } from 'react'
+
+import { Accounts } from './components/Accounts.tsx'
+import Holdings from './components/Holdings.tsx'
+import { LedgerQuery } from './components/LedgerQuery.tsx'
+import { LedgerSubmission } from './components/LedgerSubmission.tsx'
+import { PostEvents } from './components/PostEvents.tsx'
+import { Signing } from './components/Signing.tsx'
+import { Status } from './components/Status.tsx'
+import { WindowMessages } from './components/WindowMessages.tsx'
+import { ErrorContext } from './ErrorContext.ts'
 
 function App() {
     const { errorMsg, setErrorMsg } = useContext(ErrorContext)
     const [loading, setLoading] = useState(false)
     const [activeTab, setActiveTab] = useState<string>('accounts')
 
-    const { connect, disconnect, connectResult } = useConnect()
-
-    const { status, statusEvent } = useStatus()
-
-    const accounts = useAccounts(connectResult)
-    const primaryParty = accounts?.find((w) => w.primary)?.partyId
+    const sdk = useDappSdk()
+    const { status, isConnected, error, connect, disconnect, open } =
+        useConnection()
+    const isNetworkConnected = status?.connection.isNetworkConnected ?? false
 
     const [ledgerApiVersion, setLedgerApiVersion] = useState<string>()
 
     useEffect(() => {
-        if (connectResult?.isNetworkConnected) {
-            sdk.ledgerApi({
-                requestMethod: 'get',
-                resource: '/v2/version',
-            }).then((result) => {
-                const version = result.version
-                setLedgerApiVersion(version)
-            })
+        if (error) {
+            console.error('Wallet error:', error)
+            handleErrorToast(error)
         }
-    }, [connectResult])
+    }, [error])
+
+    useEffect(() => {
+        if (isNetworkConnected) {
+            void sdk
+                .ledgerApi({
+                    requestMethod: 'get',
+                    resource: '/v2/version',
+                })
+                .then((result) => {
+                    setLedgerApiVersion(result.version)
+                })
+        }
+    }, [sdk, isNetworkConnected])
+
+    const shownError = errorMsg || error?.message
 
     return (
         <div>
@@ -50,12 +59,13 @@ function App() {
                         justifyContent: 'center',
                     }}
                 >
-                    {connectResult?.isConnected ? (
+                    {isConnected ? (
                         <button
+                            data-testid="disconnect-wallet"
                             disabled={loading}
                             onClick={() => {
                                 setLoading(true)
-                                disconnect().then(() => {
+                                void disconnect().finally(() => {
                                     setLoading(false)
                                 })
                             }}
@@ -64,48 +74,39 @@ function App() {
                         </button>
                     ) : (
                         <button
+                            data-testid="connect-wallet"
                             disabled={loading}
                             onClick={() => {
                                 console.log('Connecting to Wallet...')
                                 setLoading(true)
-                                connect()
-                                    .then(() => {
-                                        setLoading(false)
-                                        setErrorMsg('')
-                                        status()
-                                    })
-                                    .catch((err) => {
-                                        console.log(err)
-                                        setLoading(false)
-                                        setErrorMsg(
-                                            err instanceof Error
-                                                ? err.message
-                                                : (err.details ?? String(err))
-                                        )
-                                    })
+                                setErrorMsg('')
+                                void connect().finally(() => {
+                                    setLoading(false)
+                                })
                             }}
                         >
                             connect to Wallet
                         </button>
                     )}
                     <button
-                        disabled={!connectResult?.isConnected || loading}
+                        data-testid="open-wallet"
+                        disabled={!isConnected || loading}
                         onClick={() => {
                             console.log('Opening to Wallet...')
-                            sdk.open()
+                            void open()
                         }}
                     >
                         open Wallet
                     </button>
                 </div>
                 {loading && <p>Loading...</p>}
-                {errorMsg && (
+                {shownError && (
                     <p className="error">
-                        <b>Error:</b> <i>{errorMsg}</i>
+                        <b>Error:</b> <i>{shownError}</i>
                     </p>
                 )}
                 <Status
-                    status={statusEvent}
+                    status={isConnected ? status : undefined}
                     ledgerApiVersion={ledgerApiVersion}
                 />
                 <br />
@@ -113,7 +114,7 @@ function App() {
 
             <div className="tabs">
                 <div className="tab-buttons">
-                    {connectResult?.isConnected && (
+                    {isConnected && (
                         <button
                             className={activeTab === 'accounts' ? 'active' : ''}
                             onClick={() => setActiveTab('accounts')}
@@ -121,7 +122,7 @@ function App() {
                             Accounts
                         </button>
                     )}
-                    {connectResult?.isConnected && (
+                    {isConnected && (
                         <button
                             className={activeTab === 'holdings' ? 'active' : ''}
                             onClick={() => setActiveTab('holdings')}
@@ -147,7 +148,7 @@ function App() {
                     >
                         Window Messages
                     </button>
-                    {connectResult?.isConnected && (
+                    {isConnected && (
                         <button
                             className={
                                 activeTab === 'ledgerQuery' ? 'active' : ''
@@ -157,7 +158,7 @@ function App() {
                             Ledger Query
                         </button>
                     )}
-                    {connectResult?.isConnected && (
+                    {isConnected && (
                         <button
                             className={
                                 activeTab === 'ledgerSubmission' ? 'active' : ''
@@ -165,6 +166,14 @@ function App() {
                             onClick={() => setActiveTab('ledgerSubmission')}
                         >
                             Ledger Submission
+                        </button>
+                    )}
+                    {isConnected && (
+                        <button
+                            className={activeTab === 'signing' ? 'active' : ''}
+                            onClick={() => setActiveTab('signing')}
+                        >
+                            Signing
                         </button>
                     )}
                 </div>
@@ -176,7 +185,7 @@ function App() {
                                 activeTab === 'accounts' ? 'block' : 'none',
                         }}
                     >
-                        <Accounts connectResult={connectResult} />
+                        <Accounts />
                     </div>
 
                     <div
@@ -185,7 +194,7 @@ function App() {
                                 activeTab === 'holdings' ? 'block' : 'none',
                         }}
                     >
-                        <Holdings connectResult={connectResult} />
+                        <Holdings />
                     </div>
                     <div
                         style={{
@@ -193,7 +202,7 @@ function App() {
                                 activeTab === 'postEvents' ? 'block' : 'none',
                         }}
                     >
-                        <PostEvents connectResult={connectResult} />
+                        <PostEvents />
                     </div>
                     <div
                         style={{
@@ -211,11 +220,7 @@ function App() {
                                 activeTab === 'ledgerQuery' ? 'block' : 'none',
                         }}
                     >
-                        <LedgerQuery
-                            connectResult={connectResult}
-                            primaryParty={primaryParty}
-                            ledgerApiVersion={ledgerApiVersion}
-                        />
+                        <LedgerQuery />
                     </div>
                     <div
                         style={{
@@ -225,11 +230,14 @@ function App() {
                                     : 'none',
                         }}
                     >
-                        <LedgerSubmission
-                            connectResult={connectResult}
-                            primaryParty={primaryParty}
-                            ledgerApiVersion={ledgerApiVersion}
-                        />
+                        <LedgerSubmission />
+                    </div>
+                    <div
+                        style={{
+                            display: activeTab === 'signing' ? 'block' : 'none',
+                        }}
+                    >
+                        <Signing />
                     </div>
                 </div>
             </div>

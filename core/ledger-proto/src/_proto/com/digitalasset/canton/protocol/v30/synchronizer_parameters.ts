@@ -2,7 +2,7 @@
 // @generated from protobuf file "com/digitalasset/canton/protocol/v30/synchronizer_parameters.proto" (package "com.digitalasset.canton.protocol.v30", syntax proto3)
 // tslint:disable
 //
-// Copyright (c) 2025 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
+// Copyright (c) 2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 //
 import type { BinaryWriteOptions } from '@protobuf-ts/runtime'
@@ -14,8 +14,9 @@ import { UnknownFieldHandler } from '@protobuf-ts/runtime'
 import type { PartialMessage } from '@protobuf-ts/runtime'
 import { reflectionMergePartial } from '@protobuf-ts/runtime'
 import { MessageType } from '@protobuf-ts/runtime'
-import { TrafficControlParameters } from './traffic_control_parameters.js'
-import { Duration } from '../../../../../google/protobuf/duration.js'
+
+import { Duration } from '../../../../../google/protobuf/duration.ts'
+import { TrafficControlParameters } from './traffic_control_parameters.ts'
 /**
  * catch-up configuration parameters
  *
@@ -59,10 +60,6 @@ export interface DynamicSynchronizerParameters {
      */
     assignmentExclusivityTimeout?: Duration
     /**
-     * @generated from protobuf field: google.protobuf.Duration topology_change_delay = 4
-     */
-    topologyChangeDelay?: Duration
-    /**
      * @generated from protobuf field: google.protobuf.Duration ledger_time_record_time_tolerance = 5
      */
     ledgerTimeRecordTimeTolerance?: Duration
@@ -74,7 +71,16 @@ export interface DynamicSynchronizerParameters {
      * @generated from protobuf field: google.protobuf.Duration mediator_deduplication_timeout = 7
      */
     mediatorDeduplicationTimeout?: Duration
+    // Note: limits obtained from the topology transactions are active
+    // on Netty only after a node restart, since it is not possible
+    // to change the configured maxRequestSize on a running instance
+    // of Netty. However, the application-layer size checks
+    // (in GrpcSequencerService) are immediately active after an update.
+
     /**
+     * Thus, in combination, decreased limits are immediately
+     * enforced, but increased limits require a node restart to update.
+     *
      * @generated from protobuf field: uint32 max_request_size = 8
      */
     maxRequestSize: number
@@ -354,12 +360,6 @@ class DynamicSynchronizerParameters$Type extends MessageType<DynamicSynchronizer
                     T: () => Duration,
                 },
                 {
-                    no: 4,
-                    name: 'topology_change_delay',
-                    kind: 'message',
-                    T: () => Duration,
-                },
-                {
                     no: 5,
                     name: 'ledger_time_record_time_tolerance',
                     kind: 'message',
@@ -485,14 +485,6 @@ class DynamicSynchronizerParameters$Type extends MessageType<DynamicSynchronizer
                             message.assignmentExclusivityTimeout
                         )
                     break
-                case /* google.protobuf.Duration topology_change_delay */ 4:
-                    message.topologyChangeDelay = Duration.internalBinaryRead(
-                        reader,
-                        reader.uint32(),
-                        options,
-                        message.topologyChangeDelay
-                    )
-                    break
                 case /* google.protobuf.Duration ledger_time_record_time_tolerance */ 5:
                     message.ledgerTimeRecordTimeTolerance =
                         Duration.internalBinaryRead(
@@ -614,13 +606,6 @@ class DynamicSynchronizerParameters$Type extends MessageType<DynamicSynchronizer
             Duration.internalBinaryWrite(
                 message.assignmentExclusivityTimeout,
                 writer.tag(3, WireType.LengthDelimited).fork(),
-                options
-            ).join()
-        /* google.protobuf.Duration topology_change_delay = 4; */
-        if (message.topologyChangeDelay)
-            Duration.internalBinaryWrite(
-                message.topologyChangeDelay,
-                writer.tag(4, WireType.LengthDelimited).fork(),
                 options
             ).join()
         /* google.protobuf.Duration ledger_time_record_time_tolerance = 5; */

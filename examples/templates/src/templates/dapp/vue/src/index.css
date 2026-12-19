@@ -1,0 +1,45 @@
+@import 'tailwindcss';
+@import 'basecoat-css';
+
+/* Basecoat follows shadcn/ui themes: override any of its color variables. */
+:root {
+    --primary: oklch(0.511 0.262 276.966);
+    --primary-foreground: oklch(0.985 0 0);
+    --ring: oklch(0.673 0.182 276.935);
+    --brand-glow: oklch(0.702 0.183 293.541);
+}
+
+.dark {
+    --primary: oklch(0.585 0.233 277.117);
+    --primary-foreground: oklch(0.985 0 0);
+    --ring: oklch(0.511 0.262 276.966);
+}
+
+body {
+    @apply min-h-svh bg-background text-foreground antialiased;
+    background-image: radial-gradient(
+        60rem 30rem at 50% -10rem,
+        color-mix(in oklab, var(--primary) 18%, transparent),
+        transparent
+    );
+    background-repeat: no-repeat;
+}
+
+/* `bg-brand` paints the gradient; add `bg-clip-text text-transparent` for text */
+@utility bg-brand {
+    background-image: linear-gradient(
+        135deg,
+        var(--primary),
+        var(--brand-glow)
+    );
+}
+
+.v-enter-active,
+.v-leave-active {
+    transition: opacity 0.5s ease;
+}
+
+.v-enter-from,
+.v-leave-to {
+    opacity: 0;
+}

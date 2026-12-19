@@ -1,20 +1,17 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import type { WalletPickerError } from '@canton-network/core-types'
+
 import type {
+    WalletPickerConnectStatus,
     WalletPickerEntry,
     WalletPickerResult,
-} from '../components/wallet-picker.js'
-import { WalletPicker } from '../components/wallet-picker.js'
-import { popup } from './popup.js'
+} from '../components/wallet-picker.ts'
+import { WalletPicker } from '../components/wallet-picker.ts'
+import { popup } from './popup.ts'
 
 let activeWalletPickerWindow: WindowProxy | undefined
-
-type WalletPickerConnectStatus = {
-    messageType: 'SPLICE_WALLET_PICKER_CONNECT_STATUS'
-    status: 'connected' | 'error'
-    message?: string
-}
 
 const postWalletPickerStatus = (payload: WalletPickerConnectStatus): void => {
     const win = activeWalletPickerWindow
@@ -52,11 +49,11 @@ export const notifyWalletPickerConnected = (
     })
 }
 
-export const notifyWalletPickerError = (message: string): void => {
+export const notifyWalletPickerError = (error: WalletPickerError): void => {
     postWalletPickerStatus({
         messageType: 'SPLICE_WALLET_PICKER_CONNECT_STATUS',
         status: 'error',
-        message,
+        ...error,
     })
 }
 
@@ -64,18 +61,16 @@ const awaitWalletPickerSelection = (
     win: WindowProxy
 ): Promise<WalletPickerResult> => {
     return new Promise<WalletPickerResult>((resolve, reject) => {
-        let settled = false
+        const interval = setInterval(() => {
+            if (win.closed) {
+                cleanup()
+                reject(new Error('User closed the wallet picker'))
+            }
+        }, 500)
 
         const cleanup = (): void => {
-            win.removeEventListener('beforeunload', onBeforeUnload)
+            clearInterval(interval)
             window.removeEventListener('message', onMessage)
-        }
-
-        const onBeforeUnload = (): void => {
-            if (settled) return
-            settled = true
-            cleanup()
-            reject(new Error('User closed the wallet picker'))
         }
 
         const onMessage = (event: MessageEvent): void => {
@@ -86,7 +81,6 @@ const awaitWalletPickerSelection = (
                 return
             }
 
-            settled = true
             cleanup()
             resolve({
                 providerId: event.data.providerId,
@@ -97,10 +91,12 @@ const awaitWalletPickerSelection = (
             })
         }
 
-        win.addEventListener('beforeunload', onBeforeUnload)
         window.addEventListener('message', onMessage)
     })
 }
+
+export const isWalletPickerOpen = (): boolean =>
+    activeWalletPickerWindow !== undefined && !activeWalletPickerWindow.closed
 
 export const waitForWalletPickerRetrySelection =
     async (): Promise<WalletPickerResult> => {

@@ -5,8 +5,9 @@ export default async function () {
     const sdk = await SDK.create({
         auth: global.TOKEN_PROVIDER_CONFIG_DEFAULT,
         ledgerClientUrl: localNetStaticConfig.LOCALNET_APP_USER_LEDGER_URL,
+        synchronizerId: global.LOCALNET_GLOBAL_SYNCHRONIZER,
     })
-    const key = sdk.keys.generate()
+    const key = await sdk.keys.generate({ algorithm: 'ed25519' })
 
     // partyHint is optional but recommended to make it easier to identify the party
     const partyHint = 'my-wallet-1'

@@ -1,21 +1,28 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import type { v3_7 } from '@canton-network/core-ledger-client-types'
+import type { LedgerProvider } from '@canton-network/core-provider-ledger'
+import type { AccessTokenProvider } from '@canton-network/core-wallet-auth'
 import { vi, describe, it, expect, beforeEach, type Mocked } from 'vitest'
 
-import { v3_4 } from '@canton-network/core-ledger-client-types'
-import { CoreService } from './token-standard-service.js'
-import { AccessTokenProvider } from '@canton-network/core-wallet-auth'
-import { LedgerProvider } from '@canton-network/core-provider-ledger'
-
-import eventsByContractIdResponses from './test-data/mock/eventsByContractIdResponses.json'
-import ledgerEffectsMock from './test-data/mock/utility-payload-ledger-effects.json'
-import ledgerEffectsExpected from './test-data/expected/utility-payload-ledger-effects-sender.json'
+import ledgerEffectsExpected from './__tests__/data/expected/utility-payload-ledger-effects-sender.json'
+import eventsByContractIdResponsesJson from './__tests__/data/mock/eventsByContractIdResponses.json'
+import ledgerEffectsMockJson from './__tests__/data/mock/utility-payload-ledger-effects.json'
+import { CoreService } from './core-service.ts'
 
 type JsGetEventsByContractIdResponse =
-    v3_4.components['schemas']['JsGetEventsByContractIdResponse']
+    v3_7.components['schemas']['JsGetEventsByContractIdResponse']
+type JsGetUpdatesResponse = v3_7.components['schemas']['JsGetUpdatesResponse']
 
-type CreatedEvent = v3_4.components['schemas']['CreatedEvent']
+// Recorded from an older ledger API version: the events lack `acsDelta` and
+// `representativePackageId`, which the parser does not read.
+const eventsByContractIdResponses =
+    eventsByContractIdResponsesJson as unknown as JsGetEventsByContractIdResponse[]
+const ledgerEffectsMock =
+    ledgerEffectsMockJson as unknown as JsGetUpdatesResponse[]
+
+type CreatedEvent = v3_7.components['schemas']['CreatedEvent']
 
 const makeLedgerProviderMock = (
     responses: JsGetEventsByContractIdResponse[]
@@ -27,7 +34,7 @@ const makeLedgerProviderMock = (
         ])
     )
 
-    /*eslint-disable @typescript-eslint/no-explicit-any */
+    /*oxlint-disable typescript/no-explicit-any */
     const request = vi.fn(async (args: any) => {
         const { resource } = args.params
         if (resource === '/v2/events/events-by-contract-id') {
@@ -62,7 +69,6 @@ describe('TransactionParser', () => {
     let mockProvider: Mocked<LedgerProvider>
 
     beforeEach(() => {
-        vi.clearAllMocks()
         mockProvider = makeLedgerProviderMock(eventsByContractIdResponses)
     })
 
@@ -72,7 +78,6 @@ describe('TransactionParser', () => {
 
         const core = new CoreService(
             mockProvider,
-            console,
             mockAccessTokenProvider,
             false
         )

@@ -4,19 +4,20 @@ export default async function () {
     const sdk = await SDK.create({
         auth: global.TOKEN_PROVIDER_CONFIG_DEFAULT,
         ledgerClientUrl: localNetStaticConfig.LOCALNET_APP_USER_LEDGER_URL,
+        synchronizerId: global.LOCALNET_GLOBAL_SYNCHRONIZER,
         token: global.TOKEN_NAMESPACE_CONFIG,
     })
     const myParty = global.EXISTING_PARTY_2
-    const myPrivateKey = global.EXISTING_PARTY_2_KEYS.privateKey
+    const myKeys = global.EXISTING_PARTY_2_KEYS
     const Reject = true
 
-    const myPendingTransaction = await sdk.token.transfer.pending(myParty)
+    const myPendingTransaction = await sdk.token.v1.transfer.pending(myParty)
 
     const myPendingTransactionCid = myPendingTransaction[0].contractId
     if (Reject) {
         //reject the transaction
         const [rejectTransferCommand, disclosedContracts] =
-            await sdk.token.transfer.reject({
+            await sdk.token.v1.transfer.reject({
                 transferInstructionCid: myPendingTransactionCid,
                 registryUrl: localNetStaticConfig.LOCALNET_REGISTRY_API_URL,
             })
@@ -27,12 +28,12 @@ export default async function () {
                 commands: rejectTransferCommand,
                 disclosedContracts: disclosedContracts,
             })
-            .sign(myPrivateKey)
+            .sign(myKeys)
             .execute({ partyId: myParty })
     } else {
         //accept the transaction
         const [acceptTransferCommand, disclosedContracts] =
-            await sdk.token.transfer.accept({
+            await sdk.token.v1.transfer.accept({
                 transferInstructionCid: myPendingTransactionCid,
                 registryUrl: localNetStaticConfig.LOCALNET_REGISTRY_API_URL,
             })
@@ -43,7 +44,7 @@ export default async function () {
                 commands: acceptTransferCommand,
                 disclosedContracts: disclosedContracts,
             })
-            .sign(myPrivateKey)
+            .sign(myKeys)
             .execute({ partyId: myParty })
     }
 }

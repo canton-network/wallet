@@ -1,20 +1,22 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { fixture, waitUntil } from '@open-wc/testing-helpers'
-import { html } from 'lit'
 import { PartyLevelRight } from '@canton-network/core-wallet-store'
 import {
     TransactionApproveEvent,
     TransactionDeleteEvent,
+    type WgTransactionDetail,
 } from '@canton-network/core-wallet-ui-components'
+import { fixture, waitUntil } from '@open-wc/testing-helpers'
+import { html } from 'lit'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
 import {
     createMockUserClient,
     makeTransaction,
     makeWallet,
     mockRequest,
-} from '../test-helpers.js'
+} from '../__tests__/test-helpers.ts'
 
 const {
     mockCreateUserClient,
@@ -22,25 +24,33 @@ const {
     handleErrorToast,
     setLocationHref,
     parsePreparedTransaction,
+    detectCurrentOrigin,
 } = vi.hoisted(() => ({
     mockCreateUserClient: vi.fn(),
     showToast: vi.fn(),
     handleErrorToast: vi.fn(),
     setLocationHref: vi.fn(),
     parsePreparedTransaction: vi.fn(() => ({ summary: 'parsed' })),
+    detectCurrentOrigin: vi.fn().mockResolvedValue('http://localhost'),
 }))
 
-vi.mock('../index.js', () => ({}))
-vi.mock('../navigation.js', () => ({ setLocationHref }))
-vi.mock('../rpc-client.js', () => ({
+vi.mock('../index.ts', () => ({}))
+vi.mock('../navigation.ts', () => ({ setLocationHref }))
+vi.mock('../listeners.ts', () => ({ detectCurrentOrigin }))
+vi.mock('../rpc-client.ts', () => ({
     createUserClient: mockCreateUserClient,
 }))
-vi.mock('../state-manager.js', () => ({
+vi.mock('../state-manager.ts', () => ({
     stateManager: {
         accessToken: { get: () => 'test-token' },
+        currentOrigin: {
+            get: vi.fn().mockReturnValue('http://localhost'),
+            set: vi.fn(),
+            clear: vi.fn(),
+        },
     },
 }))
-vi.mock('../utils.js', () => ({ showToast }))
+vi.mock('../utils.ts', () => ({ showToast }))
 vi.mock('@canton-network/core-tx-visualizer', () => ({
     parsePreparedTransaction,
 }))
@@ -55,8 +65,11 @@ vi.mock('@canton-network/core-wallet-ui-components', async (importOriginal) => {
     }
 })
 
-import './index.js'
-import { ApproveUi } from './index.js'
+import { PAGE_HELP } from '../page-help.ts'
+import './index.ts'
+import type { ApproveUi } from './index.ts'
+
+const POLL_INTERVAL_MS = 3000
 
 function mockApproveState(
     transaction = makeTransaction(),
@@ -101,6 +114,7 @@ describe('UserUiApprove', () => {
         showToast.mockReset()
         handleErrorToast.mockReset()
         setLocationHref.mockReset()
+        detectCurrentOrigin.mockClear()
         parsePreparedTransaction.mockClear()
         mockCreateUserClient.mockResolvedValue(createMockUserClient())
         vi.stubGlobal(
@@ -111,7 +125,6 @@ describe('UserUiApprove', () => {
     })
 
     afterEach(() => {
-        // make sure toast is gone from DOM
         document.body.innerHTML = ''
         vi.unstubAllGlobals()
         vi.useRealTimers()
@@ -204,7 +217,7 @@ describe('UserUiApprove', () => {
             history.replaceState({}, '', '?transactionId=tx-1&closeafteraction')
             mockApproveState()
             el = await fixture<ApproveUi>(componentFixture)
-            await waitUntil(() => el.commandId === 'cmd-1')
+            await vi.waitFor(() => expect(el.commandId).toBe('cmd-1'))
         })
 
         it('closes the window after approve when opened from a dApp', async () => {
@@ -247,7 +260,7 @@ describe('UserUiApprove', () => {
                 })
             )
             el = await fixture<ApproveUi>(componentFixture)
-            await waitUntil(() => el.canSubmit === false)
+            await waitUntil(() => !el.canSubmit)
         })
 
         it('shows read-only warning when primary wallet cannot submit', () => {
@@ -275,44 +288,136 @@ describe('UserUiApprove', () => {
         })
     })
 
-    it('shows info toast when sign returns pending', async () => {
-        mockApproveState()
+    it('starts polling when sign returns pending', async () => {
+        vi.useFakeTimers()
+        let txStatus = 'pending'
+
+        // mockApproveState()
         mockRequest.mockImplementation(async ({ method }) => {
             if (method === 'getTransaction') {
-                return makeTransaction()
+                return makeTransaction({
+                    status: txStatus,
+                    ...(txStatus !== 'pending' && { externalTxId: 'ext-1' }),
+                })
             }
             if (method === 'listWallets') {
                 return [
                     makeWallet({
                         primary: true,
                         rights: [PartyLevelRight.CanActAs],
+                        partyId: 'alice::1220abc',
                     }),
                 ]
             }
             if (method === 'sign') {
+                txStatus = 'awaiting-signature'
                 return {
-                    status: 'pending',
+                    status: txStatus,
                     partyId: 'alice::1220abc',
                     externalTxId: 'ext-1',
                 }
             }
+            if (method === 'getTransactionStatus') {
+                return { status: 'awaiting-signature', externalTxId: 'ext-1' }
+            }
             return undefined
         })
-        el = await fixture<ApproveUi>(componentFixture)
-        await waitUntil(() => el.commandId === 'cmd-1')
+
+        const element = document.createElement('user-ui-approve') as ApproveUi
+        document.body.appendChild(element)
+        el = element
+
+        await vi.waitFor(() => expect(el.commandId).toBe('cmd-1'))
 
         el.shadowRoot
             ?.querySelector('wg-transaction-detail')
             ?.dispatchEvent(new TransactionApproveEvent('cmd-1'))
 
-        await waitUntil(() => showToast.mock.calls.some((c) => c[2] === 'info'))
+        await vi.waitFor(() => expect(el.status).toBe('awaiting-signature'))
+        await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS)
 
-        expect(showToast).toHaveBeenCalledWith(
-            'Activity pending',
-            expect.stringContaining('external provider'),
-            'info'
+        await vi.waitFor(() =>
+            expect(
+                mockRequest.mock.calls.some(
+                    (c) => c[0]?.method === 'getTransactionStatus'
+                )
+            ).toBe(true)
         )
-        expect(setLocationHref).not.toHaveBeenCalled()
+        expect(mockRequest).toHaveBeenCalledWith(
+            expect.objectContaining({
+                method: 'getTransactionStatus',
+                params: expect.objectContaining({ partyId: 'alice::1220abc' }),
+            })
+        )
+    })
+
+    it('ignores an in-flight transaction status response after the element is removed', async () => {
+        vi.useFakeTimers()
+        let resolveStatus!: (result: { status: 'signed' }) => void
+        const statusResponse = new Promise<{ status: 'signed' }>((resolve) => {
+            resolveStatus = resolve
+        })
+        mockRequest.mockImplementation(async ({ method }) => {
+            if (method === 'getTransaction') {
+                return makeTransaction({
+                    status: 'awaiting-signature',
+                    externalTxId: 'ext-1',
+                })
+            }
+            if (method === 'listWallets') {
+                return [
+                    makeWallet({
+                        primary: true,
+                        partyId: 'alice::1220abc',
+                        rights: [PartyLevelRight.CanActAs],
+                    }),
+                ]
+            }
+            if (method === 'getTransactionStatus') {
+                return statusResponse
+            }
+            return undefined
+        })
+
+        const element = document.createElement('user-ui-approve') as ApproveUi
+        document.body.appendChild(element)
+        el = element
+
+        await vi.waitFor(() => expect(el.status).toBe('awaiting-signature'))
+        await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS)
+        await vi.waitFor(() =>
+            expect(
+                mockRequest.mock.calls.some(
+                    (call) => call[0]?.method === 'getTransactionStatus'
+                )
+            ).toBe(true)
+        )
+        const transactionLoadsBeforeRemoval = mockRequest.mock.calls.filter(
+            (call) => call[0]?.method === 'getTransaction'
+        ).length
+
+        el.remove()
+        resolveStatus({ status: 'signed' })
+        await statusResponse
+        await Promise.resolve()
+
+        expect(el.status).toBe('awaiting-signature')
+        expect(
+            mockRequest.mock.calls.filter(
+                (call) => call[0]?.method === 'getTransaction'
+            )
+        ).toHaveLength(transactionLoadsBeforeRemoval)
+    })
+
+    it('explains the page and links to the docs', async () => {
+        mockApproveState()
+        el = await fixture<ApproveUi>(componentFixture)
+        await waitUntil(() => el.commandId === 'cmd-1')
+
+        const detail = el.shadowRoot!.querySelector<WgTransactionDetail>(
+            'wg-transaction-detail'
+        )!
+        expect(detail.help).toBe(PAGE_HELP.approve)
     })
 
     it('does not delete when reject confirmation is cancelled', async () => {
@@ -333,5 +438,202 @@ describe('UserUiApprove', () => {
         expect(mockRequest).not.toHaveBeenCalledWith(
             expect.objectContaining({ method: 'deleteTransaction' })
         )
+    })
+
+    describe('failure reasons and error handling', () => {
+        it('renders an alert warning when a failure reason exists', async () => {
+            const txWithFailure = makeTransaction({
+                failureReason: 'Insufficient funds or ledger rejection',
+            })
+            mockApproveState(txWithFailure)
+            el = await fixture<ApproveUi>(componentFixture)
+            await vi.waitFor(() => expect(el.commandId).toBe('cmd-1'))
+
+            const warnings = el.shadowRoot?.querySelectorAll('.alert-warning')
+            const hasFailureText = Array.from(warnings || []).some((node) =>
+                node.textContent?.includes('Insufficient funds')
+            )
+            expect(hasFailureText).toBe(true)
+        })
+
+        it('refreshes state after a failed execute', async () => {
+            let txStatus = 'signed'
+
+            mockRequest.mockImplementation(async ({ method }) => {
+                if (method === 'getTransaction') {
+                    return makeTransaction({
+                        status: txStatus,
+                        ...(txStatus === 'failed' && {
+                            failureReason: 'Ledger rejected submission',
+                        }),
+                    })
+                }
+
+                if (method === 'listWallets') {
+                    return [
+                        makeWallet({
+                            primary: true,
+                            partyId: 'alice::abc',
+                            rights: [PartyLevelRight.CanActAs],
+                        }),
+                    ]
+                }
+
+                if (method === 'execute') {
+                    txStatus = 'failed'
+                    throw new Error('Ledger rejected submission')
+                }
+
+                return undefined
+            })
+
+            el = await fixture<ApproveUi>(componentFixture)
+            await waitUntil(() => el.commandId === 'cmd-1')
+            expect(el.status).toBe('signed')
+
+            el.shadowRoot
+                ?.querySelector('wg-transaction-detail')
+                ?.dispatchEvent(new TransactionApproveEvent('cmd-1'))
+
+            await waitUntil(
+                () => el.status === 'failed',
+                'state refreshed after failure'
+            )
+
+            expect(handleErrorToast).toHaveBeenCalled()
+            expect(el.failureReason).toContain('Ledger rejected')
+            expect(setLocationHref).not.toHaveBeenCalled()
+
+            expect(mockRequest).not.toHaveBeenCalledWith(
+                expect.objectContaining({ method: 'sign' })
+            )
+        })
+
+        it('offers a retry only after a submit was not confirmed', async () => {
+            let failureReason: string | undefined
+
+            mockRequest.mockImplementation(async ({ method }) => {
+                if (method === 'getTransaction') {
+                    return makeTransaction({
+                        status: 'signed',
+                        ...(failureReason && { failureReason }),
+                    })
+                }
+                if (method === 'listWallets') {
+                    return [
+                        makeWallet({
+                            primary: true,
+                            rights: [PartyLevelRight.CanActAs],
+                        }),
+                    ]
+                }
+                if (method === 'execute') {
+                    failureReason = 'Ledger did not confirm the submission'
+                    throw new Error(failureReason)
+                }
+                return undefined
+            })
+
+            el = await fixture<ApproveUi>(componentFixture)
+            await waitUntil(() => el.commandId === 'cmd-1')
+            const detail = el.shadowRoot?.querySelector(
+                'wg-transaction-detail'
+            ) as HTMLElement & { submitFailed: boolean }
+            expect(detail.submitFailed).toBe(false)
+
+            detail.dispatchEvent(new TransactionApproveEvent('cmd-1'))
+
+            await waitUntil(
+                () => el.failureReason !== null,
+                'state refreshed after unconfirmed submit'
+            )
+            await el.updateComplete
+            expect(el.status).toBe('signed')
+            expect(detail.submitFailed).toBe(true)
+        })
+    })
+
+    describe('visibility change polling synchronization', () => {
+        let hidden = false
+        beforeEach(() => {
+            hidden = false
+            Object.defineProperty(document, 'hidden', {
+                configurable: true,
+                get: () => hidden,
+            })
+        })
+
+        afterEach(
+            () => delete (document as unknown as { hidden?: boolean }).hidden
+        )
+
+        it('pauses polling while doc is hidden and resumes when visible', async () => {
+            mockRequest.mockImplementation(async ({ method }) => {
+                if (method === 'getTransaction') {
+                    return makeTransaction({
+                        status: 'awaiting-signature',
+                        externalTxId: 'ext-1',
+                    })
+                }
+
+                if (method === 'listWallets') {
+                    return [
+                        makeWallet({
+                            primary: true,
+                            partyId: 'alice::abc',
+                            rights: [PartyLevelRight.CanActAs],
+                        }),
+                    ]
+                }
+
+                if (method === 'getTransactionStatus') {
+                    return {
+                        status: 'awaiting-signature',
+                        externalTxId: 'ext-1',
+                    }
+                }
+
+                return undefined
+            })
+
+            const element = document.createElement(
+                'user-ui-approve'
+            ) as ApproveUi
+            document.body.appendChild(element)
+            el = element
+
+            await waitUntil(() => el.commandId === 'cmd-1')
+
+            const pollCount = () =>
+                mockRequest.mock.calls.filter(
+                    (c) => c[0]?.method === 'getTransactionStatus'
+                ).length
+
+            hidden = true
+            document.dispatchEvent(new Event('visibilitychange'))
+            vi.useFakeTimers()
+            hidden = false
+            document.dispatchEvent(new Event('visibilitychange'))
+
+            await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS)
+            await vi.waitFor(() => expect(pollCount()).toBeGreaterThan(0))
+
+            hidden = true
+            document.dispatchEvent(new Event('visibilitychange'))
+
+            await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS * 2)
+            const whileHidden = pollCount()
+
+            await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS * 5)
+            expect(pollCount()).toBe(whileHidden)
+
+            hidden = false
+            document.dispatchEvent(new Event('visibilitychange'))
+
+            await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS)
+            await vi.waitFor(() =>
+                expect(pollCount()).toBeGreaterThan(whileHidden)
+            )
+        })
     })
 })

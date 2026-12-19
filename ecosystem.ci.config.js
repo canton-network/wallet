@@ -1,30 +1,25 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-const sharedEnvDevelopment = {
-    NODE_ENV: 'development',
-    DEBUG: 'true',
-}
-
+// No NODE_ENV=development: everything here serves the build from the CI build
+// job. In development the gateway and the dApps would serve their UI from the
+// Vite dev server, so every page the e2e tests open would load hundreds of
+// unbundled modules that Vite transforms on demand.
 export const apps = [
     {
         name: 'remote',
-        script: 'yarn workspace @canton-network/wallet-gateway-remote start',
-        env_development: sharedEnvDevelopment,
+        script: 'pnpm --filter @canton-network/wallet-gateway-remote start',
     },
     {
         name: 'mock-oauth2-server',
-        script: 'yarn workspace @canton-network/mock-oauth2 start',
-        env_development: sharedEnvDevelopment,
+        script: 'pnpm --filter @canton-network/mock-oauth2 start',
     },
     {
         name: 'example-ping',
-        script: 'yarn workspace @canton-network/example-ping dev',
-        env_development: sharedEnvDevelopment,
+        script: 'pnpm --filter @canton-network/example-ping preview',
     },
     {
         name: 'example-portfolio',
-        script: 'yarn workspace @canton-network/example-portfolio dev',
-        env_development: sharedEnvDevelopment,
+        script: 'pnpm --filter @canton-network/example-portfolio preview',
     },
 ]

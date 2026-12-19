@@ -2,21 +2,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Disabled unused vars rule to allow for future implementations
-/* eslint-disable @typescript-eslint/no-unused-vars */
+/* oxlint-disable no-unused-vars */
 import {
     buildController,
     PartyMode,
-    SigningDriverInterface,
+    type SigningDriverInterface,
     SigningProvider,
-    signTransactionHash,
-    signMessage,
-    createKeyPair,
-    SigningDriverStore,
-    SigningTransaction,
-    SigningKey,
+    type SigningDriverStore,
+    type SigningTransaction,
+    type SigningKey,
 } from '@canton-network/core-signing-lib'
-
-import {
+import type {
     SignTransactionParams,
     SignTransactionResult,
     GetTransactionParams,
@@ -34,9 +30,32 @@ import {
     Transaction,
     SignMessageParams,
     SignMessageResult,
+    ClaimsFor,
 } from '@canton-network/core-signing-lib'
-import { randomUUID } from 'node:crypto'
-import { AuthAware, AuthContext } from '@canton-network/core-wallet-auth'
+import {
+    signTransactionHash,
+    signMessage,
+    createKeyPair,
+    ed25519RawPublicKey,
+} from '@canton-network/core-signing-scheme'
+
+/**
+ * A store that can scope its lookups to one user, such as the SQL store.
+ * Declared structurally to keep core-wallet-auth out of this package's runtime
+ * dependencies.
+ */
+interface UserScopableStore extends SigningDriverStore {
+    authContext?: { userId: string } | undefined
+    withAuthContext(context: {
+        userId: string
+        accessToken: string
+    }): SigningDriverStore
+}
+
+const isUserScopable = (
+    store: SigningDriverStore
+): store is UserScopableStore =>
+    typeof (store as Partial<UserScopableStore>).withAuthContext === 'function'
 
 interface InternalKey {
     id: string
@@ -61,24 +80,39 @@ const convertInternalTransaction = (tx: InternalTransaction): Transaction => {
     }
 }
 
-export class InternalSigningDriver implements SigningDriverInterface {
-    private store: SigningDriverStore & AuthAware<SigningDriverStore>
+export class InternalSigningDriver implements SigningDriverInterface<'sub'> {
+    private store: SigningDriverStore
+
     public partyMode = PartyMode.EXTERNAL
     public signingProvider = SigningProvider.WALLET_KERNEL
+    public label = 'Wallet Gateway (development only)'
+    public requiredClaims = ['sub'] as const
 
-    constructor(store: SigningDriverStore & AuthAware<SigningDriverStore>) {
+    constructor(store: SigningDriverStore) {
         this.store = store
     }
 
-    public controller = (authContext: AuthContext | undefined) => {
-        const scopedStore = this.store.withAuthContext(authContext)
-        const _userId = authContext?.userId
+    /**
+     * The store, scoped to the user when it supports it, so lookups by public
+     * key or transaction ID only find that user's keys and transactions.
+     */
+    private storeFor(userId: string): SigningDriverStore {
+        if (
+            !isUserScopable(this.store) ||
+            this.store.authContext?.userId === userId
+        ) {
+            return this.store
+        }
+        return this.store.withAuthContext({ userId, accessToken: '' })
+    }
+
+    public controller = ({ sub: userId }: ClaimsFor<'sub'>) => {
+        const store = this.storeFor(userId)
         return buildController({
             signTransaction: async (
                 params: SignTransactionParams
             ): Promise<SignTransactionResult> => {
                 // TODO: validate transaction here
-
                 if (!params.keyIdentifier.publicKey) {
                     return Promise.resolve({
                         error: 'key_not_found',
@@ -87,12 +121,25 @@ export class InternalSigningDriver implements SigningDriverInterface {
                     })
                 }
 
-                const key = await scopedStore.getSigningKeyByPublicKey(
-                    params.keyIdentifier.publicKey
-                )
+                // The store matches public keys exactly and holds them raw, while callers may pass
+                // raw or SPKI.
+                // TODO: convert with toSpkiPublicKey once stored keys are migrated to SPKI.
+                let publicKey: string
+                try {
+                    publicKey = ed25519RawPublicKey(
+                        params.keyIdentifier.publicKey
+                    )
+                } catch (error) {
+                    return {
+                        error: 'bad_arguments',
+                        error_description: (error as Error).message,
+                    }
+                }
 
-                if (key?.privateKey && _userId) {
-                    const txId = randomUUID()
+                const key = await store.getSigningKeyByPublicKey(publicKey)
+
+                if (key?.privateKey && userId) {
+                    const txId = globalThis.crypto.randomUUID()
                     const signature = signTransactionHash(
                         params.txHash,
                         key.privateKey
@@ -103,15 +150,15 @@ export class InternalSigningDriver implements SigningDriverInterface {
                         id: txId,
                         hash: params.txHash,
                         signature,
-                        publicKey: params.keyIdentifier.publicKey,
+                        publicKey: key.publicKey,
                         createdAt: now,
                         status: 'signed',
                         updatedAt: now,
                         signedAt: now,
                     }
 
-                    scopedStore.setSigningTransaction(
-                        _userId,
+                    await store.setSigningTransaction(
+                        userId,
                         internalTransaction
                     )
 
@@ -121,7 +168,7 @@ export class InternalSigningDriver implements SigningDriverInterface {
                         signature,
                     } as SignTransactionResult)
                 } else {
-                    if (!_userId) {
+                    if (!userId) {
                         return Promise.resolve({
                             error: 'userId_not_found',
                             error_description:
@@ -139,6 +186,13 @@ export class InternalSigningDriver implements SigningDriverInterface {
             signMessage: async (
                 params: SignMessageParams
             ): Promise<SignMessageResult> => {
+                if (params.message.length === 0) {
+                    return {
+                        error: 'bad_arguments',
+                        error_description:
+                            'A non-empty message is required to sign with Wallet Kernel.',
+                    }
+                }
                 if (!params.keyIdentifier?.publicKey) {
                     return Promise.resolve({
                         error: 'key_not_found',
@@ -147,9 +201,19 @@ export class InternalSigningDriver implements SigningDriverInterface {
                     })
                 }
 
-                const key = await scopedStore.getSigningKeyByPublicKey(
-                    params.keyIdentifier.publicKey
-                )
+                let publicKey: string
+                try {
+                    publicKey = ed25519RawPublicKey(
+                        params.keyIdentifier.publicKey
+                    )
+                } catch (error) {
+                    return {
+                        error: 'bad_arguments',
+                        error_description: (error as Error).message,
+                    }
+                }
+
+                const key = await store.getSigningKeyByPublicKey(publicKey)
                 if (!key?.privateKey) {
                     return Promise.resolve({
                         error: 'key_not_found',
@@ -158,6 +222,7 @@ export class InternalSigningDriver implements SigningDriverInterface {
                     })
                 }
                 return Promise.resolve({
+                    status: 'signed',
                     signature: signMessage(params.message, key.privateKey),
                 })
             },
@@ -165,7 +230,7 @@ export class InternalSigningDriver implements SigningDriverInterface {
             getTransaction: async (
                 params: GetTransactionParams
             ): Promise<GetTransactionResult> => {
-                if (!_userId) {
+                if (!userId) {
                     return Promise.resolve({
                         error: 'userId_not_found',
                         error_description:
@@ -173,8 +238,8 @@ export class InternalSigningDriver implements SigningDriverInterface {
                     })
                 }
 
-                const storedTx = await scopedStore.getSigningTransaction(
-                    _userId,
+                const storedTx = await store.getSigningTransaction(
+                    userId,
                     params.txId
                 )
                 if (storedTx) {
@@ -195,7 +260,7 @@ export class InternalSigningDriver implements SigningDriverInterface {
             getTransactions: async (
                 params: GetTransactionsParams
             ): Promise<GetTransactionsResult> => {
-                if (!_userId) {
+                if (!userId) {
                     return Promise.resolve({
                         error: 'userId_not_found',
                         error_description:
@@ -204,10 +269,22 @@ export class InternalSigningDriver implements SigningDriverInterface {
                 }
 
                 if (params.publicKeys || params.txIds) {
+                    let publicKeys: string[]
+                    try {
+                        publicKeys = (params.publicKeys ?? []).map(
+                            ed25519RawPublicKey
+                        )
+                    } catch (error) {
+                        return {
+                            error: 'bad_arguments',
+                            error_description: (error as Error).message,
+                        }
+                    }
+
                     const transactions =
-                        await scopedStore.listSigningTransactionsByTxIdsAndPublicKeys(
+                        await store.listSigningTransactionsByTxIdsAndPublicKeys(
                             params.txIds || [],
-                            params.publicKeys || []
+                            publicKeys
                         )
 
                     return Promise.resolve({
@@ -230,7 +307,7 @@ export class InternalSigningDriver implements SigningDriverInterface {
             },
 
             getKeys: async (): Promise<GetKeysResult> => {
-                if (!_userId) {
+                if (!userId) {
                     return Promise.resolve({
                         error: 'userId_not_found',
                         error_description:
@@ -238,7 +315,7 @@ export class InternalSigningDriver implements SigningDriverInterface {
                     })
                 }
 
-                const keys = await scopedStore.listSigningKeys(_userId)
+                const keys = await store.listSigningKeys(userId)
                 if (keys.length > 0) {
                     return Promise.resolve({
                         keys: Array.from(keys).map((key) => ({
@@ -256,7 +333,7 @@ export class InternalSigningDriver implements SigningDriverInterface {
             createKey: async (
                 params: CreateKeyParams
             ): Promise<CreateKeyResult> => {
-                if (!_userId) {
+                if (!userId) {
                     return Promise.resolve({
                         error: 'userId_not_found',
                         error_description:
@@ -265,7 +342,7 @@ export class InternalSigningDriver implements SigningDriverInterface {
                 }
 
                 const { publicKey, privateKey } = createKeyPair()
-                const id = randomUUID()
+                const id = globalThis.crypto.randomUUID()
 
                 const now = new Date()
                 const internalKey: SigningKey = {
@@ -277,7 +354,7 @@ export class InternalSigningDriver implements SigningDriverInterface {
                     updatedAt: now,
                 }
 
-                await scopedStore.setSigningKey(_userId, internalKey)
+                await store.setSigningKey(userId, internalKey)
 
                 return {
                     id,

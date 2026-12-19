@@ -1,0 +1,26 @@
+{
+    "extends": "../../tsconfig.web.json",
+    "compilerOptions": {
+        "jsx": "react-jsx",
+        "types": ["node", "vite/client"],
+        "erasableSyntaxOnly": true
+    },
+    "include": ["src", "package.json"],
+    "references": [
+        {
+            "path": "../../sdk/dapp-sdk"
+        },
+        {
+            "path": "../../core/wallet-ui-components"
+        },
+        {
+            "path": "../../core/rpc-errors"
+        },
+        {
+            "path": "../../core/provider-conformance"
+        },
+        {
+            "path": "../../core/types"
+        }
+    ]
+}

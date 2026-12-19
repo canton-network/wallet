@@ -1,14 +1,13 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { GenerateTransactionResponse } from './types.js'
-import {
-    PrivateKey,
-    signTransactionHash,
-} from '@canton-network/core-signing-lib'
-import { SDKContext } from '../../../sdk.js'
-import { SignedPartyCreationService } from './signed.js'
-import { CreatePartyOptions } from './types.js'
+import type { PrivateKey, PublicKey } from '@canton-network/core-signing-scheme'
+
+import type { SDKContext } from '../../../sdk.ts'
+import { signHash } from '../../utils/signing.ts'
+import { SignedPartyCreationService } from './signed.ts'
+import type { GenerateTransactionResponse } from './types.ts'
+import type { CreatePartyOptions } from './types.ts'
 
 /**
  * Represents a prepared (but unsigned) party creation transaction.
@@ -18,7 +17,8 @@ export class PreparedPartyCreationService {
     constructor(
         private readonly ctx: SDKContext,
         private readonly partyCreationPromise: Promise<GenerateTransactionResponse>,
-        private readonly createPartyOptions?: CreatePartyOptions
+        private readonly createPartyOptions: CreatePartyOptions | undefined,
+        private readonly publicKey: PublicKey
     ) {}
 
     /**
@@ -28,19 +28,21 @@ export class PreparedPartyCreationService {
      */
     public sign(privateKey: PrivateKey) {
         const signedPartyPromise = this.partyCreationPromise.then(
-            (transactionResponse) => ({
+            async (transactionResponse) => ({
                 party: transactionResponse,
-                signature: signTransactionHash(
-                    transactionResponse.multiHash,
-                    privateKey
-                ),
+                signature: await signHash(transactionResponse.multiHash, {
+                    publicKey: this.publicKey,
+                    privateKey,
+                }),
             })
         )
         this.ctx.logger.debug('Signed party successfully.')
         return new SignedPartyCreationService(
             this.ctx,
             signedPartyPromise,
-            this.createPartyOptions
+            this.createPartyOptions,
+            this.publicKey,
+            privateKey
         )
     }
 
@@ -62,7 +64,8 @@ export class PreparedPartyCreationService {
         const signedParty = new SignedPartyCreationService(
             this.ctx,
             signedPartyPromise,
-            this.createPartyOptions
+            this.createPartyOptions,
+            this.publicKey
         )
 
         return await signedParty.execute(options)

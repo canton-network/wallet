@@ -1,40 +1,123 @@
 {
     "name": "@canton-network/scripts",
-    "private": true,
     "version": "0.0.0",
+    "private": true,
     "description": "Various scripts for the Wallet Gateway Project.",
-    "author": "Phillip Olesen <phillip.olesen@digitalasset.com>",
     "license": "Apache-2.0",
-    "packageManager": "yarn@4.9.4",
     "type": "module",
     "scripts": {
-        "test": "tsc -b",
         "clean": "tsc -b --clean"
     },
-    "devDependencies": {
-        "@open-rpc/meta-schema": "^1.14.9",
-        "@types/js-yaml": "^4.0.9",
-        "@types/node": "^25.3.3",
-        "@types/tar-fs": "^2.0.4",
-        "axios": "^1.15.2",
-        "colors": "^1.4.0",
-        "diff": "^8.0.3",
-        "js-yaml": "^4.1.1",
-        "openapi-typescript": "^7.13.0",
-        "tar-fs": "^3.1.1",
-        "tsx": "^4.21.0",
-        "typescript": "^5.9.3"
-    },
     "dependencies": {
-        "@commander-js/extra-typings": "^14.0.0",
-        "@inquirer/prompts": "^8.3.0",
-        "@scalar/json-magic": "^0.11.6",
-        "@scalar/openapi-parser": "^0.24.16",
-        "@scalar/openapi-types": "^0.5.3",
-        "commander": "^14.0.3",
-        "inquirer-select-pro": "^1.0.0-alpha.9",
-        "jsonc-parser": "^3.3.1",
-        "pm2": "^6.0.14",
-        "yoctocolors": "^2.1.2"
+        "@commander-js/extra-typings": "catalog:",
+        "@inquirer/prompts": "catalog:",
+        "@scalar/json-magic": "catalog:",
+        "@scalar/openapi-parser": "catalog:",
+        "@scalar/openapi-types": "catalog:",
+        "commander": "catalog:",
+        "inquirer-select-pro": "catalog:",
+        "jsonc-parser": "catalog:",
+        "pm2": "catalog:",
+        "yoctocolors": "catalog:"
+    },
+    "devDependencies": {
+        "@types/node": "catalog:",
+        "@types/semver": "catalog:",
+        "@types/tar-fs": "catalog:",
+        "js-yaml": "catalog:",
+        "openapi-typescript": "catalog:",
+        "semver": "catalog:",
+        "tar-fs": "catalog:",
+        "tsx": "catalog:",
+        "typescript": "catalog:"
+    },
+    "nx": {
+        "targets": {
+            "generate:dapp": {
+                "command": "tsx ./scripts/src/generate-rpc.ts ./rpc-generator-config-dapp.json",
+                "dependsOn": [
+                    {
+                        "projects": [
+                            "@canton-network/core-rpc-generator"
+                        ],
+                        "target": "build"
+                    }
+                ]
+            },
+            "generate:dapp-remote": {
+                "command": "tsx ./scripts/src/generate-rpc.ts ./rpc-generator-config-dapp-remote.json",
+                "dependsOn": [
+                    {
+                        "projects": [
+                            "@canton-network/core-rpc-generator"
+                        ],
+                        "target": "build"
+                    }
+                ]
+            },
+            "generate:user": {
+                "command": "tsx ./scripts/src/generate-rpc.ts ./rpc-generator-config-user.json",
+                "dependsOn": [
+                    {
+                        "projects": [
+                            "@canton-network/core-rpc-generator"
+                        ],
+                        "target": "build"
+                    }
+                ]
+            },
+            "generate:signing": {
+                "command": "tsx ./scripts/src/generate-rpc.ts ./rpc-generator-config-signing.json",
+                "dependsOn": [
+                    {
+                        "projects": [
+                            "@canton-network/core-rpc-generator"
+                        ],
+                        "target": "build"
+                    }
+                ]
+            },
+            "generate:openapi": {
+                "command": "tsx ./scripts/src/generate-openapi-clients.ts"
+            },
+            "generate:asyncapi": {
+                "command": "tsx ./scripts/src/generate-asyncapi-clients.ts"
+            },
+            "generate:daml-setup": {
+                "command": "tsx ./scripts/src/setup-daml.ts"
+            },
+            "generate:tokenstandard": {
+                "command": "tsx ./scripts/src/generate-token-standard.ts",
+                "dependsOn": [
+                    "generate:daml-setup"
+                ]
+            },
+            "generate:codegen": {
+                "command": "tsx ./scripts/src/generate-daml-codegen.ts",
+                "dependsOn": [
+                    "generate:daml-setup"
+                ]
+            },
+            "generate:traffic-purchase": {
+                "command": "tsx ./scripts/src/generate-traffic-purchase.ts",
+                "dependsOn": [
+                    "generate:daml-setup"
+                ]
+            },
+            "generate:all": {
+                "executor": "nx:noop",
+                "dependsOn": [
+                    "generate:dapp",
+                    "generate:dapp-remote",
+                    "generate:user",
+                    "generate:signing",
+                    "generate:openapi",
+                    "generate:asyncapi",
+                    "generate:tokenstandard",
+                    "generate:codegen",
+                    "generate:traffic-purchase"
+                ]
+            }
+        }
     }
 }

@@ -4,10 +4,11 @@
 import { execFileSync } from 'child_process'
 import fs from 'fs'
 import path from 'path'
-import { getRepoRoot, getNetworkArg, SUPPORTED_VERSIONS } from './lib/utils.js'
 
-const args = process.argv.slice(2)
-const command = args[0]
+import { Command, Option } from '@commander-js/extra-typings'
+
+import { getRepoRoot, SUPPORTED_VERSIONS, type Network } from './lib/utils.ts'
+
 const rootDir = getRepoRoot()
 const LOCALNET_DIR = path.join(rootDir, '.localnet/docker-compose/localnet')
 const GENERATED_COMPOSE_OVERRIDE = path.join(
@@ -16,10 +17,13 @@ const GENERATED_COMPOSE_OVERRIDE = path.join(
 )
 
 const CANTON_MAX_COMMANDS_IN_FLIGHT = 256
-const CUSTOM_APP_SYNCHRONIZER_SC = path.join(
-    rootDir,
-    'canton/multi-sync/app-synchronizer.sc'
-)
+
+const SCAN_CACHED_BY_PARTY_TTL = '1s'
+
+// The paymaster the integration guide's `21-buy-traffic` script sells through;
+// see its `_paymaster-identity.ts`.
+const TRAFFIC_PURCHASE_TEST_PAYMASTER =
+    'traffic_paymaster::1220313650fcfa8a3df4a1d087681311409972377d327af18281c371bc5c5e27c00c'
 
 function ensureComposeOverride() {
     fs.mkdirSync(path.dirname(GENERATED_COMPOSE_OVERRIDE), { recursive: true })
@@ -33,17 +37,53 @@ function ensureComposeOverride() {
             `        canton.participants.app-provider.ledger-api.command-service.max-commands-in-flight = ${CANTON_MAX_COMMANDS_IN_FLIGHT}`,
             `        canton.participants.app-user.ledger-api.command-service.max-commands-in-flight = ${CANTON_MAX_COMMANDS_IN_FLIGHT}`,
             `        canton.participants.sv.ledger-api.command-service.max-commands-in-flight = ${CANTON_MAX_COMMANDS_IN_FLIGHT}`,
-            '  multi-sync-startup:',
-            '    volumes:',
-            `      - ${CUSTOM_APP_SYNCHRONIZER_SC}:/app/app-synchronizer.sc`,
+            // Enables the app-user participant's /v2/traffic/* endpoints and lets
+            // it credit purchases from the paymaster above. Submissions still
+            // cost no traffic: enforce-cost-on-submissions = false.
+            '      ADDITIONAL_CONFIG_TRAFFIC_ENFORCEMENT: |-',
+            '        canton.participants.app-user.traffic-enforcement {',
+            '          enabled = true',
+            '          enforce-cost-on-submissions = false',
+            '          traffic-enforcement-server {',
+            '            type = internal',
+            '            top-up {',
+            '              type = daml-credit',
+            `              paymasters = ["${TRAFFIC_PURCHASE_TEST_PAYMASTER}"]`,
+            '            }',
+            '          }',
+            '        }',
+            '  splice:',
+            '    environment:',
+            '      ADDITIONAL_CONFIG_SCAN_CACHE: |-',
+            `        canton.scan-apps.scan-app.cache.cached-by-party { ttl = ${SCAN_CACHED_BY_PARTY_TTL}, max-size = 2000 }`,
             '',
         ].join('\n'),
         'utf8'
     )
 }
 
-const composeBase = [
-    'docker',
+interface ComposeOptions {
+    network: Network
+    multiSync: boolean
+}
+
+function compose(
+    { network, multiSync }: ComposeOptions,
+    args: string[],
+    options: { stdio?: 'inherit' } = { stdio: 'inherit' }
+): string {
+    ensureComposeOverride()
+    return execFileSync('docker', [...composeArgs(multiSync), ...args], {
+        ...options,
+        encoding: 'utf8',
+        env: {
+            ...process.env,
+            IMAGE_TAG: SUPPORTED_VERSIONS[network].splice.version,
+        },
+    })
+}
+
+const composeArgs = (multiSync: boolean) => [
     'compose',
     '--env-file',
     `${LOCALNET_DIR}/compose.env`,
@@ -61,34 +101,72 @@ const composeBase = [
     'app-provider',
     '--profile',
     'app-user',
-    '--profile',
-    'multi-sync',
+    ...(multiSync ? ['--profile', 'multi-sync'] : []),
 ]
 
-const network = getNetworkArg()
-const spliceVersion = SUPPORTED_VERSIONS[network].splice.version
+const program = new Command()
+    .description('Manage the LocalNet docker compose environment')
+    .addOption(
+        new Option('--network <network>', 'network to run against')
+            .choices(['devnet', 'mainnet'] as const)
+            .default('devnet' as const)
+    )
+    .option('--no-multi-sync', 'disable the multi-sync profile')
 
-// Set IMAGE_TAG env variable to SPLICE_VERSION
-const env = { ...process.env, IMAGE_TAG: spliceVersion }
+program
+    .command('start')
+    .description('start LocalNet in the background')
+    .action(() => {
+        const opts = program.opts()
+        try {
+            // Pass `--build` so the locally-built `console`/`multi-sync-startup`
+            // image is rebuilt against the *current* canton:${IMAGE_TAG} base.
+            compose(opts, ['up', '-d', '--build'])
+        } catch (err) {
+            // `up -d` hides the logs of a dependency that exits non-zero (e.g. the
+            // multi-sync-startup bootstrap console). Surface them so CI failures are
+            // debuggable instead of just reporting "exit 1".
+            console.error(
+                '\n=== localnet start failed; dumping multi-sync-startup logs ==='
+            )
+            try {
+                compose(opts, ['logs', 'multi-sync-startup'])
+            } catch {
+                // ignore errors while fetching logs
+            }
+            throw err
+        }
+    })
 
-ensureComposeOverride()
+program
+    .command('stop')
+    .description('stop LocalNet and remove its volumes')
+    .action(() => {
+        compose(program.opts(), ['down', '-v'])
+    })
 
-if (command === 'pull') {
-    execFileSync(composeBase[0], [...composeBase.slice(1), 'pull'], {
-        stdio: 'inherit',
-        env,
+program
+    .command('pull')
+    .description('pull the LocalNet docker images')
+    .action(() => {
+        compose(program.opts(), ['pull'])
     })
-} else if (command === 'start') {
-    execFileSync(composeBase[0], [...composeBase.slice(1), 'up', '-d'], {
-        stdio: 'inherit',
-        env,
+
+program
+    .command('save-images')
+    .description('save the pulled LocalNet docker images into a tarball')
+    .requiredOption('--output <file>', 'tarball to write')
+    .action(({ output }) => {
+        const config = JSON.parse(
+            compose(program.opts(), ['config', '--format', 'json'], {})
+        ) as { services: Record<string, { image?: string }> }
+        const images = Object.values(config.services)
+            .map(({ image }) => image)
+            .filter((image) => image !== undefined)
+        fs.mkdirSync(path.dirname(output), { recursive: true })
+        execFileSync('docker', ['save', '-o', output, ...images], {
+            stdio: 'inherit',
+        })
     })
-} else if (command === 'stop') {
-    execFileSync(composeBase[0], [...composeBase.slice(1), 'down', '-v'], {
-        stdio: 'inherit',
-        env,
-    })
-} else {
-    console.error('Usage: start-localnet.ts <start|stop|pull>')
-    process.exit(1)
-}
+
+program.parse()

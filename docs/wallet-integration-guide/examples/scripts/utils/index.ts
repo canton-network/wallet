@@ -1,13 +1,24 @@
-import { JSContractEntry } from '@canton-network/core-ledger-client'
+import type { JSContractEntry } from '@canton-network/core-ledger-client'
 import {
-    TokenProviderConfig,
+    type TokenProviderConfig,
     localNetStaticConfig,
+    type TokenConfig,
+    type AmuletConfig,
+    type AssetConfig,
 } from '@canton-network/wallet-sdk'
-import {
-    TokenConfig,
-    AmuletConfig,
-    AssetConfig,
-} from '@canton-network/wallet-sdk'
+
+export {
+    logAllContracts,
+    type ContractReadSpec as ContractSpec,
+} from './acs-logger.ts'
+
+// Shared, LocalNet-only helpers. They live in the private `core-wallet-test-utils`
+// package so they never leak into the published SDK.
+export {
+    localNetGlobalSynchronizer,
+    synchronizerByAlias,
+    type KnownSynchronizers,
+} from '@canton-network/core-wallet-test-utils/localnet'
 
 export function getActiveContractCid(entry: JSContractEntry) {
     if ('JsActiveContract' in entry) {
@@ -31,8 +42,19 @@ export const TOKEN_NAMESPACE_CONFIG: TokenConfig = {
     auth: TOKEN_PROVIDER_CONFIG_DEFAULT,
 }
 
+export const TOKEN_NAMESPACE_CONFIG_SIMPLE: TokenConfig = {
+    registries: [localNetStaticConfig.LOCALNET_REGISTRY_API_URL],
+    auth: TOKEN_PROVIDER_CONFIG_DEFAULT,
+}
+
 export const AMULET_NAMESPACE_CONFIG: AmuletConfig = {
     validatorUrl: localNetStaticConfig.LOCALNET_APP_VALIDATOR_URL,
+    scanApiUrl: localNetStaticConfig.LOCALNET_SCAN_API_URL,
+    auth: TOKEN_PROVIDER_CONFIG_DEFAULT,
+    registryUrl: localNetStaticConfig.LOCALNET_REGISTRY_API_URL,
+}
+
+export const AMULET_NAMESPACE_CONFIG_SIMPLE: AmuletConfig = {
     scanApiUrl: localNetStaticConfig.LOCALNET_SCAN_API_URL,
     auth: TOKEN_PROVIDER_CONFIG_DEFAULT,
     registryUrl: localNetStaticConfig.LOCALNET_REGISTRY_API_URL,

@@ -1,18 +1,18 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { PartyId } from '@canton-network/core-types'
 import {
     asyncApiByVersion,
     supportedAsyncApiVersions,
-    TransactionFilterBySetup,
+    EventFilterBySetup,
     type AsyncChannelsByVersion,
     type AsyncApiVersion,
     type AsyncCommonChannels,
     type LedgerCommonSchemas,
 } from '@canton-network/core-ledger-client-types'
-import pino, { Logger } from 'pino'
-import { AccessTokenProvider } from '@canton-network/core-wallet-auth'
+import type { PartyId } from '@canton-network/core-types'
+import type { AccessTokenProvider } from '@canton-network/core-wallet-auth'
+import { getLogger } from '@logtape/logtape'
 
 export const supportedVersions = supportedAsyncApiVersions
 
@@ -50,12 +50,12 @@ type CommandsCompletionsOptions = {
 }
 
 export class WebSocketClient {
+    private logger = getLogger(['core', 'asyncapi-client', 'WebSocketClient'])
     private baseUrl: string
     private token: string = ''
     private protocol: string[] = []
     private readonly channelsByVersion: ChannelsMap
-    private version: SupportedVersions = '3.4'
-    private readonly logger: Logger
+    private version: SupportedVersions = '3.7'
     private accessTokenProvider: AccessTokenProvider
 
     constructor({
@@ -67,15 +67,11 @@ export class WebSocketClient {
         accessTokenProvider: AccessTokenProvider
         version?: SupportedVersions
     }) {
-        this.logger = pino({ name: 'WebSocketClient', level: 'info' })
         this.baseUrl = baseUrl
         this.accessTokenProvider = accessTokenProvider
-        this.channelsByVersion = {
-            ...supportedVersions.reduce((acc, currentVersion) => {
-                acc[currentVersion] = asyncApiByVersion[currentVersion].CHANNELS
-                return acc
-            }, {} as ChannelsMap),
-        }
+        this.channelsByVersion = Object.fromEntries(
+            supportedVersions.map((v) => [v, asyncApiByVersion[v].CHANNELS])
+        ) as ChannelsMap
         this.version = version ?? this.version
     }
 
@@ -88,7 +84,10 @@ export class WebSocketClient {
         this.protocol = [`jwt.token.${this.token}`, 'daml.ws.auth']
 
         this.logger.info(
-            `initializing websocket client with ${this.protocol.length} protocols`
+            `initializing websocket client with {length} protocols`,
+            {
+                length: this.protocol.length,
+            }
         )
     }
 
@@ -104,7 +103,7 @@ export class WebSocketClient {
         const generator = async function* (this: WebSocketClient) {
             await this.init()
 
-            this.logger.debug(request)
+            this.logger.debug({ request })
 
             const ws = new WebSocket(wsUrl, this.protocol)
 
@@ -159,24 +158,36 @@ export class WebSocketClient {
     ): AsyncIterableIterator<JsGetUpdatesResponse> {
         const wsUpdatesUrl = `${this.baseUrl}${this.channels.v2_updates}`
 
-        const filter = options.templateIds
-            ? TransactionFilterBySetup({
+        const eventFormat = options.templateIds
+            ? EventFilterBySetup({
                   templateIds: options.templateIds,
                   partyId: options.partyId,
+                  verbose: options.verbose ?? true,
               })
-            : TransactionFilterBySetup({
+            : EventFilterBySetup({
                   interfaceIds: options.interfaceIds!,
                   partyId: options.partyId,
+                  verbose: options.verbose ?? true,
               })
 
         const request = {
             beginExclusive: options.beginExclusive,
-            verbose: options.verbose ?? true,
-            filter,
+            updateFormat: {
+                includeTransactions: {
+                    eventFormat,
+                    transactionShape: 'TRANSACTION_SHAPE_ACS_DELTA',
+                },
+                includeReassignments: eventFormat,
+                includeTopologyEvents: {
+                    includeParticipantAuthorizationEvents: {
+                        parties: options.partyId ? [options.partyId] : [],
+                    },
+                },
+            },
             ...(options.endInclusive !== undefined
                 ? { endInclusive: options.endInclusive }
                 : {}),
-        } as GetUpdatesRequest
+        } satisfies GetUpdatesRequest
 
         return this.generate<JsGetUpdatesResponse>(wsUpdatesUrl, request)
     }

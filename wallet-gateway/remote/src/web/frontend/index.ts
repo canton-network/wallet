@@ -1,27 +1,39 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { html, LitElement } from 'lit'
-import { customElement } from 'lit/decorators.js'
-import { createUserClient, attemptRemoveSession } from './rpc-client'
-import { setLocationHref } from './navigation.js'
-
-import '@canton-network/core-wallet-ui-components'
-import { stateManager } from './state-manager'
+import { errorCodes, JsonRpcError } from '@canton-network/core-rpc-errors'
 import { WalletEvent } from '@canton-network/core-types'
 import {
-    DEFAULT_PAGE_REDIRECT,
-    NOT_FOUND_PAGE_REDIRECT,
-    LOGIN_PAGE_REDIRECT,
-    TOKEN_EXPIRED_SKEW_MS,
-} from './constants'
-import {
-    AllowedRoute,
+    type AllowedRoute,
     getCurrentRoute,
+    handleErrorToast,
     isAllowedRoute,
     toRelHref,
     toRelPath,
 } from '@canton-network/core-wallet-ui-components'
+import { css, html, LitElement } from 'lit'
+import '@canton-network/core-wallet-ui-components'
+import { customElement, state } from 'lit/decorators.js'
+
+import {
+    DEFAULT_PAGE_REDIRECT,
+    NOT_FOUND_PAGE_REDIRECT,
+    LOGIN_PAGE_REDIRECT,
+    SESSION_EXPIRED_PARAM,
+    TOKEN_EXPIRED_SKEW_MS,
+    TOKEN_EXPIRATION_TIMEOUT_LIMIT_MS,
+} from './constants.ts'
+import { detectCurrentOrigin } from './listeners.ts'
+import { setLocationHref } from './navigation.ts'
+import {
+    attemptRemoveSession,
+    createUserClient,
+    createUserClientWithoutAutoLogout,
+    markSessionVerified,
+} from './rpc-client.ts'
+import './listeners.ts'
+import { stateManager } from './state-manager.ts'
+import { fetchDappApiUrl, showToast } from './utils.ts'
 
 const globalPageResetStyle = document.createElement('style')
 globalPageResetStyle.textContent = `
@@ -34,35 +46,104 @@ globalPageResetStyle.textContent = `
 `
 document.head.appendChild(globalPageResetStyle)
 
-export const redirectToIntendedOrDefault = (): void => {
-    const intendedPage = stateManager.intendedPage.get()
-    stateManager.intendedPage.clear()
+export const redirectToIntendedOrDefault = async (): Promise<void> => {
+    const currentOrigin = await detectCurrentOrigin()
+    const intendedPage = stateManager.intendedPage.get(currentOrigin)
+    stateManager.intendedPage.clear(currentOrigin)
     const route = intendedPage || DEFAULT_PAGE_REDIRECT
     setLocationHref(toRelHref(route))
 }
 
 @customElement('user-app')
 export class UserApp extends LitElement {
+    @state() accessor currentOrigin: string | null = null
+    @state() private accessor networkConnected = false
+    @state() private accessor isAdmin = false
+    @state() private accessor warningCount = 0
+    @state() accessor dappApiUrl: string = ''
+    @state() accessor showPage = false
+
+    static styles = css`
+        .loading {
+            color: var(--wg-text-secondary);
+            margin-bottom: var(--wg-space-3);
+        }
+    `
+
+    async connectedCallback(): Promise<void> {
+        super.connectedCallback()
+        this.currentOrigin = await detectCurrentOrigin()
+        void this.loadHeaderState()
+    }
+
+    // Loads what the header shows for the logged-in user
+    private async loadHeaderState(): Promise<void> {
+        const currentOrigin =
+            this.currentOrigin ?? (await detectCurrentOrigin())
+        const accessToken = await stateManager.accessToken.get(currentOrigin)
+        if (!accessToken) {
+            this.networkConnected = false
+            this.isAdmin = false
+            this.warningCount = 0
+            return
+        }
+
+        try {
+            const userClient = await createUserClient(accessToken)
+            const [networkConnected, isAdmin] = await Promise.all([
+                userClient
+                    .request({ method: 'listSessions' })
+                    .then(
+                        (result) => result.sessions?.[0]?.status === 'connected'
+                    )
+                    .catch(() => false),
+                userClient
+                    .request({ method: 'getUser' })
+                    .then((result) => result.isAdmin)
+                    .catch(() => false),
+            ])
+            this.networkConnected = networkConnected
+            this.isAdmin = isAdmin
+            if (isAdmin) {
+                this.warningCount = await userClient
+                    .request({ method: 'getServerStatus' })
+                    .then(
+                        (status) =>
+                            status.notices.filter(
+                                (notice) => notice.severity === 'warning'
+                            ).length
+                    )
+                    .catch(() => 0)
+            }
+        } catch {
+            this.networkConnected = false
+            this.isAdmin = false
+            this.warningCount = 0
+        }
+        this.dappApiUrl = await fetchDappApiUrl()
+    }
+
+    // The page stays out of the document until the session behind it is
+    // verified. Showing it earlier lets the user act on a page that is already
+    // on its way to the login page.
+    private handleAuthSettled(e: AuthSettledEvent) {
+        this.showPage = e.detail.verdict === 'show-page'
+    }
+
     private async handleLogout() {
         clearTokenExpirationTimeout()
 
-        const accessToken = stateManager.accessToken.get()
+        const currentOrigin = await detectCurrentOrigin()
+        const accessToken = await stateManager.accessToken.get(currentOrigin)
 
         if (!accessToken) {
             setLocationHref(toRelHref(LOGIN_PAGE_REDIRECT))
             return
         }
 
-        try {
-            const userClient = await createUserClient(accessToken)
-            await userClient.request({ method: 'removeSession' })
-        } catch (error) {
-            // If removeSession fails (for example token is invalid),
-            // clear the local state anyway
-            console.debug('Failed to remove session during logout:', error)
-        }
-
-        stateManager.clearAuthState()
+        // Not through createUserClient, whose 401 handling announces an expired session
+        await attemptRemoveSession(accessToken)
+        await stateManager.clearAuthState(currentOrigin)
 
         if (window.opener && !window.opener.closed) {
             window.opener.postMessage(
@@ -77,20 +158,44 @@ export class UserApp extends LitElement {
         }
     }
 
+    private async handleCopyDappApiUrl(): Promise<void> {
+        try {
+            const dappApiUrl = await fetchDappApiUrl()
+            await navigator.clipboard.writeText(dappApiUrl)
+            showToast('Copied', 'dApp API URL copied to clipboard.', 'success')
+        } catch (error) {
+            console.debug('Failed to copy dApp API URL: ', error)
+            showToast(
+                'Copy failed',
+                'Could not copy the dApp API URL.',
+                'error'
+            )
+        }
+    }
+
     protected render() {
-        const networkId = stateManager.networkId.get()
+        const networkId = stateManager.networkId.get(this.currentOrigin || '')
         const networkName = networkId || 'No network connected'
-        const networkConnected = Boolean(networkId)
 
         return html`
             <app-layout
                 iconSrc=${toRelPath('/icon.png')}
                 .networkName=${networkName}
-                .networkConnected=${networkConnected}
+                .networkConnected=${this.networkConnected}
+                .dappApiUrl=${this.dappApiUrl}
+                .isAdmin=${this.isAdmin}
+                .warningCount=${this.warningCount}
                 @logout=${this.handleLogout}
+                @copy-dapp-api-url=${this.handleCopyDappApiUrl}
             >
-                <user-ui-auth-redirect></user-ui-auth-redirect>
-                <slot></slot>
+                <user-ui-auth-redirect
+                    @auth-settled=${this.handleAuthSettled}
+                ></user-ui-auth-redirect>
+                ${
+                    this.showPage
+                        ? html`<slot></slot>`
+                        : html`<p class="loading">Loading...</p>`
+                }
             </app-layout>
         `
     }
@@ -119,11 +224,21 @@ const clearTokenExpirationTimeout = (): void => {
     }
 }
 
+// The gateway couldn't verify the token, e.g. because its identity provider is
+// down. The token may still be valid, so this must not end the session.
+const isUnavailable = (error: unknown): boolean =>
+    error instanceof JsonRpcError &&
+    error.code === errorCodes.rpc.resourceUnavailable
+
 const getSessionId = async (token: string): Promise<string | undefined> => {
-    const userClient = await createUserClient(token)
+    // The caller handles a session the gateway doesn't know
+    const userClient = await createUserClientWithoutAutoLogout(token)
     const sessions = await userClient
         .request({ method: 'listSessions' })
-        .catch(() => {
+        .catch((error: unknown) => {
+            if (isUnavailable(error)) {
+                throw error
+            }
             return null
         })
     return sessions?.sessions?.[0]?.id ?? undefined
@@ -142,34 +257,68 @@ export const shareConnection = (token: string, sessionId: string) => {
     }
 }
 
+// Whether the page the browser loaded is the one the user gets to see, is
+// about to be replaced by a redirect, or the session couldn't be verified.
+export type AuthVerdict = 'show-page' | 'redirecting' | 'unavailable'
+
+export class AuthSettledEvent extends CustomEvent<{ verdict: AuthVerdict }> {
+    constructor(verdict: AuthVerdict) {
+        super('auth-settled', {
+            bubbles: true,
+            composed: true,
+            detail: { verdict },
+        })
+    }
+}
+
 @customElement('user-ui-auth-redirect')
 export class UserUIAuthRedirect extends LitElement {
     connectedCallback(): void {
         super.connectedCallback()
-        this.handleAuthRedirect()
+        void this.handleAuthRedirect()
     }
 
     private async handleAuthRedirect(): Promise<void> {
+        let verdict: AuthVerdict = 'redirecting'
+        try {
+            verdict = await this.resolveAuthRedirect()
+            if (verdict === 'show-page') markSessionVerified()
+        } catch (error) {
+            // Keep the session, reloading the page tries again
+            if (isUnavailable(error)) {
+                handleErrorToast(error)
+                verdict = 'unavailable'
+                return
+            }
+            // Without a verdict there is no safe page to show, so treat any
+            // unexpected failure as a reason to start over at the login page.
+            console.error('Failed to verify the session: ', error)
+            await this.clearAuthStateAndPreserveIntendedPage()
+            setLocationHref(toRelHref(LOGIN_PAGE_REDIRECT))
+        } finally {
+            this.dispatchEvent(new AuthSettledEvent(verdict))
+        }
+    }
+
+    private async resolveAuthRedirect(): Promise<AuthVerdict> {
         const currentRoute = getCurrentRoute(window.location.pathname)
         const isLoginPage = currentRoute === LOGIN_PAGE_REDIRECT
-        const accessToken = stateManager.accessToken.get()
+        const currentOrigin = await detectCurrentOrigin()
+        const accessToken = await stateManager.accessToken.get(currentOrigin)
 
         if (!accessToken) {
-            this.handleUnauthenticated(isLoginPage)
-            return
+            return this.handleUnauthenticated(isLoginPage, currentOrigin)
         }
 
-        if (this.isTokenExpired()) {
-            this.handleExpiredToken(isLoginPage)
-            return
+        if (this.isTokenExpired(currentOrigin)) {
+            return this.handleExpiredToken(isLoginPage, false)
         }
 
         if (isLoginPage) {
-            await this.handleAuthenticatedOnLoginPage(accessToken)
-            return
+            return this.handleAuthenticatedOnLoginPage(accessToken)
         }
 
-        await this.handleAuthenticatedOnLoggedInPage(accessToken)
+        return this.handleAuthenticatedOnLoggedInPage(accessToken)
     }
 
     private getIntendedPageFromCurrentPath(): AllowedRoute | undefined {
@@ -185,59 +334,82 @@ export class UserUIAuthRedirect extends LitElement {
         return undefined
     }
 
-    private clearAuthStateAndPreserveIntendedPage(): void {
+    private async clearAuthStateAndPreserveIntendedPage(): Promise<void> {
         const intendedPage = this.getIntendedPageFromCurrentPath()
-        stateManager.clearAuthState()
+        const currentOrigin = await detectCurrentOrigin()
+
+        await stateManager.clearAuthState(currentOrigin)
         if (intendedPage) {
-            stateManager.intendedPage.set(intendedPage)
+            stateManager.intendedPage.set(intendedPage, currentOrigin)
         }
     }
 
-    private handleUnauthenticated(isLoginPage: boolean): void {
-        if (!isLoginPage) {
-            const intendedPage = this.getIntendedPageFromCurrentPath()
-            if (intendedPage) {
-                stateManager.intendedPage.set(intendedPage)
-            }
-            setLocationHref(toRelHref(LOGIN_PAGE_REDIRECT))
+    private handleUnauthenticated(
+        isLoginPage: boolean,
+        currentOrigin: string
+    ): AuthVerdict {
+        if (isLoginPage) {
+            return 'show-page'
         }
+
+        const intendedPage = this.getIntendedPageFromCurrentPath()
+        if (intendedPage) {
+            stateManager.intendedPage.set(intendedPage, currentOrigin)
+        }
+        setLocationHref(toRelHref(LOGIN_PAGE_REDIRECT))
+        return 'redirecting'
     }
 
-    private async handleExpiredToken(isLoginPage: boolean): Promise<void> {
+    private async handleExpiredToken(
+        isLoginPage: boolean,
+        showSessionExpired: boolean
+    ): Promise<AuthVerdict> {
         clearTokenExpirationTimeout()
 
-        const accessToken = stateManager.accessToken.get()
+        const currentOrigin = await detectCurrentOrigin()
+        const accessToken = await stateManager.accessToken.get(currentOrigin)
         if (accessToken) {
             // Attempt to remove session even if token is expired
             await attemptRemoveSession(accessToken)
         }
 
         if (!isLoginPage) {
-            this.clearAuthStateAndPreserveIntendedPage()
-            setLocationHref(toRelHref(LOGIN_PAGE_REDIRECT))
-        } else {
-            stateManager.clearAuthState()
+            await this.clearAuthStateAndPreserveIntendedPage()
+            const loginHref = toRelHref(LOGIN_PAGE_REDIRECT)
+            setLocationHref(
+                showSessionExpired
+                    ? `${loginHref}?${SESSION_EXPIRED_PARAM}`
+                    : loginHref
+            )
+            return 'redirecting'
         }
+
+        await stateManager.clearAuthState(currentOrigin)
+        return 'show-page'
     }
 
     private async handleAuthenticatedOnLoginPage(
         accessToken: string
-    ): Promise<void> {
+    ): Promise<AuthVerdict> {
         const sessionId = await getSessionId(accessToken)
+        const currentOrigin = await detectCurrentOrigin()
         if (sessionId) {
-            this.setTokenExpirationTimeout()
-            redirectToIntendedOrDefault()
+            this.setTokenExpirationTimeout(currentOrigin)
+            await redirectToIntendedOrDefault()
             shareConnection(accessToken, sessionId)
-        } else {
-            await attemptRemoveSession(accessToken)
-            stateManager.clearAuthState()
+            return 'redirecting'
         }
+
+        await attemptRemoveSession(accessToken)
+        await stateManager.clearAuthState(currentOrigin)
+        return 'show-page'
     }
 
     private async handleAuthenticatedOnLoggedInPage(
         accessToken: string
-    ): Promise<void> {
-        const networkId = stateManager.networkId.get()
+    ): Promise<AuthVerdict> {
+        const currentOrigin = await detectCurrentOrigin()
+        const networkId = stateManager.networkId.get(currentOrigin)
         if (!networkId) {
             throw new Error('missing networkId in state manager')
         }
@@ -245,54 +417,87 @@ export class UserUIAuthRedirect extends LitElement {
         const sessionId = await getSessionId(accessToken)
         if (!sessionId) {
             await attemptRemoveSession(accessToken)
-            this.clearAuthStateAndPreserveIntendedPage()
+            await this.clearAuthStateAndPreserveIntendedPage()
             setLocationHref(toRelHref(LOGIN_PAGE_REDIRECT))
-            return
+            return 'redirecting'
         }
 
         // Token is valid - set up expiration timeout
-        this.setTokenExpirationTimeout()
+        this.setTokenExpirationTimeout(currentOrigin)
         shareConnection(accessToken, sessionId)
 
         // Redirect to default page if on root path
         if ((getCurrentRoute(window.location.pathname) || '/') === '/') {
-            redirectToIntendedOrDefault()
+            await redirectToIntendedOrDefault()
+            return 'redirecting'
         }
+
+        return 'show-page'
     }
 
-    private setTokenExpirationTimeout(): void {
+    private setTokenExpirationTimeout(origin: string): void {
         clearTokenExpirationTimeout()
 
-        const expirationDate = new Date(stateManager.expirationDate.get() || '')
+        const expirationDate = new Date(
+            stateManager.expirationDate.get(origin) || ''
+        )
         const now = new Date()
         const timeUntilExpiration =
             expirationDate.getTime() - now.getTime() - TOKEN_EXPIRED_SKEW_MS
 
         if (timeUntilExpiration > 0) {
-            tokenExpirationTimeoutId = setTimeout(async () => {
-                const isLoginPage =
-                    getCurrentRoute(window.location.pathname) ===
-                    LOGIN_PAGE_REDIRECT
-                await this.handleExpiredToken(isLoginPage)
-                tokenExpirationTimeoutId = null
-            }, timeUntilExpiration)
+            tokenExpirationTimeoutId = setTimeout(
+                async () => {
+                    tokenExpirationTimeoutId = null
+
+                    if (!this.isTokenExpired(origin)) {
+                        this.setTokenExpirationTimeout(origin)
+                        return
+                    }
+
+                    const isLoginPage =
+                        getCurrentRoute(window.location.pathname) ===
+                        LOGIN_PAGE_REDIRECT
+                    await this.handleExpiredToken(isLoginPage, true)
+                },
+                Math.min(timeUntilExpiration, TOKEN_EXPIRATION_TIMEOUT_LIMIT_MS)
+            )
         }
     }
 
-    private isTokenExpired(): boolean {
-        const expirationDate = new Date(stateManager.expirationDate.get() || 0)
+    private isTokenExpired(origin: string): boolean {
+        const expirationDate = new Date(
+            stateManager.expirationDate.get(origin) || 0
+        )
         return Number(expirationDate) - TOKEN_EXPIRED_SKEW_MS <= Date.now()
     }
 }
 
 export const addUserSession = async (token: string, networkId: string) => {
     const authenticatedUserClient = await createUserClient(token)
+
+    const currentOrigin = await detectCurrentOrigin()
+
+    if (!currentOrigin) {
+        throw new Error('Missing dApp origin. Cannot add user session.')
+    }
+
     const session = await authenticatedUserClient.request({
         method: 'addSession',
         params: {
+            origin: currentOrigin,
             networkId,
         },
     })
 
-    shareConnection(token, session.id)
+    shareUserSession(token, session.id, currentOrigin)
+}
+
+export const shareUserSession = (
+    token: string,
+    sessionId: string,
+    origin: string
+) => {
+    stateManager.sessionId.set(sessionId, origin)
+    shareConnection(token, sessionId)
 }

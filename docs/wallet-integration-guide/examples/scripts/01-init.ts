@@ -3,24 +3,26 @@ import {
     SDK,
     signTransactionHash,
 } from '@canton-network/wallet-sdk'
-import { pino } from 'pino'
-import { v4 } from 'uuid'
+
+import { configureLogging } from './utils/configure-logging.ts'
 import {
     TOKEN_NAMESPACE_CONFIG,
     TOKEN_PROVIDER_CONFIG_DEFAULT,
     AMULET_NAMESPACE_CONFIG,
-} from './utils/index.js'
+    localNetGlobalSynchronizer,
+} from './utils/index.ts'
 
-const logger = pino({ name: 'v1-01-ping-localnet', level: 'info' })
+const logger = await configureLogging()
 
 const sdk = await SDK.create({
     auth: TOKEN_PROVIDER_CONFIG_DEFAULT,
     ledgerClientUrl: localNetStaticConfig.LOCALNET_APP_USER_LEDGER_URL,
+    synchronizerId: localNetGlobalSynchronizer,
     token: TOKEN_NAMESPACE_CONFIG,
     amulet: AMULET_NAMESPACE_CONFIG,
 })
 
-const senderKeys = sdk.keys.generate()
+const senderKeys = await sdk.keys.generate({ algorithm: 'ed25519' })
 
 const sender = await sdk.party.external
     .create(senderKeys.publicKey, {
@@ -36,6 +38,8 @@ logger.info({ sender, senderFingerprint }, 'Sender party representation:')
 if (sender.publicKeyFingerprint !== senderFingerprint)
     throw Error('Inconsistent fingerprints')
 
+// disable for testing backwards compatibility
+// oxlint-disable-next-line typescript/no-deprecated
 const receiverKeys = sdk.keys.generate()
 
 const receiverPartyCreation = sdk.party.external.create(
@@ -65,7 +69,7 @@ const pingCommand = [
             templateId:
                 '#canton-builtin-admin-workflow-ping:Canton.Internal.Ping:Ping',
             createArguments: {
-                id: v4(),
+                id: crypto.randomUUID(),
                 initiator: sender.partyId,
                 responder: sender.partyId,
             },
@@ -81,7 +85,7 @@ await sdk.ledger
         commands: pingCommand,
         disclosedContracts: [],
     })
-    .sign(senderKeys.privateKey)
+    .sign(senderKeys)
     .execute({ partyId: sender.partyId })
 
 logger.info('Ping command submitted with online signing')
@@ -102,7 +106,7 @@ const { response: preparedPingCommandResponse } =
 logger.info({ preparedPingCommand }, 'Prepared ping command:')
 
 /*
-Note: The following code uses the @canton-network/core-signing-lib as the 'custodian' of the private key to sign the prepared transaction hash,
+Note: The following code uses the Wallet SDK's signTransactionHash as the 'custodian' of the private key to sign the prepared transaction hash,
 but in a real scenario, the signing could be done using any compatible signing mechanism, such as a hardware wallet or an external signing service.
 */
 const signature = signTransactionHash(
@@ -110,7 +114,11 @@ const signature = signTransactionHash(
     senderKeys.privateKey
 )
 
-const signed = sdk.ledger.fromSignature(preparedPingCommandResponse, signature)
+const signed = sdk.ledger.fromSignature(
+    preparedPingCommandResponse,
+    signature,
+    senderKeys.publicKey
+)
 
 await sdk.ledger.execute(signed, { partyId: sender.partyId })
 
@@ -127,10 +135,10 @@ const result = await sdk.ledger
         commands: amuletTapCommand,
         disclosedContracts: amuletTapDisclosedContracts,
     })
-    .sign(senderKeys.privateKey)
+    .sign(senderKeys)
     .execute({ partyId: sender.partyId })
 
-const senderUtxos = await sdk.token.utxos.list({ partyId: sender.partyId })
+const senderUtxos = await sdk.token.v1.utxos.list({ partyId: sender.partyId })
 
 const tapTransaction = await sdk.token.transactionsById({
     updateId: result.updateId,
@@ -162,3 +170,6 @@ if (senderAmuletUtxos.length === 0) {
 }
 
 logger.info('Tap command for Amulet for Sender submitted and UTXO received')
+
+// Forcefully exit to prevent floating ledger retries from crashing the event loop
+process.exit(0)

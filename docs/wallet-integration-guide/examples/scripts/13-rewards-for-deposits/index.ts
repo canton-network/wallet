@@ -1,19 +1,21 @@
-import pino from 'pino'
+import fs from 'node:fs/promises'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
 import { localNetStaticConfig, SDK } from '@canton-network/wallet-sdk'
+
+import { configureLogging } from '../utils/configure-logging.ts'
 import {
     TOKEN_NAMESPACE_CONFIG,
     TOKEN_PROVIDER_CONFIG_DEFAULT,
     AMULET_NAMESPACE_CONFIG,
-} from '../utils/index.js'
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
-import fs from 'node:fs/promises'
-import { RewardsForDepositsTestScriptParameters } from './types.js'
-import _accept from './_accept.js'
-import _withdraw from './_withdraw.js'
-import _reject from './_reject.js'
-
-const logger = pino({ name: 'v1-13-rewards-for-deposits', level: 'info' })
+    localNetGlobalSynchronizer,
+} from '../utils/index.ts'
+import _accept from './_accept.ts'
+import _reject from './_reject.ts'
+import _withdraw from './_withdraw.ts'
+import type { RewardsForDepositsTestScriptParameters } from './types.ts'
+const logger = await configureLogging()
 
 // This example script implements https://docs.digitalasset.com/integrate/devnet/exchange-integration/extensions.html#earning-app-rewards-for-deposits
 // It requires the /dars/splice-util-featured-app-proxies-1.1.0.dar which is in files of localnet, but it's not uploaded to participant, so we need to do this in the script
@@ -27,12 +29,13 @@ const SPLICE_UTIL_PROXY_PACKAGE_ID =
 const sdk = await SDK.create({
     auth: TOKEN_PROVIDER_CONFIG_DEFAULT,
     ledgerClientUrl: localNetStaticConfig.LOCALNET_APP_USER_LEDGER_URL,
+    synchronizerId: localNetGlobalSynchronizer,
     token: TOKEN_NAMESPACE_CONFIG,
     amulet: AMULET_NAMESPACE_CONFIG,
 })
 
-const aliceKeys = sdk.keys.generate()
-const treasuryKeys = sdk.keys.generate()
+const aliceKeys = await sdk.keys.generate({ algorithm: 'ed25519' })
+const treasuryKeys = await sdk.keys.generate({ algorithm: 'ed25519' })
 
 const alice = await sdk.party.external
     .create(aliceKeys.publicKey, {
@@ -72,7 +75,7 @@ await sdk.ledger
         partyId: alice.partyId,
         commands: transferPreApprovalProposal,
     })
-    .sign(aliceKeys.privateKey)
+    .sign(aliceKeys)
     .execute({
         partyId: alice.partyId,
     })
@@ -93,7 +96,7 @@ await sdk.ledger
         commands: aliceTapCreateCommand,
         disclosedContracts: aliceTapCreateDisclosedContracts,
     })
-    .sign(aliceKeys.privateKey)
+    .sign(aliceKeys)
     .execute({
         partyId: alice.partyId,
     })
@@ -107,7 +110,7 @@ await sdk.ledger
         commands: treasuryTapCreateCommand,
         disclosedContracts: treasuryTapCreateDisclosedContracts,
     })
-    .sign(treasuryKeys.privateKey)
+    .sign(treasuryKeys)
     .execute({
         partyId: treasury.partyId,
     })
@@ -115,14 +118,14 @@ await sdk.ledger
 const setupIteration =
     async (): Promise<RewardsForDepositsTestScriptParameters> => {
         const createDelegateProxyCommandResult =
-            await sdk.token.transfer.delegatedProxy.create(treasury.partyId)
+            await sdk.token.v1.transfer.delegatedProxy.create(treasury.partyId)
 
         logger.info({ createDelegateProxyCommandResult })
 
         const amountToSend = 100
 
         const [transferCommand, transferDisclosedContracts] =
-            await sdk.token.transfer.create({
+            await sdk.token.v1.transfer.create({
                 sender: alice.partyId,
                 recipient: treasury.partyId,
                 amount: amountToSend.toString(),
@@ -136,7 +139,7 @@ const setupIteration =
                 commands: transferCommand,
                 disclosedContracts: transferDisclosedContracts,
             })
-            .sign(aliceKeys.privateKey)
+            .sign(aliceKeys)
             .execute({
                 partyId: alice.partyId,
             })
@@ -155,7 +158,7 @@ const setupIteration =
         )
 
         const transferInstructionCid = (
-            await sdk.token.transfer.pending(alice.partyId)
+            await sdk.token.v1.transfer.pending(alice.partyId)
         )[0].contractId
 
         logger.info({ proxyCid, transferInstructionCid })
@@ -191,3 +194,6 @@ await _withdraw({
 for (const callback of [_reject, _accept]) {
     await callback(await setupIteration())
 }
+
+// Forcefully exit to prevent floating ledger retries from crashing the event loop
+process.exit(0)

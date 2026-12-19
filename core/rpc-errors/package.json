@@ -1,48 +1,49 @@
 {
     "name": "@canton-network/core-rpc-errors",
-    "version": "1.4.0",
-    "type": "module",
+    "version": "1.20.1",
     "description": "Wrapper for JSON-RPC error objects",
-    "author": "Alex Matson <alex.matson@digitalasset.com>",
-    "packageManager": "yarn@4.9.4",
+    "homepage": "https://github.com/canton-network/wallet/tree/main/core/rpc-errors#readme",
+    "bugs": {
+        "url": "https://github.com/canton-network/wallet/issues"
+    },
     "license": "Apache-2.0",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/canton-network/wallet.git",
+        "directory": "core/rpc-errors"
+    },
+    "files": [
+        "dist/**"
+    ],
+    "type": "module",
+    "sideEffects": false,
     "main": "dist/index.cjs",
     "module": "dist/index.js",
     "types": "dist/index.d.ts",
     "exports": {
         ".": {
+            "@canton-network/source": "./src/index.ts",
             "types": "./dist/index.d.ts",
             "import": "./dist/index.js",
             "require": "./dist/index.cjs",
             "default": "./dist/index.js"
         }
     },
-    "files": [
-        "dist/**"
-    ],
     "publishConfig": {
         "access": "public"
     },
     "scripts": {
-        "build": "tsup --onSuccess \"tsc\"",
-        "dev": "tsup --watch --onSuccess \"tsc\"",
-        "flatpack": "yarn pack --out \"$FLATPACK_OUTDIR\"",
-        "clean": "tsc -b --clean; rm -rf dist",
-        "test": "vitest run --project node --passWithNoTests",
-        "test:coverage": "vitest run --project node --coverage --passWithNoTests"
+        "build": "tsdown --onSuccess \"tsc -p tsconfig.lib.json\"",
+        "flatpack": "pnpm pack --pack-destination \"$FLATPACK_OUTDIR\"",
+        "clean": "rm -rf dist"
     },
     "dependencies": {
-        "@metamask/rpc-errors": "^7.0.3"
+        "@metamask/rpc-errors": "catalog:"
     },
     "devDependencies": {
-        "@vitest/coverage-v8": "^4.1.2",
-        "tsup": "^8.5.1",
-        "typescript": "^5.9.3",
-        "vitest": "^4.1.2"
-    },
-    "repository": {
-        "type": "git",
-        "url": "git+https://github.com/canton-network/wallet.git",
-        "directory": "core/rpc-errors"
+        "@vitest/coverage-v8": "catalog:",
+        "tsdown": "catalog:",
+        "typescript": "catalog:",
+        "vitest": "catalog:"
     }
 }

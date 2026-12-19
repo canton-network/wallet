@@ -1,10 +1,11 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import { createHash, randomUUID } from 'crypto'
+
+import { parse as parseBasicAuth } from 'basic-auth'
 import { OAuth2Server } from 'oauth2-mock-server'
-import basicAuth from 'basic-auth'
 import pino from 'pino'
-import { createHash } from 'crypto'
 const logger = pino({ name: 'mock-oauth2-server', level: 'debug' })
 
 const toBase64Url = (input: Buffer | string): string =>
@@ -22,6 +23,11 @@ const readQueryParam = (req: { url?: string }, key: string): string => {
     return requestUrl.searchParams.get(key) || ''
 }
 
+// Access token lifetime. Set it to e.g. 90 to try out token expiry without
+// waiting an hour.
+const tokenTtlSeconds =
+    Number(process.env.MOCK_OAUTH2_TOKEN_TTL_SECONDS) || 3600
+
 async function main() {
     logger.info('Starting mock-oauth2 server...')
 
@@ -30,6 +36,9 @@ async function main() {
     const port = 8889
     const protocol = 'http'
 
+    // Must match the issuer configured for the IDP, the gateway compares it
+    // with the discovery document (oauth2-mock-server defaults to localhost)
+    server.issuer.url = `${protocol}://${host}:${port}`
     await server.issuer.keys.generate('RS256')
     await server.start(port, host)
 
@@ -134,24 +143,27 @@ async function main() {
 
     service.on('beforeTokenSigning', (token, req) => {
         logger.info({ body: req.body }, 'Received token request')
-        const credentials = basicAuth(req)
+        const credentials = parseBasicAuth(req.headers.authorization ?? '')
         const clientId = credentials ? credentials.name : req.body.client_id
+        const scope = 'openid email daml_ledger_api offline_access'
 
         token.payload.iss = `${protocol}://${host}:${port}`
         const aud = req.body.audience
         token.payload.sub = clientId // Mocked subject given the clientId
         token.payload.email =
             process.env.BLOCKDAEMON_API_EMAIL ||
-            'phillip.olesen@digitalasset.com'
+            'mateusz.piatkowski@digitalasset.com'
         token.payload.aud = aud
-        //alternative to scope claim
-        token.payload.scp = ['daml_ledger_api']
+        token.payload.scope = scope
+        token.payload.scp = scope.split(' ')
 
-        // Set token expiration to 1 hour from now
+        // Unique ID per token, so tokens generated in the same second for same network and user differ
+        token.payload.jti = randomUUID()
+
         const now = Math.floor(Date.now() / 1000)
-        token.payload.exp = now + 3600
+        token.payload.exp = now + tokenTtlSeconds
         token.payload.iat = now
     })
 }
 
-main()
+void main()

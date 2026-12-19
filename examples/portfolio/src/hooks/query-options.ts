@@ -1,49 +1,83 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import { logger } from '@lib/logger'
 import { queryOptions } from '@tanstack/react-query'
-import { usePortfolio } from '../contexts/PortfolioContext'
-import { usePortfolioConfig } from '../contexts/PortfolioConfigContext'
-import { queryKeys } from './query-keys'
 
-export const usePendingTransfersQueryOptions = (party: string | undefined) => {
-    const { listPendingTransfers } = usePortfolio()
-    return queryOptions({
-        retry: 10,
-        queryKey: queryKeys.listPendingTransfers.forParty(party),
-        queryFn: async () =>
-            party ? listPendingTransfers({ party: party! }) : [],
-    })
+import { queryKeys } from './query-keys.ts'
+import { useWalletSdk } from './useWalletSdk.ts'
+
+const v2OrEmpty = async <T>(
+    label: string,
+    fetch: () => Promise<T[]>
+): Promise<T[]> => {
+    try {
+        return await fetch()
+    } catch (error) {
+        if (
+            !String((error as Error)?.message ?? error).includes(
+                'TEMPLATES_OR_INTERFACES_NOT_FOUND'
+            )
+        )
+            throw error
+        logger.warn({ error }, `${label} unavailable, showing V1 only`)
+        return []
+    }
 }
 
-export const useAllocationRequestsQueryOptions = (
+export const useAllocationRequestsV2QueryOptions = (
     party: string | undefined
 ) => {
-    const { listAllocationRequests } = usePortfolio()
+    const { sdk } = useWalletSdk()
+
     return queryOptions({
-        queryKey: queryKeys.listAllocationRequests.forParty(party),
-        queryFn: () => listAllocationRequests({ party: party! }),
-        enabled: !!party,
+        queryKey:
+            queryKeys.walletConnection.allocationRequestsV2.forParty(party),
+        enabled: !!party && !!sdk,
+        queryFn: async () => {
+            if (!party || !sdk) {
+                throw new Error('Wallet SDK and party are required')
+            }
+            return v2OrEmpty('V2 Allocation Requests', () =>
+                sdk.token.v2.allocation.request.pending(party)
+            )
+        },
     })
 }
 
-export const useAllocationsQueryOptions = (party: string | undefined) => {
-    const { listAllocations } = usePortfolio()
+export const useAllocationsV2QueryOptions = (party: string | undefined) => {
+    const { sdk } = useWalletSdk()
+
     return queryOptions({
-        queryKey: queryKeys.listAllocations.forParty(party),
-        queryFn: () => listAllocations({ party: party! }),
-        enabled: !!party,
+        queryKey: queryKeys.walletConnection.allocationsV2.forParty(party),
+        enabled: !!party && !!sdk,
+        queryFn: async () => {
+            if (!party || !sdk) {
+                throw new Error('Wallet SDK and party are required')
+            }
+            return v2OrEmpty('V2 Allocation', () =>
+                sdk.token.v2.allocation.pending(party)
+            )
+        },
     })
 }
 
-export const useIsDevNetQueryOptions = (sessionToken: string | undefined) => {
-    const { isDevNet } = usePortfolio()
-    const { validatorUrl } = usePortfolioConfig()
+export const useAllocationInstructionsV2QueryOptions = (
+    party: string | undefined
+) => {
+    const { sdk } = useWalletSdk()
+
     return queryOptions({
-        queryKey: queryKeys.isDevNet.all,
-        queryFn: async () =>
-            sessionToken ? isDevNet({ sessionToken, validatorUrl }) : false,
-        enabled: !!sessionToken,
-        staleTime: Infinity, // Network doesn't change, so cache forever
+        queryKey:
+            queryKeys.walletConnection.allocationInstructionsV2.forParty(party),
+        enabled: !!party && !!sdk,
+        queryFn: async () => {
+            if (!party || !sdk) {
+                throw new Error('Wallet SDK and party are required')
+            }
+            return v2OrEmpty('V2 Allocation Instruction', () =>
+                sdk.token.v2.allocation.instruction.pending(party)
+            )
+        },
     })
 }

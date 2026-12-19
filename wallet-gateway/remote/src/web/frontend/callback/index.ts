@@ -1,0 +1,114 @@
+// Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
+import {
+    exchangeAuthorizationCode,
+    fetchOidcDiscovery,
+    jwtExpiresAt,
+} from '@canton-network/core-wallet-auth'
+import {
+    handleErrorToast,
+    toRelHref,
+} from '@canton-network/core-wallet-ui-components'
+import { LitElement, html } from 'lit'
+import { customElement, state } from 'lit/decorators.js'
+
+import { LOGIN_PAGE_REDIRECT } from '../constants.ts'
+import { addUserSession, redirectToIntendedOrDefault } from '../index.ts'
+import { detectCurrentOrigin } from '../listeners.ts'
+import { stateManager } from '../state-manager.ts'
+
+@customElement('login-callback')
+export class LoginCallback extends LitElement {
+    @state() accessor hasError = false
+
+    connectedCallback(): void {
+        super.connectedCallback()
+        void this.handleRedirect()
+    }
+
+    async handleRedirect() {
+        try {
+            const url = new URL(window.location.href)
+            const code = url.searchParams.get('code')
+            const encodedState = url.searchParams.get('state')
+
+            if (!code || !encodedState) {
+                throw new Error('Missing state or code in OAuth callback')
+            }
+
+            const state = JSON.parse(atob(encodedState))
+            const pkceVerifier = sessionStorage.getItem(
+                `oauth-pkce-${state.stateId}`
+            )
+
+            if (!pkceVerifier) {
+                throw new Error(
+                    'Missing PKCE verifier for OAuth callback state'
+                )
+            }
+
+            sessionStorage.removeItem(`oauth-pkce-${state.stateId}`)
+
+            const networkId = sessionStorage.getItem(
+                `oauth-network-${state.stateId}`
+            )
+            if (!networkId) {
+                throw new Error('Missing network for OAuth callback state')
+            }
+            sessionStorage.removeItem(`oauth-network-${state.stateId}`)
+
+            const config = await fetchOidcDiscovery(state.configUrl)
+            if (!config.token_endpoint) {
+                throw new Error('OIDC discovery document has no token_endpoint')
+            }
+            const redirectUri = new URL(
+                toRelHref('/callback'),
+                window.location.origin
+            ).toString()
+
+            const accessToken = await exchangeAuthorizationCode(
+                config.token_endpoint,
+                {
+                    code,
+                    redirectUri,
+                    clientId: state.clientId,
+                    audience: state.audience,
+                    codeVerifier: pkceVerifier,
+                }
+            )
+
+            const currentOrigin = await detectCurrentOrigin()
+
+            stateManager.expirationDate.set(
+                jwtExpiresAt(accessToken).toISOString(),
+                currentOrigin
+            )
+
+            await stateManager.accessToken.set(accessToken, currentOrigin)
+
+            // Pages behind the login need the network in the localStorage
+            stateManager.networkId.set(networkId, currentOrigin)
+
+            await addUserSession(accessToken, networkId)
+            await redirectToIntendedOrDefault()
+        } catch (error) {
+            this.hasError = true
+            handleErrorToast(error)
+        }
+    }
+
+    render() {
+        if (this.hasError) {
+            return html`<wg-error-page
+                title="Login failed"
+                message="We could not complete your login. Return to network selection and try again."
+                .backHref=${LOGIN_PAGE_REDIRECT}
+            ></wg-error-page>`
+        }
+
+        return html`<wg-loading-state
+            .text=${'Logging in...'}
+        ></wg-loading-state>`
+    }
+}

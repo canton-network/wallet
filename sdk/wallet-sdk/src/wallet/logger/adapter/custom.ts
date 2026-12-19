@@ -1,13 +1,13 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { LogAdapter } from '../types'
-import { SDKLogger } from '../logger' // eslint-disable-line @typescript-eslint/no-unused-vars -- for JSDoc only
+import { SDKLogger } from '../logger.ts' // oxlint-disable-line no-unused-vars -- for JSDoc only
+import type { LogAdapter } from '../types.ts'
 
 /**
  * CustomLogAdapter allows users to provide their own logging implementation.
  *
- * This adapter can be passed to {@link SDKLogger.create} to enable custom log handling logic,
+ * This adapter can be passed to {@link SDKLogger} to enable custom log handling logic,
  * such as integrating with third-party logging services or frameworks.
  *
  * @example
@@ -15,7 +15,7 @@ import { SDKLogger } from '../logger' // eslint-disable-line @typescript-eslint/
  * const customAdapter = new CustomLogAdapter((level, ctx, message) => {
  *   // Custom log logic here
  * });
- * const logger = new SdkLogger(customAdapter);
+ * const logger = new SDKLogger(customAdapter);
  * logger.info({}, 'Custom log message');
  */
 export default class CustomLogAdapter implements LogAdapter {

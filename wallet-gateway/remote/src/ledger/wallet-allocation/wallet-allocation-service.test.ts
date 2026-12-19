@@ -1,6 +1,13 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import { PartyMode, SigningProvider } from '@canton-network/core-signing-lib'
+import type { SigningDriverInterface } from '@canton-network/core-signing-lib'
+import { WALLET_DISABLED_REASON } from '@canton-network/core-types'
+import type { Store, Wallet } from '@canton-network/core-wallet-store'
+import { pino } from 'pino'
+import type { Logger } from 'pino'
+import { sink } from 'pino-test'
 import {
     vi,
     describe,
@@ -10,17 +17,10 @@ import {
     afterEach,
     type Mock,
 } from 'vitest'
-import { pino } from 'pino'
-import { sink } from 'pino-test'
-import type { Logger } from 'pino'
-import { WalletAllocationService } from './wallet-allocation-service.js'
-import type { PartyAllocationService } from '../party-allocation-service.js'
-import type { Store, Wallet } from '@canton-network/core-wallet-store'
-import { SigningProvider } from '@canton-network/core-signing-lib'
-import type { SigningDriverInterface } from '@canton-network/core-signing-lib'
-import type { AllocatedParty } from '../party-allocation-service.js'
-import { WALLET_DISABLED_REASON } from '@canton-network/core-types'
-import { AuthContext } from '@canton-network/core-wallet-auth'
+
+import type { PartyAllocationService } from '../party-allocation-service.ts'
+import type { AllocatedParty } from '../party-allocation-service.ts'
+import { WalletAllocationService } from './wallet-allocation-service.ts'
 
 const createWallet = (
     partyId: string,
@@ -34,6 +34,7 @@ const createWallet = (
     publicKey: 'test-public-key',
     namespace: 'namespace',
     networkId: 'network1',
+    userId: 'user-1',
     disabled: false,
     rights: [],
     ...overrides,
@@ -49,11 +50,13 @@ const createAllocatedParty = (
     namespace,
 })
 
-const authContext: AuthContext = {
+const authContext = {
     userId: 'user-1',
     accessToken: 'access-token',
     email: 'user-1@example.com',
 }
+
+const FIREBLOCKS_VAULT_NAME = 'Canton Party'
 
 function createFireblocksDriver(options: {
     getKeysResult?:
@@ -82,7 +85,15 @@ function createFireblocksDriver(options: {
     const getTransactionResult =
         options.getTransactionResult ?? signTransactionResult
     return {
+        requiredClaims: ['sub'] as const,
+        signingProvider: SigningProvider.FIREBLOCKS,
+        partyMode: PartyMode.EXTERNAL,
         controller: vi.fn().mockReturnValue({
+            createKey: vi.fn().mockResolvedValue({
+                error: 'not_allowed',
+                error_description:
+                    'Creating a Fireblocks key through the Wallet Gateway is not allowed, please create new keys directly in Fireblocks.',
+            }),
             getKeys: vi
                 .fn<
                     () => Promise<
@@ -135,6 +146,9 @@ function createBlockdaemonDriver(options: {
     const getTransactionResult =
         options.getTransactionResult ?? signTransactionResult
     return {
+        requiredClaims: ['email'],
+        partyMode: PartyMode.EXTERNAL,
+        signingProvider: SigningProvider.BLOCKDAEMON,
         controller: vi.fn().mockReturnValue({
             createKey: vi
                 .fn<
@@ -171,6 +185,7 @@ function createDfnsDriver(options: {
         signature?: string
         metadata?: unknown
     }
+    signingProvider?: SigningProvider
 }): SigningDriverInterface {
     const createKeyResult = options.createKeyResult ?? {
         id: 'key-1',
@@ -183,6 +198,61 @@ function createDfnsDriver(options: {
     const getTransactionResult =
         options.getTransactionResult ?? signTransactionResult
     return {
+        requiredClaims: ['sub'],
+        partyMode: PartyMode.EXTERNAL,
+        signingProvider: options.signingProvider ?? SigningProvider.DFNS,
+        controller: vi.fn().mockReturnValue({
+            createKey: vi
+                .fn<
+                    () => Promise<
+                        | { id: string; publicKey: string }
+                        | { error: string; error_description: string }
+                    >
+                >()
+                .mockResolvedValue(createKeyResult),
+            signTransaction: vi
+                .fn<() => Promise<{ status: string; txId: string }>>()
+                .mockResolvedValue(signTransactionResult),
+            getTransaction: vi
+                .fn<
+                    () => Promise<{
+                        txId: string
+                        status: string
+                        signature?: string
+                        metadata?: unknown
+                    }>
+                >()
+                .mockResolvedValue(getTransactionResult),
+        }),
+    } as unknown as SigningDriverInterface
+}
+
+function createSecurosysDriver(options: {
+    createKeyResult?:
+        | { id: string; publicKey: string }
+        | { error: string; error_description: string }
+    signTransactionResult?: { status: string; txId: string }
+    getTransactionResult?: {
+        txId: string
+        status: string
+        signature?: string
+        metadata?: unknown
+    }
+}): SigningDriverInterface {
+    const createKeyResult = options.createKeyResult ?? {
+        id: 'key-1',
+        publicKey: 'securosys-pk',
+    }
+    const signTransactionResult = options.signTransactionResult ?? {
+        status: 'pending',
+        txId: 'tx-1',
+    }
+    const getTransactionResult =
+        options.getTransactionResult ?? signTransactionResult
+    return {
+        requiredClaims: ['sub'],
+        partyMode: PartyMode.EXTERNAL,
+        signingProvider: SigningProvider.SECUROSYS,
         controller: vi.fn().mockReturnValue({
             createKey: vi
                 .fn<
@@ -220,7 +290,9 @@ describe('WalletAllocationService', () => {
     }
     let mockPartyAllocator: {
         allocateParty: ReturnType<typeof vi.fn>
+        allocatePartyAndGrantRights: ReturnType<typeof vi.fn>
         allocatePartyWithExistingWallet: ReturnType<typeof vi.fn>
+        allocatePartyWithExistingWalletAndGrantRights: ReturnType<typeof vi.fn>
         createFingerprintFromKey: ReturnType<typeof vi.fn>
         generateTopologyTransactions: ReturnType<typeof vi.fn>
     }
@@ -229,6 +301,7 @@ describe('WalletAllocationService', () => {
         signTransaction: ReturnType<typeof vi.fn>
     }
     let mockWalletKernelDriver: SigningDriverInterface
+    let mockParticipantDriver: SigningDriverInterface
     let service: WalletAllocationService
 
     const createService = (
@@ -253,10 +326,15 @@ describe('WalletAllocationService', () => {
                 .mockResolvedValue({ id: 'network1' }),
         }
 
+        const allocatePartyAndGrantRights = vi.fn()
+        const allocatePartyWithExistingWalletAndGrantRights = vi.fn()
         mockPartyAllocator = {
-            allocateParty: vi.fn(),
-            allocatePartyWithExistingWallet: vi.fn(),
-            createFingerprintFromKey: vi.fn().mockReturnValue('fingerprint'),
+            allocateParty: allocatePartyAndGrantRights,
+            allocatePartyAndGrantRights,
+            allocatePartyWithExistingWallet:
+                allocatePartyWithExistingWalletAndGrantRights,
+            allocatePartyWithExistingWalletAndGrantRights,
+            createFingerprintFromKey: vi.fn().mockResolvedValue('fingerprint'),
             generateTopologyTransactions: vi
                 .fn<
                     () => Promise<{
@@ -300,11 +378,22 @@ describe('WalletAllocationService', () => {
         }
 
         mockWalletKernelDriver = {
+            requiredClaims: ['sub'],
+            partyMode: PartyMode.EXTERNAL,
+            signingProvider: SigningProvider.WALLET_KERNEL,
             controller: vi.fn(() => mockController),
+        } as unknown as SigningDriverInterface
+
+        mockParticipantDriver = {
+            partyMode: PartyMode.INTERNAL,
+            signingProvider: SigningProvider.PARTICIPANT,
+            requiredClaims: [],
+            controller: vi.fn(),
         } as unknown as SigningDriverInterface
 
         service = createService({
             [SigningProvider.WALLET_KERNEL]: mockWalletKernelDriver,
+            [SigningProvider.PARTICIPANT]: mockParticipantDriver,
         })
     })
 
@@ -341,6 +430,32 @@ describe('WalletAllocationService', () => {
             )
             expect(result.partyId).toBe('alice::participant1')
             expect(result.status).toBe('allocated')
+        })
+
+        it('createWallet can allocate without granting rights', async () => {
+            const expectedParty = createAllocatedParty(
+                'alice::participant1',
+                'alice',
+                'participant1'
+            )
+            mockPartyAllocator.allocateParty = vi
+                .fn()
+                .mockResolvedValue(expectedParty)
+
+            await service.createWallet(
+                authContext,
+                'alice',
+                false,
+                SigningProvider.PARTICIPANT,
+                { grantRights: false }
+            )
+
+            expect(mockPartyAllocator.allocateParty).toHaveBeenCalledWith(
+                'alice'
+            )
+            expect(
+                mockPartyAllocator.allocatePartyAndGrantRights
+            ).not.toHaveBeenCalled()
         })
 
         it('allocateParty allocates party and updates store', async () => {
@@ -381,7 +496,7 @@ describe('WalletAllocationService', () => {
                 'bob',
                 'fingerprint'
             )
-            mockPartyAllocator.createFingerprintFromKey.mockReturnValue(
+            mockPartyAllocator.createFingerprintFromKey.mockResolvedValue(
                 'fingerprint'
             )
             mockPartyAllocator.allocateParty.mockResolvedValue(expectedParty)
@@ -408,10 +523,38 @@ describe('WalletAllocationService', () => {
                         controller: Mock
                     }
                 ).controller
-            ).toHaveBeenCalledWith(authContext)
+            ).toHaveBeenCalledWith({ sub: authContext.userId })
             expect(mockController.createKey).toHaveBeenCalledWith({
                 name: 'bob',
             })
+        })
+
+        it('createWallet can allocate without granting rights', async () => {
+            const expectedParty = createAllocatedParty(
+                'bob::fingerprint',
+                'bob',
+                'fingerprint'
+            )
+            mockPartyAllocator.allocateParty = vi
+                .fn()
+                .mockResolvedValue(expectedParty)
+
+            await service.createWallet(
+                authContext,
+                'bob',
+                false,
+                SigningProvider.WALLET_KERNEL,
+                { grantRights: false }
+            )
+
+            expect(mockPartyAllocator.allocateParty).toHaveBeenCalledWith(
+                'bob',
+                'new-public-key',
+                expect.any(Function)
+            )
+            expect(
+                mockPartyAllocator.allocatePartyAndGrantRights
+            ).not.toHaveBeenCalled()
         })
 
         it('allocateParty allocates with existing public key and updates store', async () => {
@@ -463,7 +606,7 @@ describe('WalletAllocationService', () => {
                     false,
                     SigningProvider.WALLET_KERNEL
                 )
-            ).rejects.toThrow('Wallet Gateway signing driver not available')
+            ).rejects.toThrow('Signing driver for wallet-kernel not available')
         })
 
         it('throws when createKey returns a signing error', async () => {
@@ -589,7 +732,9 @@ describe('WalletAllocationService', () => {
                     false,
                     SigningProvider.FIREBLOCKS
                 )
-            ).rejects.toThrow('Fireblocks signing driver not available')
+            ).rejects.toThrow(
+                `Signing driver for ${SigningProvider.FIREBLOCKS} not available`
+            )
         })
 
         it('createWallet returns allocated when signTransaction returns signed', async () => {
@@ -603,23 +748,61 @@ describe('WalletAllocationService', () => {
                     },
                 }),
             })
-            mockPartyAllocator.allocatePartyWithExistingWallet.mockResolvedValue(
-                'alice::namespace'
-            )
+            mockPartyAllocator.allocatePartyWithExistingWallet = vi.fn()
+            mockPartyAllocator.allocatePartyWithExistingWalletAndGrantRights =
+                vi.fn().mockResolvedValue('alice::namespace')
 
             const result = await serviceWithFireblocks.createWallet(
                 authContext,
                 'alice',
                 false,
-                SigningProvider.FIREBLOCKS
+                SigningProvider.FIREBLOCKS,
+                { keyName: FIREBLOCKS_VAULT_NAME }
             )
 
             expect(result.status).toBe('allocated')
             expect(result.partyId).toBe('alice::namespace')
             expect(
-                mockPartyAllocator.allocatePartyWithExistingWallet
+                mockPartyAllocator.allocatePartyWithExistingWalletAndGrantRights
             ).toHaveBeenCalled()
+            expect(
+                mockPartyAllocator.allocatePartyWithExistingWallet
+            ).not.toHaveBeenCalled()
             expect(mockStore.addWallet).toHaveBeenCalled()
+        })
+
+        it('createWallet can allocate without granting rights', async () => {
+            const serviceWithFireblocks = createService({
+                [SigningProvider.FIREBLOCKS]: createFireblocksDriver({
+                    signTransactionResult: { status: 'signed', txId: 'tx-1' },
+                    getTransactionResult: {
+                        txId: 'tx-1',
+                        status: 'signed',
+                        signature: 'deadbeef',
+                    },
+                }),
+            })
+            mockPartyAllocator.allocatePartyWithExistingWallet = vi
+                .fn()
+                .mockResolvedValue('alice::namespace')
+
+            await serviceWithFireblocks.createWallet(
+                authContext,
+                'alice',
+                false,
+                SigningProvider.FIREBLOCKS,
+                {
+                    keyName: FIREBLOCKS_VAULT_NAME,
+                    grantRights: false,
+                }
+            )
+
+            expect(
+                mockPartyAllocator.allocatePartyWithExistingWallet
+            ).toHaveBeenCalledWith('fingerprint', 'fb-pk', ['tx1'], 'deadbeef')
+            expect(
+                mockPartyAllocator.allocatePartyWithExistingWalletAndGrantRights
+            ).not.toHaveBeenCalled()
         })
 
         it('createWallet returns initialized when signTransaction returns pending', async () => {
@@ -637,7 +820,8 @@ describe('WalletAllocationService', () => {
                 authContext,
                 'alice',
                 false,
-                SigningProvider.FIREBLOCKS
+                SigningProvider.FIREBLOCKS,
+                { keyName: FIREBLOCKS_VAULT_NAME }
             )
 
             expect(result.status).toBe('initialized')
@@ -667,7 +851,8 @@ describe('WalletAllocationService', () => {
                     authContext,
                     'alice',
                     false,
-                    SigningProvider.FIREBLOCKS
+                    SigningProvider.FIREBLOCKS,
+                    { keyName: FIREBLOCKS_VAULT_NAME }
                 )
 
                 expect(result.status).toBe('removed')
@@ -694,7 +879,8 @@ describe('WalletAllocationService', () => {
                 authContext,
                 'alice',
                 false,
-                SigningProvider.FIREBLOCKS
+                SigningProvider.FIREBLOCKS,
+                { keyName: FIREBLOCKS_VAULT_NAME }
             )
 
             expect(result.topologyTransactions).toBe('')
@@ -715,12 +901,30 @@ describe('WalletAllocationService', () => {
                     authContext,
                     'alice',
                     false,
-                    SigningProvider.FIREBLOCKS
+                    SigningProvider.FIREBLOCKS,
+                    { keyName: FIREBLOCKS_VAULT_NAME }
                 )
             ).rejects.toThrow('Error from signing driver: Keys unavailable')
         })
 
-        it('throws when the Canton Party key is missing', async () => {
+        it('throws when keyName is missing for Fireblocks', async () => {
+            const serviceWithFireblocks = createService({
+                [SigningProvider.FIREBLOCKS]: createFireblocksDriver({}),
+            })
+
+            await expect(
+                serviceWithFireblocks.createWallet(
+                    authContext,
+                    'alice',
+                    false,
+                    SigningProvider.FIREBLOCKS
+                )
+            ).rejects.toThrow(
+                'Creating a Fireblocks key through the Wallet Gateway is not allowed'
+            )
+        })
+
+        it('throws when the selected Fireblocks vault is missing', async () => {
             const serviceWithFireblocks = createService({
                 [SigningProvider.FIREBLOCKS]: createFireblocksDriver({
                     getKeysResult: { keys: [] },
@@ -732,9 +936,54 @@ describe('WalletAllocationService', () => {
                     authContext,
                     'alice',
                     false,
-                    SigningProvider.FIREBLOCKS
+                    SigningProvider.FIREBLOCKS,
+                    { keyName: 'missing-vault' }
                 )
-            ).rejects.toThrow('Fireblocks key not found')
+            ).rejects.toThrow(
+                'Driver did not return a key with name missing-vault'
+            )
+        })
+
+        it('getKeys returns key names for Fireblocks', async () => {
+            const keys = [
+                {
+                    id: 'key-1',
+                    name: 'Vault A',
+                    publicKey: 'fb-pk-a',
+                },
+                {
+                    id: 'key-2',
+                    name: 'Vault B',
+                    publicKey: 'fb-pk-b',
+                },
+            ]
+            const serviceWithFireblocks = createService({
+                [SigningProvider.FIREBLOCKS]: createFireblocksDriver({
+                    getKeysResult: {
+                        keys,
+                    },
+                }),
+            })
+
+            const result = await serviceWithFireblocks.getKeys(
+                authContext,
+                SigningProvider.FIREBLOCKS
+            )
+
+            expect(result).toEqual({ keys })
+        })
+
+        it('throws error when listing vaults for an unsupported signing provider', async () => {
+            const serviceWithFireblocks = createService({
+                [SigningProvider.FIREBLOCKS]: createFireblocksDriver({}),
+            })
+
+            await expect(
+                serviceWithFireblocks.getKeys(
+                    authContext,
+                    SigningProvider.PARTICIPANT
+                )
+            ).rejects.toThrow()
         })
 
         it('throws when a signed createWallet has no signature in getTransaction', async () => {
@@ -753,7 +1002,8 @@ describe('WalletAllocationService', () => {
                     authContext,
                     'alice',
                     false,
-                    SigningProvider.FIREBLOCKS
+                    SigningProvider.FIREBLOCKS,
+                    { keyName: FIREBLOCKS_VAULT_NAME }
                 )
             ).rejects.toThrow(
                 'Transaction signed but no signature found in result'
@@ -812,7 +1062,9 @@ describe('WalletAllocationService', () => {
                     getTransactionResult: {
                         txId: 'tx-1',
                         status: 'signed',
-                        signature: hexSignature,
+                        signature: Buffer.from(hexSignature, 'hex').toString(
+                            'base64'
+                        ),
                     },
                 }),
             })
@@ -835,6 +1087,7 @@ describe('WalletAllocationService', () => {
                 mockPartyAllocator.allocatePartyWithExistingWallet
             ).toHaveBeenCalledWith(
                 'fingerprint',
+                'test-public-key',
                 ['tx1'],
                 Buffer.from(hexSignature, 'hex').toString('base64'),
                 'user-1'
@@ -845,6 +1098,45 @@ describe('WalletAllocationService', () => {
                 status: 'allocated',
                 reason: '',
             })
+        })
+
+        it('allocateParty can allocate without granting rights', async () => {
+            const serviceWithFireblocks = createService({
+                [SigningProvider.FIREBLOCKS]: createFireblocksDriver({
+                    getTransactionResult: {
+                        txId: 'tx-1',
+                        status: 'signed',
+                        signature: 'deadbeef',
+                    },
+                }),
+            })
+            mockPartyAllocator.allocatePartyWithExistingWallet = vi
+                .fn()
+                .mockResolvedValue('alice::namespace')
+
+            await serviceWithFireblocks.allocateParty(
+                authContext,
+                createWallet('alice::fingerprint', {
+                    signingProviderId: SigningProvider.FIREBLOCKS,
+                    namespace: 'fingerprint',
+                    topologyTransactions: 'tx1',
+                    externalTxId: 'tx-1',
+                }),
+                SigningProvider.FIREBLOCKS,
+                { grantRights: false }
+            )
+
+            expect(
+                mockPartyAllocator.allocatePartyWithExistingWallet
+            ).toHaveBeenCalledWith(
+                'fingerprint',
+                'test-public-key',
+                ['tx1'],
+                'deadbeef'
+            )
+            expect(
+                mockPartyAllocator.allocatePartyWithExistingWalletAndGrantRights
+            ).not.toHaveBeenCalled()
         })
 
         it('allocateParty disables wallet when transaction is rejected', async () => {
@@ -885,7 +1177,9 @@ describe('WalletAllocationService', () => {
                     false,
                     SigningProvider.BLOCKDAEMON
                 )
-            ).rejects.toThrow('Blockdaemon signing driver not available')
+            ).rejects.toThrow(
+                `Signing driver for ${SigningProvider.BLOCKDAEMON} not available`
+            )
         })
 
         it('createWallet returns initialized when signTransaction returns pending', async () => {
@@ -961,7 +1255,7 @@ describe('WalletAllocationService', () => {
                     false,
                     SigningProvider.BLOCKDAEMON
                 )
-            ).rejects.toThrow('Failed to create key: Cannot create key')
+            ).rejects.toThrow('Error from signing driver: Cannot create key')
         })
 
         it('throws when a signed createWallet has no signature in getTransaction', async () => {
@@ -1160,7 +1454,9 @@ describe('WalletAllocationService', () => {
                     false,
                     SigningProvider.DFNS
                 )
-            ).rejects.toThrow('Dfns signing driver not available')
+            ).rejects.toThrow(
+                `Signing driver for ${SigningProvider.DFNS} not available`
+            )
         })
 
         it('createWallet returns initialized when signTransaction returns pending', async () => {
@@ -1363,6 +1659,7 @@ describe('WalletAllocationService', () => {
                 mockPartyAllocator.allocatePartyWithExistingWallet
             ).toHaveBeenCalledWith(
                 'fingerprint',
+                'test-public-key',
                 ['tx1'],
                 'sig-base64',
                 authContext.userId
@@ -1435,5 +1732,398 @@ describe('WalletAllocationService', () => {
                 })
             }
         )
+    })
+
+    describe('Securosys', () => {
+        it('throws when Securosys signing driver not available', async () => {
+            const serviceWithoutSecurosys = createService({})
+
+            await expect(
+                serviceWithoutSecurosys.createWallet(
+                    authContext,
+                    'alice',
+                    false,
+                    SigningProvider.SECUROSYS
+                )
+            ).rejects.toThrow(
+                `Signing driver for ${SigningProvider.SECUROSYS} not available`
+            )
+        })
+
+        it('createWallet returns initialized when signTransaction returns pending', async () => {
+            const driver = createSecurosysDriver({
+                createKeyResult: {
+                    id: 'alice-key',
+                    publicKey: 'securosys-pk',
+                },
+                signTransactionResult: {
+                    status: 'pending',
+                    txId: 'tsb-request-1',
+                },
+            })
+            const serviceWithSecurosys = createService({
+                [SigningProvider.SECUROSYS]: driver,
+            })
+
+            const result = await serviceWithSecurosys.createWallet(
+                authContext,
+                'alice',
+                false,
+                SigningProvider.SECUROSYS
+            )
+
+            const controller = vi.mocked(driver.controller).mock.results[0]
+                ?.value as {
+                createKey: Mock
+                signTransaction: Mock
+            }
+            expect(controller.createKey).toHaveBeenCalledWith({
+                name: 'alice',
+            })
+            expect(controller.signTransaction).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    txHash: 'hash',
+                    keyIdentifier: {
+                        id: 'alice-key',
+                        publicKey: 'securosys-pk',
+                    },
+                })
+            )
+            expect(result.status).toBe('initialized')
+            expect(result.reason).toBe(
+                WALLET_DISABLED_REASON.TOPOLOGY_TRANSACTION_PENDING
+            )
+            expect(result.signingProviderId).toBe(SigningProvider.SECUROSYS)
+            expect(result.externalTxId).toBe('tsb-request-1')
+            expect(mockStore.addWallet).toHaveBeenCalled()
+        })
+
+        it('allocateParty updates wallet to allocated when transaction is signed', async () => {
+            const serviceWithSecurosys = createService({
+                [SigningProvider.SECUROSYS]: createSecurosysDriver({
+                    getTransactionResult: {
+                        txId: 'tsb-request-1',
+                        status: 'signed',
+                        signature: 'sig-base64',
+                    },
+                }),
+            })
+            mockPartyAllocator.allocatePartyWithExistingWallet.mockResolvedValue(
+                'alice::namespace'
+            )
+
+            await serviceWithSecurosys.allocateParty(
+                authContext,
+                createWallet('alice::fingerprint', {
+                    signingProviderId: SigningProvider.SECUROSYS,
+                    namespace: 'fingerprint',
+                    topologyTransactions: 'tx1',
+                    externalTxId: 'tsb-request-1',
+                }),
+                SigningProvider.SECUROSYS
+            )
+
+            expect(
+                mockPartyAllocator.allocatePartyWithExistingWallet
+            ).toHaveBeenCalledWith(
+                'fingerprint',
+                'test-public-key',
+                ['tx1'],
+                'sig-base64',
+                authContext.userId
+            )
+            expect(mockStore.updateWallet).toHaveBeenCalledWith({
+                networkId: 'network1',
+                partyId: 'alice::namespace',
+                status: 'allocated',
+                reason: '',
+            })
+        })
+    })
+
+    describe('BitGo', () => {
+        it('throws when BitGo signing driver not available', async () => {
+            const serviceWithoutBitGo = createService({})
+
+            await expect(
+                serviceWithoutBitGo.createWallet(
+                    authContext,
+                    'alice',
+                    false,
+                    SigningProvider.BITGO
+                )
+            ).rejects.toThrow(
+                `Signing driver for ${SigningProvider.BITGO} not available`
+            )
+        })
+
+        it('createWallet returns initialized when signTransaction returns pending', async () => {
+            const serviceWithBitGo = createService({
+                [SigningProvider.BITGO]: createDfnsDriver({
+                    signTransactionResult: { status: 'pending', txId: 'tx-1' },
+                    getTransactionResult: { status: 'pending', txId: 'tx-1' },
+                    signingProvider: SigningProvider.BITGO,
+                }),
+            })
+
+            const result = await serviceWithBitGo.createWallet(
+                authContext,
+                'alice',
+                false,
+                SigningProvider.BITGO
+            )
+
+            expect(result.status).toBe('initialized')
+            expect(result.reason).toBe(
+                WALLET_DISABLED_REASON.TOPOLOGY_TRANSACTION_PENDING
+            )
+            expect(result.externalTxId).toBe('tx-1')
+            expect(result.partyId).toBe('alice::fingerprint')
+            expect(mockStore.addWallet).toHaveBeenCalled()
+        })
+
+        it('createWallet returns allocated when signTransaction returns signed', async () => {
+            const serviceWithBitGo = createService({
+                [SigningProvider.BITGO]: createDfnsDriver({
+                    signingProvider: SigningProvider.BITGO,
+                    createKeyResult: { id: 'key-1', publicKey: 'bitgo-pk' },
+                    signTransactionResult: { status: 'signed', txId: 'tx-1' },
+                    getTransactionResult: {
+                        txId: 'tx-1',
+                        status: 'signed',
+                        signature: 'sig-base64',
+                    },
+                }),
+            })
+            mockPartyAllocator.allocatePartyWithExistingWallet.mockResolvedValue(
+                'alice::namespace'
+            )
+
+            const result = await serviceWithBitGo.createWallet(
+                authContext,
+                'alice',
+                false,
+                SigningProvider.BITGO
+            )
+
+            expect(result.status).toBe('allocated')
+            expect(result.partyId).toBe('alice::namespace')
+            expect(
+                mockPartyAllocator.allocatePartyWithExistingWallet
+            ).toHaveBeenCalled()
+            expect(mockStore.addWallet).toHaveBeenCalled()
+        })
+
+        it('allocateParty updates wallet to allocated when transaction is signed', async () => {
+            const serviceWithBitGo = createService({
+                [SigningProvider.BITGO]: createDfnsDriver({
+                    signingProvider: SigningProvider.BITGO,
+                    getTransactionResult: {
+                        txId: 'tx-1',
+                        status: 'signed',
+                        signature: 'sig-base64',
+                    },
+                }),
+            })
+            mockPartyAllocator.allocatePartyWithExistingWallet.mockResolvedValue(
+                'alice::namespace'
+            )
+
+            await serviceWithBitGo.allocateParty(
+                authContext,
+                createWallet('alice::fingerprint', {
+                    signingProviderId: SigningProvider.BITGO,
+                    namespace: 'fingerprint',
+                    topologyTransactions: 'tx1',
+                    externalTxId: 'tx-1',
+                }),
+                SigningProvider.BITGO
+            )
+
+            expect(
+                mockPartyAllocator.allocatePartyWithExistingWallet
+            ).toHaveBeenCalledWith(
+                'fingerprint',
+                'test-public-key',
+                ['tx1'],
+                'sig-base64',
+                authContext.userId
+            )
+            expect(mockStore.updateWallet).toHaveBeenCalledWith({
+                networkId: 'network1',
+                partyId: 'alice::namespace',
+                status: 'allocated',
+                reason: '',
+            })
+        })
+
+        it('allocateParty updates wallet to initialized when transaction is pending', async () => {
+            const serviceWithBitGo = createService({
+                [SigningProvider.BITGO]: createDfnsDriver({
+                    signingProvider: SigningProvider.BITGO,
+                    getTransactionResult: { txId: 'tx-1', status: 'pending' },
+                }),
+            })
+
+            await serviceWithBitGo.allocateParty(
+                authContext,
+                createWallet('alice::fingerprint', {
+                    signingProviderId: SigningProvider.BITGO,
+                    topologyTransactions: 'tx1',
+                    externalTxId: 'tx-1',
+                }),
+                SigningProvider.BITGO
+            )
+
+            expect(mockStore.updateWallet).toHaveBeenCalledWith({
+                partyId: 'alice::fingerprint',
+                networkId: 'network1',
+                status: 'initialized',
+                reason: WALLET_DISABLED_REASON.TOPOLOGY_TRANSACTION_PENDING,
+            })
+        })
+    })
+
+    describe('DSRV', () => {
+        it('throws when DSRV signing driver not available', async () => {
+            const serviceWithoutDsrv = createService({})
+
+            await expect(
+                serviceWithoutDsrv.createWallet(
+                    authContext,
+                    'alice',
+                    false,
+                    SigningProvider.DSRV
+                )
+            ).rejects.toThrow(
+                `Signing driver for ${SigningProvider.DSRV} not available`
+            )
+        })
+
+        it('createWallet returns initialized when signTransaction returns pending', async () => {
+            const serviceWithDsrv = createService({
+                [SigningProvider.DSRV]: createDfnsDriver({
+                    signTransactionResult: { status: 'pending', txId: 'tx-1' },
+                    getTransactionResult: { status: 'pending', txId: 'tx-1' },
+                    signingProvider: SigningProvider.DSRV,
+                }),
+            })
+
+            const result = await serviceWithDsrv.createWallet(
+                authContext,
+                'alice',
+                false,
+                SigningProvider.DSRV
+            )
+
+            expect(result.status).toBe('initialized')
+            expect(result.reason).toBe(
+                WALLET_DISABLED_REASON.TOPOLOGY_TRANSACTION_PENDING
+            )
+            expect(result.externalTxId).toBe('tx-1')
+            expect(result.partyId).toBe('alice::fingerprint')
+            expect(mockStore.addWallet).toHaveBeenCalled()
+        })
+
+        it('createWallet returns allocated when signTransaction returns signed', async () => {
+            const serviceWithDsrv = createService({
+                [SigningProvider.DSRV]: createDfnsDriver({
+                    signingProvider: SigningProvider.DSRV,
+                    createKeyResult: { id: 'key-1', publicKey: 'dsrv-pk' },
+                    signTransactionResult: { status: 'signed', txId: 'tx-1' },
+                    getTransactionResult: {
+                        txId: 'tx-1',
+                        status: 'signed',
+                        signature: 'sig-base64',
+                    },
+                }),
+            })
+            mockPartyAllocator.allocatePartyWithExistingWallet.mockResolvedValue(
+                'alice::namespace'
+            )
+
+            const result = await serviceWithDsrv.createWallet(
+                authContext,
+                'alice',
+                false,
+                SigningProvider.DSRV
+            )
+
+            expect(result.status).toBe('allocated')
+            expect(result.partyId).toBe('alice::namespace')
+            expect(
+                mockPartyAllocator.allocatePartyWithExistingWallet
+            ).toHaveBeenCalled()
+            expect(mockStore.addWallet).toHaveBeenCalled()
+        })
+
+        it('allocateParty updates wallet to allocated when transaction is signed', async () => {
+            const serviceWithDsrv = createService({
+                [SigningProvider.DSRV]: createDfnsDriver({
+                    signingProvider: SigningProvider.DSRV,
+                    getTransactionResult: {
+                        txId: 'tx-1',
+                        status: 'signed',
+                        signature: 'sig-base64',
+                    },
+                }),
+            })
+            mockPartyAllocator.allocatePartyWithExistingWallet.mockResolvedValue(
+                'alice::namespace'
+            )
+
+            await serviceWithDsrv.allocateParty(
+                authContext,
+                createWallet('alice::fingerprint', {
+                    signingProviderId: SigningProvider.DSRV,
+                    namespace: 'fingerprint',
+                    topologyTransactions: 'tx1',
+                    externalTxId: 'tx-1',
+                }),
+                SigningProvider.DSRV
+            )
+
+            expect(
+                mockPartyAllocator.allocatePartyWithExistingWallet
+            ).toHaveBeenCalledWith(
+                'fingerprint',
+                'test-public-key',
+                ['tx1'],
+                'sig-base64',
+                authContext.userId
+            )
+            expect(mockStore.updateWallet).toHaveBeenCalledWith({
+                networkId: 'network1',
+                partyId: 'alice::namespace',
+                status: 'allocated',
+                reason: '',
+            })
+        })
+
+        it('allocateParty updates wallet to initialized when transaction is pending', async () => {
+            const serviceWithDsrv = createService({
+                [SigningProvider.DSRV]: createDfnsDriver({
+                    signingProvider: SigningProvider.DSRV,
+                    getTransactionResult: { txId: 'tx-1', status: 'pending' },
+                }),
+            })
+
+            await serviceWithDsrv.allocateParty(
+                authContext,
+                createWallet('alice::fingerprint', {
+                    signingProviderId: SigningProvider.DSRV,
+                    topologyTransactions: 'tx1',
+                    externalTxId: 'tx-1',
+                }),
+                SigningProvider.DSRV
+            )
+
+            expect(mockStore.updateWallet).toHaveBeenCalledWith({
+                partyId: 'alice::fingerprint',
+                networkId: 'network1',
+                status: 'initialized',
+                reason: WALLET_DISABLED_REASON.TOPOLOGY_TRANSACTION_PENDING,
+            })
+        })
     })
 })

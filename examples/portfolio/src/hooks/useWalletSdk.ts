@@ -1,40 +1,57 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { useMemo } from 'react'
-import { useQuery } from '@tanstack/react-query'
-import * as dappSdk from '@canton-network/dapp-sdk'
+import { useConnection, useDappSdk } from '@canton-network/dapp-sdk-react'
 import * as walletSdk from '@canton-network/wallet-sdk'
-import { useConnection } from '../contexts/ConnectionContext'
-import { useRegistryUrls } from './useRegistryUrls'
-import { queryKeys } from './query-keys'
-import {
-    WalletSDKUtilitiesPlugin,
-    WalletSDKUtilitiesPluginName,
-} from '@lib/wallet-sdk-utility/src/extension'
+import { usePortfolioConfig } from '@contexts/PortfolioConfigContext'
+import { useSessionTokenVersion } from '@contexts/SessionTokenContext'
+import { globalSynchronizer } from '@lib/synchronizer'
+import { useQuery } from '@tanstack/react-query'
+import { useMemo } from 'react'
 
-export const useWalletSdk = () => {
-    const { status } = useConnection()
-    const registryUrls = useRegistryUrls()
+import { queryKeys } from './query-keys.ts'
+import { useReachableRegistryUrls } from './useRegistryUrls.ts'
+
+const deriveScanApiUrl = (registryUrl: string): URL => {
+    const url = new URL(registryUrl)
+    url.pathname = '/api/scan'
+    url.search = ''
+    url.hash = ''
+    return url
+}
+
+export type ReadyWalletSdk = walletSdk.SDKInterface<'amulet' | 'token'>
+export type WalletSdk = ReadyWalletSdk | undefined
+
+export const useWalletSdk = (): {
+    sdk: WalletSdk
+    isLoading: boolean
+    error: string | undefined
+    refresh: () => void
+} => {
+    const dappSdk = useDappSdk()
+    const { status, isConnected } = useConnection()
+    const sessionTokenVersion = useSessionTokenVersion()
+    const { amulet, token } = usePortfolioConfig()
+    const { reachableRegistryUrls, isChecking } = useReachableRegistryUrls()
     const sessionToken = status?.session?.accessToken
-    const isConnected = status?.connection?.isConnected ?? false
-    const registryUrlKey = useMemo(
-        () => Array.from(registryUrls.values()).sort().join('|'),
-        [registryUrls]
+    const sdkRegistryUrls = useMemo(
+        () => [...new Set(reachableRegistryUrls.values())].sort(),
+        [reachableRegistryUrls]
     )
 
     const walletSdkQuery = useQuery({
-        queryKey: queryKeys.walletSdk.forConnection(
-            sessionToken,
-            registryUrlKey
-        ),
-        enabled: isConnected && !!sessionToken,
+        queryKey: queryKeys.walletConnection.walletSdk.forConfig({
+            tokenVersion: sessionTokenVersion,
+            registryUrls: sdkRegistryUrls,
+        }),
+        enabled: isConnected && !!sessionToken && !isChecking,
         staleTime: Infinity,
         gcTime: 0,
         refetchInterval: false,
         refetchOnWindowFocus: false,
         retry: false,
-        queryFn: async () => {
+        queryFn: async (): Promise<ReadyWalletSdk> => {
             if (!sessionToken) {
                 throw new Error('Wallet session token is not available')
             }
@@ -44,35 +61,39 @@ export const useWalletSdk = () => {
                 throw new Error('Dapp provider is not available')
             }
 
-            const sdk = await walletSdk.SDK.create({
-                ledgerProvider: provider as never,
-                asset: {
-                    auth: {
-                        method: 'static',
-                        token: sessionToken,
-                    },
-                    registries: Array.from(registryUrls.values()).map(
-                        (url) => new URL(url)
-                    ),
+            const auth = { method: 'static' as const, token: sessionToken }
+            return walletSdk.SDK.create({
+                ledgerProvider: provider,
+                synchronizerId: globalSynchronizer,
+                amulet: {
+                    validatorUrl: amulet.validatorUrl,
+                    scanApiUrl: deriveScanApiUrl(amulet.registry),
+                    registryUrl: amulet.registry,
+                    auth,
+                    registryAuth: 'none',
+                },
+                token: {
+                    validatorUrl: token.validatorUrl,
+                    registries: sdkRegistryUrls,
+                    auth,
+                    registryAuth: 'none',
                 },
             })
-
-            const pluginSDK = sdk.registerPlugins({
-                [WalletSDKUtilitiesPluginName]: WalletSDKUtilitiesPlugin,
-            })
-
-            return pluginSDK
         },
     })
 
     return {
-        sdk: walletSdkQuery.data!,
-        isLoading: walletSdkQuery.isLoading || walletSdkQuery.isFetching,
+        sdk: walletSdkQuery.data,
+        isLoading:
+            isChecking || walletSdkQuery.isLoading || walletSdkQuery.isFetching,
         error:
             walletSdkQuery.error instanceof Error
                 ? walletSdkQuery.error.message
                 : walletSdkQuery.error
-                  ? String(walletSdkQuery.error)
+                  ? JSON.stringify(
+                        walletSdkQuery.error,
+                        Object.getOwnPropertyNames(walletSdkQuery.error)
+                    )
                   : undefined,
         refresh: () => {
             void walletSdkQuery.refetch()

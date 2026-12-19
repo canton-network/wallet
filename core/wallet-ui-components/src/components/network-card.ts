@@ -1,11 +1,15 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { customElement, property } from 'lit/decorators.js'
-import { BaseElement } from '../internal/base-element'
+import type { PublicNetwork } from '@canton-network/core-wallet-user-rpc-client'
 import { css, html } from 'lit'
-import { PublicNetwork } from '@canton-network/core-wallet-user-rpc-client'
-import { cardStyles } from '../styles/card'
+import { customElement, property } from 'lit/decorators.js'
+
+import { BaseElement } from '../internal/base-element.ts'
+import { cardStyles } from '../styles/card.ts'
+import './copy-button.ts'
+import './tooltip.ts'
+import './readonly-badge.ts'
 
 /** Emitted when the user clicks a network card to review it */
 export class NetworkCardReviewEvent extends Event {
@@ -28,12 +32,16 @@ export class NetworkCardUpdateEvent extends Event {
     }
 }
 
+export
 @customElement('network-card')
-export class NetworkCard extends BaseElement {
-    @property({ type: Object }) network: PublicNetwork | null = null
-    @property({ type: Boolean }) activeSession = false
-    @property({ type: String }) accessToken = ''
-    @property({ type: Boolean }) readonly = false
+class NetworkCard extends BaseElement {
+    @property({ type: Object }) accessor network: PublicNetwork | null = null
+    @property({ type: Boolean }) accessor activeSession = false
+    @property({ type: String }) accessor accessToken = ''
+    /** Whether an active session shows the access token row with its copy button */
+    @property({ type: Boolean }) accessor showAccessToken = true
+    @property({ type: Boolean }) accessor readonly = false
+    @property({ type: Boolean }) accessor configManaged = false
 
     static styles = [
         BaseElement.styles,
@@ -52,7 +60,11 @@ export class NetworkCard extends BaseElement {
                     box-shadow 0.2s ease;
             }
 
-            .net-card:hover {
+            .net-card.readonly {
+                cursor: initial;
+            }
+
+            .net-card:not(.readonly):hover {
                 border-color: var(--wg-accent);
                 box-shadow: var(--wg-shadow-md);
             }
@@ -65,6 +77,8 @@ export class NetworkCard extends BaseElement {
 
             .card-title {
                 margin: 0;
+                min-width: 0;
+                overflow-wrap: anywhere;
                 font-size: var(--wg-font-size-base);
                 font-weight: var(--wg-font-weight-bold);
                 color: var(--wg-text);
@@ -78,6 +92,8 @@ export class NetworkCard extends BaseElement {
                 font-size: var(--wg-font-size-xs);
                 font-weight: var(--wg-font-weight-semibold);
                 letter-spacing: 0.04em;
+                white-space: nowrap;
+                flex-shrink: 0;
                 background: rgba(var(--wg-success-rgb), 0.14);
                 color: var(--wg-success);
             }
@@ -138,14 +154,16 @@ export class NetworkCard extends BaseElement {
     ]
 
     private _onClick() {
-        if (this.network) {
+        if (this.network && !this.readonly) {
             this.dispatchEvent(new NetworkCardReviewEvent(this.network))
         }
     }
 
     render() {
         if (!this.network) {
-            return html`<article class="wg-card net-card">
+            return html`<article
+                class="wg-card net-card${this.readonly ? ' readonly' : ''}"
+            >
                 No network supplied
             </article>`
         }
@@ -153,12 +171,26 @@ export class NetworkCard extends BaseElement {
         const syncId = this.network.synchronizerId || ''
 
         return html`
-            <article class="wg-card net-card" @click=${this._onClick}>
+            <article
+                class="wg-card net-card${this.readonly ? ' readonly' : ''}"
+                @click=${this._onClick}
+            >
                 <div class="card-header">
                     <p class="card-title">${this.network.name}</p>
-                    ${this.activeSession
-                        ? html`<span class="badge-connected">CONNECTED</span>`
-                        : ''}
+                    ${
+                        this.activeSession
+                            ? html`<span class="badge-connected"
+                                  >CONNECTED</span
+                              >`
+                            : ''
+                    }
+                    ${
+                        this.configManaged
+                            ? html`<wg-readonly-badge
+                                  section="networks"
+                              ></wg-readonly-badge>`
+                            : ''
+                    }
                 </div>
 
                 <div class="meta">
@@ -167,53 +199,62 @@ export class NetworkCard extends BaseElement {
                         <p class="meta-value">${this.network.id}</p>
                     </div>
 
-                    ${this.activeSession
-                        ? html`
-                              <div class="meta-row meta-row--copy">
-                                  <p class="meta-title">Access Token</p>
-                                  <p class="meta-value meta-value-muted">
-                                      [private]
-                                  </p>
-                                  <wg-copy-button
-                                      .value=${this.accessToken}
-                                      label="Copy access token"
-                                  ></wg-copy-button>
-                              </div>
-                          `
-                        : ''}
+                    ${
+                        this.activeSession && this.showAccessToken
+                            ? html`
+                                  <div class="meta-row meta-row--copy">
+                                      <p class="meta-title">Access Token</p>
+                                      <p class="meta-value meta-value-muted">
+                                          [private]
+                                      </p>
+                                      <wg-copy-button
+                                          .value=${this.accessToken}
+                                          label="Copy access token"
+                                      ></wg-copy-button>
+                                  </div>
+                              `
+                            : ''
+                    }
 
                     <div class="meta-row">
                         <p class="meta-title">Auth</p>
                         <p class="meta-value">${this.network.authMethod}</p>
                     </div>
 
-                    ${syncId
-                        ? html`
-                              <div class="meta-row meta-row--copy">
-                                  <p class="meta-title">Synchronizer</p>
-                                  <p class="meta-value" title=${syncId}>
-                                      ${syncId}
-                                  </p>
-                                  <wg-copy-button
-                                      .value=${syncId}
-                                      label="Copy synchronizer ID"
-                                  ></wg-copy-button>
-                              </div>
-                          `
-                        : ''}
-                    ${this.network.identityProviderId
-                        ? html`
-                              <div class="meta-row">
-                                  <p class="meta-title">Identity provider</p>
-                                  <p
-                                      class="meta-value"
-                                      title=${this.network.identityProviderId}
-                                  >
-                                      ${this.network.identityProviderId}
-                                  </p>
-                              </div>
-                          `
-                        : ''}
+                    ${
+                        syncId
+                            ? html`
+                                  <div class="meta-row meta-row--copy">
+                                      <p class="meta-title">Synchronizer</p>
+                                      <p class="meta-value">
+                                          <wg-tooltip truncate
+                                              >${syncId}</wg-tooltip
+                                          >
+                                      </p>
+                                      <wg-copy-button
+                                          .value=${syncId}
+                                          label="Copy synchronizer ID"
+                                      ></wg-copy-button>
+                                  </div>
+                              `
+                            : ''
+                    }
+                    ${
+                        this.network.identityProviderId
+                            ? html`
+                                  <div class="meta-row">
+                                      <p class="meta-title">
+                                          Identity provider
+                                      </p>
+                                      <p class="meta-value">
+                                          <wg-tooltip truncate
+                                              >${this.network.identityProviderId}</wg-tooltip
+                                          >
+                                      </p>
+                                  </div>
+                              `
+                            : ''
+                    }
                 </div>
             </article>
         `

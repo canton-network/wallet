@@ -1,186 +1,168 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import * as path from 'path'
-import * as fs from 'fs'
 import { execSync } from 'child_process'
+import * as fs from 'fs'
+import * as path from 'path'
+
 import {
     info,
-    warn,
     error,
-    getAllFilesWithExtension,
-    ensureDir,
-    copyFileRecursive,
-} from './utils.js'
+    getRepoRoot,
+    type Network,
+    DAML_RELEASE_VERSION,
+} from './utils.ts'
 
 /**
- * Configuration for a DAML codegen target
- * Uses DPM (Daml Package Manager) for building and code generation
- * See: https://docs.digitalasset.com/build/3.4/dpm/dpm.html
+ * Returns the directory containing the DARs shipped with localnet, fetching localnet if needed.
  */
-export interface DamlCodegenConfig {
-    destDir: string
-    packageName: string
-    version: string
+export function ensureLocalnetDars(): string {
+    const repoRoot = getRepoRoot()
+    const darsDir = path.join(repoRoot, '.localnet/dars')
+
+    if (!fs.existsSync(darsDir)) {
+        execSync('pnpm script:fetch:localnet', {
+            cwd: repoRoot,
+            stdio: 'inherit',
+        })
+    }
+
+    return darsDir
+}
+
+export function ensureCantonDars(network: Network): string {
+    const repoRoot = getRepoRoot()
+    const darsDir = path.join(repoRoot, `.canton/${network}/dars`)
+
+    if (!fs.existsSync(darsDir)) {
+        execSync(`pnpm script:fetch:canton --network=${network}`, {
+            cwd: repoRoot,
+            stdio: 'inherit',
+        })
+    }
+
+    return darsDir
 }
 
 /**
- * Copy .daml files from source to destination, skipping test files
- * and maintaining directory structure (minus first directory level)
- */
-export async function copyDamlFiles(
-    sourceDir: string,
-    destDir: string
-): Promise<string[]> {
-    console.log(info('Finding .daml files...'))
-    const damlFiles = getAllFilesWithExtension(sourceDir, '.daml')
-
-    if (damlFiles.length === 0) {
-        console.log(warn('No .daml files found.'))
-        return []
-    }
-
-    await ensureDir(destDir)
-
-    console.log(
-        info(`Copying ${damlFiles.length} .daml files to ${destDir}...`)
-    )
-    const copiedFiles: string[] = []
-    for (const file of damlFiles) {
-        if (file.includes('test')) continue // Skip test files
-        const relativePath = path.relative(sourceDir, file)
-        const parts = relativePath.split(path.sep)
-        const newRelativePath =
-            parts.length > 1 ? path.join(...parts.slice(1)) : relativePath
-        const destPath = path.join(destDir, newRelativePath)
-        await ensureDir(path.dirname(destPath))
-        await copyFileRecursive(file, destPath)
-        copiedFiles.push(destPath)
-    }
-
-    return copiedFiles
-}
-
-/**
- * Run dpm build in the specified directory
- * DPM (Daml Package Manager) replaces the legacy daml build command
+ * Run `dpm build` in the specified directory.
+ *
+ * Needed for Daml packages whose sources live in this repo (as opposed to the
+ * pre-built DARs shipped with localnet), so a DAR exists before codegen runs.
+ * If the required SDK is missing, it is installed and the build is retried.
  */
 export function runDamlBuild(workingDir: string): void {
-    console.log(info('Running "dpm build"...'))
+    const damlYamlPath = path.join(workingDir, 'daml.yaml')
+    if (!fs.existsSync(damlYamlPath)) {
+        throw new Error(`Missing daml.yaml in Daml project: ${damlYamlPath}`)
+    }
+
+    console.log(info(`Running "dpm build" in ${workingDir}...`))
     try {
-        // Capture stdout/stderr to check for SDK_NOT_INSTALLED
         const output = execSync('dpm build', {
             cwd: workingDir,
             encoding: 'utf-8',
         })
         console.log(output)
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        // oxlint-disable-next-line typescript/no-explicit-any
     } catch (err: any) {
-        // Capture stdout/stderr from the error
         const stdout = err.stdout?.toString() || ''
         const stderr = err.stderr?.toString() || ''
         const combinedOutput = stdout + stderr
 
-        // Display the output
         if (stdout) console.log(stdout)
         if (stderr) console.error(stderr)
 
-        // Check if SDK is not installed
-        if (combinedOutput.includes('SDK_NOT_INSTALLED')) {
-            console.log(warn('SDK not installed, attempting to install...'))
-
-            // Extract the install command from the output
-            // Pattern: "via 'dpm install X.X.X...'"
-            const installMatch = combinedOutput.match(
-                /via\s+'dpm install ([^']+)'/
-            )
-
-            if (installMatch && installMatch[1]) {
-                const version = installMatch[1]
-                console.log(info(`Installing SDK version: ${version}`))
-
-                try {
-                    execSync(`dpm install ${version}`, {
-                        cwd: workingDir,
-                        stdio: 'inherit',
-                    })
-
-                    console.log(info('SDK installed, retrying build...'))
-                    execSync('dpm build', {
-                        cwd: workingDir,
-                        stdio: 'inherit',
-                    })
-                    return
-                } catch (installErr) {
-                    console.error(
-                        error(
-                            `Failed to install SDK or retry build: ${installErr}`
-                        )
-                    )
-                    throw installErr
+        const installMatch = combinedOutput.includes('SDK_NOT_INSTALLED')
+            ? combinedOutput.match(/via\s+'dpm install ([^']+)'/)
+            : null
+        if (installMatch) {
+            console.error(
+                'Ensure version specified in sdk-version matched DAML_RELEASE_VERSION from version-config.json!',
+                {
+                    sdkVersion: installMatch[1],
+                    versionConfig: DAML_RELEASE_VERSION,
                 }
-            } else {
-                console.error(
-                    error(
-                        'Could not extract install command from error message'
-                    )
-                )
-            }
+            )
+        }
+        // Otherwise codegen would go on with a DAR left by an earlier build.
+        throw new Error(`"dpm build" failed in ${workingDir}`, { cause: err })
+    }
+}
+
+/**
+ * Remove the `@daml.js/*` packages a previous codegen run wrote into `outputRoot`.
+ *
+ * `dpm codegen-js` only overwrites the packages it emits, so a module that was
+ * renamed or dropped keeps its stale directory and is still picked up by
+ * consumers bundling the whole output. Projects whose sources live next to the
+ * generated packages cannot simply delete the output root, so only directories
+ * holding a generated package are removed.
+ */
+export function cleanGeneratedDamlJsPackages(outputRoot: string): void {
+    if (!fs.existsSync(outputRoot)) return
+
+    for (const entry of fs.readdirSync(outputRoot, { withFileTypes: true })) {
+        if (!entry.isDirectory()) continue
+
+        const packageJsonPath = path.join(
+            outputRoot,
+            entry.name,
+            'package.json'
+        )
+        if (!fs.existsSync(packageJsonPath)) continue
+
+        const { name } = JSON.parse(fs.readFileSync(packageJsonPath, 'utf-8'))
+        if (typeof name === 'string' && name.startsWith('@daml.js/')) {
+            fs.rmSync(path.join(outputRoot, entry.name), {
+                recursive: true,
+                force: true,
+            })
+        }
+    }
+}
+
+/**
+ * Run dpm codegen js for one or more DAR files
+ * Generates JavaScript/TypeScript bindings for the DARs and all their dependencies
+ */
+export function runDamlCodegen(options: {
+    workingDir: string
+    darFileNames: string[]
+    outputDir?: string
+}): void {
+    const { darFileNames, workingDir, outputDir = '.' } = options
+
+    const darPaths = darFileNames.map((darFileName) => {
+        const darCandidates = [
+            path.join(workingDir, darFileName),
+            path.join(workingDir, '.daml', 'dist', darFileName),
+        ]
+        const darPath = darCandidates.find((candidate) =>
+            fs.existsSync(candidate)
+        )
+
+        if (!darPath) {
+            throw new Error(
+                `DAR file not found. Checked: ${darCandidates.join(', ')}`
+            )
         }
 
-        // Re-throw if not SDK_NOT_INSTALLED or if we couldn't handle it
-        throw err
-    }
-}
+        return path.relative(workingDir, darPath)
+    })
 
-/**
- * Run dpm codegen js for a DAR file
- * Generates JavaScript/TypeScript bindings from compiled DAR
- */
-export function runDamlCodegen(workingDir: string, darFileName: string): void {
     console.log(info('Running "dpm codegen-js"...'))
     try {
-        console.log(info(`dpm codegen-js`))
-        execSync(`dpm codegen-js .daml/dist/${darFileName} -o .`, {
-            cwd: workingDir,
-            stdio: 'inherit',
-        })
+        execSync(
+            `dpm codegen-js ${darPaths.map((p) => `"${p}"`).join(' ')} -o "${outputDir}"`,
+            {
+                cwd: workingDir,
+                stdio: 'inherit',
+            }
+        )
         console.log(info('Codegen completed.'))
     } catch (err) {
-        console.error(error(`Error running dpm codegen js: ${err}`))
+        console.error(error(`Error running dpm codegen js: ${String(err)}`))
         throw err
     }
-}
-
-/**
- * Generate DAML JavaScript bindings from an existing DAML project at destination
- * Uses DPM (Daml Package Manager) for the complete workflow:
- * 1. Validate destination contains a DAML project
- * 2. Build DAR with dpm build
- * 3. Generate JS bindings with dpm codegen js
- */
-export async function generateDamlJsBindings(
-    config: DamlCodegenConfig
-): Promise<void> {
-    const damlYamlPath = path.join(config.destDir, 'daml.yaml')
-    if (!fs.existsSync(damlYamlPath)) {
-        throw new Error(
-            `Missing daml.yaml in destination project: ${damlYamlPath}`
-        )
-    }
-
-    const damlFiles = getAllFilesWithExtension(config.destDir, '.daml')
-    if (damlFiles.length === 0) {
-        console.log(
-            warn(
-                `No .daml files found in ${config.destDir}. Skipping build and codegen.`
-            )
-        )
-        return
-    }
-
-    runDamlBuild(config.destDir)
-
-    const darFileName = `${config.packageName}-${config.version}.dar`
-    runDamlCodegen(config.destDir, darFileName)
 }

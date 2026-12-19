@@ -1,12 +1,16 @@
 {
     "extends": "../../tsconfig.base.json",
     "compilerOptions": {
-        "outDir": "./dist",
-        "rootDir": "./src",
-        "module": "nodenext",
-        "strict": true,
-        "exactOptionalPropertyTypes": false
+        "exactOptionalPropertyTypes": false,
+        "types": ["node"]
     },
     "include": ["src"],
-    "exclude": ["src/template"]
+    "references": [
+        {
+            "path": "../signing-lib"
+        },
+        {
+            "path": "../signing-scheme"
+        }
+    ]
 }

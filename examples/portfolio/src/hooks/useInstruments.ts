@@ -1,18 +1,21 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { useMemo } from 'react'
-import { useQueries } from '@tanstack/react-query'
-import { type PartyId } from '@canton-network/core-types'
-import { type Instrument, type Instruments } from '../types/instruments'
-import { resolveTokenStandardClient } from '@services/resolve'
-import { useRegistryUrls } from './useRegistryUrls'
+import type { PartyId } from '@canton-network/core-types'
+import type {
+    RegistryInstrument,
+    RegistryInstrumentsByAdmin,
+} from '@canton-network/core-wallet-ui-components/react/token'
 import { queryKeys } from '@hooks/query-keys'
+import { resolveRegistryClient } from '@lib/registry-client'
+import { useQueries } from '@tanstack/react-query'
+import { useMemo } from 'react'
 
-const INSTRUMENTS_STALE_TIME = 5 * 60 * 1000 // 5 minutes
+import { type Instrument, toRegistryInstrument } from '../types/instruments.ts'
+import { useRegistryUrls } from './useRegistryUrls.ts'
 
 const fetchAllInstruments = async (url: string): Promise<Instrument[]> => {
-    const client = await resolveTokenStandardClient({ registryUrl: url })
+    const client = resolveRegistryClient(url)
     const collected: Instrument[] = []
     let page = await client.get('/registry/metadata/v1/instruments')
     collected.push(...page.instruments)
@@ -26,7 +29,15 @@ const fetchAllInstruments = async (url: string): Promise<Instrument[]> => {
     return collected
 }
 
-export const useInstruments = (): Instruments => {
+export const fetchRegistryInstruments = async (
+    admin: PartyId,
+    registryUrl: string
+): Promise<RegistryInstrument[]> =>
+    (await fetchAllInstruments(registryUrl)).map((instrument) =>
+        toRegistryInstrument({ instrument, admin, registryUrl })
+    )
+
+export const useInstruments = (): RegistryInstrumentsByAdmin => {
     const registryUrls = useRegistryUrls()
     const entries = useMemo(
         () => Array.from(registryUrls.entries()),
@@ -36,13 +47,13 @@ export const useInstruments = (): Instruments => {
     const queries = useQueries({
         queries: entries.map(([party, url]) => ({
             queryKey: queryKeys.instruments.forRegistry(party, url),
-            queryFn: () => fetchAllInstruments(url),
-            staleTime: INSTRUMENTS_STALE_TIME,
+            queryFn: () => fetchRegistryInstruments(party, url),
+            staleTime: Infinity,
         })),
     })
 
     return useMemo(() => {
-        const map = new Map<PartyId, Instrument[]>()
+        const map = new Map<PartyId, RegistryInstrument[]>()
         entries.forEach(([party], index) => {
             const data = queries[index]?.data
             if (data) map.set(party, data)

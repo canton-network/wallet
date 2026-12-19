@@ -1,8 +1,11 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import SignClient from '@walletconnect/sign-client'
-import type { SessionTypes } from '@walletconnect/types'
+import {
+    errorCodes,
+    providerErrors,
+    toJsonRpcError,
+} from '@canton-network/core-rpc-errors'
 import type {
     Provider,
     EventListener,
@@ -13,17 +16,19 @@ import type {
     Provider as ProviderInfo,
 } from '@canton-network/core-wallet-dapp-rpc-client'
 import type {
-    ProviderAdapter,
-    WalletInfo,
-} from '@canton-network/core-wallet-discovery'
-import type {
     ProviderId,
     ProviderType,
     StatusEvent,
 } from '@canton-network/core-wallet-dapp-rpc-client'
-import { WALLETCONNECT_ICON } from '../assets'
-import { composeSIWXMessage } from '../util'
-import { v4 as uuidv4 } from 'uuid'
+import type {
+    ProviderAdapter,
+    WalletInfo,
+} from '@canton-network/core-wallet-discovery'
+import type SignClient from '@walletconnect/sign-client'
+import type { SessionTypes } from '@walletconnect/types'
+
+import { WALLETCONNECT_ICON } from '../assets.ts'
+import { composeSIWXMessage } from '../util.ts'
 
 const CANTON_WC_METHODS = [
     'canton_prepareSignExecute',
@@ -203,6 +208,9 @@ export class WalletConnectAdapter
         args: RequestArgs<DappRpcTypes, M>
     ): Promise<DappRpcTypes[M]['result']> {
         if (args.method === 'connect') {
+            // Drop events that arrived after the previous session ended,
+            // e.g. the txChanged of a transaction pending at disconnect
+            this.eventBuffer.clear()
             if (!this.session) {
                 await this.establishSession()
             }
@@ -240,7 +248,9 @@ export class WalletConnectAdapter
         }
 
         if (!this.session) {
-            throw new Error('WalletConnect session not established')
+            throw providerErrors.unauthorized(
+                'WalletConnect session not established'
+            )
         }
 
         // Both prepareExecute and prepareExecuteAndWait map to
@@ -314,7 +324,9 @@ export class WalletConnectAdapter
         params?: unknown
     ): Promise<T> {
         if (!this.signClient || !this.session) {
-            throw new Error('WalletConnect session not established')
+            throw providerErrors.unauthorized(
+                'WalletConnect session not established'
+            )
         }
         try {
             return (await this.signClient.request({
@@ -325,19 +337,8 @@ export class WalletConnectAdapter
                     params: params ?? {},
                 },
             })) as T
-        } catch (err: unknown) {
-            const errObj = typeof err === 'object' && err !== null ? err : {}
-            const message =
-                err instanceof Error
-                    ? err.message
-                    : 'message' in errObj &&
-                        typeof (errObj as { message: unknown }).message ===
-                            'string'
-                      ? (errObj as { message: string }).message
-                      : String(err)
-            const code =
-                'code' in errObj ? (errObj as { code: number }).code : -32603
-            throw new Error(`RPC error: ${code} - ${message}`, { cause: err })
+        } catch (error) {
+            throw toJsonRpcError(error)
         }
     }
 
@@ -373,18 +374,22 @@ export class WalletConnectAdapter
         if (this.signClient) return this.signClient
         if (this.initPromise) return this.initPromise
 
-        this.initPromise = SignClient.init({
-            projectId: this.projectId,
-            metadata: this.metadata ?? {
-                name: 'Canton dApp',
-                description: 'Canton Network dApp using WalletConnect',
-                url:
-                    typeof window !== 'undefined'
-                        ? window.location.origin
-                        : 'https://canton.network',
-                icons: [],
-            },
-        })
+        // Optional peer dependency: only load it once WalletConnect is used
+        this.initPromise = import('@walletconnect/sign-client').then(
+            ({ default: Client }) =>
+                Client.init({
+                    projectId: this.projectId,
+                    metadata: this.metadata ?? {
+                        name: 'Canton dApp',
+                        description: 'Canton Network dApp using WalletConnect',
+                        url:
+                            typeof window !== 'undefined'
+                                ? window.location.origin
+                                : 'https://canton.network',
+                        icons: [],
+                    },
+                })
+        )
 
         this.signClient = await this.initPromise
 
@@ -427,7 +432,7 @@ export class WalletConnectAdapter
         this.session = await approval()
         this.setupSessionEvents()
         if (this.signInWithCanton) {
-            const nonce = this.signInWithCanton.nonce || uuidv4()
+            const nonce = this.signInWithCanton.nonce || crypto.randomUUID()
 
             try {
                 const account = this.session?.namespaces?.canton?.accounts?.[0]
@@ -466,7 +471,7 @@ export class WalletConnectAdapter
                     signature: '',
                     error: {
                         message: err.message,
-                        code: -32603,
+                        code: errorCodes.rpc.internal,
                     },
                 })
             }
@@ -490,7 +495,19 @@ export class WalletConnectAdapter
                 // qrcode package not installed — skip QR generation
             }
 
-            popupWin.postMessage({ type: 'wc-uri', uri, qrDataUrl }, '*')
+            const targetOrigin =
+                typeof window !== 'undefined' ? window.location.origin : '*'
+
+            if (targetOrigin !== '*') {
+                popupWin.postMessage(
+                    { type: 'wc-uri', uri, qrDataUrl },
+                    targetOrigin
+                )
+            } else {
+                throw new Error(
+                    'Cannot securely send WalletConnect URI: Origin undefined'
+                )
+            }
         } catch {
             // Best-effort — onUri callback is the fallback.
         }

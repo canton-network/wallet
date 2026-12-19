@@ -1,12 +1,10 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import type { SigningStatus } from '@canton-network/core-signing-lib'
 import { DfnsApiClient } from '@dfns/sdk'
 import { AsymmetricKeySigner } from '@dfns/sdk-keysigner'
-import { SigningStatus } from '@canton-network/core-signing-lib'
-import { pino } from 'pino'
-
-const logger = pino({ name: 'dfns-handler', level: 'debug' })
+import { getLogger } from '@logtape/logtape'
 
 const DFNS_LIST_PAGE_SIZE = 50
 
@@ -48,6 +46,23 @@ export interface DfnsSignature {
     status: SigningStatus
     /** ed25519 signature, base64-encoded (Canton SIGNATURE_FORMAT_CONCAT). */
     signature?: string
+    failureReason?: string
+}
+
+/** Explains a rejected or failed request, with the reason Dfns gives if any */
+function failureReason(
+    status: SigningStatus,
+    reason: string | undefined
+): string | undefined {
+    if (status !== 'rejected' && status !== 'failed') {
+        return undefined
+    }
+
+    const message =
+        status === 'rejected'
+            ? 'Dfns rejected the signing request'
+            : 'Dfns failed to sign the request'
+    return reason ? `${message} (${reason})` : message
 }
 
 function stripHexPrefix(hex: string): string {
@@ -67,6 +82,7 @@ function isCantonKey(scheme: string, curve: string): boolean {
 }
 
 export class DfnsHandler {
+    private logger = getLogger(['core', 'signing-dfns', 'DfnsHandler'])
     private client: DfnsApiClient
     private orgId: string
     private baseUrl: string
@@ -116,7 +132,7 @@ export class DfnsHandler {
                 publicKey: hexToBase64(key.publicKey),
             }
         } catch (error) {
-            logger.error(error, 'Error creating Dfns key')
+            this.logger.error('Error creating Dfns key', { error })
             throw error
         }
     }
@@ -156,7 +172,7 @@ export class DfnsHandler {
                 keys.push(key)
             }
         } catch (error) {
-            logger.error(error, 'Error listing Dfns keys')
+            this.logger.error('Error listing Dfns keys', { error })
             throw error
         }
         return keys
@@ -177,7 +193,7 @@ export class DfnsHandler {
                 publicKey: hexToBase64(key.publicKey),
             }
         } catch (error) {
-            logger.debug(error, `Key ${keyId} not found`)
+            this.logger.debug(`Key ${keyId} not found`, { error })
             return undefined
         }
     }
@@ -224,6 +240,22 @@ export class DfnsHandler {
         return this.submitSignatureRequest(keyId, body)
     }
 
+    /**
+     * Sign an arbitrary UTF-8 string with raw ed25519.
+     */
+    public async signMessage(
+        keyId: string,
+        message: string,
+        externalId?: string
+    ): Promise<DfnsSignature> {
+        const messageHex = Buffer.from(message, 'utf8').toString('hex')
+        return this.submitSignatureRequest(keyId, {
+            kind: 'Message',
+            message: messageHex,
+            ...(externalId ? { externalId } : {}),
+        })
+    }
+
     private async submitSignatureRequest(
         keyId: string,
         body: Parameters<DfnsApiClient['keys']['generateSignature']>[0]['body']
@@ -235,23 +267,26 @@ export class DfnsHandler {
             })
             const mapped = this.mapStatus(result.status)
             if (mapped === 'failed' || mapped === 'rejected') {
-                logger.error(
-                    { keyId, result },
-                    `Dfns signing returned ${result.status}`
-                )
+                this.logger.error('Dfns signing returned {status}', {
+                    status: result.status,
+                    keyId,
+                    result,
+                })
             }
             this.signatureKey.set(result.id, keyId)
+            const reason = failureReason(mapped, result.reason)
             return {
                 id: result.id,
                 keyId,
                 status: mapped,
                 signature: this.extractSignature(result.signature),
+                ...(reason && { failureReason: reason }),
             }
         } catch (error) {
-            logger.error(
-                { keyId, err: error },
-                'Error generating Dfns signature'
-            )
+            this.logger.error('Error generating Dfns signature', {
+                keyId,
+                err: error,
+            })
             throw error
         }
     }
@@ -265,14 +300,20 @@ export class DfnsHandler {
                 keyId,
                 signatureId,
             })
+            const status = this.mapStatus(result.status)
+            const reason = failureReason(status, result.reason)
             return {
                 id: result.id,
                 keyId,
-                status: this.mapStatus(result.status),
+                status,
                 signature: this.extractSignature(result.signature),
+                ...(reason && { failureReason: reason }),
             }
         } catch (error) {
-            logger.debug(error, `Signature ${signatureId} not found`)
+            this.logger.debug('Signature {signatureId} not found', {
+                error,
+                signatureId,
+            })
             return undefined
         }
     }
@@ -311,11 +352,14 @@ export class DfnsHandler {
             })
 
             for (const sig of response.items) {
+                const status = this.mapStatus(sig.status)
+                const reason = failureReason(status, sig.reason)
                 yield {
                     id: sig.id,
                     keyId,
-                    status: this.mapStatus(sig.status),
+                    status,
                     signature: this.extractSignature(sig.signature),
+                    ...(reason && { failureReason: reason }),
                 }
             }
 
@@ -351,7 +395,7 @@ export class DfnsHandler {
             case 'Failed':
                 return 'failed'
             default:
-                logger.warn(`Unknown Dfns signature status: ${dfnsStatus}`)
+                this.logger.warn(`Unknown Dfns signature status: ${dfnsStatus}`)
                 return 'pending'
         }
     }

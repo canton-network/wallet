@@ -1,16 +1,17 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { Logger } from '@canton-network/core-types'
-import {
+import { getLogger, lazy } from '@logtape/logtape'
+
+import type {
     AccessTokenProvider,
     AuthContext,
     ClientCredentials,
-} from './auth-service'
-import { jwtExpired, jwtUserEmail, jwtUserId } from './auth-utils'
-import { clientCredentialsService } from './client-credentials-service'
-import { SelfSignedTokenService } from './self-signed-token-service'
-import { Auth, Idp } from './config/schema'
+} from './auth-service.ts'
+import { jwtExpired, jwtUserEmail, jwtUserId } from './auth-utils.ts'
+import { clientCredentialsService } from './client-credentials-service.ts'
+import type { Auth, Idp } from './config/schema.ts'
+import { SelfSignedTokenService } from './self-signed-token-service.ts'
 
 export type TokenProviderConfig =
     | {
@@ -21,6 +22,7 @@ export type TokenProviderConfig =
           method: 'self_signed'
           issuer: string
           credentials: ClientCredentials
+          keyId?: string
       }
     | {
           method: 'client_credentials'
@@ -42,53 +44,47 @@ export type TokenProviderConfig =
  *  - `client_credentials`: used to programmatically acquire tokens via oauth2, a.k.a "machine-to-machine" tokens.
  */
 export class AuthTokenProvider implements AccessTokenProvider {
+    private logger = getLogger([
+        'core',
+        'wallet-auth',
+        'AuthTokenProvider',
+    ]).with({
+        method: lazy(() => this.config.method),
+    })
     private cachedToken: string | undefined
 
-    constructor(
-        protected readonly config: TokenProviderConfig,
-        protected logger: Logger
-    ) {}
+    constructor(protected readonly config: TokenProviderConfig) {}
 
-    static fromToken(token: string, logger: Logger): AuthTokenProvider {
-        return new AuthTokenProvider({ method: 'static', token }, logger)
+    static fromToken(token: string): AuthTokenProvider {
+        return new AuthTokenProvider({ method: 'static', token })
     }
 
-    static fromGatewayConfig(
-        idp: Idp,
-        auth: Auth,
-        logger: Logger
-    ): AuthTokenProvider {
+    static fromGatewayConfig(idp: Idp, auth: Auth): AuthTokenProvider {
         if (auth.method === 'self_signed') {
-            return new AuthTokenProvider(
-                {
+            return new AuthTokenProvider({
+                method: auth.method,
+                issuer: auth.issuer,
+                credentials: {
+                    clientId: auth.clientId,
+                    clientSecret: auth.clientSecret,
+                    scope: auth.scope,
+                    audience: auth.audience,
+                },
+            })
+        }
+
+        if (auth.method === 'client_credentials') {
+            if (idp.type === 'oauth')
+                return new AuthTokenProvider({
                     method: auth.method,
-                    issuer: auth.issuer,
+                    configUrl: idp.configUrl,
                     credentials: {
                         clientId: auth.clientId,
                         clientSecret: auth.clientSecret,
                         scope: auth.scope,
                         audience: auth.audience,
                     },
-                },
-                logger
-            )
-        }
-
-        if (auth.method === 'client_credentials') {
-            if (idp.type === 'oauth')
-                return new AuthTokenProvider(
-                    {
-                        method: auth.method,
-                        configUrl: idp.configUrl,
-                        credentials: {
-                            clientId: auth.clientId,
-                            clientSecret: auth.clientSecret,
-                            scope: auth.scope,
-                            audience: auth.audience,
-                        },
-                    },
-                    logger
-                )
+                })
             else {
                 throw new Error(
                     `IDP type ${idp.type} not supported for client_credentials auth`
@@ -109,14 +105,14 @@ export class AuthTokenProvider implements AccessTokenProvider {
                 return this.config.token
             case 'self_signed':
                 return SelfSignedTokenService.fetchToken(
-                    this.logger,
                     this.config.credentials,
-                    this.config.issuer
+                    this.config.issuer,
+                    undefined,
+                    this.config.keyId
                 )
             case 'client_credentials':
                 return clientCredentialsService(
-                    this.config.configUrl,
-                    this.logger
+                    this.config.configUrl
                 ).fetchToken(this.config.credentials)
         }
     }
@@ -130,9 +126,14 @@ export class AuthTokenProvider implements AccessTokenProvider {
             return this.cachedToken
         } else {
             const newToken = await this._fetchToken()
+            if (!newToken) {
+                throw new Error('No access token available')
+            }
             if (jwtExpired(newToken)) {
                 throw new Error(
-                    'Attempted to refresh a token, but it came back expired.'
+                    this.config.method === 'static'
+                        ? 'The access token is expired or not a valid JWT'
+                        : `The access token fetched via ${this.config.method} is expired or not a valid JWT`
                 )
             }
 

@@ -1,171 +1,79 @@
 // Copyright (c) 2025 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { useCallback, useEffect, useState } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
-import * as sdk from '@canton-network/dapp-sdk'
+import {
+    refreshTransactionHistory,
+    tokenQueryKeys,
+} from '@canton-network/core-wallet-ui-components/react/token'
 import { WalletConnectAdapter } from '@canton-network/dapp-sdk'
-import { queryKeys } from '../hooks/query-keys'
-import { clear as clearResolvedServices } from '../services/resolve'
-import { ConnectionContext } from './ConnectionContext'
+import {
+    DappProvider,
+    useConnection,
+    useTxChanged,
+} from '@canton-network/dapp-sdk-react'
+import { useQueryClient } from '@tanstack/react-query'
+import { useEffect, useState } from 'react'
+
+import { queryKeys } from '../hooks/query-keys.ts'
+import { SessionTokenContext } from './SessionTokenContext.tsx'
 
 const wcProjectId = import.meta.env.VITE_WC_PROJECT_ID as string
-const wcAdapter = wcProjectId
-    ? WalletConnectAdapter.create({ projectId: wcProjectId })
-    : undefined
-const additionalAdapters = wcAdapter ? [wcAdapter] : []
+const additionalAdapters = wcProjectId
+    ? [WalletConnectAdapter.create({ projectId: wcProjectId })]
+    : []
 
-export const ConnectionProvider: React.FC<{ children: React.ReactNode }> = ({
+/**
+ * Clears the cached wallet data when a session ends, refreshes token data
+ * after a transaction executes, and counts session tokens.
+ */
+const WalletSession: React.FC<{ children: React.ReactNode }> = ({
     children,
 }) => {
     const queryClient = useQueryClient()
-    const [initialized, setInitialized] = useState(false)
-    const [connectionStatus, setConnectionStatus] = useState<
-        sdk.dappAPI.StatusEvent | undefined
-    >()
-    const [accounts, setAccounts] = useState<sdk.dappAPI.Wallet[]>([])
-    const [error, setError] = useState<string | undefined>()
+    const { status, isConnected } = useConnection()
 
-    const connect = useCallback(() => {
-        sdk.connect()
-            .then(() => sdk.status())
-            .then((status) => {
-                clearResolvedServices()
-                setConnectionStatus(status)
-                setAccounts([])
-            })
-            .catch((err) => {
-                clearResolvedServices()
-                setConnectionStatus(undefined)
-                setError(err.details)
-                setAccounts([])
-            })
-    }, [])
-
-    const open = useCallback(() => sdk.open(), [])
-
-    const doDisconnect = useCallback(() => {
-        clearResolvedServices()
-        setConnectionStatus(undefined)
-        setAccounts([])
-        setError(undefined)
-        sdk.disconnect().catch(() => {})
-    }, [])
-
-    const disconnect = useCallback(() => {
-        doDisconnect()
-    }, [doDisconnect])
+    const token = isConnected ? status?.session?.accessToken : undefined
+    const [session, setSession] = useState({ token, version: 0 })
+    if (token !== session.token) {
+        setSession({
+            token,
+            version: token ? session.version + 1 : session.version,
+        })
+    }
 
     useEffect(() => {
-        let active = true
-
-        sdk.init({ additionalAdapters })
-            .then(() => sdk.status())
-            .then((status) => {
-                if (active) {
-                    setConnectionStatus(status)
-                    setError(undefined)
-                }
+        if (!isConnected) {
+            queryClient.removeQueries({
+                queryKey: queryKeys.walletConnection.all,
             })
-            .catch((reason) => {
-                const message =
-                    reason instanceof Error ? reason.message : String(reason)
-
-                if (message.includes('Not connected')) {
-                    return
-                }
-
-                if (active) {
-                    setError(`failed to get status: ${message}`)
-                }
-            })
-            .finally(() => {
-                if (active) {
-                    setInitialized(true)
-                }
-            })
-
-        return () => {
-            active = false
+            queryClient.removeQueries({ queryKey: tokenQueryKeys.all })
         }
-    }, [])
+    }, [isConnected, queryClient])
 
-    // Listen for status changes when connected (re-registers after each connect/disconnect)
-    useEffect(() => {
-        if (!connectionStatus?.connection?.isConnected) return
-
-        const onStatusChanged = (status: sdk.dappAPI.StatusEvent) => {
-            clearResolvedServices()
-            if (!status.connection?.isConnected) {
-                doDisconnect()
-                return
-            }
-            setConnectionStatus(status)
-        }
-
-        sdk.onStatusChanged(onStatusChanged)
-
-        return () => {
-            void sdk.removeOnStatusChanged(onStatusChanged)
-        }
-    }, [connectionStatus?.connection?.isConnected, doDisconnect])
-
-    // Second effect: request accounts only when connected
-    useEffect(() => {
-        const provider = sdk.getConnectedProvider()
-        if (!provider || !connectionStatus?.connection?.isConnected) return
-        provider
-            .request({
-                method: 'listAccounts',
+    useTxChanged((event) => {
+        if (event.status !== 'executed') return
+        void (async () => {
+            await queryClient.invalidateQueries({
+                queryKey: tokenQueryKeys.pendingTransfers.all,
             })
-            .then((wallets) => {
-                const requestedAccounts =
-                    wallets as sdk.dappAPI.ListAccountsResult
-                setAccounts(requestedAccounts)
+            await queryClient.invalidateQueries({
+                queryKey: tokenQueryKeys.holdings.all,
             })
-            .catch((err) => {
-                console.error('Error requesting wallets:', err)
-                const msg = err instanceof Error ? err.message : String(err)
-                setError(msg)
-            })
-
-        const messageListener = async (event: sdk.dappAPI.TxChangedEvent) => {
-            console.log('incoming event', event)
-            if (event.status === 'executed') {
-                await queryClient.invalidateQueries({
-                    queryKey: queryKeys.listPendingTransfers.all,
-                })
-                await queryClient.invalidateQueries({
-                    queryKey: queryKeys.getTransactionHistory.all,
-                })
-            }
-        }
-        const onAccountsChanged = (wallets: sdk.dappAPI.AccountsChangedEvent) =>
-            setAccounts(wallets)
-        provider.on<sdk.dappAPI.TxChangedEvent>('txChanged', messageListener)
-        provider.on<sdk.dappAPI.AccountsChangedEvent>(
-            'accountsChanged',
-            onAccountsChanged
-        )
-        return () => {
-            provider.removeListener('txChanged', messageListener)
-            provider.removeListener('accountsChanged', onAccountsChanged)
-        }
-    }, [connectionStatus?.connection?.isConnected, queryClient])
+            await refreshTransactionHistory(queryClient)
+        })()
+    })
 
     return (
-        <ConnectionContext.Provider
-            value={{
-                initialized,
-                status: connectionStatus,
-                accounts,
-                error,
-                connect,
-                open,
-                disconnect,
-            }}
-        >
+        <SessionTokenContext value={session.version}>
             {children}
-        </ConnectionContext.Provider>
+        </SessionTokenContext>
     )
 }
+
+export const ConnectionProvider: React.FC<{ children: React.ReactNode }> = ({
+    children,
+}) => (
+    <DappProvider options={{ additionalAdapters }}>
+        <WalletSession>{children}</WalletSession>
+    </DappProvider>
+)

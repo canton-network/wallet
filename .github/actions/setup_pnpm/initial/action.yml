@@ -1,0 +1,9 @@
+name: Setup pnpm (Initial Build)
+description: 'Install Node.js, pnpm and workspace dependencies'
+runs:
+    using: composite
+    steps:
+        - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
+          with:
+              node-version-file: .nvmrc
+              cache: true

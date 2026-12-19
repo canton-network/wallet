@@ -2,7 +2,7 @@
 // @generated from protobuf file "google/rpc/context/audit_context.proto" (package "google.rpc.context", syntax proto3)
 // tslint:disable
 //
-// Copyright 2024 Google LLC
+// Copyright 2025 Google LLC
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -25,7 +25,8 @@ import { UnknownFieldHandler } from '@protobuf-ts/runtime'
 import type { PartialMessage } from '@protobuf-ts/runtime'
 import { reflectionMergePartial } from '@protobuf-ts/runtime'
 import { MessageType } from '@protobuf-ts/runtime'
-import { Struct } from '../../protobuf/struct.js'
+
+import { Struct } from '../../protobuf/struct.ts'
 /**
  * `AuditContext` provides information that is needed for audit logging.
  *

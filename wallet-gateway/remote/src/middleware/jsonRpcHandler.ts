@@ -1,38 +1,73 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { NextFunction, Request, Response } from 'express'
-import { Logger } from 'pino'
+import { isJsCantonError } from '@canton-network/core-ledger-client'
+import { Code } from '@canton-network/core-ledger-proto'
 import {
     JsonRpcError,
     rpcErrors,
     toHttpErrorCode,
 } from '@canton-network/core-rpc-errors'
+import { jsonRpcResponse } from '@canton-network/core-rpc-transport'
 import {
     ErrorResponse,
     JsonRpcRequest,
-    JsonRpcResponse,
+    type JsonRpcResponse,
 } from '@canton-network/core-types'
-import { jsonRpcResponse } from '@canton-network/core-rpc-transport'
-import { isJsCantonError } from '@canton-network/core-ledger-client'
+import type { NextFunction, Request, Response } from 'express'
+import type { Logger } from 'pino'
+import { z } from 'zod'
+
+import { errorLogLevel } from './errorHandler.ts'
 
 interface JsonRpcHttpOptions<T> {
     logger: Logger
     controller: T
+    paramSchemas: Record<string, z.ZodType>
+}
+
+// Bounds the error payload, as issue count, messages (e.g. unrecognized keys)
+// and field names (issue paths, which flattenError turns into fieldErrors keys)
+// all scale with the input.
+const MAX_ISSUES = 10
+const MAX_ISSUE_MESSAGE_LENGTH = 200
+const MAX_FIELD_NAME_LENGTH = 100
+
+function validateParams(
+    schema: z.ZodType,
+    params: unknown
+): { data: unknown } | { error: ReturnType<typeof rpcErrors.invalidParams> } {
+    const result = schema.safeParse(params)
+    if (result.success) return { data: result.data }
+
+    const issues = result.error.issues.slice(0, MAX_ISSUES).map((issue) => ({
+        ...issue,
+        path: issue.path.map((segment) =>
+            typeof segment === 'string'
+                ? segment.slice(0, MAX_FIELD_NAME_LENGTH)
+                : segment
+        ),
+        message: issue.message.slice(0, MAX_ISSUE_MESSAGE_LENGTH),
+    }))
+    const { formErrors, fieldErrors } = z.flattenError(new z.ZodError(issues))
+    return {
+        error: rpcErrors.invalidParams({
+            message: 'Invalid params',
+            data: { formErrors, fieldErrors },
+        }),
+    }
 }
 
 /**
  * Handles JSON-RPC errors and maps them to HTTP responses.
  * @param error The error that occurred.
  * @param id The JSON-RPC request ID.
- * @param logger The logger instance.
  * @param method The name of the JSON-RPC method being called.
  * @returns A tuple containing the HTTP status code and the JSON-RPC response.
  */
 export const handleRpcError = (
     error: unknown,
     id: string | number | null,
-    logger: Logger,
     method?: string
 ): [number, JsonRpcResponse] => {
     const genericMessage = method
@@ -41,27 +76,33 @@ export const handleRpcError = (
 
     let response: ErrorResponse = {
         error: {
-            ...rpcErrors.internal(),
+            code: rpcErrors.internal().code,
             message: genericMessage,
-            data: error,
         },
     }
 
     if (error instanceof JsonRpcError) {
-        response.error = error
+        response.error = {
+            code: error.code,
+            message: error.message,
+            data: error.data,
+        }
         const httpCode = toHttpErrorCode(error.code)
         return [httpCode, jsonRpcResponse(id, response)]
     }
 
     if (isJsCantonError(error)) {
+        // Canton redacts the cause of security-sensitive errors, the gRPC code still tells them apart
+        const grpcCode =
+            error.grpcCodeValue === undefined
+                ? undefined
+                : Code[error.grpcCodeValue]
         response.error = {
             code: rpcErrors.internal().code,
-            message: error.cause,
+            message: grpcCode ? `${error.cause} (${grpcCode})` : error.cause,
             data: error,
         }
-    }
-
-    if (error instanceof Error) {
+    } else if (error instanceof Error) {
         response.error.message = error.message
     } else if (typeof error === 'string') {
         response.error.message = error
@@ -79,16 +120,15 @@ export const handleRpcError = (
     }
 
     const jsonResponse = jsonRpcResponse(id, response)
-    logger.error(jsonResponse, 'RPC response')
-
     return [500, jsonResponse]
 }
 
 export const jsonRpcHandler =
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    // oxlint-disable-next-line typescript/no-explicit-any
     <T extends Record<string, (...args: any[]) => any>>({
         controller,
         logger: _logger,
+        paramSchemas,
     }: JsonRpcHttpOptions<T>) => {
         const logger = _logger.child({ component: 'json-rpc-http' })
 
@@ -115,58 +155,78 @@ export const jsonRpcHandler =
                     rpcErrors.invalidRequest({
                         message: 'Invalid JSON-RPC request format',
                     }),
-                    null,
-                    logger
+                    null
                 )
 
                 return res.status(status).json(response)
             } else {
                 const { method, params, id = null } = parsed.data
 
-                logger.debug(
+                logger.trace(
                     {
                         request: {
-                            id: id,
-                            method: method,
-                            params: params,
+                            id,
+                            method,
+                            params,
                             authContext: req.authContext,
                         },
                     },
-                    `RPC request: ${method}`
+                    `RPC request: Method called ${method}`
                 )
 
-                const methodFn = controller[method as keyof T] as (
-                    params?: Params
-                ) => Returns
-                if (!methodFn) {
+                const methodFn = Object.hasOwn(controller, method)
+                    ? (controller[method] as (params?: Params) => Returns)
+                    : undefined
+                const schema = Object.hasOwn(paramSchemas, method)
+                    ? paramSchemas[method]
+                    : undefined
+                if (!methodFn || !schema) {
                     const [status, response] = handleRpcError(
                         rpcErrors.methodNotFound({
                             message: `Method ${method} not found`,
                         }),
-                        null,
-                        logger,
+                        id,
                         method
                     )
 
                     return res.status(status).json(response)
                 }
 
-                // TODO: validate params match the expected schema for the method
-                methodFn(params as Params)
-                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                // The controller only sees the parsed params, so anything the
+                // schema does not describe never reaches it.
+                const validated = validateParams(schema, params)
+                if ('error' in validated) {
+                    const [status, response] = handleRpcError(
+                        validated.error,
+                        id,
+                        method
+                    )
+                    logger.warn({ response }, 'RPC request: Invalid params')
+                    return res.status(status).json(response)
+                }
+
+                methodFn(validated.data as Params)
+                    // oxlint-disable-next-line typescript/no-explicit-any
                     .then((result: any) => {
                         const response = jsonRpcResponse(id, { result })
-                        logger.debug(response, 'RPC response')
+                        logger.trace(
+                            { response },
+                            'RPC response: success with response'
+                        )
                         res.json(response)
                     })
                     .catch((error: unknown) => {
                         const [status, response] = handleRpcError(
                             error,
                             id,
-                            logger,
                             method
                         )
-                        logger.error(response, 'RPC response')
+
+                        // Full error with callstack in logs, sanitized version in response
+                        logger[errorLogLevel(error)](
+                            { err: error, response },
+                            'RPC response: error with response'
+                        )
                         res.status(status).json(response)
                     })
             }

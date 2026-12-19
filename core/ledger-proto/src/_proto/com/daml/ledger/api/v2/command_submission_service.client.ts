@@ -2,19 +2,20 @@
 // @generated from protobuf file "com/daml/ledger/api/v2/command_submission_service.proto" (package "com.daml.ledger.api.v2", syntax proto3)
 // tslint:disable
 //
-// Copyright (c) 2025 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
+// Copyright (c) 2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 //
 import type { RpcTransport } from '@protobuf-ts/runtime-rpc'
 import type { ServiceInfo } from '@protobuf-ts/runtime-rpc'
-import { CommandSubmissionService } from './command_submission_service.js'
-import type { SubmitReassignmentResponse } from './command_submission_service.js'
-import type { SubmitReassignmentRequest } from './command_submission_service.js'
 import { stackIntercept } from '@protobuf-ts/runtime-rpc'
-import type { SubmitResponse } from './command_submission_service.js'
-import type { SubmitRequest } from './command_submission_service.js'
 import type { UnaryCall } from '@protobuf-ts/runtime-rpc'
 import type { RpcOptions } from '@protobuf-ts/runtime-rpc'
+
+import { CommandSubmissionService } from './command_submission_service.ts'
+import type { SubmitReassignmentResponse } from './command_submission_service.ts'
+import type { SubmitReassignmentRequest } from './command_submission_service.ts'
+import type { SubmitResponse } from './command_submission_service.ts'
+import type { SubmitRequest } from './command_submission_service.ts'
 /**
  * Allows clients to attempt advancing the ledger's state by submitting commands.
  * The final states of their submissions are disclosed by the Command Completion Service.

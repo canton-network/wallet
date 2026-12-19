@@ -1,0 +1,63 @@
+{
+    "name": "@canton-network/tool-conformance-dapp",
+    "version": "1.7.0",
+    "description": "Browser CIP-103 conformance dApp, suite, and report helpers",
+    "homepage": "https://github.com/canton-network/wallet/tree/main/tools/conformance-dapp#readme",
+    "bugs": {
+        "url": "https://github.com/canton-network/wallet/issues"
+    },
+    "license": "Apache-2.0",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/canton-network/wallet.git",
+        "directory": "tools/conformance-dapp"
+    },
+    "files": [
+        "dist/**"
+    ],
+    "type": "module",
+    "sideEffects": false,
+    "main": "./dist/index.js",
+    "types": "./dist/index.d.ts",
+    "exports": {
+        ".": {
+            "@canton-network/source": "./src/index.ts",
+            "types": "./dist/index.d.ts",
+            "default": "./dist/index.js"
+        },
+        "./app": "./dist/index.html"
+    },
+    "publishConfig": {
+        "access": "public"
+    },
+    "scripts": {
+        "build": "vite build && vite build --config vite.lib.config.ts && tsc -p tsconfig.lib.json",
+        "dev": "vite",
+        "clean": "rm -rf dist"
+    },
+    "dependencies": {
+        "@canton-network/core-provider-conformance": "workspace:",
+        "@canton-network/core-rpc-errors": "workspace:",
+        "@canton-network/core-types": "workspace:",
+        "@canton-network/core-wallet-ui-components": "workspace:",
+        "@canton-network/dapp-sdk": "workspace:^",
+        "@emotion/react": "catalog:",
+        "@emotion/styled": "catalog:",
+        "@mui/icons-material": "catalog:",
+        "@mui/material": "catalog:",
+        "ctrf": "catalog:",
+        "react": "catalog:",
+        "react-dom": "catalog:",
+        "zod": "catalog:"
+    },
+    "devDependencies": {
+        "@types/node": "catalog:",
+        "@types/react": "catalog:",
+        "@types/react-dom": "catalog:",
+        "@vitejs/plugin-react": "catalog:",
+        "@vitest/coverage-v8": "catalog:",
+        "typescript": "catalog:",
+        "vite": "catalog:",
+        "vitest": "catalog:"
+    }
+}

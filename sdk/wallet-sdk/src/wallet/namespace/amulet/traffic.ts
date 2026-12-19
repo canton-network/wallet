@@ -1,10 +1,12 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { PartyId } from '@canton-network/core-types'
-import { PreparedCommand } from '../transactions/types.js'
-import { Ops } from '@canton-network/core-provider-ledger'
-import { AmuletNamespaceConfig, fetchAmulet } from './namespace.js'
+import type { Ops } from '@canton-network/core-provider-ledger'
+import type { PartyId } from '@canton-network/core-types'
+
+import { SynchronizerResolver } from '../../init/synchronizer.ts'
+import type { PreparedCommand } from '../transactions/types.ts'
+import { type AmuletNamespaceConfig, fetchAmulet } from './namespace.ts'
 
 export class TrafficNamespace {
     constructor(private readonly sdkContext: AmuletNamespaceConfig) {}
@@ -12,9 +14,10 @@ export class TrafficNamespace {
     async status(
         params?: Partial<{ memberId?: string; synchronizerId?: string }>
     ) {
-        const synchronizerId =
-            params?.synchronizerId ||
-            this.sdkContext.commonCtx.defaultSynchronizerId
+        const synchronizerId = await SynchronizerResolver.requireSynchronizerId(
+            this.sdkContext.commonCtx,
+            params?.synchronizerId
+        )
 
         const memberId =
             params?.memberId ??
@@ -61,9 +64,10 @@ export class TrafficNamespace {
                 )
             ).participantId
 
-        const synchronizerId =
-            params.synchronizerId ||
-            this.sdkContext.commonCtx.defaultSynchronizerId
+        const synchronizerId = await SynchronizerResolver.requireSynchronizerId(
+            this.sdkContext.commonCtx,
+            params.synchronizerId
+        )
 
         const [command, dc] =
             await this.sdkContext.amuletService.buyMemberTraffic(

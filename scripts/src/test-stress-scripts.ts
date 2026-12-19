@@ -16,10 +16,11 @@
   excluding background-stress-load.ts and utils.ts.
 */
 
+import child_process from 'child_process'
 import fs from 'fs'
 import path from 'path'
-import { error, getRepoRoot, success } from './lib/utils.js'
-import child_process from 'child_process'
+
+import { error, getRepoRoot, success } from './lib/utils.ts'
 
 const dir = path.join(
     getRepoRoot(),
@@ -49,7 +50,7 @@ const scripts = getScriptsRecursive(dir)
 
 async function executeScript(name: string) {
     console.log(success(`\n=== Executing stress script: ${name} ===`))
-    await cmd(`yarn tsx ${path.join(dir, name)}`).then(() => {
+    await cmd(`pnpm tsx ${path.join(dir, name)}`).then(() => {
         console.log(success(`Stress script ${name} executed successfully`))
     })
     console.log(success(`=== Finished stress script: ${name} ===\n`))
@@ -63,7 +64,7 @@ async function cmd(command: string): Promise<void> {
     })
 
     // spawn pino-pretty
-    const pretty = child_process.spawn('yarn', ['pino-pretty'], {
+    const pretty = child_process.spawn('pnpm', ['pino-pretty'], {
         stdio: ['pipe', process.stdout, process.stderr],
         shell: true,
     })
@@ -91,6 +92,7 @@ for (const script of scripts) {
         await executeScript(script)
     } catch {
         console.log(error(`=== Failed running stress script: ${script} ===\n`))
-        process.exit(1)
+        process.exitCode = 1
+        break
     }
 }

@@ -1,18 +1,20 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import type { ParsedTransactionInfo } from '@canton-network/core-tx-visualizer'
 import { css, html, nothing, type TemplateResult } from 'lit'
 import { customElement, property } from 'lit/decorators.js'
-import { BaseElement } from '../internal/base-element.js'
-import { cardStyles } from '../styles/card.js'
-import { ParsedTransactionInfo } from '@canton-network/core-tx-visualizer'
+
 import {
-    formatActivityDate,
     getActivityAmount,
     getActivityStatusBadgeClass,
     getActivityStatusLabel,
     getActivityType,
-} from '../internal/activity-utils.js'
+} from '../internal/activity-utils.ts'
+import { BaseElement } from '../internal/base-element.ts'
+import { cardStyles } from '../styles/card.ts'
+import './timestamp.ts'
+import './tooltip.ts'
 
 /** Emitted when the user clicks an activity card */
 export class TransactionCardReviewEvent extends Event {
@@ -24,25 +26,29 @@ export class TransactionCardReviewEvent extends Event {
     }
 }
 
+export
 @customElement('wg-transaction-card')
-export class WgTransactionCard extends BaseElement {
-    @property() transactionId = ''
+class WgTransactionCard extends BaseElement {
+    @property() accessor transactionId = ''
 
-    @property() commandId = ''
+    @property() accessor commandId = ''
 
-    @property() externalTxId: string | null = null
+    @property() accessor externalTxId: string | null = null
 
-    @property() status = ''
+    @property() accessor status = ''
 
-    @property({ type: Object }) parsed: ParsedTransactionInfo | null = null
+    @property() accessor failureReason: string | null = null
 
-    @property() createdAt: string | null = null
+    @property({ type: Object }) accessor parsed: ParsedTransactionInfo | null =
+        null
 
-    @property() signedAt: string | null = null
+    @property() accessor createdAt: string | null = null
 
-    @property() origin: string | null = null
+    @property() accessor signedAt: string | null = null
 
-    @property() loading = false
+    @property() accessor origin: string | null = null
+
+    @property() accessor loading = false
 
     static styles = [
         BaseElement.styles,
@@ -102,13 +108,6 @@ export class WgTransactionCard extends BaseElement {
                 max-width: 100%;
             }
 
-            .truncate {
-                display: block;
-                overflow: hidden;
-                text-overflow: ellipsis;
-                white-space: nowrap;
-            }
-
             .status-value {
                 overflow: visible;
                 white-space: normal;
@@ -120,24 +119,23 @@ export class WgTransactionCard extends BaseElement {
         label: string,
         value: string | TemplateResult,
         options: {
-            title?: string
             truncate?: boolean
             valueClass?: string
         } = {}
     ) {
-        const valueClasses = [
-            'value',
-            options.valueClass,
-            options.truncate ? 'truncate' : '',
-        ]
+        const valueClasses = ['value', options.valueClass]
             .filter(Boolean)
             .join(' ')
 
         return html`
             <div class="field">
                 <span class="label">${label}</span>
-                <span class=${valueClasses} title=${options.title ?? nothing}
-                    >${value}</span
+                <span class=${valueClasses}
+                    >${
+                        options.truncate && typeof value === 'string'
+                            ? html`<wg-tooltip truncate>${value}</wg-tooltip>`
+                            : value
+                    }</span
                 >
             </div>
         `
@@ -156,7 +154,6 @@ export class WgTransactionCard extends BaseElement {
     protected render() {
         const activityType = getActivityType(this.parsed)
         const amount = getActivityAmount(this.parsed)
-        const createdAt = formatActivityDate(this.createdAt)
 
         return html`
             <button
@@ -167,19 +164,19 @@ export class WgTransactionCard extends BaseElement {
             >
                 <div class="field-list">
                     ${this.renderFieldRow('Command ID', this.commandId, {
-                        title: this.commandId,
                         truncate: true,
                     })}
-                    ${this.externalTxId
-                        ? this.renderFieldRow(
-                              'External transaction ID',
-                              this.externalTxId,
-                              {
-                                  title: this.externalTxId,
-                                  truncate: true,
-                              }
-                          )
-                        : nothing}
+                    ${
+                        this.externalTxId
+                            ? this.renderFieldRow(
+                                  'External transaction ID',
+                                  this.externalTxId,
+                                  {
+                                      truncate: true,
+                                  }
+                              )
+                            : nothing
+                    }
                     ${this.renderFieldRow(
                         'Status',
                         html`
@@ -195,16 +192,25 @@ export class WgTransactionCard extends BaseElement {
                             valueClass: 'status-value',
                         }
                     )}
+                    ${
+                        this.failureReason
+                            ? this.renderFieldRow(
+                                  'Failure reason',
+                                  this.failureReason,
+                                  {}
+                              )
+                            : nothing
+                    }
                     ${this.renderFieldRow('Action type', activityType, {
-                        title: activityType,
                         truncate: true,
                     })}
-                    ${this.renderFieldRow('Created at', createdAt, {
-                        title: createdAt,
-                        truncate: true,
-                    })}
+                    ${this.renderFieldRow(
+                        'Created at',
+                        html`<wg-timestamp
+                            .value=${this.createdAt}
+                        ></wg-timestamp>`
+                    )}
                     ${this.renderFieldRow('Amount', amount, {
-                        title: amount,
                         truncate: true,
                     })}
                 </div>

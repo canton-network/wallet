@@ -1,5 +1,5 @@
 name: 'Setup Canton (Artifacts)'
-description: 'Cache, download and optionally start Canton environment for artifact-based workflows'
+description: 'Restore Canton from cache and optionally start Canton environment'
 inputs:
     network:
         description: 'Network type: devnet or mainnet'
@@ -11,7 +11,7 @@ runs:
     using: 'composite'
     steps:
         - name: Cache Canton binaries
-          uses: actions/cache/restore@v5
+          uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
           id: canton-cache
           with:
               path: .canton
@@ -24,7 +24,7 @@ runs:
               set -e
               timeout 5m bash -c '
                 LOGFILE=canton_start.log
-                yarn start:canton --network=${{ inputs.network }} > "$LOGFILE" 2>&1 &
+                pnpm run start:canton --network=${{ inputs.network }} > "$LOGFILE" 2>&1 &
                 pid=$!
                 for i in {1..60}; do
                   if grep -q "Bootstrap script successfully executed." "$LOGFILE"; then

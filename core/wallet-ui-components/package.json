@@ -1,10 +1,22 @@
 {
     "name": "@canton-network/core-wallet-ui-components",
-    "version": "1.6.0",
-    "type": "module",
+    "version": "1.24.0",
     "description": "Reusable UI components for the Splice wallet",
+    "homepage": "https://github.com/canton-network/wallet/tree/main/core/wallet-ui-components#readme",
+    "bugs": {
+        "url": "https://github.com/canton-network/wallet/issues"
+    },
     "license": "Apache-2.0",
-    "author": "Marc Juchli <marc.juchli@digitalasset.com>",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/canton-network/wallet.git",
+        "directory": "core/wallet-ui-components"
+    },
+    "files": [
+        "dist/**",
+        "themes/**"
+    ],
+    "type": "module",
     "main": "./dist/index.cjs",
     "module": "./dist/index.js",
     "types": "./dist/index.d.ts",
@@ -16,54 +28,148 @@
             "default": "./dist/index.js"
         },
         "./index.css": "./dist/index.css",
-        "./themes": "./themes"
+        "./themes": "./themes",
+        "./logic": {
+            "types": "./dist/logic/index.d.ts",
+            "import": "./dist/logic/index.js",
+            "require": "./dist/logic/index.cjs",
+            "default": "./dist/logic/index.js"
+        },
+        "./react": {
+            "types": "./dist/react/index.d.ts",
+            "import": "./dist/react/index.js",
+            "require": "./dist/react/index.cjs",
+            "default": "./dist/react/index.js"
+        },
+        "./react/token": {
+            "types": "./dist/react/token/index.d.ts",
+            "import": "./dist/react/token/index.js",
+            "require": "./dist/react/token/index.cjs",
+            "default": "./dist/react/token/index.js"
+        }
     },
-    "scripts": {
-        "build": "vite build",
-        "build:watch": "vite build --watch & tsc --emitDeclarationOnly --watch",
-        "typecheck": "tsc --noEmit",
-        "flatpack": "yarn pack --out \"$FLATPACK_OUTDIR\"",
-        "clean": "tsc -b --clean; rm -rf dist",
-        "dev": "storybook dev -p 6006",
-        "test": "vitest run --project browser --passWithNoTests",
-        "test:coverage": "vitest run --project browser --coverage --passWithNoTests"
-    },
-    "devDependencies": {
-        "@storybook/web-components-vite": "^10.2.14",
-        "@types/bootstrap": "^5.2.10",
-        "@types/fs-extra": "^11.0.4",
-        "@vitest/browser-playwright": "^4.1.2",
-        "@vitest/coverage-v8": "^4.1.2",
-        "fs-extra": "^11.3.3",
-        "playwright": "^1.58.2",
-        "storybook": "^10.2.16",
-        "tsx": "^4.21.0",
-        "typescript": "^5.9.3",
-        "vite": "^7.3.2",
-        "vite-plugin-dts": "^4.5.4",
-        "vitest": "^4.1.2"
-    },
-    "packageManager": "yarn@4.9.4",
-    "dependencies": {
-        "@canton-network/core-tx-visualizer": "workspace:^",
-        "@canton-network/core-types": "workspace:^",
-        "@canton-network/core-wallet-auth": "workspace:^",
-        "@canton-network/core-wallet-store": "workspace:^",
-        "@canton-network/core-wallet-user-rpc-client": "workspace:^",
-        "@popperjs/core": "^2.11.8",
-        "bootstrap": "^5.3.8",
-        "lit": "^3.3.2"
-    },
-    "files": [
-        "dist/**",
-        "themes/**"
-    ],
     "publishConfig": {
         "access": "public"
     },
-    "repository": {
-        "type": "git",
-        "url": "git+https://github.com/canton-network/wallet.git",
-        "directory": "core/wallet-ui-components"
+    "scripts": {
+        "build": "vite build",
+        "build:watch": "vite build --watch & tsc -p tsconfig.lib.json --watch",
+        "flatpack": "pnpm pack --pack-destination \"$FLATPACK_OUTDIR\"",
+        "clean": "rm -rf dist",
+        "dev": "storybook dev -p 6006 --no-open"
+    },
+    "dependencies": {
+        "@canton-network/core-rpc-errors": "workspace:",
+        "@canton-network/core-signing-scheme": "workspace:",
+        "@canton-network/core-tx-visualizer": "workspace:",
+        "@canton-network/core-types": "workspace:",
+        "@canton-network/core-wallet-store": "workspace:",
+        "@canton-network/core-wallet-user-rpc-client": "workspace:",
+        "@lit/react": "catalog:",
+        "@logtape/logtape": "catalog:",
+        "bootstrap": "catalog:",
+        "lit": "catalog:"
+    },
+    "devDependencies": {
+        "@canton-network/core-token-standard": "workspace:",
+        "@canton-network/core-token-standard-service": "workspace:",
+        "@canton-network/core-token-standard-v2": "workspace:",
+        "@canton-network/core-tx-parser": "workspace:",
+        "@mui/icons-material": "catalog:",
+        "@mui/material": "catalog:",
+        "@open-wc/testing-helpers": "catalog:",
+        "@storybook/addon-a11y": "catalog:",
+        "@storybook/addon-vitest": "catalog:",
+        "@storybook/react-vite": "catalog:",
+        "@tanstack/react-query": "catalog:",
+        "@testing-library/dom": "catalog:",
+        "@types/react": "catalog:",
+        "@types/react-dom": "catalog:",
+        "@vitest/browser-playwright": "catalog:",
+        "@vitest/coverage-v8": "catalog:",
+        "decimal.js": "catalog:",
+        "playwright": "catalog:",
+        "react": "catalog:",
+        "react-dom": "catalog:",
+        "shadow-dom-testing-library": "catalog:",
+        "storybook": "catalog:",
+        "tsx": "catalog:",
+        "typescript": "catalog:",
+        "vite": "catalog:",
+        "vite-plugin-dts": "catalog:",
+        "vitest": "catalog:"
+    },
+    "peerDependencies": {
+        "@canton-network/core-token-standard": "workspace:^",
+        "@canton-network/core-token-standard-service": "workspace:^",
+        "@canton-network/core-token-standard-v2": "workspace:^",
+        "@canton-network/core-tx-parser": "workspace:^",
+        "@mui/icons-material": "catalog:",
+        "@mui/material": "catalog:",
+        "@tanstack/react-query": "catalog:",
+        "decimal.js": "catalog:",
+        "react": "catalog:",
+        "react-dom": "catalog:"
+    },
+    "peerDependenciesMeta": {
+        "@canton-network/core-token-standard": {
+            "optional": true
+        },
+        "@canton-network/core-token-standard-service": {
+            "optional": true
+        },
+        "@canton-network/core-token-standard-v2": {
+            "optional": true
+        },
+        "@canton-network/core-tx-parser": {
+            "optional": true
+        },
+        "@mui/icons-material": {
+            "optional": true
+        },
+        "@mui/material": {
+            "optional": true
+        },
+        "@tanstack/react-query": {
+            "optional": true
+        },
+        "decimal.js": {
+            "optional": true
+        },
+        "react": {
+            "optional": true
+        },
+        "react-dom": {
+            "optional": true
+        }
+    },
+    "nx": {
+        "namedInputs": {
+            "default": [
+                "{projectRoot}/**/*",
+                "sharedGlobals",
+                "{workspaceRoot}/docs/docs-sync.json"
+            ]
+        },
+        "targets": {
+            "test": {
+                "inputs": [
+                    "...",
+                    "{workspaceRoot}/docs/**/*.mdx"
+                ]
+            },
+            "typecheck": {
+                "dependsOn": [
+                    "^typecheck",
+                    "dist-types"
+                ]
+            },
+            "dist-types": {
+                "executor": "nx:noop",
+                "dependsOn": [
+                    "build"
+                ]
+            }
+        }
     }
 }

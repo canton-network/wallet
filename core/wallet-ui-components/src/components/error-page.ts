@@ -3,9 +3,14 @@
 
 import { css, html } from 'lit'
 import { customElement, property } from 'lit/decorators.js'
-import { BaseElement } from '../internal/base-element'
-import { arrowLeftIcon, refreshIcon, warningTriangleIcon } from '../icons'
-import { toRelPath } from '../routing'
+
+import {
+    arrowLeftIcon,
+    refreshIcon,
+    warningTriangleIcon,
+} from '../icons/index.ts'
+import { BaseElement } from '../internal/base-element.ts'
+import { toRelPath } from '../routing.ts'
 
 export type ErrorPageMode = 'back' | 'refresh'
 
@@ -21,14 +26,15 @@ export class ErrorPageRefreshEvent extends Event {
     }
 }
 
+export
 @customElement('wg-error-page')
-export class WgErrorPage extends BaseElement {
-    @property({ type: String }) mode: ErrorPageMode = 'back'
-    @property({ type: String }) title = 'Something went wrong'
-    @property({ type: String }) message =
+class WgErrorPage extends BaseElement {
+    @property({ type: String }) accessor mode: ErrorPageMode = 'back'
+    @property({ type: String }) accessor title = 'Something went wrong'
+    @property({ type: String }) accessor message =
         'An unexpected error occurred while loading this page.'
-    @property({ type: String }) backHref = '/'
-    @property({ type: Boolean }) performDefaultAction = true
+    @property({ type: String }) accessor backHref = '/'
+    @property({ type: Boolean }) accessor performDefaultAction = true
 
     static styles = [
         BaseElement.styles,
@@ -85,12 +91,12 @@ export class WgErrorPage extends BaseElement {
                 font-weight: var(--wg-font-weight-semibold);
                 cursor: pointer;
                 color: var(--wg-accent);
-                background: rgba(124, 58, 237, 0.1);
+                background: rgba(var(--wg-accent-rgb), 0.1);
                 transition: background-color 0.2s ease;
             }
 
             .action-btn:hover {
-                background: rgba(124, 58, 237, 0.16);
+                background: rgba(var(--wg-accent-rgb), 0.16);
             }
         `,
     ]
@@ -116,21 +122,23 @@ export class WgErrorPage extends BaseElement {
                     <div class="error-icon">${warningTriangleIcon}</div>
                     <h1>${this.title}</h1>
                     <p>${this.message}</p>
-                    ${this.mode === 'refresh'
-                        ? html`<button
-                              type="button"
-                              class="action-btn"
-                              @click=${this.onRefresh}
-                          >
-                              ${refreshIcon} Refresh
-                          </button>`
-                        : html`<button
-                              type="button"
-                              class="action-btn"
-                              @click=${this.onBack}
-                          >
-                              ${arrowLeftIcon} Back
-                          </button>`}
+                    ${
+                        this.mode === 'refresh'
+                            ? html`<button
+                                  type="button"
+                                  class="action-btn"
+                                  @click=${this.onRefresh}
+                              >
+                                  ${refreshIcon} Refresh
+                              </button>`
+                            : html`<button
+                                  type="button"
+                                  class="action-btn"
+                                  @click=${this.onBack}
+                              >
+                                  ${arrowLeftIcon} Back
+                              </button>`
+                    }
                 </article>
             </section>
         `

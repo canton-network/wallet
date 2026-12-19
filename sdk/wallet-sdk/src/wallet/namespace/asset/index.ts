@@ -1,23 +1,21 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { TokenStandardService } from '@canton-network/core-token-standard-service'
-import { PartyId } from '@canton-network/core-types'
-import { SDKErrorHandler } from '../../error/index.js'
+import type {
+    TokenStandardService,
+    AssetBody,
+} from '@canton-network/core-token-standard-service'
 
-export type AssetBody = {
-    id: string
-    displayName: string
-    symbol: string
-    registryUrl: URL
-    admin: PartyId
-}
+import type { SDKErrorHandler } from '../../error/index.ts'
+import type { SDKContext } from '../../sdk.ts'
+import { ParsedURL, type URLInput } from '../utils/url.ts'
 
 export type AssetContext = {
     tokenStandardService: TokenStandardService
     registries: URL[]
     error: SDKErrorHandler
     list: AssetBody[]
+    commonCtx: SDKContext
 }
 
 export class AssetNamespace {
@@ -27,8 +25,15 @@ export class AssetNamespace {
         return this.ctx.list
     }
 
-    public async find(id: string, registryUrl?: URL): Promise<AssetBody> {
-        return await findAsset(this.list, id, this.ctx.error, registryUrl)
+    public async find(id: string, registryUrl?: URLInput): Promise<AssetBody> {
+        return findAsset(
+            this.list,
+            id,
+            this.ctx.error,
+            registryUrl
+                ? new ParsedURL(this.ctx.commonCtx, registryUrl)
+                : undefined
+        )
     }
 }
 
@@ -36,10 +41,14 @@ export function findAsset(
     assets: AssetBody[],
     id: string,
     error: SDKErrorHandler,
-    registryUrl?: URL
+    registryUrl?: ParsedURL
 ): AssetBody {
     const asset = registryUrl
-        ? assets.filter((asset) => asset.id === id && asset.registryUrl)
+        ? assets.filter(
+              (asset) =>
+                  asset.id === id &&
+                  asset.registryUrl.toString() === registryUrl.toString()
+          )
         : assets.filter((asset) => asset.id === id)
 
     if (asset.length === 0) {

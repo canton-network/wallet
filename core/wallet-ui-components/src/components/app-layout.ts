@@ -3,17 +3,24 @@
 
 import { css, html, unsafeCSS } from 'lit'
 import { customElement, property } from 'lit/decorators.js'
+
+import { BaseElement } from '../internal/base-element.ts'
+
 import defaultTheme from '../../themes/default.css?inline'
-import { BaseElement } from '../internal/base-element'
+import './app-header.ts'
 
+export
 @customElement('app-layout')
-export class AppLayout extends BaseElement {
-    @property({ type: String }) iconSrc: string = '/images/icon.png'
-    @property({ type: String }) themeSrc?: string
+class AppLayout extends BaseElement {
+    @property({ type: String }) accessor iconSrc: string = '/images/icon.png'
+    @property({ type: String }) accessor themeSrc: string | undefined
 
-    @property({ type: String }) networkName = 'No network connected'
-    @property({ type: Boolean }) networkConnected = false
-    @property({ type: String }) currentPage = ''
+    @property({ type: String }) accessor networkName = 'No network connected'
+    @property({ type: Boolean }) accessor networkConnected = false
+    @property({ type: String }) accessor currentPage = ''
+    @property({ type: String }) accessor dappApiUrl = ''
+    @property({ type: Boolean }) accessor isAdmin = false
+    @property({ type: Number }) accessor warningCount = 0
 
     static styles = [
         BaseElement.styles,
@@ -21,6 +28,7 @@ export class AppLayout extends BaseElement {
             :host {
                 display: block;
                 width: 100%;
+                min-width: 320px;
             }
         `,
     ]
@@ -63,6 +71,9 @@ export class AppLayout extends BaseElement {
                 .networkName=${this.networkName}
                 .networkConnected=${this.networkConnected}
                 .currentPage=${this.currentPage}
+                .dappApiUrl=${this.dappApiUrl}
+                .isAdmin=${this.isAdmin}
+                .warningCount=${this.warningCount}
             ></app-header>
             <div class="container" id="mainContent">
                 <slot></slot>

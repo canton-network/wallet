@@ -1,19 +1,26 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
+/* oxlint-disable typescript/no-explicit-any */
 
-import {
-    getRepoRoot,
-    info,
-    error,
-    Network,
-    SUPPORTED_VERSIONS,
-    getNetworkArg,
-} from './lib/utils.js'
 import * as fs from 'fs'
 import * as path from 'path'
+
 import * as yaml from 'js-yaml'
+
+import {
+    cleanupStaleVersionedFiles,
+    getRepoRoot,
+    getSupportedCantonVersions,
+    info,
+    error,
+    LEDGER_CLIENTS_PATH,
+    type Network,
+    pruneVersionedFiles,
+    SUPPORTED_VERSIONS,
+    getNetworkArg,
+    warn,
+} from './lib/utils.ts'
 
 function generateTypesFromSchema(
     schemaName: string,
@@ -42,7 +49,7 @@ function generateTypesFromSchema(
                     const propEntries = Object.entries<any>(s.properties)
 
                     if (propEntries.length === 1) {
-                        // eslint-disable-next-line @typescript-eslint/no-unused-vars
+                        // oxlint-disable-next-line no-unused-vars
                         const [propName, propSchema] = propEntries[0]
 
                         if (propSchema.$ref) {
@@ -217,7 +224,7 @@ async function generateAsyncApiClient(
                 } catch (err) {
                     console.log(
                         error(
-                            `Could not generate schema for ${schemaName}. error is: ${err}`
+                            `Could not generate schema for ${schemaName}. error is: ${String(err)}`
                         )
                     )
                 }
@@ -298,20 +305,55 @@ async function generateAsyncApiClient(
 
         console.info(info(`Generated: ${output}`))
     } catch (err: unknown) {
-        console.log(error(`error generating async client ${err}`))
+        console.log(error(`error generating async client ${String(err)}`))
         process.exit(1)
     }
+}
+
+/**
+ * Delete the generated AsyncAPI clients whose Canton version is no longer supported.
+ * Same reasoning as pruneStaleLedgerClients in generate-openapi-clients.ts.
+ */
+function pruneStaleAsyncApiClients(): void {
+    const removed = pruneVersionedFiles(
+        LEDGER_CLIENTS_PATH,
+        /^asyncapi-(\d+\.\d+\.\d+)\.ts$/,
+        getSupportedCantonVersions()
+    )
+
+    if (removed.length === 0) return
+
+    console.log(
+        warn(
+            `Removed ${removed.length} stale AsyncAPI client(s):\n  ${removed.join('\n  ')}\n` +
+                'Repoint the imports of core/ledger-client-types/src/index.ts at the current versions.'
+        )
+    )
 }
 
 async function main(network: Network = 'devnet', root: string = process.cwd()) {
     const cantonVersion =
         SUPPORTED_VERSIONS[network].canton.version.split('-')[0]
 
+    // Remove any versioned output that no longer matches a currently supported
+    // Canton version (across all networks, not just the one being generated for
+    // here) before writing new ones, so version bumps don't leave stale clients
+    // behind (#1380).
+    cleanupStaleVersionedFiles(
+        path.join(root, 'core/ledger-client-types/src/generated-clients'),
+        'asyncapi',
+        Object.values(SUPPORTED_VERSIONS).map(
+            (v) => v.canton.version.split('-')[0]
+        )
+    )
+
     await Promise.all(
         specs(cantonVersion).map((spec) => generateAsyncApiClient(spec, root))
-    ).then(() =>
-        console.log('Generated typescript clients for all async api specs')
     )
+
+    pruneStaleAsyncApiClients()
+
+    console.log('Generated typescript clients for all async api specs')
 }
 
 main(getNetworkArg()).catch((error) =>

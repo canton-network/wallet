@@ -1,15 +1,33 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { css, html } from 'lit'
+import { WalletType } from '@canton-network/core-types'
+import { PartyLevelRight, type Wallet } from '@canton-network/core-wallet-store'
+import { css, html, nothing } from 'lit'
 import { customElement, property } from 'lit/decorators.js'
-import { BaseElement } from '../internal/base-element.js'
-import { PartyLevelRight, Wallet } from '@canton-network/core-wallet-store'
-import { cardStyles } from '../styles/card.js'
+
+import { docsSiteUrl } from '../docs.ts'
+import { BaseElement } from '../internal/base-element.ts'
+import {
+    signingProviderDocsUrl,
+    signingProviderHint,
+    signingProviderLabel,
+    type SigningProviderOption,
+} from '../signing-providers.ts'
+import { cardStyles } from '../styles/card.ts'
+import './copy-button.ts'
+import './info-tip.ts'
+import './tooltip.ts'
 
 export class WalletSetPrimaryEvent extends Event {
     constructor(public wallet: Wallet) {
         super('wallet-set-primary', { bubbles: true, composed: true })
+    }
+}
+
+export class WalletCardEditEvent extends Event {
+    constructor(public wallet: Wallet) {
+        super('wallet-edit', { bubbles: true, composed: true })
     }
 }
 
@@ -19,11 +37,32 @@ export class WalletAllocateEvent extends Event {
     }
 }
 
+export class WalletCardSelectEvent extends Event {
+    constructor(public wallet: Wallet) {
+        super('wallet-select', { bubbles: true, composed: true })
+    }
+}
+
+const PERMISSIONS_DOCS_URL = docsSiteUrl(
+    '/appdev/deep-dives/authorization',
+    'access-tokens-and-rights'
+)
+
+export
 @customElement('wg-wallet-card')
-export class WgWalletCard extends BaseElement {
-    @property({ type: Object }) wallet: Wallet | null = null
-    @property({ type: Boolean }) verified = false
-    @property({ type: Boolean }) loading = false
+class WgWalletCard extends BaseElement {
+    @property({ type: Object }) accessor wallet: Wallet | null = null
+    @property({ type: Boolean }) accessor verified = false
+    @property({ type: Boolean }) accessor loading = false
+    @property({ type: Boolean }) accessor editable = true
+    // When set, the card has action button instead of edit, allocate, or set-primary
+    @property() accessor selectLabel = ''
+    @property({ type: Boolean }) accessor selecting = false
+    /** Where the wallet runs, which changes how some signing providers are described */
+    @property() accessor walletType: WalletType = WalletType.Remote
+    /** The signing providers, to show their names instead of their ids */
+    @property({ type: Array })
+    accessor signingProviders: SigningProviderOption[] = []
 
     static styles = [
         BaseElement.styles,
@@ -93,8 +132,9 @@ export class WgWalletCard extends BaseElement {
                 align-items: start;
             }
 
-            .meta-row wg-copy-button {
-                justify-self: end;
+            .meta-row wg-copy-button,
+            .meta-row wg-info-tip {
+                justify-self: center;
                 align-self: center;
             }
 
@@ -128,8 +168,15 @@ export class WgWalletCard extends BaseElement {
                 white-space: normal;
             }
 
+            .party-id-text {
+                min-width: 0;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+
             .party-id-value {
                 max-width: min(15rem, 100%);
+                justify-self: end;
             }
 
             .meta-value-wrap {
@@ -145,6 +192,8 @@ export class WgWalletCard extends BaseElement {
                 align-items: center;
                 justify-content: space-between;
                 gap: 0.375rem;
+                /* Fits the status badge, so cards with and without it line up */
+                min-height: 1.25rem;
             }
 
             .link-action {
@@ -166,33 +215,41 @@ export class WgWalletCard extends BaseElement {
 
         return html`
             <span class="rights-badges">
-                ${this.wallet.rights.includes(PartyLevelRight.CanActAs)
-                    ? html`<span class="badge badge-right">CanActAs</span>`
-                    : ''}
-                ${this.wallet.rights.includes(PartyLevelRight.CanReadAs)
-                    ? html`<span class="badge badge-right">CanReadAs</span>`
-                    : ''}
-                ${this.wallet.rights.includes(PartyLevelRight.CanExecuteAs)
-                    ? html`<span class="badge badge-right">CanExecuteAs</span>`
-                    : ''}
+                ${
+                    this.wallet.rights.includes(PartyLevelRight.CanActAs)
+                        ? html`<span class="badge badge-right">CanActAs</span>`
+                        : ''
+                }
+                ${
+                    this.wallet.rights.includes(PartyLevelRight.CanReadAs)
+                        ? html`<span class="badge badge-right">CanReadAs</span>`
+                        : ''
+                }
+                ${
+                    this.wallet.rights.includes(PartyLevelRight.CanExecuteAs)
+                        ? html`<span class="badge badge-right"
+                              >CanExecuteAs</span
+                          >`
+                        : ''
+                }
             </span>
         `
     }
 
     private renderStatusBadge() {
-        if (!this.wallet) return null
+        if (!this.wallet) return nothing
 
         const badge = this.wallet.primary
             ? html`<span class="badge badge-primary">PRIMARY</span>`
             : this.wallet.disabled
               ? html`<span class="badge badge-disabled">Disabled</span>`
-              : null
+              : nothing
 
         return badge
     }
 
     private renderMeta() {
-        if (!this.wallet) return null
+        if (!this.wallet) return nothing
 
         const excerptedPartyId =
             this.wallet.partyId.length > 24
@@ -205,33 +262,43 @@ export class WgWalletCard extends BaseElement {
         )
 
         return html`
-            <div class="meta">
+            <div
+                class="meta"
+                data-test-external-tx-id=${this.wallet.externalTxId || ''}
+            >
                 <div
-                    class=${this.wallet.hint
-                        ? 'meta-row meta-row--copy'
-                        : 'meta-row'}
+                    class=${
+                        this.wallet.hint
+                            ? 'meta-row meta-row--copy'
+                            : 'meta-row'
+                    }
                 >
                     <p class="meta-title">Party hint</p>
-                    <p class="meta-value" title=${this.wallet.hint || '-'}>
-                        ${this.wallet.hint || '-'}
+                    <p class="meta-value">
+                        <wg-tooltip truncate
+                            >${this.wallet.hint || '-'}</wg-tooltip
+                        >
                     </p>
-                    ${this.wallet.hint
-                        ? html`
-                              <wg-copy-button
-                                  .value=${this.wallet.hint}
-                                  label="Copy party hint"
-                              ></wg-copy-button>
-                          `
-                        : null}
+                    ${
+                        this.wallet.hint
+                            ? html`
+                                  <wg-copy-button
+                                      .value=${this.wallet.hint}
+                                      label="Copy party hint"
+                                  ></wg-copy-button>
+                              `
+                            : null
+                    }
                 </div>
 
                 <div class="meta-row meta-row--copy">
                     <p class="meta-title">Party ID</p>
-                    <p
-                        class="meta-value party-id-value"
-                        title=${this.wallet.partyId}
-                    >
-                        ${excerptedPartyId}
+                    <p class="meta-value party-id-value">
+                        <wg-tooltip .text=${this.wallet.partyId}
+                            ><span class="party-id-text"
+                                >${excerptedPartyId}</span
+                            ></wg-tooltip
+                        >
                     </p>
                     <wg-copy-button
                         .value=${this.wallet.partyId}
@@ -241,57 +308,134 @@ export class WgWalletCard extends BaseElement {
 
                 <div class="meta-row">
                     <p class="meta-title">Signing provider</p>
-                    <p
-                        class="meta-value"
-                        title=${this.wallet.signingProviderId}
-                    >
-                        ${this.wallet.signingProviderId}
+                    <p class="meta-value">
+                        <wg-tooltip truncate
+                            >${signingProviderLabel(
+                                this.wallet.signingProviderId,
+                                this.walletType,
+                                this.signingProviders
+                            )}</wg-tooltip
+                        >
                     </p>
+                    <wg-info-tip
+                        label="About the signing provider"
+                        .text=${signingProviderHint(
+                            this.wallet.signingProviderId,
+                            this.walletType
+                        )}
+                        .docsUrl=${
+                            signingProviderDocsUrl(
+                                this.wallet.signingProviderId,
+                                this.walletType
+                            ) ?? ''
+                        }
+                    ></wg-info-tip>
                 </div>
 
-                ${this.wallet.reason
-                    ? html`
-                          <div
-                              class=${shouldStackReason
-                                  ? 'meta-row meta-row--stacked'
-                                  : 'meta-row'}
-                          >
-                              <p class="meta-title">Reason</p>
-                              <p
-                                  class=${shouldStackReason
-                                      ? 'meta-value meta-value-wrap'
-                                      : 'meta-value'}
-                                  title=${this.wallet.reason}
+                ${
+                    this.wallet.reason
+                        ? html`
+                              <div
+                                  class=${
+                                      shouldStackReason
+                                          ? 'meta-row meta-row--stacked'
+                                          : 'meta-row'
+                                  }
                               >
-                                  ${this.wallet.reason}
-                              </p>
-                          </div>
-                      `
-                    : null}
-                ${this.wallet.rights?.length
-                    ? html`
-                          <div class="meta-row">
-                              <p class="meta-title">Permissions</p>
-                              <p class="meta-value meta-value--badges">
-                                  ${this.renderRightsBadges()}
-                              </p>
-                          </div>
-                      `
-                    : null}
+                                  <p class="meta-title">Reason</p>
+                                  <p
+                                      class=${
+                                          shouldStackReason
+                                              ? 'meta-value meta-value-wrap'
+                                              : 'meta-value'
+                                      }
+                                  >
+                                      <wg-tooltip truncate
+                                          >${this.wallet.reason}</wg-tooltip
+                                      >
+                                  </p>
+                              </div>
+                          `
+                        : null
+                }
+                ${
+                    this.wallet.rights?.length
+                        ? html`
+                              <div class="meta-row">
+                                  <p class="meta-title">Permissions</p>
+                                  <p class="meta-value meta-value--badges">
+                                      ${this.renderRightsBadges()}
+                                  </p>
+                                  <wg-info-tip
+                                      label="About permissions"
+                                      text="Your ledger rights for this party."
+                                      .docsUrl=${PERMISSIONS_DOCS_URL}
+                                  ></wg-info-tip>
+                              </div>
+                          `
+                        : null
+                }
             </div>
         `
+    }
+
+    private renderEditButton() {
+        return this.editable || this.wallet?.disabled
+            ? html`
+                  <button
+                      type="button"
+                      class="link-action"
+                      ?disabled=${this.loading}
+                      @click=${() =>
+                          this.dispatchEvent(
+                              new WalletCardEditEvent(this.wallet!)
+                          )}
+                  >
+                      Edit
+                  </button>
+              `
+            : nothing
     }
 
     private renderActions() {
         if (!this.wallet) return null
 
+        if (this.selectLabel) {
+            return html`
+                <div class="card-actions">
+                    <button
+                        type="button"
+                        class="btn btn-outline-secondary btn-sm rounded-pill d-inline-flex align-items-center gap-2"
+                        ?disabled=${this.loading || this.selecting}
+                        @click=${() =>
+                            this.dispatchEvent(
+                                new WalletCardSelectEvent(this.wallet!)
+                            )}
+                    >
+                        ${
+                            this.selecting
+                                ? html`<span
+                                      class="spinner-border spinner-border-sm"
+                                      aria-hidden="true"
+                                  ></span>`
+                                : nothing
+                        }
+                        ${this.selectLabel}
+                    </button>
+                </div>
+            `
+        }
+
         const badge = this.renderStatusBadge()
+        const editButton = this.renderEditButton()
 
         if (this.verified) {
             if (this.wallet.primary || this.wallet.disabled) {
                 if (!badge) return null
 
-                return html` <div class="card-actions">${badge}</div> `
+                return html`
+                    <div class="card-actions">${badge} ${editButton}</div>
+                `
             }
 
             return html`
@@ -308,6 +452,7 @@ export class WgWalletCard extends BaseElement {
                     >
                         Set as primary
                     </button>
+                    ${editButton}
                 </div>
             `
         }
@@ -354,7 +499,9 @@ export class WgWalletCard extends BaseElement {
         }
 
         return html`
-            <article class="wg-card party-card">
+            <article
+                class="wg-card party-card d-flex flex-column h-100 justify-content-between"
+            >
                 ${this.renderMeta()} ${this.renderActions()}
             </article>
         `

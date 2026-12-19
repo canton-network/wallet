@@ -1,18 +1,21 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import zlib from 'zlib'
-import { pipeline } from 'stream/promises'
+import { exec } from 'child_process'
 import crypto from 'crypto'
 import * as fs from 'fs'
+import * as http from 'http'
+import * as https from 'https'
+import { tmpdir } from 'os'
 import * as path from 'path'
 import * as process from 'process'
-import { white, green, italic, red, yellow, bold } from 'yoctocolors'
+import { pipeline } from 'stream/promises'
+import { promisify } from 'util'
+import zlib from 'zlib'
+
 import * as jsonc from 'jsonc-parser'
 import * as tar from 'tar-fs'
-import { exec } from 'child_process'
-import { promisify } from 'util'
-import { tmpdir } from 'os'
+import { white, green, italic, red, yellow, bold } from 'yoctocolors'
 
 const ex = promisify(exec)
 
@@ -27,10 +30,13 @@ export const repoRoot = getRepoRoot()
 export const CANTON_PATH = path.join(repoRoot, '.canton')
 export const SPLICE_PATH = path.join(repoRoot, '.splice')
 export const SPLICE_SPEC_PATH = path.join(repoRoot, '.splice-spec')
-export const CANTON_BIN = path.join(CANTON_PATH, 'bin/canton')
 export const CANTON_CONF = path.join(repoRoot, 'canton/canton.conf')
 export const CANTON_BOOTSTRAP = path.join(repoRoot, 'canton/bootstrap.sc')
 export const API_SPECS_PATH = path.join(repoRoot, 'api-specs')
+export const LEDGER_CLIENTS_PATH = path.join(
+    repoRoot,
+    'core/ledger-client-types/src/generated-clients'
+)
 
 export type Network = 'mainnet' | 'devnet'
 export type ArtifactKind = 'localnet' | 'splice' | 'spliceSpec'
@@ -58,6 +64,7 @@ export const VERSIONS_CONFIG_PATH = path.join(
 )
 
 const versionConfigRaw = fs.readFileSync(VERSIONS_CONFIG_PATH, 'utf8')
+
 const versionConfig = JSON.parse(versionConfigRaw) as {
     DAML_RELEASE_VERSION: string
     SUPPORTED_VERSIONS: SupportedVersions
@@ -67,21 +74,104 @@ export const DAML_RELEASE_VERSION = versionConfig.DAML_RELEASE_VERSION
 export const SUPPORTED_VERSIONS: SupportedVersions =
     versionConfig.SUPPORTED_VERSIONS
 
+// Every Canton version the repo supports, one per network, in the form generated filenames use:
+// "3.4.12", not the full "3.4.12-snapshot.20260318..." that mainnet pins.
+export function getSupportedCantonVersions(): string[] {
+    return [
+        ...new Set(
+            Object.values(SUPPORTED_VERSIONS).map(
+                (config) => config.canton.version.split('-')[0]
+            )
+        ),
+    ]
+}
+
+// Every Splice version the repo supports, one per network.
+export function getSupportedSpliceVersions(): string[] {
+    return [
+        ...new Set(
+            Object.values(SUPPORTED_VERSIONS).map(
+                (config) => config.splice.version
+            )
+        ),
+    ]
+}
+
+function httpGet(url: URL, redirectsLeft = 5): Promise<http.IncomingMessage> {
+    const client = url.protocol === 'http:' ? http : https
+    return new Promise((resolve, reject) => {
+        client
+            .get(url, (res) => {
+                const status = res.statusCode ?? 0
+                if (status >= 300 && status < 400 && res.headers.location) {
+                    res.resume()
+                    if (redirectsLeft <= 0) {
+                        reject(new Error(`Too many redirects for ${url}`))
+                        return
+                    }
+                    httpGet(
+                        new URL(res.headers.location, url),
+                        redirectsLeft - 1
+                    ).then(resolve, reject)
+                    return
+                }
+                if (status < 200 || status >= 300) {
+                    res.resume()
+                    reject(
+                        new Error(`Failed to download ${url}: HTTP ${status}`)
+                    )
+                    return
+                }
+                resolve(res)
+            })
+            .on('error', reject)
+    })
+}
+
+/**
+ * Downloads `url` to `destination`, retrying any failure with exponential backoff.
+ */
+export async function downloadWithRetry(
+    url: string | URL,
+    destination: string,
+    attempts = 5
+) {
+    for (let attempt = 1; ; attempt++) {
+        try {
+            const res = await httpGet(new URL(url))
+            const expectedLength = Number(res.headers['content-length'])
+            let received = 0
+            res.on('data', (chunk: Buffer) => (received += chunk.length))
+            await pipeline(res, fs.createWriteStream(destination))
+            if (
+                Number.isFinite(expectedLength) &&
+                received !== expectedLength
+            ) {
+                throw new Error(
+                    `Truncated download of ${url}: got ${received} of ${expectedLength} bytes`
+                )
+            }
+            return
+        } catch (e) {
+            if (attempt >= attempts) throw e
+            console.warn(
+                warn(
+                    `Download of ${url} failed (${String(e)}), retry ${attempt}/${attempts - 1}`
+                )
+            )
+            await new Promise((r) => setTimeout(r, 2 ** attempt * 1000))
+        }
+    }
+}
+
 export async function downloadToFile(
     url: string | URL,
     directory: string,
     hash?: string
 ) {
     const filename = path.basename(url.toString())
-    const res = await fetch(url)
-    if (!res.ok || !res.body) {
-        throw new Error(`Failed to download: ${url}`)
-    }
     await ensureDir(directory)
-    await pipeline(
-        res.body,
-        fs.createWriteStream(path.join(directory, filename))
-    )
+    await downloadWithRetry(url, path.join(directory, filename))
 
     if (hash) {
         await verifyFileIntegrity(
@@ -146,8 +236,8 @@ export async function downloadAndUnpackTarball(
     const currentHash = options?.hash
     const algo = 'sha256'
 
-    ensureDir(path.dirname(tarfile))
-    ensureDir(path.dirname(unpackDir))
+    await ensureDir(path.dirname(tarfile))
+    await ensureDir(path.dirname(unpackDir))
 
     if (fs.existsSync(tarfile) && options?.hash) {
         // File exists, check hash
@@ -157,11 +247,7 @@ export async function downloadAndUnpackTarball(
 
     if (shouldDownload) {
         console.log(info(`Downloading tarball from ${url} to ${tarfile}...`))
-        const res = await fetch(url)
-        if (!res.ok || !res.body) {
-            throw new Error(`Failed to download: ${url}`)
-        }
-        await pipeline(res.body, fs.createWriteStream(tarfile))
+        await downloadWithRetry(url, tarfile)
         console.log(success('Download complete.'))
     }
 
@@ -269,15 +355,31 @@ export function findJsonKeyPosition(
     return found ?? { line: 1, column: 1 }
 }
 
+// Dependency, VCS and tool directories that never contain files of interest
+const IGNORED_DIRECTORIES = new Set([
+    'node_modules',
+    '.git',
+    '.nx',
+    '.canton',
+    '.splice',
+    '.splice-spec',
+    '.localnet',
+])
+
+/**
+ * Calls `callback` for every file below `directory`. Ignored directories are
+ * skipped instead of traversed, and symlinks are not followed.
+ */
 export function traverseDirectory(
     directory: string,
     callback: (filePath: string) => void
 ): void {
-    const entries = fs.readdirSync(directory)
-    for (const entry of entries) {
-        const fullPath = path.join(directory, entry)
-        if (fs.statSync(fullPath).isDirectory()) {
-            traverseDirectory(fullPath, callback)
+    for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+        const fullPath = path.join(directory, entry.name)
+        if (entry.isDirectory()) {
+            if (!IGNORED_DIRECTORIES.has(entry.name)) {
+                traverseDirectory(fullPath, callback)
+            }
         } else {
             callback(fullPath)
         }
@@ -308,10 +410,76 @@ export function getAllFilesWithExtension(
     return results
 }
 
+// Delete generated files like `<prefix>-<version>.ts`, `<prefix>-<version>-paths.ts`,
+// `<prefix>-<version>-provider-types.ts`, or their `.d.ts`/`.d.ts.map` build artifacts,
+// for any <version> that isn't in currentVersions. Used to stop codegen scripts from
+// piling up stale versioned clients across Canton version bumps (see #1380).
+export function cleanupStaleVersionedFiles(
+    dir: string,
+    prefix: string,
+    currentVersions: string[]
+): void {
+    if (!fs.existsSync(dir)) return
+    const pattern = new RegExp(
+        `^${prefix}-(\\d+\\.\\d+\\.\\d+)(?:-paths|-provider-types)?\\.(?:d\\.ts\\.map|d\\.ts|ts)$`
+    )
+    for (const entry of fs.readdirSync(dir)) {
+        const match = entry.match(pattern)
+        if (match && !currentVersions.includes(match[1])) {
+            console.log(warn(`Removing stale generated file: ${entry}`))
+            fs.unlinkSync(path.join(dir, entry))
+        }
+    }
+}
+
 // Ensure a directory exists
 export async function ensureDir(dir: string) {
     if (!fs.existsSync(dir)) {
         fs.mkdirSync(dir, { recursive: true })
+    }
+}
+
+// Delete the files or directories of `dir` whose version is not in `keep`, and return the names deleted.
+// `pattern` must capture the version in group 1. Entries it does not match are left untouched.
+export function pruneVersionedFiles(
+    dir: string,
+    pattern: RegExp,
+    keep: string[]
+): string[] {
+    if (!fs.existsSync(dir)) return []
+
+    const kept = new Set(keep)
+    const stale = fs.readdirSync(dir).filter((name) => {
+        const version = name.match(pattern)?.[1]
+        return version !== undefined && !kept.has(version)
+    })
+
+    for (const name of stale) {
+        fs.rmSync(path.join(dir, name), { recursive: true })
+    }
+
+    return stale
+}
+
+/**
+ * Delete the spec directories of `api-specs/<kind>` (one per version, e.g. `ledger-api/3.6.4`)
+ * whose version no network supports. Keeps every network's version, as a fetch runs for one
+ * network only.
+ */
+export function pruneStaleApiSpecs(kind: 'ledger-api' | 'splice'): void {
+    const removed = pruneVersionedFiles(
+        path.join(API_SPECS_PATH, kind),
+        /^(\d+\.\d+\.\d+)$/,
+        kind === 'ledger-api'
+            ? getSupportedCantonVersions()
+            : getSupportedSpliceVersions()
+    )
+    if (removed.length > 0) {
+        console.log(
+            warn(
+                `Removed ${removed.length} stale ${kind} spec(s): ${removed.join(', ')}`
+            )
+        )
     }
 }
 
@@ -397,7 +565,7 @@ async function readNxGraphFromFile(
     projectName: string,
     filePath: string
 ): Promise<NxGraph> {
-    await ex(`yarn nx graph --focus=${projectName} --file=${filePath}`, {
+    await ex(`pnpm nx graph --focus=${projectName} --file=${filePath}`, {
         cwd: repoRoot,
     })
     const raw = fs.readFileSync(filePath, 'utf8')
@@ -412,7 +580,7 @@ async function readNxGraphFromFile(
 export async function getAllNxDependencies(
     projectName: string
 ): Promise<string[]> {
-    const projects: string[] = await ex(`yarn nx show projects --json`, {
+    const projects: string[] = await ex(`pnpm nx show projects --json`, {
         cwd: repoRoot,
     }).then(({ stdout }) => JSON.parse(stdout))
 

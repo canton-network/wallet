@@ -1,0 +1,19 @@
+{
+    "extends": "../../tsconfig.base.json",
+    "compilerOptions": {
+        "noUncheckedIndexedAccess": true,
+        "types": ["node"]
+    },
+    "include": ["src"],
+    "references": [
+        {
+            "path": "../../sdk/wallet-sdk"
+        },
+        {
+            "path": "../../core/token-standard"
+        },
+        {
+            "path": "../../core/splice-codegen"
+        }
+    ]
+}

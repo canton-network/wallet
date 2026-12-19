@@ -1,30 +1,39 @@
-import { StrictMode } from 'react'
+import '@lib/logger'
+import { loadPortfolioConfig } from '@config/portfolio-config'
+
 import '@fontsource/inter/index.css'
 import './index.css'
-import { createRouter, RouterProvider } from '@tanstack/react-router'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { LocalizationProvider } from '@mui/x-date-pickers'
-import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns'
-import { routeTree } from './routeTree.gen'
-import ReactDOM from 'react-dom/client'
-
-import { loadPortfolioConfig } from '@config/portfolio-config'
 import { ConnectionProvider } from '@contexts/ConnectionProvider'
-import { PortfolioProvider } from '@contexts/PortfolioProvider'
 import { PortfolioConfigProvider } from '@contexts/PortfolioConfigProvider'
 import { AppThemeProvider } from '@contexts/theme-provider'
+import { LocalizationProvider } from '@mui/x-date-pickers'
+import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { createRouter, RouterProvider } from '@tanstack/react-router'
+import { StrictMode } from 'react'
+import ReactDOM from 'react-dom/client'
 import { Toaster } from 'sonner'
+
+import { routeTree } from './routeTree.gen.ts'
 
 const queryClient = new QueryClient({
     defaultOptions: {
         queries: {
-            refetchInterval: 15_000, // Poll every 15 seconds
+            refetchInterval: 5_000,
         },
     },
 })
 
+// On GitHub Pages, deep links hit the site's 404.html, which sends them back
+// here with the original path in ?redirect (see scripts/src/build-pages.ts).
+const redirect = new URLSearchParams(window.location.search).get('redirect')
+if (redirect !== null) {
+    window.history.replaceState(null, '', import.meta.env.BASE_URL + redirect)
+}
+
 const router = createRouter({
     routeTree,
+    basepath: import.meta.env.BASE_URL,
     context: { queryClient },
     defaultPreload: 'intent',
     scrollRestoration: true,
@@ -59,13 +68,11 @@ const renderApp = async (root: ReactDOM.Root) => {
                     <LocalizationProvider dateAdapter={AdapterDateFns}>
                         <QueryClientProvider client={queryClient}>
                             <ConnectionProvider>
-                                <PortfolioProvider>
-                                    <RouterProvider
-                                        router={router}
-                                        context={{ queryClient }}
-                                    />
-                                    <Toaster richColors />
-                                </PortfolioProvider>
+                                <RouterProvider
+                                    router={router}
+                                    context={{ queryClient }}
+                                />
+                                <Toaster richColors />
                             </ConnectionProvider>
                         </QueryClientProvider>
                     </LocalizationProvider>

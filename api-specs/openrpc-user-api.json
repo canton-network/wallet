@@ -11,6 +11,7 @@
             "params": [
                 {
                     "name": "params",
+                    "required": true,
                     "schema": {
                         "title": "AddNetworkParams",
                         "type": "object",
@@ -30,13 +31,14 @@
                     "$ref": "#/components/schemas/Null"
                 }
             },
-            "description": "Adds a new network configuration (similar to EIP-3085)."
+            "description": "Adds a new network configuration (similar to EIP-3085). Fails for networks managed by the config file."
         },
         {
             "name": "removeNetwork",
             "params": [
                 {
                     "name": "params",
+                    "required": true,
                     "schema": {
                         "title": "RemoveNetworkParams",
                         "type": "object",
@@ -58,7 +60,7 @@
                     "$ref": "#/components/schemas/Null"
                 }
             },
-            "description": "Removes a new network configuration (similar to EIP-3085)."
+            "description": "Removes a new network configuration (similar to EIP-3085). Fails for networks managed by the config file."
         },
         {
             "name": "listNetworks",
@@ -76,6 +78,14 @@
                             "items": {
                                 "$ref": "#/components/schemas/PublicNetwork"
                             }
+                        },
+                        "configManagedIds": {
+                            "title": "configManagedIds",
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            },
+                            "description": "Ids of the entries managed by the config file of the Wallet Gateway. These cannot be changed or removed at runtime. Only returned to the admin user."
                         }
                     },
                     "required": ["networks"]
@@ -88,6 +98,7 @@
             "params": [
                 {
                     "name": "params",
+                    "required": true,
                     "schema": {
                         "title": "GetNetworkParams",
                         "type": "object",
@@ -117,13 +128,14 @@
                     "required": ["network"]
                 }
             },
-            "description": "Returns full network configuration including auth details. Admin only."
+            "description": "Returns full network configuration including auth details. Admin only. The client secrets of networks managed by the config file are returned empty."
         },
         {
             "name": "selfSignedAccessToken",
             "params": [
                 {
                     "name": "params",
+                    "required": true,
                     "schema": {
                         "title": "SelfSignedAccessTokenParams",
                         "type": "object",
@@ -138,9 +150,14 @@
                                 "title": "clientId",
                                 "type": "string",
                                 "description": "Client ID used as the JWT subject"
+                            },
+                            "clientSecret": {
+                                "title": "clientSecret",
+                                "type": "string",
+                                "description": "Client secret that must match the selected network's auth.clientSecret"
                             }
                         },
-                        "required": ["networkId", "clientId"]
+                        "required": ["networkId", "clientId", "clientSecret"]
                     }
                 }
             ],
@@ -164,10 +181,11 @@
         },
         {
             "name": "addIdp",
-            "description": "Adds a new identity provider.",
+            "description": "Adds a new identity provider. Fails for identity providers managed by the config file.",
             "params": [
                 {
                     "name": "params",
+                    "required": true,
                     "schema": {
                         "title": "AddIdpParams",
                         "type": "object",
@@ -190,10 +208,11 @@
         },
         {
             "name": "removeIdp",
-            "description": "Removes an identity provider. Fails if an existing network is using the identity provider.",
+            "description": "Removes an identity provider. Fails if an existing network is using the identity provider. Also fails for identity providers managed by the config file.",
             "params": [
                 {
                     "name": "params",
+                    "required": true,
                     "schema": {
                         "title": "RemoveIdpParams",
                         "type": "object",
@@ -232,6 +251,14 @@
                             "items": {
                                 "$ref": "#/components/schemas/Idp"
                             }
+                        },
+                        "configManagedIds": {
+                            "title": "configManagedIds",
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            },
+                            "description": "Ids of the entries managed by the config file of the Wallet Gateway. These cannot be changed or removed at runtime. Only returned to the admin user."
                         }
                     },
                     "required": ["idps"]
@@ -243,6 +270,7 @@
             "params": [
                 {
                     "name": "params",
+                    "required": true,
                     "schema": {
                         "title": "CreateWalletParams",
                         "type": "object",
@@ -262,13 +290,14 @@
                                 "title": "signingProviderId",
                                 "type": "string",
                                 "description": "The signing provider ID the wallet corresponds to."
+                            },
+                            "keyName": {
+                                "title": "keyName",
+                                "type": "string",
+                                "description": "Name of signing provider's key to use for the wallet."
                             }
                         },
-                        "required": [
-                            "partyHint",
-                            "networkId",
-                            "signingProviderId"
-                        ]
+                        "required": ["partyHint", "signingProviderId"]
                     }
                 }
             ],
@@ -290,10 +319,335 @@
             "description": "Creates a new wallet and party with the given hint."
         },
         {
+            "name": "startSelfIssuedLoginSession",
+            "params": [
+                {
+                    "name": "params",
+                    "required": true,
+                    "schema": {
+                        "title": "StartSelfIssuedLoginSessionParams",
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                            "username": {
+                                "title": "username",
+                                "type": "string",
+                                "description": "User id used while onboarding."
+                            },
+                            "networkId": {
+                                "title": "networkId",
+                                "type": "string",
+                                "description": "Self-issued network to onboard on."
+                            },
+                            "origin": {
+                                "title": "origin",
+                                "type": "string",
+                                "description": "Origin starting the onboarding flow."
+                            }
+                        },
+                        "required": ["username", "networkId", "origin"]
+                    }
+                }
+            ],
+            "result": {
+                "name": "result",
+                "schema": {
+                    "title": "StartSelfIssuedLoginSessionResult",
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "sessionId": {
+                            "title": "sessionId",
+                            "type": "string",
+                            "description": "Self issued login session id returned by startSelfIssuedLoginSession."
+                        }
+                    },
+                    "required": ["sessionId"]
+                }
+            },
+            "description": "Creates a tokenless session used during self-issued token creation process."
+        },
+        {
+            "name": "getSelfIssuedLoginMode",
+            "params": [
+                {
+                    "name": "params",
+                    "required": true,
+                    "schema": {
+                        "title": "GetSelfIssuedLoginModeParams",
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                            "sessionId": {
+                                "title": "sessionId",
+                                "type": "string",
+                                "description": "Self issued login session id returned by startSelfIssuedLoginSession."
+                            }
+                        },
+                        "required": ["sessionId"]
+                    }
+                }
+            ],
+            "result": {
+                "name": "result",
+                "schema": {
+                    "title": "GetSelfIssuedLoginModeResult",
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "mode": {
+                            "title": "selfIssuedLoginMode",
+                            "type": "string",
+                            "enum": ["create", "select"],
+                            "description": "create when there is no ledger user yet. select when the user already authenticates with a primary party."
+                        },
+                        "wallet": {
+                            "$ref": "#/components/schemas/Wallet",
+                            "description": "Allocated wallet for the primary party. Present when mode is select and the party was synced."
+                        }
+                    },
+                    "required": ["mode"]
+                }
+            },
+            "description": "Returns the ledger-user and wallet state needed to select the self-issued login path."
+        },
+        {
+            "name": "listSelfIssuedSigningProviderKeys",
+            "description": "Lists available keys of a signing provider for the user of a self-issued login session.",
+            "params": [
+                {
+                    "name": "params",
+                    "required": true,
+                    "schema": {
+                        "title": "ListSelfIssuedSigningProviderKeysParams",
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                            "sessionId": {
+                                "title": "sessionId",
+                                "type": "string",
+                                "description": "Self issued login session id returned by startSelfIssuedLoginSession."
+                            },
+                            "signingProviderId": {
+                                "title": "signingProviderId",
+                                "type": "string",
+                                "description": "The signing provider whose keys to list."
+                            }
+                        },
+                        "required": ["sessionId", "signingProviderId"]
+                    }
+                }
+            ],
+            "result": {
+                "name": "result",
+                "schema": {
+                    "title": "ListSigningProviderKeysResult",
+                    "$ref": "#/components/schemas/ListSigningProviderKeysResult"
+                }
+            }
+        },
+        {
+            "name": "createSelfIssuedWallet",
+            "params": [
+                {
+                    "name": "params",
+                    "required": true,
+                    "schema": {
+                        "title": "CreateSelfIssuedWalletParams",
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                            "sessionId": {
+                                "title": "sessionId",
+                                "type": "string",
+                                "description": "Self issued login session id returned by startSelfIssuedLoginSession."
+                            },
+                            "partyHint": {
+                                "title": "partyHint",
+                                "type": "string",
+                                "description": "The party hint and name of the wallet."
+                            },
+                            "signingProviderId": {
+                                "title": "signingProviderId",
+                                "type": "string",
+                                "description": "Signing provider used to hold keys of the authentication party."
+                            },
+                            "keyName": {
+                                "title": "keyName",
+                                "type": "string",
+                                "description": "Name of signing provider's key to use for the wallet."
+                            }
+                        },
+                        "required": [
+                            "sessionId",
+                            "partyHint",
+                            "signingProviderId"
+                        ]
+                    }
+                }
+            ],
+            "result": {
+                "name": "result",
+                "schema": {
+                    "title": "CreateSelfIssuedWalletResult",
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "wallet": {
+                            "description": "The created wallet, possibly awaiting party allocation.",
+                            "$ref": "#/components/schemas/Wallet"
+                        }
+                    },
+                    "required": ["wallet"]
+                }
+            },
+            "description": "Creates a ledger user and topology transactions signing request."
+        },
+        {
+            "name": "allocateSelfIssuedWallet",
+            "params": [
+                {
+                    "name": "params",
+                    "required": true,
+                    "schema": {
+                        "title": "AllocateSelfIssuedWalletParams",
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                            "sessionId": {
+                                "title": "sessionId",
+                                "type": "string",
+                                "description": "Self issued login session id returned by startSelfIssuedLoginSession."
+                            },
+                            "partyId": {
+                                "title": "partyId",
+                                "type": "string",
+                                "description": "Party id of the wallet awaiting allocation."
+                            }
+                        },
+                        "required": ["sessionId", "partyId"]
+                    }
+                }
+            ],
+            "result": {
+                "name": "result",
+                "schema": {
+                    "title": "AllocateSelfIssuedWalletResult",
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "wallet": {
+                            "description": "The wallet after polling allocation and granting user rights.",
+                            "$ref": "#/components/schemas/Wallet"
+                        }
+                    },
+                    "required": ["wallet"]
+                }
+            },
+            "description": "Polls the signing provider, allocates the party, and grants ledger-user rights when signing is complete."
+        },
+        {
+            "name": "signSelfIssuedAccessToken",
+            "params": [
+                {
+                    "name": "params",
+                    "required": true,
+                    "schema": {
+                        "title": "SignSelfIssuedAccessTokenParams",
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                            "sessionId": {
+                                "title": "sessionId",
+                                "type": "string",
+                                "description": "Self issued login session id returned by startSelfIssuedLoginSession."
+                            },
+                            "partyId": {
+                                "title": "partyId",
+                                "type": "string",
+                                "description": "Allocated party selected for authentication."
+                            }
+                        },
+                        "required": ["sessionId", "partyId"]
+                    }
+                }
+            ],
+            "result": {
+                "name": "result",
+                "schema": {
+                    "title": "SignSelfIssuedAccessTokenResult",
+                    "$ref": "#/components/schemas/SignSelfIssuedAccessTokenResult"
+                }
+            },
+            "description": "Generates self issued access token and submits it to the wallet's signing provider for signing. If the provider signs it right away, configures the wallet as the authentication party and upgrades the self-issued login session with the token. Otherwise, returns the messageId to pass to getSignSelfIssuedAccessTokenStatus for polling signature status."
+        },
+        {
+            "name": "getSignSelfIssuedAccessTokenStatus",
+            "params": [
+                {
+                    "name": "params",
+                    "required": true,
+                    "schema": {
+                        "title": "GetSignSelfIssuedAccessTokenStatusParams",
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                            "sessionId": {
+                                "title": "sessionId",
+                                "type": "string",
+                                "description": "Self issued login session id returned by startSelfIssuedLoginSession."
+                            },
+                            "messageId": {
+                                "$ref": "#/components/schemas/MessageId"
+                            }
+                        },
+                        "required": ["sessionId", "messageId"]
+                    }
+                }
+            ],
+            "result": {
+                "name": "result",
+                "schema": {
+                    "title": "SignSelfIssuedAccessTokenResult",
+                    "$ref": "#/components/schemas/SignSelfIssuedAccessTokenResult"
+                }
+            },
+            "description": "Polls the signing provider for the self-issued access token returned as awaiting-signature by signSelfIssuedAccessToken. Once it is signed, configures the wallet as the authentication party and upgrades the self-issued login session with the token."
+        },
+        {
+            "name": "removeSelfIssuedLoginSession",
+            "params": [
+                {
+                    "name": "params",
+                    "schema": {
+                        "title": "RemoveSelfIssuedLoginSessionParams",
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                            "sessionId": {
+                                "title": "sessionId",
+                                "type": "string",
+                                "description": "Self issued login session id returned by startSelfIssuedLoginSession."
+                            }
+                        },
+                        "required": ["sessionId"]
+                    }
+                }
+            ],
+            "result": {
+                "name": "result",
+                "schema": {
+                    "$ref": "#/components/schemas/Null"
+                }
+            },
+            "description": "Deletes the tokenless self-issued login session. A session that already has an access token is left in place."
+        },
+        {
             "name": "allocatePartyForWallet",
             "params": [
                 {
                     "name": "params",
+                    "required": true,
                     "schema": {
                         "title": "AllocatePartyForWalletParams",
                         "type": "object",
@@ -331,6 +685,7 @@
             "params": [
                 {
                     "name": "params",
+                    "required": true,
                     "schema": {
                         "title": "SetPrimaryWalletParams",
                         "type": "object",
@@ -359,6 +714,7 @@
             "params": [
                 {
                     "name": "params",
+                    "required": true,
                     "schema": {
                         "title": "RemoveWalletParams",
                         "type": "object",
@@ -389,6 +745,7 @@
             "params": [
                 {
                     "name": "params",
+                    "required": true,
                     "schema": {
                         "title": "ListWalletsParams",
                         "type": "object",
@@ -429,26 +786,29 @@
                     "properties": {
                         "added": {
                             "title": "SyncWalletsResultAdded",
-                            "description": "Non-disabled wallets added in this syncWallets call.",
+                            "description": "Party ids of non-disabled wallets added in this syncWallets call.",
                             "type": "array",
                             "items": {
-                                "$ref": "#/components/schemas/Wallet"
+                                "title": "partyId",
+                                "type": "string"
                             }
                         },
                         "updated": {
                             "title": "SyncWalletsResultUpdated",
-                            "description": "Existing wallets that either got downgraded to status initialized or their rights changed in this syncWallets call.",
+                            "description": "Party ids of existing wallets whose status became initialized, whose rights changed, or whose isAuthParty flag changed in this syncWallets call.",
                             "type": "array",
                             "items": {
-                                "$ref": "#/components/schemas/Wallet"
+                                "title": "partyId",
+                                "type": "string"
                             }
                         },
                         "disabled": {
                             "title": "SyncWalletsResultDisabled",
-                            "description": "Either wallets added in this iteration that are disabled, or existing wallet that were updated to be disabled in this syncWallets call.",
+                            "description": "Party ids of wallets added disabled, or existing wallets disabled, in this syncWallets call.",
                             "type": "array",
                             "items": {
-                                "$ref": "#/components/schemas/Wallet"
+                                "title": "partyId",
+                                "type": "string"
                             }
                         }
                     },
@@ -484,6 +844,7 @@
             "params": [
                 {
                     "name": "params",
+                    "required": true,
                     "schema": {
                         "title": "SignParams",
                         "type": "object",
@@ -613,6 +974,7 @@
             "params": [
                 {
                     "name": "params",
+                    "required": true,
                     "schema": {
                         "title": "SignMessageParams",
                         "type": "object",
@@ -641,24 +1003,96 @@
                         "signature": {
                             "title": "signature",
                             "type": "string",
-                            "description": "Base64-encoded Ed25519 signature over the message."
+                            "description": "Base64-encoded Ed25519 signature over the message. Absent while the signing provider request is still pending."
                         },
                         "publicKey": {
                             "title": "publicKey",
                             "type": "string",
                             "description": "Base64-encoded Ed25519 public key of the wallet that produced the signature."
+                        },
+                        "status": {
+                            "title": "status",
+                            "type": "string",
+                            "enum": ["signed", "awaiting-signature", "failed"]
+                        },
+                        "externalTxId": {
+                            "title": "externalTxId",
+                            "type": "string",
+                            "description": "Signing provider request id."
+                        },
+                        "failureReason": {
+                            "title": "failureReason",
+                            "type": "string",
+                            "description": "Reason for why the message signing failed."
                         }
                     },
-                    "required": ["signature", "publicKey"]
+                    "required": ["publicKey", "status"]
                 }
             },
-            "description": "Signs an arbitrary UTF-8 message with the wallet's private key (Ed25519). The message bytes are signed as-is; callers are expected to embed any application-level domain separation (e.g. EIP-4361 / SIWX text) in the message itself. Only supported for WALLET_KERNEL wallets."
+            "description": "Signs an arbitrary UTF-8 message with the wallet's private key (Ed25519). The message bytes are signed as-is; callers are expected to embed any application-level domain separation (e.g. EIP-4361 / SIWX text) in the message itself. When the signing provider accepts the request asynchronously, the result has status awaiting-signature and externalTxId instead of a signature. When the signing provider rejects or fails the request, the result has status failed and a failureReason."
+        },
+        {
+            "name": "getSignMessageStatus",
+            "description": "Polls the signing provider for a message awaiting an external signature and updates the stored message.",
+            "params": [
+                {
+                    "name": "params",
+                    "schema": {
+                        "title": "GetSignMessageStatusParams",
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                            "messageId": {
+                                "$ref": "#/components/schemas/MessageId"
+                            }
+                        },
+                        "required": ["messageId"]
+                    }
+                }
+            ],
+            "result": {
+                "name": "result",
+                "schema": {
+                    "title": "GetSignMessageStatusResult",
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "status": {
+                            "title": "status",
+                            "type": "string",
+                            "enum": [
+                                "pending",
+                                "awaiting-signature",
+                                "signed",
+                                "failed"
+                            ]
+                        },
+                        "externalTxId": {
+                            "title": "externalTxId",
+                            "type": "string",
+                            "description": "Signing provider request id."
+                        },
+                        "signature": {
+                            "title": "signature",
+                            "type": "string",
+                            "description": "Base64-encoded Ed25519 signature, once the provider has signed."
+                        },
+                        "failureReason": {
+                            "title": "failureReason",
+                            "type": "string",
+                            "description": "Reason for why the message signing failed."
+                        }
+                    },
+                    "required": ["status"]
+                }
+            }
         },
         {
             "name": "getMessageToSign",
             "params": [
                 {
                     "name": "params",
+                    "required": true,
                     "schema": {
                         "title": "GetMessageToSignParams",
                         "type": "object",
@@ -715,6 +1149,7 @@
             "params": [
                 {
                     "name": "params",
+                    "required": true,
                     "schema": {
                         "title": "DeleteMessageToSignParams",
                         "type": "object",
@@ -734,40 +1169,28 @@
                     "$ref": "#/components/schemas/Null"
                 }
             },
-            "description": "Rejects a pending message signing request."
+            "description": "Rejects a message signing request with status pending or awaiting-signature."
         },
         {
             "name": "execute",
             "params": [
                 {
                     "name": "params",
+                    "required": true,
                     "schema": {
                         "title": "ExecuteParams",
                         "type": "object",
                         "additionalProperties": false,
                         "properties": {
-                            "signature": {
-                                "title": "signature",
-                                "type": "string"
-                            },
                             "partyId": {
                                 "title": "partyId",
                                 "type": "string"
                             },
                             "transactionId": {
                                 "$ref": "#/components/schemas/TransactionId"
-                            },
-                            "signedBy": {
-                                "title": "signedBy",
-                                "type": "string"
                             }
                         },
-                        "required": [
-                            "transactionId",
-                            "signature",
-                            "partyId",
-                            "signedBy"
-                        ]
+                        "required": ["transactionId", "partyId"]
                     }
                 }
             ],
@@ -783,22 +1206,30 @@
         },
         {
             "name": "addSession",
-            "description": "Adds a network session.",
+            "description": "Adds a network session. The client secrets of the session network are returned empty.",
             "params": [
                 {
                     "name": "params",
+                    "required": true,
                     "schema": {
                         "title": "AddSessionParams",
                         "type": "object",
                         "additionalProperties": false,
                         "properties": {
+                            "origin": {
+                                "title": "origin",
+                                "type": "string",
+                                "minLength": 1,
+                                "description": "origin of the dApp establishing a session"
+                            },
                             "networkId": {
                                 "title": "networkId",
                                 "type": "string",
+                                "minLength": 1,
                                 "description": "Network Id"
                             }
                         },
-                        "required": ["networkId"]
+                        "required": ["networkId", "origin"]
                     }
                 }
             ],
@@ -823,6 +1254,7 @@
         },
         {
             "name": "listSessions",
+            "description": "Lists the sessions of the user. The client secrets of the session networks are returned empty.",
             "params": [],
             "result": {
                 "name": "result",
@@ -848,6 +1280,7 @@
             "params": [
                 {
                     "name": "params",
+                    "required": true,
                     "schema": {
                         "title": "GetTransactionParams",
                         "type": "object",
@@ -870,8 +1303,62 @@
             }
         },
         {
+            "name": "getTransactionStatus",
+            "description": "Polls the signing provider for a transaction awaiting external signature and updated the store status. ",
+            "params": [
+                {
+                    "name": "params",
+                    "required": true,
+                    "schema": {
+                        "title": "GetTransactionStatusParams",
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                            "transactionId": {
+                                "$ref": "#/components/schemas/TransactionId"
+                            },
+                            "partyId": {
+                                "title": "partyId",
+                                "type": "string",
+                                "description": "The party ID corresponding to the wallet."
+                            }
+                        },
+                        "required": ["transactionId"]
+                    }
+                }
+            ],
+            "result": {
+                "name": "result",
+                "schema": {
+                    "title": "GetTransactionStatusResult",
+                    "$ref": "#/components/schemas/GetTransactionStatusResult"
+                }
+            }
+        },
+        {
             "name": "listTransactions",
-            "params": [],
+            "params": [
+                {
+                    "name": "params",
+                    "schema": {
+                        "title": "ListTransactionsParams",
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                            "limit": {
+                                "title": "limit",
+                                "type": "integer",
+                                "description": "Limit of transactions to return."
+                            },
+                            "cursor": {
+                                "title": "cursor",
+                                "type": ["string"],
+                                "description": "Cursor for next page of results."
+                            }
+                        }
+                    }
+                }
+            ],
             "result": {
                 "name": "result",
                 "schema": {
@@ -885,9 +1372,19 @@
                             "items": {
                                 "$ref": "#/components/schemas/Transaction"
                             }
+                        },
+                        "nextCursor": {
+                            "title": "nextCursor",
+                            "type": "string",
+                            "description": "Cursor for next page of results."
+                        },
+                        "count": {
+                            "title": "count",
+                            "type": "number",
+                            "description": "Number of total transactions for the user."
                         }
                     },
-                    "required": ["transactions"]
+                    "required": ["transactions", "count"]
                 }
             }
         },
@@ -896,6 +1393,7 @@
             "params": [
                 {
                     "name": "params",
+                    "required": true,
                     "schema": {
                         "title": "DeleteTransactionParams",
                         "type": "object",
@@ -942,6 +1440,270 @@
                     "required": ["userId", "isAdmin"]
                 }
             }
+        },
+        {
+            "name": "getServerStatus",
+            "description": "Returns information for server administrators, such as notices about deprecated configuration. Only available to the admin user.",
+            "params": [],
+            "result": {
+                "name": "result",
+                "schema": {
+                    "title": "GetServerStatusResult",
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "version": {
+                            "title": "gatewayVersion",
+                            "type": "string",
+                            "description": "The version of the Wallet Gateway."
+                        },
+                        "notices": {
+                            "title": "serverNotices",
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/components/schemas/ServerNotice"
+                            }
+                        }
+                    },
+                    "required": ["version", "notices"]
+                }
+            }
+        },
+        {
+            "name": "generateApiKey",
+            "description": "Generates a new API key for the current user and network. Fails if the network has no service account auth configured.",
+            "params": [
+                {
+                    "name": "params",
+                    "required": true,
+                    "schema": {
+                        "title": "GenerateApiKeyParams",
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                            "name": {
+                                "title": "name",
+                                "type": "string",
+                                "description": "A name to identify the API key."
+                            }
+                        },
+                        "required": ["name"]
+                    }
+                }
+            ],
+            "result": {
+                "name": "result",
+                "schema": {
+                    "$ref": "#/components/schemas/GeneratedApiKey"
+                }
+            }
+        },
+        {
+            "name": "listApiKeys",
+            "description": "Lists all API keys for the current user and network.",
+            "params": [],
+            "result": {
+                "name": "result",
+                "schema": {
+                    "title": "ListApiKeysResult",
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "apiKeys": {
+                            "title": "apiKeys",
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/components/schemas/ApiKey"
+                            },
+                            "description": "The list of API keys."
+                        },
+                        "apiKeysSupported": {
+                            "title": "apiKeysSupported",
+                            "type": "boolean",
+                            "description": "Whether the current network has service account auth configured. API keys can only submit transactions on such networks."
+                        }
+                    },
+                    "required": ["apiKeys", "apiKeysSupported"]
+                }
+            }
+        },
+        {
+            "name": "removeApiKey",
+            "description": "Removes an API key for the current user and network.",
+            "params": [
+                {
+                    "name": "params",
+                    "required": true,
+                    "schema": {
+                        "title": "RemoveApiKeyParams",
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                            "id": {
+                                "title": "id",
+                                "type": "string",
+                                "description": "The unique identifier of the API key."
+                            }
+                        },
+                        "required": ["id"]
+                    }
+                }
+            ],
+            "result": {
+                "name": "result",
+                "schema": {
+                    "$ref": "#/components/schemas/Null"
+                }
+            }
+        },
+        {
+            "name": "listSigningProviders",
+            "description": "Lists available signing providers.",
+            "params": [],
+            "result": {
+                "name": "result",
+                "schema": {
+                    "title": "ListSigningProvidersResult",
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "signingProviders": {
+                            "title": "signingProviders",
+                            "type": "array",
+                            "items": {
+                                "title": "signingProvider",
+                                "type": "object",
+                                "additionalProperties": false,
+                                "properties": {
+                                    "id": {
+                                        "title": "id",
+                                        "type": "string",
+                                        "description": "The ID of the signing provider, as used in the configuration and the API."
+                                    },
+                                    "label": {
+                                        "title": "label",
+                                        "type": "string",
+                                        "description": "The name to show for the signing provider."
+                                    }
+                                },
+                                "required": ["id", "label"]
+                            },
+                            "description": "The available signing providers."
+                        }
+                    },
+                    "required": ["signingProviders"]
+                }
+            }
+        },
+        {
+            "name": "listSigningProviderKeys",
+            "description": "Lists available keys of a signing provider",
+            "params": [
+                {
+                    "name": "params",
+                    "required": true,
+                    "schema": {
+                        "title": "ListSigningProviderKeysParams",
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                            "signingProviderId": {
+                                "title": "signingProviderId",
+                                "type": "string",
+                                "description": "The signing provider ID the wallet corresponds to."
+                            }
+                        },
+                        "required": ["signingProviderId"]
+                    }
+                }
+            ],
+            "result": {
+                "name": "result",
+                "schema": {
+                    "title": "ListSigningProviderKeysResult",
+                    "$ref": "#/components/schemas/ListSigningProviderKeysResult"
+                }
+            }
+        },
+        {
+            "name": "getWallet",
+            "description": "Get a wallet by party ID for the connected user on the current network.",
+            "params": [
+                {
+                    "name": "params",
+                    "required": true,
+                    "schema": {
+                        "title": "GetWalletParams",
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                            "partyId": {
+                                "title": "partyId",
+                                "type": "string",
+                                "description": "The party ID corresponding to the wallet."
+                            }
+                        },
+                        "required": ["partyId"]
+                    }
+                }
+            ],
+            "result": {
+                "name": "result",
+                "schema": {
+                    "title": "GetWalletResult",
+                    "oneOf": [
+                        {
+                            "$ref": "#/components/schemas/Wallet"
+                        },
+                        {
+                            "$ref": "#/components/schemas/Null"
+                        }
+                    ]
+                }
+            }
+        },
+        {
+            "name": "changeSigningProvider",
+            "description": "Change signing provider for the specified party",
+            "params": [
+                {
+                    "name": "params",
+                    "required": true,
+                    "schema": {
+                        "title": "changeSigningProviderParams",
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                            "signingProviderId": {
+                                "title": "signingProviderId",
+                                "type": "string",
+                                "description": "The signing provider ID the party should correspond to."
+                            },
+                            "partyId": {
+                                "title": "partyId",
+                                "type": "string",
+                                "description": "The party ID corresponding to the wallet."
+                            },
+                            "publicKey": {
+                                "title": "publicKey",
+                                "type": "string",
+                                "description": "The key to be used for the party's signing provider"
+                            }
+                        },
+                        "required": [
+                            "signingProviderId",
+                            "partyId",
+                            "publicKey"
+                        ]
+                    }
+                }
+            ],
+            "result": {
+                "name": "result",
+                "schema": {
+                    "$ref": "#/components/schemas/Null"
+                }
+            }
         }
     ],
     "components": {
@@ -956,6 +1718,141 @@
                 "type": "string",
                 "format": "uuid",
                 "description": "The internal transaction identifier."
+            },
+            "ListSigningProviderKeysResult": {
+                "title": "ListSigningProviderKeysResult",
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                    "keys": {
+                        "title": "keys",
+                        "type": "array",
+                        "items": {
+                            "title": "key",
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                                "id": {
+                                    "type": "string",
+                                    "title": "id"
+                                },
+                                "name": {
+                                    "type": "string",
+                                    "title": "name"
+                                },
+                                "publicKey": {
+                                    "type": "string",
+                                    "title": "publicKey"
+                                }
+                            },
+                            "required": ["id", "name", "publicKey"]
+                        },
+                        "description": "The list of signing provider's available keys."
+                    }
+                },
+                "required": ["keys"]
+            },
+            "SignSelfIssuedAccessTokenResult": {
+                "title": "SignSelfIssuedAccessTokenResult",
+                "oneOf": [
+                    {
+                        "title": "SignSelfIssuedAccessTokenConnected",
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                            "status": {
+                                "title": "signSelfIssuedAccessTokenStatusConnected",
+                                "type": "string",
+                                "const": "connected"
+                            },
+                            "wallet": {
+                                "description": "Wallet configured as the user's authentication party.",
+                                "$ref": "#/components/schemas/Wallet"
+                            },
+                            "accessToken": {
+                                "title": "accessToken",
+                                "type": "string",
+                                "description": "Self-issued access token added to the session."
+                            },
+                            "sessionId": {
+                                "title": "sessionId",
+                                "type": "string",
+                                "description": "Session id required by the remaining self-issued onboarding methods."
+                            }
+                        },
+                        "required": [
+                            "status",
+                            "wallet",
+                            "accessToken",
+                            "sessionId"
+                        ]
+                    },
+                    {
+                        "title": "SignSelfIssuedAccessTokenAwaitingSignature",
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                            "status": {
+                                "title": "signSelfIssuedAccessTokenStatusAwaitingSignature",
+                                "type": "string",
+                                "const": "awaiting-signature"
+                            },
+                            "messageId": {
+                                "$ref": "#/components/schemas/MessageId"
+                            }
+                        },
+                        "required": ["status", "messageId"]
+                    },
+                    {
+                        "title": "SignSelfIssuedAccessTokenFailed",
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                            "status": {
+                                "title": "signSelfIssuedAccessTokenStatusFailed",
+                                "type": "string",
+                                "const": "failed"
+                            },
+                            "messageId": {
+                                "$ref": "#/components/schemas/MessageId"
+                            },
+                            "failureReason": {
+                                "title": "failureReason",
+                                "type": "string",
+                                "description": "Why the signing provider did not sign the access token."
+                            }
+                        },
+                        "required": ["status", "messageId", "failureReason"]
+                    }
+                ]
+            },
+            "GetTransactionStatusResult": {
+                "title": "GetTransactionStatusResult",
+                "type": "object",
+                "additionalProperties": false,
+                "description:": "Represents status of transaction from the store.",
+                "properties": {
+                    "status": {
+                        "title": "status",
+                        "type": "string",
+                        "enum": [
+                            "pending",
+                            "awaiting-signature",
+                            "signed",
+                            "executed",
+                            "failed"
+                        ]
+                    },
+                    "externalTxId": {
+                        "title": "externalTxId",
+                        "type": "string"
+                    },
+                    "failureReason": {
+                        "title": "failureReason",
+                        "type": "string"
+                    }
+                },
+                "required": ["status"]
             },
             "PublicNetwork": {
                 "title": "PublicNetwork",
@@ -1060,6 +1957,9 @@
                     "adminAuth": {
                         "$ref": "#/components/schemas/Auth"
                     },
+                    "serviceAccountAuth": {
+                        "$ref": "#/components/schemas/Auth"
+                    },
                     "ledgerApi": {
                         "title": "ledgerApi",
                         "type": "string",
@@ -1075,9 +1975,8 @@
                     "ledgerApi"
                 ]
             },
-            "Idp": {
-                "title": "Idp",
-                "description": "Structure representing the Identity Providers",
+            "OauthIdp": {
+                "title": "OauthIdp",
                 "type": "object",
                 "additionalProperties": false,
                 "properties": {
@@ -1087,9 +1986,10 @@
                         "description": "ID of the identity provider"
                     },
                     "type": {
-                        "title": "type",
-                        "enum": ["oauth", "self_signed"],
-                        "description": "Type of identity provider (oauth / self_signed)"
+                        "title": "oauthIdpType",
+                        "type": "string",
+                        "enum": ["oauth"],
+                        "description": "OAuth identity provider"
                     },
                     "issuer": {
                         "title": "issuer",
@@ -1100,19 +2000,153 @@
                         "title": "configUrl",
                         "type": "string",
                         "description": "The configuration URL for the identity provider."
+                    },
+                    "prompt": {
+                        "title": "oauthPrompt",
+                        "type": "string",
+                        "enum": ["login", "consent", "select_account"],
+                        "description": "OpenID Connect prompt sent with the authorization request. Omitted when unset, so the identity provider decides."
+                    }
+                },
+                "required": ["id", "type", "issuer", "configUrl"]
+            },
+            "SelfSignedIdp": {
+                "title": "SelfSignedIdp",
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                    "id": {
+                        "title": "id",
+                        "type": "string",
+                        "description": "ID of the identity provider"
+                    },
+                    "type": {
+                        "title": "selfSignedIdpType",
+                        "type": "string",
+                        "enum": ["self_signed"],
+                        "description": "Self-signed identity provider"
+                    },
+                    "issuer": {
+                        "title": "issuer",
+                        "type": "string",
+                        "description": "Issuer of identity provider"
                     }
                 },
                 "required": ["id", "type", "issuer"]
             },
-            "Auth": {
-                "title": "auth",
+            "SelfIssuedIdp": {
+                "title": "SelfIssuedIdp",
                 "type": "object",
-                "description": "Represents the type of auth for a specified network",
                 "additionalProperties": false,
                 "properties": {
+                    "id": {
+                        "title": "id",
+                        "type": "string",
+                        "description": "ID of the identity provider"
+                    },
+                    "type": {
+                        "title": "selfIssuedIdpType",
+                        "type": "string",
+                        "enum": ["self_issued"],
+                        "description": "Self-issued identity provider"
+                    }
+                },
+                "required": ["id", "type"]
+            },
+            "Idp": {
+                "title": "Idp",
+                "description": "Structure representing an identity provider",
+                "oneOf": [
+                    {
+                        "$ref": "#/components/schemas/OauthIdp"
+                    },
+                    {
+                        "$ref": "#/components/schemas/SelfSignedIdp"
+                    },
+                    {
+                        "$ref": "#/components/schemas/SelfIssuedIdp"
+                    }
+                ]
+            },
+            "AuthorizationCodeAuth": {
+                "title": "AuthorizationCodeAuth",
+                "type": "object",
+                "additionalProperties": false,
+                "description": "Authorization code authentication configuration",
+                "properties": {
                     "method": {
-                        "title": "method",
+                        "title": "authorizationCodeAuthMethod",
+                        "type": "string",
+                        "enum": ["authorization_code"]
+                    },
+                    "scope": {
+                        "title": "scope",
                         "type": "string"
+                    },
+                    "clientId": {
+                        "title": "clientId",
+                        "type": "string"
+                    },
+                    "audience": {
+                        "title": "audience",
+                        "type": "string",
+                        "description": "Participant ID prefixed with \"https://daml.com/jwt/aud/participant/\"."
+                    }
+                },
+                "required": ["method", "audience", "scope", "clientId"]
+            },
+            "ClientCredentialsAuth": {
+                "title": "ClientCredentialsAuth",
+                "type": "object",
+                "additionalProperties": false,
+                "description": "Client credentials authentication configuration",
+                "properties": {
+                    "method": {
+                        "title": "clientCredentialsAuthMethod",
+                        "type": "string",
+                        "enum": ["client_credentials"]
+                    },
+                    "identityProviderId": {
+                        "title": "clientCredentialsIdentityProviderId",
+                        "type": "string",
+                        "description": "Overrides the network's identity provider for client credentials token acquisition"
+                    },
+                    "scope": {
+                        "title": "scope",
+                        "type": "string"
+                    },
+                    "clientId": {
+                        "title": "clientId",
+                        "type": "string"
+                    },
+                    "clientSecret": {
+                        "title": "clientSecret",
+                        "type": "string"
+                    },
+                    "audience": {
+                        "title": "audience",
+                        "type": "string",
+                        "description": "Participant ID prefixed with \"https://daml.com/jwt/aud/participant/\"."
+                    }
+                },
+                "required": [
+                    "method",
+                    "audience",
+                    "scope",
+                    "clientId",
+                    "clientSecret"
+                ]
+            },
+            "SelfSignedAuth": {
+                "title": "SelfSignedAuth",
+                "type": "object",
+                "additionalProperties": false,
+                "description": "Self-signed authentication configuration",
+                "properties": {
+                    "method": {
+                        "title": "selfSignedAuthMethod",
+                        "type": "string",
+                        "enum": ["self_signed"]
                     },
                     "scope": {
                         "title": "scope",
@@ -1132,10 +2166,59 @@
                     },
                     "audience": {
                         "title": "audience",
-                        "type": "string"
+                        "type": "string",
+                        "description": "Participant ID prefixed with \"https://daml.com/jwt/aud/participant/\"."
                     }
                 },
-                "required": ["method", "audience", "scope", "clientId"]
+                "required": [
+                    "method",
+                    "audience",
+                    "scope",
+                    "clientId",
+                    "clientSecret",
+                    "issuer"
+                ]
+            },
+            "SelfIssuedAuth": {
+                "title": "SelfIssuedAuth",
+                "type": "object",
+                "additionalProperties": false,
+                "description": "Self-issued authentication configuration",
+                "properties": {
+                    "method": {
+                        "title": "selfIssuedAuthMethod",
+                        "type": "string",
+                        "enum": ["self_issued"]
+                    },
+                    "scope": {
+                        "title": "scope",
+                        "type": "string"
+                    },
+                    "audience": {
+                        "title": "audience",
+                        "type": "string",
+                        "description": "Bare participant ID, with no https://daml.com/jwt/aud/participant/ prefix (unlike the other auth methods)."
+                    }
+                },
+                "required": ["method", "audience", "scope"]
+            },
+            "Auth": {
+                "title": "Auth",
+                "description": "Authentication configuration for a network",
+                "oneOf": [
+                    {
+                        "$ref": "#/components/schemas/AuthorizationCodeAuth"
+                    },
+                    {
+                        "$ref": "#/components/schemas/ClientCredentialsAuth"
+                    },
+                    {
+                        "$ref": "#/components/schemas/SelfSignedAuth"
+                    },
+                    {
+                        "$ref": "#/components/schemas/SelfIssuedAuth"
+                    }
+                ]
             },
             "Wallet": {
                 "title": "Wallet",
@@ -1204,12 +2287,18 @@
                         "type": "string",
                         "description": "Reason for the wallet state, e.g., 'no signing provider matched'."
                     },
+                    "isAuthParty": {
+                        "title": "isAuthParty",
+                        "type": "boolean",
+                        "description": "Whether the party authenticates the user with self-issued tokens."
+                    },
                     "rights": {
-                        "title": "rights",
+                        "title": "partyRights",
                         "type": "array",
                         "description": "The rights of the wallet.",
                         "items": {
                             "title": "PartyLevelRight",
+                            "type": "string",
                             "enum": ["CanActAs", "CanReadAs", "CanExecuteAs"]
                         }
                     }
@@ -1263,8 +2352,14 @@
                         "type": "string",
                         "description": "The unique identifier of the session."
                     },
+                    "origin": {
+                        "title": "origin",
+                        "type": "string",
+                        "description": "The origin belonging to the session."
+                    },
                     "network": {
-                        "$ref": "#/components/schemas/Network"
+                        "$ref": "#/components/schemas/Network",
+                        "description": "Connected network metadata. Privileged credentials (adminAuth, serviceAccountAuth) are included only for the admin user."
                     },
                     "idp": {
                         "$ref": "#/components/schemas/Idp"
@@ -1285,11 +2380,12 @@
                         "description": "The reason for the current status."
                     },
                     "rights": {
-                        "title": "rights",
+                        "title": "userRights",
                         "type": "array",
                         "description": "The rights of the user for the network.",
                         "items": {
                             "title": "UserLevelRight",
+                            "type": "string",
                             "enum": [
                                 "CanReadAsAnyParty",
                                 "CanExecuteAsAnyParty"
@@ -1392,6 +2488,11 @@
                         "title": "externalTxId",
                         "type": "string",
                         "description": "External transaction ID from signing provider."
+                    },
+                    "failureReason": {
+                        "title": "failureReason",
+                        "type": "string",
+                        "description": "Reason for why the transaction failed."
                     }
                 },
                 "required": [
@@ -1413,7 +2514,12 @@
                     "status": {
                         "title": "status",
                         "type": "string",
-                        "enum": ["pending", "signed", "failed"]
+                        "enum": [
+                            "pending",
+                            "awaiting-signature",
+                            "signed",
+                            "failed"
+                        ]
                     },
                     "partyId": {
                         "title": "partyId",
@@ -1451,6 +2557,16 @@
                         "title": "signature",
                         "type": "string",
                         "description": "The signature of the message."
+                    },
+                    "externalTxId": {
+                        "title": "externalTxId",
+                        "type": "string",
+                        "description": "Message signing request ID from signing provider. Present whenever the signing provider assigned one, regardless of status."
+                    },
+                    "failureReason": {
+                        "title": "failureReason",
+                        "type": "string",
+                        "description": "Reason for why the message signing failed."
                     }
                 },
                 "required": [
@@ -1468,6 +2584,89 @@
                 "type": "string",
                 "format": "uuid",
                 "description": "The internal identifier of the pending message-signing request."
+            },
+            "GeneratedApiKey": {
+                "title": "GeneratedApiKey",
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                    "id": {
+                        "title": "id",
+                        "type": "string",
+                        "description": "The unique identifier of the API key."
+                    },
+                    "apiKey": {
+                        "title": "apiKeyResult",
+                        "type": "string",
+                        "description": "The generated API key."
+                    }
+                },
+                "required": ["apiKey", "id", "createdAt"]
+            },
+            "ApiKey": {
+                "title": "ApiKey",
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                    "id": {
+                        "title": "id",
+                        "type": "string",
+                        "description": "The unique identifier of the API key."
+                    },
+                    "name": {
+                        "title": "name",
+                        "type": "string",
+                        "description": "The name of the API key."
+                    },
+                    "createdAt": {
+                        "title": "createdAt",
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "The timestamp when the API key was created."
+                    }
+                },
+                "required": ["id", "name", "createdAt"]
+            },
+            "ServerNotice": {
+                "title": "ServerNotice",
+                "type": "object",
+                "additionalProperties": false,
+                "description": "A notice for server administrators, e.g. about deprecated configuration.",
+                "properties": {
+                    "id": {
+                        "title": "noticeId",
+                        "type": "string",
+                        "description": "Stable identifier of the notice."
+                    },
+                    "severity": {
+                        "title": "noticeSeverity",
+                        "type": "string",
+                        "enum": ["info", "warning"]
+                    },
+                    "message": {
+                        "title": "noticeMessage",
+                        "type": "string"
+                    },
+                    "firstSeenAt": {
+                        "title": "noticeFirstSeenAt",
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "When the notice was first reported."
+                    },
+                    "lastSeenAt": {
+                        "title": "noticeLastSeenAt",
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "When the notice was last reported."
+                    }
+                },
+                "required": [
+                    "id",
+                    "severity",
+                    "message",
+                    "firstSeenAt",
+                    "lastSeenAt"
+                ]
             }
         }
     }

@@ -1,4 +1,8 @@
-import { SDK, SDKContext, SDKPlugin } from '@canton-network/wallet-sdk'
+import {
+    SDK,
+    SDKPlugin,
+    type SDKPluginContext,
+} from '@canton-network/wallet-sdk'
 
 export default async function () {
     const sdk = (
@@ -14,11 +18,12 @@ export default async function () {
                 },
             },
             ledgerClientUrl: 'http://localhost:2975',
+            synchronizerId: global.LOCALNET_GLOBAL_SYNCHRONIZER,
         })
-    ).registerPlugins({
-        myPlugin: class extends SDKPlugin {
-            // wallet-sdk plugin should always accept SDKContext
-            constructor(protected readonly ctx: SDKContext) {
+    ).registerPlugins([
+        class MyPlugin extends SDKPlugin<'myPlugin'> {
+            // wallet-sdk plugin should always accept SDKPluginContext
+            constructor(protected readonly ctx: SDKPluginContext) {
                 super('myPlugin', ctx)
             }
 
@@ -27,7 +32,7 @@ export default async function () {
                 return
             }
         },
-    })
+    ])
 
     sdk.myPlugin.myMethod()
 }

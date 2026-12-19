@@ -1,6 +1,10 @@
 import { localNetStaticConfig, SDK } from '@canton-network/wallet-sdk'
 import { pino } from 'pino'
-import { TOKEN_PROVIDER_CONFIG_DEFAULT } from './utils/index.js'
+
+import {
+    TOKEN_PROVIDER_CONFIG_DEFAULT,
+    localNetGlobalSynchronizer,
+} from './utils/index.ts'
 const logger = pino({ name: 'v1-multi-user-setup', level: 'info' })
 
 logger.info('Operator sets up users and primary parties')
@@ -8,6 +12,7 @@ logger.info('Operator sets up users and primary parties')
 const operatorSdk = await SDK.create({
     auth: TOKEN_PROVIDER_CONFIG_DEFAULT,
     ledgerClientUrl: localNetStaticConfig.LOCALNET_APP_USER_LEDGER_URL,
+    synchronizerId: localNetGlobalSynchronizer,
 })
 
 const aliceInternal = await operatorSdk.party.internal.allocate({
@@ -84,9 +89,10 @@ const aliceSdk = await SDK.create({
         },
     },
     ledgerClientUrl: localNetStaticConfig.LOCALNET_APP_USER_LEDGER_URL,
+    synchronizerId: localNetGlobalSynchronizer,
 })
 
-const aliceKeyPair = aliceSdk.keys.generate()
+const aliceKeyPair = await aliceSdk.keys.generate({ algorithm: 'ed25519' })
 const aliceExternal = await aliceSdk.party.external
     .create(aliceKeyPair.publicKey, {
         partyHint: 'v1-09-alice',
@@ -108,9 +114,10 @@ const bobSdk = await SDK.create({
         },
     },
     ledgerClientUrl: localNetStaticConfig.LOCALNET_APP_USER_LEDGER_URL,
+    synchronizerId: localNetGlobalSynchronizer,
 })
 
-const bobKeyPair = bobSdk.keys.generate()
+const bobKeyPair = await bobSdk.keys.generate({ algorithm: 'ed25519' })
 const bobExternal = await bobSdk.party.external
     .create(bobKeyPair.publicKey, {
         partyHint: 'v1-09-bob',
@@ -131,6 +138,7 @@ const masterUserSdk = await SDK.create({
         },
     },
     ledgerClientUrl: localNetStaticConfig.LOCALNET_APP_USER_LEDGER_URL,
+    synchronizerId: localNetGlobalSynchronizer,
 })
 
 const masterWalletView = await masterUserSdk.party.list()
@@ -187,3 +195,6 @@ const bobWalletViewAfterRevokeRights = await bobSdk.party.list()
 if (bobWalletViewAfterRevokeRights?.find((p) => p === aliceExternal.partyId)) {
     throw new Error('bob user can see alice party even after revoking rights')
 }
+
+// Forcefully exit to prevent floating ledger retries from crashing the event loop
+process.exit(0)

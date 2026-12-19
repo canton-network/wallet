@@ -1,36 +1,42 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import express from 'express'
-import cors from 'cors'
-import { dappController } from './controller.js'
-import { Logger } from 'pino'
-import { jsonRpcHandler } from '../middleware/jsonRpcHandler.js'
-import { Methods } from './rpc-gen/index.js'
-import { Store } from '@canton-network/core-wallet-store'
-import { AuthService, AuthAware } from '@canton-network/core-wallet-auth'
-import { Server } from 'http'
-import { NotificationService } from '../notification/NotificationService.js'
-import { KernelInfo, ServerConfig } from '../config/Config.js'
+import type { Server } from 'http'
 
-function writeSSE(res: express.Response, event: string, data: unknown): void {
-    res.write(`event: ${event}\n`)
-    res.write(`data: ${JSON.stringify(data)}\n\n`)
+import type { AuthAware } from '@canton-network/core-wallet-auth'
+import { subscribeNotifications } from '@canton-network/core-wallet-services'
+import type { Store } from '@canton-network/core-wallet-store'
+import cors from 'cors'
+import type express from 'express'
+
+import type { ServerConfig } from '../config/Config.ts'
+import { jsonRpcHandler } from '../middleware/jsonRpcHandler.ts'
+import { dappController, type DappControllerOptions } from './controller.ts'
+import type { Methods } from './rpc-gen/index.ts'
+import { paramSchemas } from './rpc-gen/schemas.ts'
+import { SseNotificationSink } from './sse-sink.ts'
+
+export interface DappApiOptions extends Omit<
+    DappControllerOptions,
+    'store' | 'origin' | 'context'
+> {
+    route: string
+    app: express.Express
+    server: Server
+    serverConfig: ServerConfig
+    store: Store & AuthAware<Store>
 }
 
-export const dapp = (
-    route: string,
-    app: express.Express,
-    logger: Logger,
-    server: Server,
-    kernelInfo: KernelInfo,
-    dappUrl: string,
-    userUrl: string,
-    serverConfig: ServerConfig,
-    notificationService: NotificationService,
-    authService: AuthService,
-    store: Store & AuthAware<Store>
-) => {
+export const dapp = ({
+    route,
+    app,
+    server,
+    serverConfig,
+    store,
+    logger,
+    notificationService,
+    ...controllerOptions
+}: DappApiOptions) => {
     app.use(
         cors({
             origin: serverConfig.allowedOrigins,
@@ -46,7 +52,8 @@ export const dapp = (
         }
 
         const newStore = store.withAuthContext(context)
-        const session = await newStore.getSession()
+        const session = await newStore.getSession(context.accessToken)
+
         const sessionId = session?.id
 
         if (!sessionId) {
@@ -64,38 +71,16 @@ export const dapp = (
         res.setHeader('X-Accel-Buffering', 'no')
         res.flushHeaders?.()
 
-        const notifier = notificationService.getNotifier(context.userId)
-
-        const onAccountsChanged = (...event: unknown[]) => {
-            writeSSE(res, 'accountsChanged', event)
-        }
-        const onStatusChanged = (...event: unknown[]) => {
-            logger.debug({ sessionId }, 'Emitting statusChanged event via SSE')
-            writeSSE(res, 'statusChanged', event)
-        }
-        const onConnected = (...event: unknown[]) => {
-            writeSSE(res, 'connected', event)
-        }
-        const onTxChanged = (...event: unknown[]) => {
-            writeSSE(res, 'txChanged', event)
-        }
-        const onMessageSignature = (...event: unknown[]) => {
-            writeSSE(res, 'messageSignature', event)
-        }
-
-        notifier.on('accountsChanged', onAccountsChanged)
-        notifier.on('connected', onConnected)
-        notifier.on('statusChanged', onStatusChanged)
-        notifier.on('txChanged', onTxChanged)
-        notifier.on('messageSignature', onMessageSignature)
+        const subscriber = { sessionId, userId: context.userId }
+        const unsubscribe = subscribeNotifications(
+            notificationService,
+            subscriber,
+            new SseNotificationSink(res, logger, subscriber)
+        )
 
         const cleanup = () => {
             logger.debug('SSE client disconnected')
-            notifier.removeListener('accountsChanged', onAccountsChanged)
-            notifier.removeListener('connected', onConnected)
-            notifier.removeListener('statusChanged', onStatusChanged)
-            notifier.removeListener('txChanged', onTxChanged)
-            notifier.removeListener('messageSignature', onMessageSignature)
+            unsubscribe()
         }
 
         req.on('close', cleanup)
@@ -106,17 +91,16 @@ export const dapp = (
         const origin: string | null = req.headers.origin ?? null
 
         jsonRpcHandler<Methods>({
-            controller: dappController(
-                kernelInfo,
-                dappUrl,
-                userUrl,
-                store.withAuthContext(req.authContext),
-                notificationService,
+            controller: dappController({
+                ...controllerOptions,
                 logger,
+                notificationService,
+                store: store.withAuthContext(req.authContext),
                 origin,
-                req.authContext
-            ),
+                context: req.authContext,
+            }),
             logger,
+            paramSchemas,
         })(req, res, next)
     })
 

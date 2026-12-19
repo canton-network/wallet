@@ -1,16 +1,31 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { Network, networkSchema } from '@canton-network/core-wallet-store'
+import {
+    type Network as StoreNetwork,
+    networkSchema,
+} from '@canton-network/core-wallet-store'
+import type {
+    Network as ApiNetwork,
+    Idp,
+} from '@canton-network/core-wallet-user-rpc-client'
 import { css, html, nothing } from 'lit'
 import { customElement, property, state } from 'lit/decorators.js'
-import { BaseElement } from '../internal/base-element'
-import { chevronDownIcon } from '../icons/index.js'
-import {
-    AuthorizationCodeAuth,
-    ClientCredentialsAuth,
-    SelfSignedAuth,
-} from '@canton-network/core-wallet-auth'
+import { repeat } from 'lit/directives/repeat.js'
+
+import { chevronDownIcon } from '../icons/index.ts'
+import { BaseElement } from '../internal/base-element.ts'
+import { AuthEditor, type AuthEditorChangeEvent } from './auth-editor.ts'
+import './auth-editor.ts'
+import './delete-confirmation.ts'
+import './info-tip.ts'
+
+/** Docs pages that the info icons of the auth sections link to */
+export interface NetworkFormDocsUrls {
+    auth: string
+    adminAuth: string
+    serviceAccountAuth: string
+}
 
 /**
  * Emitted when the user clicks the Cancel button on the form
@@ -25,9 +40,9 @@ export class NetworkEditCancelEvent extends Event {
  * Emitted when the user clicks the Save/Add/Update button on the form
  */
 export class NetworkEditSaveEvent extends Event {
-    network: Network
+    network: ApiNetwork
 
-    constructor(network: Network) {
+    constructor(network: ApiNetwork) {
         super('network-edit-save', { bubbles: true, composed: true })
         this.network = network
     }
@@ -37,35 +52,48 @@ export class NetworkEditSaveEvent extends Event {
  * Emitted when the user clicks the Delete button
  */
 export class NetworkDeleteEvent extends Event {
-    network: Network
+    network: ApiNetwork
 
-    constructor(network: Network) {
+    constructor(network: ApiNetwork) {
         super('network-delete', { bubbles: true, composed: true })
         this.network = network
     }
 }
 
-/**
- * Emitted when the user clicks the Back link
- */
-export class NetworkFormBackEvent extends Event {
-    constructor() {
-        super('network-form-back', { bubbles: true, composed: true })
-    }
-}
-
+export
 @customElement('network-form')
-export class NetworkForm extends BaseElement {
+class NetworkForm extends BaseElement {
     @property({ type: String })
     accessor mode: 'add' | 'review' = 'add'
 
     @property({ type: Object })
-    accessor network: Network = {
-        ledgerApi: {},
-        auth: {},
-    } as Network
+    accessor network: ApiNetwork = {
+        id: '',
+        name: '',
+        description: '',
+        identityProviderId: '',
+        ledgerApi: '',
+        auth: {
+            method: 'authorization_code',
+            audience: '',
+            scope: '',
+            clientId: '',
+        },
+    }
 
-    @state() private _error = ''
+    /** The identity providers the network can reference */
+    @property({ type: Array })
+    accessor idps: Idp[] = []
+
+    @property({ attribute: false })
+    accessor docsUrls!: NetworkFormDocsUrls
+
+    /** What the delete section says happens when the network is deleted */
+    @property({ type: String })
+    accessor deleteDescription =
+        "Deleting this network also deletes the parties and activity history that the Wallet Gateway stores for it, for every user. You can't undo this."
+
+    @state() private accessor _error = ''
 
     static styles = [
         BaseElement.styles,
@@ -137,51 +165,20 @@ export class NetworkForm extends BaseElement {
                 display: inline-flex;
             }
 
+            .field-help {
+                margin: 0;
+                font-size: var(--wg-font-size-xs);
+                color: var(--wg-text-secondary);
+            }
+
             .section-title {
+                display: flex;
+                align-items: center;
+                gap: 0.15rem;
                 margin: var(--wg-space-4) 0 var(--wg-space-2);
                 font-size: var(--wg-font-size-base);
                 font-weight: var(--wg-font-weight-bold);
                 color: var(--wg-text);
-            }
-
-            .delete-section {
-                margin-top: var(--wg-space-8);
-                padding-top: var(--wg-space-6);
-                border-top: 1px solid var(--wg-border);
-            }
-
-            .delete-title {
-                margin: 0 0 var(--wg-space-2);
-                font-size: var(--wg-font-size-base);
-                font-weight: var(--wg-font-weight-bold);
-                color: var(--wg-text);
-            }
-
-            .delete-desc {
-                margin: 0 0 var(--wg-space-4);
-                font-size: var(--wg-font-size-sm);
-                color: var(--wg-text-secondary);
-            }
-
-            .btn-delete {
-                display: inline-flex;
-                align-items: center;
-                gap: var(--wg-space-1);
-                border: 1px solid var(--wg-error);
-                border-radius: var(--wg-radius-full);
-                background: transparent;
-                color: var(--wg-error);
-                font-size: var(--wg-font-size-sm);
-                font-weight: var(--wg-font-weight-semibold);
-                padding: 0.4rem 1rem;
-                cursor: pointer;
-                transition:
-                    background 0.2s ease,
-                    color 0.2s ease;
-            }
-
-            .btn-delete:hover {
-                background: rgba(var(--wg-error-rgb), 0.08);
             }
 
             .form-error {
@@ -228,12 +225,15 @@ export class NetworkForm extends BaseElement {
                 border-width: 1px;
             }
         `,
+        AuthEditor.styles,
     ]
 
     handleSubmit(e: Event) {
         e.preventDefault()
 
-        const parsedData = networkSchema.safeParse(this.network)
+        const parsedData = networkSchema.safeParse(
+            this.toStoreNetworkForValidation(this.network)
+        )
 
         if (!parsedData.success) {
             this._error =
@@ -245,185 +245,18 @@ export class NetworkForm extends BaseElement {
         }
     }
 
-    renderAuthForm(authObj: Network['auth']) {
-        if (typeof authObj.method === 'undefined') {
-            Object.assign(authObj, {
-                method: 'authorization_code',
-                clientId: '',
-                audience: '',
-                scope: '',
-            } satisfies AuthorizationCodeAuth)
-        }
+    private toStoreNetworkForValidation(network: ApiNetwork): StoreNetwork {
+        return {
+            ...network,
+            ledgerApi: { baseUrl: network.ledgerApi },
+        } as StoreNetwork
+    }
 
-        const commonFields = html`
-            <div class="field-group d-flex flex-column">
-                <label class="form-label field-label mb-0">
-                    Method <span class="required">*</span>
-                </label>
-                <div class="select-wrap">
-                    <select
-                        class="form-select field-control"
-                        @change=${(e: Event) => {
-                            const select = e.target as HTMLSelectElement
-                            if (authObj.method === select.value) return
-
-                            if (select.value === 'authorization_code') {
-                                Object.assign(authObj, {
-                                    method: 'authorization_code',
-                                    clientId: authObj.clientId ?? '',
-                                    audience: authObj.audience ?? '',
-                                    scope: authObj.scope ?? '',
-                                } satisfies AuthorizationCodeAuth)
-                            } else if (select.value === 'self_signed') {
-                                Object.assign(authObj, {
-                                    method: 'self_signed',
-                                    clientId: authObj.clientId ?? '',
-                                    audience: authObj.audience ?? '',
-                                    scope: authObj.scope ?? '',
-                                    issuer:
-                                        (authObj as SelfSignedAuth).issuer ??
-                                        '',
-                                    clientSecret:
-                                        (authObj as SelfSignedAuth)
-                                            .clientSecret ?? '',
-                                } satisfies SelfSignedAuth)
-                            } else if (select.value === 'client_credentials') {
-                                Object.assign(authObj, {
-                                    method: 'client_credentials',
-                                    clientId: authObj.clientId ?? '',
-                                    audience: authObj.audience ?? '',
-                                    scope: authObj.scope ?? '',
-                                    clientSecret:
-                                        (authObj as ClientCredentialsAuth)
-                                            .clientSecret ?? '',
-                                } satisfies ClientCredentialsAuth)
-                            } else {
-                                throw new Error(
-                                    `Unsupported auth method: ${select.value}`
-                                )
-                            }
-                            this.requestUpdate()
-                        }}
-                        .value=${authObj.method}
-                    >
-                        <option value="authorization_code">
-                            authorization_code
-                        </option>
-                        <option value="client_credentials">
-                            client_credentials
-                        </option>
-                        <option value="self_signed">self_signed</option>
-                    </select>
-                    <span class="select-chevron">${chevronDownIcon}</span>
-                </div>
-            </div>
-
-            <div class="field-group d-flex flex-column">
-                <label class="form-label field-label mb-0">
-                    Client Id <span class="required">*</span>
-                </label>
-                <input
-                    class="form-control field-control"
-                    type="text"
-                    required
-                    .value=${authObj.clientId}
-                    @change=${(e: Event) => {
-                        authObj.clientId = (e.target as HTMLInputElement).value
-                    }}
-                />
-            </div>
-
-            <div class="field-group d-flex flex-column">
-                <label class="form-label field-label mb-0">
-                    Audience <span class="required">*</span>
-                </label>
-                <input
-                    class="form-control field-control"
-                    type="text"
-                    required
-                    .value=${authObj.audience}
-                    @change=${(e: Event) => {
-                        authObj.audience = (e.target as HTMLInputElement).value
-                    }}
-                />
-            </div>
-
-            <div class="field-group d-flex flex-column">
-                <label class="form-label field-label mb-0">
-                    Scope <span class="required">*</span>
-                </label>
-                <input
-                    class="form-control field-control"
-                    type="text"
-                    required
-                    .value=${authObj.scope}
-                    @change=${(e: Event) => {
-                        authObj.scope = (e.target as HTMLInputElement).value
-                    }}
-                />
-            </div>
-        `
-
-        if (authObj.method === 'authorization_code') {
-            return html`${commonFields}`
-        } else if (authObj.method === 'client_credentials') {
-            return html`${commonFields}
-                <div class="field-group d-flex flex-column">
-                    <label class="form-label field-label mb-0">
-                        Client Secret <span class="required">*</span>
-                    </label>
-                    <input
-                        class="form-control field-control"
-                        type="text"
-                        required
-                        .value=${(authObj as ClientCredentialsAuth)
-                            .clientSecret}
-                        @change=${(e: Event) => {
-                            ;(authObj as ClientCredentialsAuth).clientSecret = (
-                                e.target as HTMLInputElement
-                            ).value
-                        }}
-                    />
-                </div>`
-        } else if (authObj.method === 'self_signed') {
-            return html`${commonFields}
-                <div class="field-group d-flex flex-column">
-                    <label class="form-label field-label mb-0">
-                        Issuer <span class="required">*</span>
-                    </label>
-                    <input
-                        class="form-control field-control"
-                        type="text"
-                        required
-                        .value=${(authObj as SelfSignedAuth).issuer}
-                        @change=${(e: Event) => {
-                            ;(authObj as SelfSignedAuth).issuer = (
-                                e.target as HTMLInputElement
-                            ).value
-                        }}
-                    />
-                </div>
-                <div class="field-group d-flex flex-column">
-                    <label class="form-label field-label mb-0">
-                        Client Secret <span class="required">*</span>
-                    </label>
-                    <input
-                        class="form-control field-control"
-                        type="text"
-                        required
-                        .value=${(authObj as SelfSignedAuth).clientSecret}
-                        @change=${(e: Event) => {
-                            ;(authObj as SelfSignedAuth).clientSecret = (
-                                e.target as HTMLInputElement
-                            ).value
-                        }}
-                    />
-                </div>`
-        } else {
-            throw new Error(
-                `Unsupported auth method: ${JSON.stringify(authObj)}`
-            )
-        }
+    /** The IdP IDs to choose from, keeping the current one even if it is gone */
+    private idpOptions(): string[] {
+        const ids = this.idps.map((idp) => idp.id)
+        const current = this.network.identityProviderId
+        return current && !ids.includes(current) ? [current, ...ids] : ids
     }
 
     render() {
@@ -434,12 +267,13 @@ export class NetworkForm extends BaseElement {
                 <div class="form-fields d-flex flex-column">
                     <div class="field-group d-flex flex-column">
                         <label class="form-label field-label mb-0">
-                            Network Id <span class="required">*</span>
+                            Network ID <span class="required">*</span>
                         </label>
                         <input
                             class="form-control field-control"
                             type="text"
                             required
+                            ?readonly=${isReview}
                             .value=${this.network.id ?? ''}
                             @change=${(e: Event) => {
                                 this.network.id = (
@@ -448,7 +282,11 @@ export class NetworkForm extends BaseElement {
                             }}
                         />
                         <p class="field-help mb-0">
-                            A unique identifier for the network
+                            ${
+                                isReview
+                                    ? "A unique identifier for the network. It can't be changed."
+                                    : 'A unique identifier for the network'
+                            }
                         </p>
                     </div>
 
@@ -488,7 +326,7 @@ export class NetworkForm extends BaseElement {
 
                     <div class="field-group d-flex flex-column">
                         <label class="form-label field-label mb-0">
-                            Synchronizer Id
+                            Synchronizer ID
                         </label>
                         <input
                             class="form-control field-control"
@@ -496,108 +334,208 @@ export class NetworkForm extends BaseElement {
                             .value=${this.network.synchronizerId ?? ''}
                             @change=${(e: Event) => {
                                 const val = (e.target as HTMLInputElement).value
-                                this.network.synchronizerId =
-                                    val === '' ? undefined : val
+
+                                // oxlint-disable-next-line no-unused-vars
+                                const { synchronizerId, ...network } =
+                                    this.network
+                                this.network = {
+                                    ...network,
+                                    ...(val && { synchronizerId: val }),
+                                }
                             }}
                         />
                     </div>
 
                     <div class="field-group d-flex flex-column">
+                        <label
+                            class="form-label field-label mb-0"
+                            for="identity-provider"
+                        >
+                            Identity provider
+                            <span class="required">*</span>
+                        </label>
+                        <div class="select-wrap">
+                            <select
+                                id="identity-provider"
+                                class="form-select field-control"
+                                required
+                                @change=${(e: Event) => {
+                                    this.network.identityProviderId = (
+                                        e.target as HTMLSelectElement
+                                    ).value
+                                }}
+                            >
+                                <option
+                                    value=""
+                                    disabled
+                                    ?selected=${!this.network.identityProviderId}
+                                >
+                                    Select an identity provider
+                                </option>
+                                ${repeat(
+                                    this.idpOptions(),
+                                    // Keyed, so a re-render doesn't reuse the
+                                    // option the user picked for another IdP
+                                    (id) => id,
+                                    (id) =>
+                                        html`<option
+                                            value=${id}
+                                            .selected=${
+                                                id ===
+                                                this.network.identityProviderId
+                                            }
+                                        >
+                                            ${id}
+                                        </option>`
+                                )}
+                            </select>
+                            <span class="select-chevron"
+                                >${chevronDownIcon}</span
+                            >
+                        </div>
+                        <p class="field-help">
+                            Users log in to this network through this identity
+                            provider.
+                        </p>
+                    </div>
+
+                    <div class="field-group d-flex flex-column">
                         <label class="form-label field-label mb-0">
-                            Identity Provider Id
+                            Ledger API base URL
                             <span class="required">*</span>
                         </label>
                         <input
                             class="form-control field-control"
                             type="text"
                             required
-                            .value=${this.network.identityProviderId ?? ''}
+                            .value=${this.network.ledgerApi ?? ''}
                             @change=${(e: Event) => {
-                                this.network.identityProviderId = (
+                                this.network.ledgerApi = (
                                     e.target as HTMLInputElement
                                 ).value
                             }}
                         />
                     </div>
 
-                    <div class="field-group d-flex flex-column">
-                        <label class="form-label field-label mb-0">
-                            Ledger API Base Url
-                            <span class="required">*</span>
-                        </label>
-                        <input
-                            class="form-control field-control"
-                            type="text"
-                            required
-                            .value=${this.network.ledgerApi.baseUrl ?? ''}
-                            @change=${(e: Event) => {
-                                this.network.ledgerApi.baseUrl = (
-                                    e.target as HTMLInputElement
-                                ).value
-                            }}
-                        />
-                    </div>
+                    <h3 class="section-title">
+                        Configure user auth
+                        <wg-info-tip
+                            text="How users log in to this network."
+                            docsUrl=${this.docsUrls.auth}
+                        ></wg-info-tip>
+                    </h3>
+                    <auth-editor
+                        .auth=${this.network.auth}
+                        @auth-change=${(e: AuthEditorChangeEvent) => {
+                            if (e.auth) {
+                                this.network = {
+                                    ...this.network,
+                                    auth: e.auth,
+                                }
+                            }
+                        }}
+                    ></auth-editor>
 
-                    ${isReview
-                        ? html`
-                              <h3 class="section-title">Configure user auth</h3>
-                              ${this.renderAuthForm(this.network.auth)}
-                          `
-                        : nothing}
+                    <h3 class="section-title">
+                        Configure admin auth
+                        <wg-info-tip
+                            text="How the Wallet Gateway gets a token for its own tasks, such as syncing parties when a user logs in."
+                            docsUrl=${this.docsUrls.adminAuth}
+                        ></wg-info-tip>
+                    </h3>
+                    <auth-editor
+                        .auth=${this.network.adminAuth}
+                        .optional=${true}
+                        .emptyText=${'No admin auth configured.'}
+                        .pendingRemoveText=${'Admin auth will be removed after submitting this form.'}
+                        @auth-change=${(e: AuthEditorChangeEvent) => {
+                            // oxlint-disable-next-line no-unused-vars
+                            const { adminAuth, ...network } = this.network
+                            this.network = {
+                                ...network,
+                                ...(e.auth && { adminAuth: e.auth }),
+                            }
+                        }}
+                    ></auth-editor>
+
+                    <h3 class="section-title">
+                        Configure service account auth
+                        <wg-info-tip
+                            text="The credentials that API keys use to submit transactions. Without them, API keys don't work on this network."
+                            docsUrl=${this.docsUrls.serviceAccountAuth}
+                        ></wg-info-tip>
+                    </h3>
+                    <auth-editor
+                        .auth=${this.network.serviceAccountAuth}
+                        .allowedMethods=${['client_credentials']}
+                        .optional=${true}
+                        .emptyText=${'No service account auth configured.'}
+                        .pendingRemoveText=${'Service account auth will be removed after submitting this form.'}
+                        @auth-change=${(e: AuthEditorChangeEvent) => {
+                            // oxlint-disable-next-line no-unused-vars
+                            const { serviceAccountAuth, ...network } =
+                                this.network
+                            this.network = {
+                                ...network,
+                                ...(e.auth && { serviceAccountAuth: e.auth }),
+                            }
+                        }}
+                    ></auth-editor>
                 </div>
 
-                ${this._error
-                    ? html`<div class="form-error">${this._error}</div>`
-                    : nothing}
-                ${isReview
-                    ? html`
-                          <div class="delete-section">
-                              <h4 class="delete-title">Delete network</h4>
-                              <p class="delete-desc">
-                                  You will not be able to undo the change once
-                                  you delete this network.
-                              </p>
-                              <button
-                                  type="button"
-                                  class="btn-delete"
-                                  @click=${() =>
+                ${
+                    this._error
+                        ? html`<div class="form-error">${this._error}</div>`
+                        : nothing
+                }
+                ${
+                    isReview
+                        ? html`
+                              <wg-delete-confirmation
+                                  heading="Delete network"
+                                  .description=${this.deleteDescription}
+                                  .confirmValue=${this.network.id}
+                                  buttonLabel="Delete Network"
+                                  @delete-confirm=${(e: Event) => {
+                                      e.stopPropagation()
                                       this.dispatchEvent(
                                           new NetworkDeleteEvent(this.network)
-                                      )}
-                              >
-                                  Delete Network
-                              </button>
-                          </div>
+                                      )
+                                  }}
+                              ></wg-delete-confirmation>
 
-                          <div class="form-actions">
-                              <button
-                                  type="button"
-                                  class="btn-cancel"
-                                  @click=${() =>
-                                      this.dispatchEvent(
-                                          new NetworkEditCancelEvent()
-                                      )}
-                              >
-                                  Cancel
-                              </button>
-                              <button
-                                  class="btn btn-primary rounded-pill btn-submit"
-                                  type="submit"
-                              >
-                                  Update
-                              </button>
-                          </div>
-                      `
-                    : html`
-                          <div class="mt-auto pt-3">
-                              <button
-                                  class="btn btn-primary rounded-pill w-100"
-                                  type="submit"
-                              >
-                                  Add
-                              </button>
-                          </div>
-                      `}
+                              <div class="form-actions">
+                                  <button
+                                      type="button"
+                                      class="btn-cancel"
+                                      @click=${() =>
+                                          this.dispatchEvent(
+                                              new NetworkEditCancelEvent()
+                                          )}
+                                  >
+                                      Cancel
+                                  </button>
+                                  <button
+                                      data-test-id="update-network-button"
+                                      class="btn btn-primary rounded-pill btn-submit"
+                                      type="submit"
+                                  >
+                                      Update
+                                  </button>
+                              </div>
+                          `
+                        : html`
+                              <div class="mt-auto pt-3">
+                                  <button
+                                      data-test-id="add-network-button"
+                                      class="btn btn-primary rounded-pill w-100"
+                                      type="submit"
+                                  >
+                                      Add
+                                  </button>
+                              </div>
+                          `
+                }
             </form>
         `
     }

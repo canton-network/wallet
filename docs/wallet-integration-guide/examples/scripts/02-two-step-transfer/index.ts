@@ -1,26 +1,28 @@
 import { localNetStaticConfig, SDK } from '@canton-network/wallet-sdk'
-import { pino } from 'pino'
-import _accept from './_accept.js'
-import { TransferTestScriptParameters } from './types.js'
-import _reject from './_reject.js'
-import _withdraw from './_withdraw.js'
-import _expire from './_expire.js'
+
+import { configureLogging } from '../utils/configure-logging.ts'
 import {
     TOKEN_NAMESPACE_CONFIG,
     TOKEN_PROVIDER_CONFIG_DEFAULT,
     AMULET_NAMESPACE_CONFIG,
-} from '../utils/index.js'
-
-const logger = pino({ name: 'v1-02-two-step-transfer', level: 'info' })
+    localNetGlobalSynchronizer,
+} from '../utils/index.ts'
+import _accept from './_accept.ts'
+import _expire from './_expire.ts'
+import _reject from './_reject.ts'
+import _withdraw from './_withdraw.ts'
+import type { TransferTestScriptParameters } from './types.ts'
+const logger = await configureLogging()
 
 const sdk = await SDK.create({
     auth: TOKEN_PROVIDER_CONFIG_DEFAULT,
     ledgerClientUrl: localNetStaticConfig.LOCALNET_APP_USER_LEDGER_URL,
+    synchronizerId: localNetGlobalSynchronizer,
     token: TOKEN_NAMESPACE_CONFIG,
     amulet: AMULET_NAMESPACE_CONFIG,
 })
 
-const senderKeys = sdk.keys.generate()
+const senderKeys = await sdk.keys.generate({ algorithm: 'ed25519' })
 
 const sender = await sdk.party.external
     .create(senderKeys.publicKey, {
@@ -29,7 +31,7 @@ const sender = await sdk.party.external
     .sign(senderKeys.privateKey)
     .execute()
 
-const receiverKeys = sdk.keys.generate()
+const receiverKeys = await sdk.keys.generate({ algorithm: 'ed25519' })
 
 const receiver = await sdk.party.external
     .create(receiverKeys.publicKey, {
@@ -49,10 +51,10 @@ await sdk.ledger
         commands: amuletTapCommand,
         disclosedContracts: amuletTapDisclosedContracts,
     })
-    .sign(senderKeys.privateKey)
+    .sign(senderKeys)
     .execute({ partyId: sender.partyId })
 
-const senderUtxos = await sdk.token.utxos.list({ partyId: sender.partyId })
+const senderUtxos = await sdk.token.v1.utxos.list({ partyId: sender.partyId })
 
 const senderAmuletUtxos = senderUtxos.filter((utxo) => {
     return (
@@ -81,3 +83,6 @@ await _reject(transferTestScriptParameters)
 await _withdraw(transferTestScriptParameters)
 
 await _expire(transferTestScriptParameters)
+
+// Forcefully exit to prevent floating ledger retries from crashing the event loop
+process.exit(0)

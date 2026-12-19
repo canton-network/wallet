@@ -2,17 +2,18 @@
 // @generated from protobuf file "com/daml/ledger/api/v2/admin/participant_pruning_service.proto" (package "com.daml.ledger.api.v2.admin", syntax proto3)
 // tslint:disable
 //
-// Copyright (c) 2025 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
+// Copyright (c) 2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 //
 import type { RpcTransport } from '@protobuf-ts/runtime-rpc'
 import type { ServiceInfo } from '@protobuf-ts/runtime-rpc'
-import { ParticipantPruningService } from './participant_pruning_service.js'
 import { stackIntercept } from '@protobuf-ts/runtime-rpc'
-import type { PruneResponse } from './participant_pruning_service.js'
-import type { PruneRequest } from './participant_pruning_service.js'
 import type { UnaryCall } from '@protobuf-ts/runtime-rpc'
 import type { RpcOptions } from '@protobuf-ts/runtime-rpc'
+
+import { ParticipantPruningService } from './participant_pruning_service.ts'
+import type { PruneResponse } from './participant_pruning_service.ts'
+import type { PruneRequest } from './participant_pruning_service.ts'
 // Status: experimental interface, will change before it is deemed production
 // ready
 

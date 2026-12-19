@@ -3,16 +3,34 @@
 
 import { z } from 'zod'
 
-/**
- * Logger
- */
-export type Logger = Pick<Console, 'debug' | 'info' | 'warn' | 'error'>
+export * from './crypto.ts'
+
+// This creates a "branded type" since AccessToken is an alias for string,
+// but we don't want it to be interchangeable with a regular string.
+// declare const AccessTokenBrand: unique symbol
+// export type AccessToken = string & {
+//     readonly [AccessTokenBrand]: typeof AccessTokenBrand
+// }
+export type AccessToken = string
+
+export const PARTY_ID_EXAMPLE = 'party-hint::fingerprint'
+export const PARTY_ID_ERROR_MESSAGE = `Must be in the form ${PARTY_ID_EXAMPLE}`
+export const PARTY_ID_PATTERN = /^[a-zA-Z0-9:_-]*::[a-z0-9]*/
 
 export const PartyId = z
     .string()
-    .regex(/^[a-zA-Z0-9:_-]*::[a-z0-9]*/, 'Invalid party ID format')
+    .regex(PARTY_ID_PATTERN, PARTY_ID_ERROR_MESSAGE)
 
 export type PartyId = z.infer<typeof PartyId>
+
+export const HttpUrl = z
+    .url({
+        message: 'Must be a valid HTTP or HTTPS URL',
+        protocol: /^https?$/,
+    })
+    .transform((value) => new URL(value).toString())
+
+export type HttpUrl = z.infer<typeof HttpUrl>
 
 /**
  *  Requests / responses
@@ -78,6 +96,9 @@ export enum WalletEvent {
     // Auth events
     SPLICE_WALLET_IDP_AUTH_SUCCESS = 'SPLICE_WALLET_IDP_AUTH_SUCCESS',
     SPLICE_WALLET_LOGOUT = 'SPLICE_WALLET_LOGOUT',
+    // Other
+    SPLICE_WALLET_BROADCAST_ORIGIN = 'SPLICE_WALLET_BROADCAST_ORIGIN', // Used by the dApp (parent) to broadcast its origin down to the wallet (child) for cross-origin communication
+    SPLICE_WALLET_BROADCAST_ORIGIN_ACK = 'SPLICE_WALLET_BROADCAST_ORIGIN_ACK', // Used by the wallet (child) to acknowledge receipt of the dApp's origin for cross-origin communication
 }
 
 export type SpliceMessageEvent = MessageEvent<SpliceMessage>
@@ -88,6 +109,23 @@ const SpliceTarget = z
     .describe(
         'Optional routing key for browser-extension messaging. When present, only the matching extension should handle the message.'
     )
+
+const SpliceMessageHandshakeSchemas = [
+    z.object({
+        type: z.literal(WalletEvent.SPLICE_WALLET_BROADCAST_ORIGIN),
+        origin: z.url(),
+    }),
+    z.object({
+        type: z.literal(WalletEvent.SPLICE_WALLET_BROADCAST_ORIGIN_ACK),
+        origin: z.url(),
+    }),
+] as const
+
+export const SpliceMessageHandshake = z.discriminatedUnion(
+    'type',
+    SpliceMessageHandshakeSchemas
+)
+export type SpliceMessageHandshake = z.infer<typeof SpliceMessageHandshake>
 
 export const SpliceMessage = z.discriminatedUnion('type', [
     z.object({
@@ -109,7 +147,7 @@ export const SpliceMessage = z.discriminatedUnion('type', [
     }),
     z.object({
         type: z.literal(WalletEvent.SPLICE_WALLET_EXT_OPEN),
-        url: z.string().url(),
+        url: z.url(),
         target: SpliceTarget.optional(),
     }),
     z.object({
@@ -117,6 +155,7 @@ export const SpliceMessage = z.discriminatedUnion('type', [
         token: z.string(),
         sessionId: z.string(),
     }),
+    ...SpliceMessageHandshakeSchemas,
 ])
 export type SpliceMessage = z.infer<typeof SpliceMessage>
 
@@ -137,16 +176,28 @@ export const isSpliceMessage = (message: unknown): message is SpliceMessage => {
 /**
  * SDK types
  */
+
+/**
+ * Where a wallet runs: a remote Wallet Gateway or the browser extension.
+ * A const object rather than an enum, so the plain strings stay assignable.
+ */
+export const WalletType = {
+    Remote: 'remote',
+    Extension: 'extension',
+} as const
+
+export type WalletType = (typeof WalletType)[keyof typeof WalletType]
+
 export const DiscoverResult = z.discriminatedUnion('walletType', [
     z.object({
-        walletType: z.literal('extension'),
+        walletType: z.literal(WalletType.Extension),
         /** Matches {@link ProviderId} from discovery (e.g. `browser:canton`) for session restore. */
         providerId: z.string().optional(),
         url: z.optional(z.never()),
     }),
     z.object({
-        walletType: z.literal('remote'),
-        url: z.string().url(),
+        walletType: z.literal(WalletType.Remote),
+        url: z.url(),
     }),
 ])
 
@@ -164,6 +215,8 @@ export type ProviderAdapterConfig = z.infer<typeof ProviderAdapterConfig>
 /**
  * Wallet picker entry and result
  */
+export type BrowserPlatform = 'chrome' | 'firefox'
+
 export interface WalletPickerEntry {
     providerId: string
     name: string
@@ -175,12 +228,28 @@ export interface WalletPickerEntry {
     reuseGlobalWalletPopup?: boolean | undefined
 }
 
+export interface WalletPickerSuggestedEntry extends Omit<
+    WalletPickerEntry,
+    'url' | 'reuseGlobalWalletPopup'
+> {
+    installUrls: { platform: BrowserPlatform; url: string }[]
+}
+
 export interface WalletPickerResult {
     providerId: string
     name: string
     type: string
     url?: string | undefined
     reuseGlobalWalletPopup?: boolean | undefined
+}
+
+/** Why connecting to a wallet failed, as the wallet picker shows it */
+export interface WalletPickerError {
+    message: string
+    /** What the user can do about it */
+    hint?: string | undefined
+    /** A docs page with more help */
+    docsUrl?: string | undefined
 }
 
 // RPC related types

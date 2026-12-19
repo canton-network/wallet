@@ -1,31 +1,31 @@
 {
-    "DAML_RELEASE_VERSION": "3.4.11",
+    "DAML_RELEASE_VERSION": "3.7.1",
     "SUPPORTED_VERSIONS": {
         "devnet": {
             "canton": {
-                "version": "3.5.1-snapshot.20260423.18760.0.v0d74e51b",
-                "hash": "3debf0d5f3a79ea5e29ab682e31428f9f853a5236d56bf9bd1d3af45673a6ca7"
+                "version": "3.8.1",
+                "hash": "11a50e38e322a9a8302ff489716e0a96dc9308a07e9584e69217cd92a8e1ca89"
             },
             "splice": {
-                "version": "0.6.1",
+                "version": "0.11.0",
                 "hashes": {
-                    "localnet": "1873f3b630823d8b71b6e6e1116e331d66db05c8ac32bb296778ab02420b3da9",
-                    "splice": "a075448a786ce91b80079466ba8b8a71fa6d8d2d74864e47f328ddb552441af3",
-                    "spliceSpec": "3968a0e4fbb77a6a643a59429bf5ecd6d88df1fbce31c58f5102c0a9924006e2"
+                    "localnet": "8769e9b796a7b239b856c82bfb13ad2fcd40c2df50c7c63d081aa893593bcc09",
+                    "splice": "175618c46a0fee3c3984a463336146bded1b398780e76b8963920f278e21b844",
+                    "spliceSpec": "0909332cc03721187a359fd846e4495140555656a7b17717fb0c2eec95461588"
                 }
             }
         },
         "mainnet": {
             "canton": {
-                "version": "3.4.12-snapshot.20260318.17629.0.v212d8420",
-                "hash": "749351c6172ad56c227d0dad4d465dee836291a05c85b1da4e074100ed37cbaf"
+                "version": "3.7.7",
+                "hash": "fb307caec37cc619a4043f103c5fecd158d7bd08df690f49e8139b1f0076115a"
             },
             "splice": {
-                "version": "0.5.17",
+                "version": "0.10.6",
                 "hashes": {
-                    "localnet": "5a69d90da8c70701a6d79979ad57a1133d2c6848605f2dc0e782aa529ab3d04e",
-                    "splice": "35d5fe88e32d8132b635e017df37c3f7d177deb728c16f38fb668a2332ae7e3e",
-                    "spliceSpec": "748d3fa6ba91ad3332e09349a5344dbb36e1b67c239fa3bc2eb3f34e15716443"
+                    "localnet": "f5cfa4f2fc9e71038f66a2722459feb483ac8c31e7381625b0e5d10cd565e252",
+                    "splice": "c23f68c795158e1436e8a194848135d70aa380f70f2b4bc22c927a7f94b1c89c",
+                    "spliceSpec": "a6a1ac4bfe30d800271d63a43a95cfdb6751f27ff7d533bbacc034b7926bee66"
                 }
             }
         }

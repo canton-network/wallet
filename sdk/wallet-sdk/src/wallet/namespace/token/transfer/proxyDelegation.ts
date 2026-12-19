@@ -1,24 +1,29 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { PartyId } from '@canton-network/core-types'
-import { TokenNamespaceConfig } from '../../../sdk.js'
 import {
-    Beneficiaries,
+    type Beneficiaries,
     FEATURED_APP_DELEGATE_PROXY_INTERFACE_ID,
 } from '@canton-network/core-token-standard'
-import { localNetStaticConfig } from '../../../../config.js'
-import { LedgerTypes } from '../../../sdk.js'
-import { FeaturedAppRight } from '../../amulet/types.js'
-import { TokenStandardService } from '@canton-network/core-token-standard-service'
-import { LedgerNamespace } from '../../ledger/index.js'
+import type { TokenStandardService } from '@canton-network/core-token-standard-service'
+import type { PartyId } from '@canton-network/core-types'
 
-type ProxyDelegationCommandArgs = {
+import { localNetStaticConfig } from '../../../../config.ts'
+import { SynchronizerResolver } from '../../../init/synchronizer.ts'
+import type { TokenNamespaceConfig } from '../../../sdk.ts'
+import type { LedgerCommonSchemas } from '../../../sdk.ts'
+import type { FeaturedAppRight } from '../../amulet/types.ts'
+import { LedgerNamespace } from '../../ledger/index.ts'
+import { ParsedURL, type URLInput } from '../../utils/url.ts'
+import { resolveProviderParty } from '../utils.ts'
+
+export type ProxyDelegationCommandArgs = {
     proxyCid: string
     transferInstructionCid: string
-    registryUrl?: URL
+    registryUrl?: URLInput
     featuredAppRight: FeaturedAppRight
     beneficiaries?: Beneficiaries[]
+    validatorParty?: PartyId
 }
 
 type ProxyDelegationCommand = 'accept' | 'reject' | 'withdraw'
@@ -31,8 +36,8 @@ type ProxyDelegationCommandWrapperFunction = (
         | 'exerciseDelegateProxyTransferInstructionReject']
 ) => Promise<
     [
-        { ExerciseCommand: LedgerTypes['ExerciseCommand'] },
-        LedgerTypes['DisclosedContract'][],
+        { ExerciseCommand: LedgerCommonSchemas['ExerciseCommand'] },
+        LedgerCommonSchemas['DisclosedContract'][],
     ]
 >
 
@@ -48,12 +53,18 @@ export class ProxyDelegationNamespace {
         this.ledger = new LedgerNamespace(ctx.commonCtx)
     }
 
-    public async create(delegateParty: PartyId) {
+    public async create(delegateParty: PartyId, validatorParty?: PartyId) {
+        const providerParty = resolveProviderParty(
+            this.ctx,
+            'create',
+            validatorParty
+        )
+
         const command = {
             CreateCommand: {
                 templateId: FEATURED_APP_DELEGATE_PROXY_INTERFACE_ID,
                 createArguments: {
-                    provider: this.ctx.validatorParty,
+                    provider: providerParty,
                     delegate: delegateParty,
                 },
             },
@@ -61,7 +72,7 @@ export class ProxyDelegationNamespace {
 
         return await this.ledger.internal.submit({
             commands: [command],
-            actAs: [this.ctx.validatorParty],
+            actAs: [providerParty],
         })
     }
 
@@ -101,10 +112,16 @@ export class ProxyDelegationNamespace {
             featuredAppRight,
             beneficiaries = [],
             registryUrl = localNetStaticConfig.LOCALNET_REGISTRY_API_URL,
+            validatorParty,
         } = args
 
+        const providerParty = resolveProviderParty(
+            this.ctx,
+            'command',
+            validatorParty
+        )
         const defaultBeneficiary: Beneficiaries = {
-            beneficiary: this.ctx.validatorParty,
+            beneficiary: providerParty,
             weight: beneficiaries.reduce(
                 (acc, beneficiary) => acc - beneficiary.weight,
                 1
@@ -114,7 +131,7 @@ export class ProxyDelegationNamespace {
         const [command, disclosedContracts] = await cb(
             proxyCid,
             transferInstructionCid,
-            registryUrl,
+            new ParsedURL(this.ctx.commonCtx, registryUrl),
             featuredAppRight.contract_id,
             [...beneficiaries, defaultBeneficiary]
         )
@@ -125,12 +142,12 @@ export class ProxyDelegationNamespace {
             },
             [
                 ...disclosedContracts,
-                this.createFeaturedAppDisclosedContract(args),
+                await this.createFeaturedAppDisclosedContract(args),
             ],
         ]
     }
 
-    private createFeaturedAppDisclosedContract(
+    private async createFeaturedAppDisclosedContract(
         args: ProxyDelegationCommandArgs
     ) {
         const { featuredAppRight } = args
@@ -138,7 +155,9 @@ export class ProxyDelegationNamespace {
             templateId: featuredAppRight.template_id,
             contractId: featuredAppRight.contract_id,
             createdEventBlob: featuredAppRight.created_event_blob,
-            synchronizerId: this.ctx.commonCtx.defaultSynchronizerId,
+            synchronizerId: await SynchronizerResolver.requireSynchronizerId(
+                this.ctx.commonCtx
+            ),
         }
     }
 }

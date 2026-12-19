@@ -6,17 +6,25 @@ import {
     type LedgerApiVersion,
     type LedgerCommonPaths,
     type LedgerCommonSchemas,
+    LedgerGetRoutes,
+    LedgerPostRoutes,
 } from '@canton-network/core-ledger-client-types'
-import createClient, { Client, FetchOptions } from 'openapi-fetch'
-import { Logger } from 'pino'
-import { PartyId } from '@canton-network/core-types'
+import {
+    cantonSigningSpecs,
+    signingAlgorithmOf,
+    toSpkiPublicKey,
+} from '@canton-network/core-signing-scheme'
+import type { PartyId } from '@canton-network/core-types'
+import type { AccessTokenProvider } from '@canton-network/core-wallet-auth'
+import { getLogger } from '@logtape/logtape'
+import createClient, { type Client, type FetchOptions } from 'openapi-fetch'
+
 import {
     asJsCantonError,
     defaultRetryableOptions,
     retryable,
-    retryableOptions,
-} from './ledger-api-utils.js'
-import { AccessTokenProvider } from '@canton-network/core-wallet-auth'
+    type RetryableOptions,
+} from './ledger-api-utils.ts'
 
 export const supportedVersions = supportedLedgerApiVersions
 
@@ -94,6 +102,16 @@ export type GetEndpoint = {
         : never
 }[keyof paths]
 
+export function isValidGetEndpoint(resource: string): resource is GetEndpoint {
+    return LedgerGetRoutes.has(resource)
+}
+
+export function isValidPostEndpoint(
+    resource: string
+): resource is PostEndpoint {
+    return LedgerPostRoutes.has(resource)
+}
+
 // Similar as above, for GETs
 export type GetResponse<Path extends GetEndpoint> = paths[Path] extends {
     get: { responses: { 200: { content: { 'application/json': infer Res } } } }
@@ -119,53 +137,54 @@ export type PrepareSubmissionResponse =
 // Any options the client accepts besides body/params
 type ExtraPostOpts = Omit<FetchOptions<paths>, 'body' | 'params'>
 
+const isBodyFactory = <T>(b: T | (() => T)): b is () => T =>
+    typeof b === 'function'
+
 export class LedgerClient {
     // privately manage the active connected version and associated client codegen
     private readonly clients: ClientsByVersion
-    private clientVersion: SupportedVersions = '3.5'
+    private clientVersion: SupportedVersions = '3.7'
     private initialized: boolean = false
     private accessTokenProvider: AccessTokenProvider
-    private readonly logger: Logger
+    private readonly logger = getLogger([
+        'core',
+        'ledger-client',
+        'LedgerClient',
+    ])
     private synchronizerId: string | undefined
     baseUrl: URL
 
     constructor({
         baseUrl,
-        logger,
         accessTokenProvider,
         version,
     }: {
         baseUrl: URL
-        logger: Logger
         accessTokenProvider: AccessTokenProvider
         version?: SupportedVersions
     }) {
-        this.logger = logger.child({ component: 'LedgerClient' })
         this.accessTokenProvider = accessTokenProvider
 
         const authenticatedFetch = async (
             url: RequestInfo,
             options: RequestInit = {}
         ) => {
-            const token = await this.accessTokenProvider.getAccessToken()
-            return fetch(url, {
-                ...options,
-                headers: {
-                    ...(options.headers || {}),
-                    ...(token && { Authorization: `Bearer ${token}` }),
-                },
-            })
+            const accessToken = await this.accessTokenProvider.getAccessToken()
+            const headers = new Headers(options.headers)
+            if (accessToken) {
+                headers.set('Authorization', `Bearer ${accessToken}`)
+            }
+
+            return fetch(url, { ...options, headers })
         }
 
-        this.clients = {
-            ...supportedVersions.reduce((acc, version) => {
-                acc[version] = createClient<paths>({
-                    baseUrl: baseUrl.href,
-                    fetch: authenticatedFetch,
-                })
-                return acc
-            }, {} as ClientsByVersion),
-        }
+        this.clients = supportedVersions.reduce((acc, version) => {
+            acc[version] = createClient<paths>({
+                baseUrl: baseUrl.href,
+                fetch: authenticatedFetch,
+            })
+            return acc
+        }, {} as ClientsByVersion)
 
         this.clientVersion = version ?? this.clientVersion
         this.baseUrl = baseUrl
@@ -177,20 +196,29 @@ export class LedgerClient {
 
     public async init() {
         if (!this.initialized) {
-            this.logger.debug({
-                message: `Initializing LedgerClient with version ${this.clientVersion} for url ${this.baseUrl.href}`,
-            })
-
-            //TODO: parse error response and escalate
             const versionFromClient =
                 await this.currentClient.GET('/v2/version')
 
-            this.logger.debug(versionFromClient, 'getV2Version response')
+            this.logger.debug('getV2Version response', {
+                data: versionFromClient.data,
+                status: versionFromClient.response.status,
+            })
+
+            if (!versionFromClient.response.ok) {
+                throw new Error(
+                    `GET /v2/version failed with HTTP ${versionFromClient.response.status}`,
+                    { cause: versionFromClient.error }
+                )
+            }
 
             this.clientVersion = this.parseSupportedVersions(
                 versionFromClient.data?.version
             )
             this.initialized = true
+
+            this.logger.debug(
+                `Initializing LedgerClient with version ${this.clientVersion} for url ${this.baseUrl.href} and setting initialized to true`
+            )
         }
     }
 
@@ -332,6 +360,34 @@ export class LedgerClient {
     }
 
     /**
+     * Waits until a party is known to the participant.
+     *
+     * @param partyId The ID of the party to wait for.
+     * @param maxTries Optional max number of retries with default 30. May be increased if expecting heavy load.
+     * @param retryIntervalMs Optional interval between retries to verify that party exists with default 2000ms. May be increased if expecting heavy load.
+     * @returns A promise that resolves when the party exists.
+     */
+    public async waitForParty(
+        partyId: PartyId,
+        maxTries: number = 30,
+        retryIntervalMs: number = 2000
+    ): Promise<void> {
+        await this.init()
+        // Wait for party to appear on participant, only sleeping between checks
+        let partyFound = await this.checkIfPartyExists(partyId)
+        for (let tries = 1; !partyFound && tries < maxTries; tries++) {
+            await new Promise((resolve) => setTimeout(resolve, retryIntervalMs))
+            partyFound = await this.checkIfPartyExists(partyId)
+        }
+
+        if (!partyFound) {
+            throw new Error(
+                `timed out waiting for new party to appear after ${maxTries} tries`
+            )
+        }
+    }
+
+    /**
      * Grants a user the right to act as a party, while ensuring the party exists.
      *
      * @param userId The ID of the user to grant rights to.
@@ -346,23 +402,7 @@ export class LedgerClient {
         maxTries: number = 30,
         retryIntervalMs: number = 2000
     ) {
-        await this.init()
-        // Wait for party to appear on participant
-        let partyFound = false
-        let tries = 0
-
-        while (!partyFound && tries < maxTries) {
-            partyFound = await this.checkIfPartyExists(partyId)
-
-            await new Promise((resolve) => setTimeout(resolve, retryIntervalMs))
-            tries++
-        }
-
-        if (tries >= maxTries) {
-            throw new Error(
-                `timed out waiting for new party to appear after ${maxTries} tries`
-            )
-        }
+        await this.waitForParty(partyId, maxTries, retryIntervalMs)
 
         const result = await this.grantRights(userId, {
             actAs: [partyId],
@@ -485,9 +525,10 @@ export class LedgerClient {
             synchronizer: synchronizerId,
             partyHint,
             publicKey: {
-                format: 'CRYPTO_KEY_FORMAT_RAW',
-                keyData: publicKey,
-                keySpec: 'SIGNING_KEY_SPEC_EC_CURVE25519',
+                format: 'CRYPTO_KEY_FORMAT_DER_X509_SUBJECT_PUBLIC_KEY_INFO',
+                keyData: toSpkiPublicKey(publicKey),
+                keySpec:
+                    cantonSigningSpecs[signingAlgorithmOf(publicKey)].keySpec,
             },
             localParticipantObservationOnly,
             confirmationThreshold,
@@ -495,7 +536,7 @@ export class LedgerClient {
             observingParticipantUids,
         }
 
-        this.logger.debug(body, 'generateTopology request body')
+        this.logger.trace('generateTopology request body', { body })
 
         const resp = await this.currentClient.POST(
             '/v2/parties/external/generate-topology',
@@ -505,20 +546,28 @@ export class LedgerClient {
         return this.valueOrError(resp)
     }
 
-    // Retrieve an (arbitrary) synchronizer id from the validator.
+    // Retrieve the default synchronizer id from the validator.
+    // Prefers a synchronizer aliased 'global' over application-specific ones.
     // This synchronizer id is cached for the remainder of this object's life.
     public async getSynchronizerId(): Promise<string> {
         if (this.synchronizerId) return this.synchronizerId
         const response = await this.getWithRetry(
             '/v2/state/connected-synchronizers'
         )
-        if (!response.connectedSynchronizers?.[0]) {
+        const synchronizers = response.connectedSynchronizers
+        if (!synchronizers?.[0]) {
             throw new Error('No connected synchronizers found')
         }
-        const synchronizerId = response.connectedSynchronizers[0].synchronizerId
-        if (response.connectedSynchronizers.length > 1) {
+        const defaultEntry =
+            synchronizers.find((s) => s.synchronizerAlias === 'global') ??
+            synchronizers.find(
+                (s) => s.synchronizerAlias !== 'app-synchronizer'
+            ) ??
+            synchronizers[0]
+        const synchronizerId = defaultEntry.synchronizerId
+        if (synchronizers.length > 1) {
             this.logger.warn(
-                `Found ${response.connectedSynchronizers.length} synchronizers, defaulting to ${synchronizerId}`
+                `Found ${synchronizers.length} synchronizers, defaulting to ${synchronizerId}`
             )
         }
         this.synchronizerId = synchronizerId
@@ -527,30 +576,32 @@ export class LedgerClient {
 
     public async postWithRetry<Path extends PostEndpoint>(
         path: Path,
-        body: PostRequest<Path>,
-        retryOptions: retryableOptions = defaultRetryableOptions,
+        body: PostRequest<Path> | (() => PostRequest<Path>),
+        retryOptions: RetryableOptions = defaultRetryableOptions,
         params?: {
             path?: Record<string, string>
             query?: Record<string, string>
         },
         additionalOptions?: ExtraPostOpts
     ): Promise<PostResponse<Path>> {
+        let lastBody: PostRequest<Path> | undefined
+
         return await retryable(
-            () => this.post(path, body, params, additionalOptions),
+            () => {
+                lastBody = isBodyFactory(body) ? body() : body
+                return this.post(path, lastBody, params, additionalOptions)
+            },
             retryOptions,
-            this.logger
+            `POST ${path}`
         ).catch((e) => {
-            this.logger.warn(
-                `Error in postWithRetry for path ${path} with body retry options ${JSON.stringify(retryOptions)}`
-            )
-            this.logger.debug(JSON.stringify(body))
+            this.logger.debug({ body: lastBody })
             throw asJsCantonError(e)
         })
     }
 
     public async getWithRetry<Path extends GetEndpoint>(
         path: Path,
-        retryOptions: retryableOptions = defaultRetryableOptions,
+        retryOptions: RetryableOptions = defaultRetryableOptions,
         params?: {
             path?: Record<string, string>
             query?: Record<string, string>
@@ -559,12 +610,8 @@ export class LedgerClient {
         return await retryable(
             () => this.get(path, params),
             retryOptions,
-            this.logger
+            `GET ${path}`
         ).catch((e) => {
-            this.logger.warn(
-                `Error in getWithRetry for path ${path} with retry options ${JSON.stringify(retryOptions)}`
-            )
-
             throw asJsCantonError(e)
         })
     }
@@ -572,7 +619,7 @@ export class LedgerClient {
     public async patchWithRetry<Path extends PatchEndpoint>(
         path: Path,
         body: PatchRequest<Path>,
-        retryOptions: retryableOptions = defaultRetryableOptions,
+        retryOptions: RetryableOptions = defaultRetryableOptions,
         params?: {
             path?: Record<string, string>
             query?: Record<string, string>
@@ -582,11 +629,8 @@ export class LedgerClient {
         return await retryable(
             () => this.patch(path, body, params, additionalOptions),
             retryOptions,
-            this.logger
+            `PATCH ${path}`
         ).catch((e) => {
-            this.logger.warn(
-                `Error in patchWithRetry for path ${path} with body retry options ${JSON.stringify(retryOptions)}`
-            )
             throw asJsCantonError(e)
         })
     }
@@ -601,7 +645,7 @@ export class LedgerClient {
         // needed when posting to /packages, so content type and jsonification of bytes can be overriden
         additionalOptions?: ExtraPostOpts
     ): Promise<PatchResponse<Path>> {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any -- (cant align this with openapi-fetch generics :shrug:)
+        // oxlint-disable-next-line typescript/no-explicit-any -- (cant align this with openapi-fetch generics :shrug:)
         const options = { body, params, ...additionalOptions } as any
 
         const resp = await this.currentClient.PATCH(path, options)
@@ -618,7 +662,7 @@ export class LedgerClient {
         // needed when posting to /packages, so content type and jsonification of bytes can be overriden
         additionalOptions?: ExtraPostOpts
     ): Promise<PostResponse<Path>> {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any -- (cant align this with openapi-fetch generics :shrug:)
+        // oxlint-disable-next-line typescript/no-explicit-any -- (cant align this with openapi-fetch generics :shrug:)
         const options = { body, params, ...additionalOptions } as any
 
         const resp = await this.currentClient.POST(path, options)
@@ -633,7 +677,7 @@ export class LedgerClient {
         }
     ): Promise<GetResponse<Path>> {
         await this.init()
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any -- (cant align this with openapi-fetch generics :shrug:)
+        // oxlint-disable-next-line typescript/no-explicit-any -- (cant align this with openapi-fetch generics :shrug:)
         const options = { params } as any
         const resp = await this.currentClient.GET(path, options)
         return this.valueOrError(resp)

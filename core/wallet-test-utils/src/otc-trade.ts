@@ -4,14 +4,17 @@
 import fs from 'fs/promises'
 import path from 'path'
 import { fileURLToPath } from 'url'
-import { type Logger } from 'pino'
-import { PartyId } from '@canton-network/core-types'
+
+import type { PartyId } from '@canton-network/core-types'
 import {
     SDK,
-    SDKInterface,
-    TokenProviderConfig,
+    type SDKInterface,
+    type TokenProviderConfig,
     localNetStaticConfig,
 } from '@canton-network/wallet-sdk'
+import { getLogger } from '@logtape/logtape'
+
+import { localNetGlobalSynchronizer } from './localnet.ts'
 
 // This example needs uploaded .dar for splice-token-test-trading-app
 // It's in files of localnet, but it's not uploaded to participant, so we need to do this in the script
@@ -22,26 +25,30 @@ const TRADING_APP_PACKAGE_ID =
     'e5c9847d5a88d3b8d65436f01765fc5ba142cc58529692e2dacdd865d9939f71'
 
 export class OTCTrade {
+    private logger = getLogger(['core', 'wallet-test-utils', 'OTCTrade'])
+
     private venue: PartyId
     private alice: PartyId
     private bob: PartyId
     private charlie: PartyId
-    private logger: Logger
+    private clientId: string
     private sdk: SDKInterface<'asset'> | null = null
     private expectedAllocationCount = 0
 
     constructor(args: {
-        logger: Logger
         venue: PartyId
         alice: PartyId
         bob: PartyId
         charlie: PartyId
+        // Ledger user that submits for the parties above, so it needs to be
+        // able to act as all of them
+        clientId?: string
     }) {
         this.venue = args.venue
         this.alice = args.alice
         this.bob = args.bob
         this.charlie = args.charlie
-        this.logger = args.logger
+        this.clientId = args.clientId ?? 'ledger-api-user'
     }
 
     async setup(): Promise<{
@@ -55,7 +62,7 @@ export class OTCTrade {
             method: 'self_signed',
             issuer: 'unsafe-auth',
             credentials: {
-                clientId: 'ledger-api-user',
+                clientId: this.clientId,
                 clientSecret: 'unsafe',
                 audience: 'https://canton.network.global',
                 scope: '',
@@ -65,6 +72,7 @@ export class OTCTrade {
         this.sdk = await SDK.create({
             auth: localNetStaticAuth,
             ledgerClientUrl: localNetStaticConfig.LOCALNET_APP_USER_LEDGER_URL,
+            synchronizerId: localNetGlobalSynchronizer,
             asset: {
                 registries: [localNetStaticConfig.LOCALNET_REGISTRY_API_URL],
                 auth: localNetStaticAuth,
@@ -87,7 +95,7 @@ export class OTCTrade {
 
         const amuletAsset = await this.sdk.asset.find(
             'Amulet',
-            localNetStaticConfig.LOCALNET_REGISTRY_API_URL
+            new URL(localNetStaticConfig.LOCALNET_REGISTRY_API_URL)
         )
 
         // Define what holdings each party will trade
@@ -260,7 +268,7 @@ export class OTCTrade {
             method: 'self_signed',
             issuer: 'unsafe-auth',
             credentials: {
-                clientId: 'ledger-api-user',
+                clientId: this.clientId,
                 clientSecret: 'unsafe',
                 audience: 'https://canton.network.global',
                 scope: '',
@@ -282,6 +290,7 @@ export class OTCTrade {
                   auth: localNetStaticAuth,
                   ledgerClientUrl:
                       localNetStaticConfig.LOCALNET_APP_USER_LEDGER_URL,
+                  synchronizerId: localNetGlobalSynchronizer,
                   token: {
                       validatorUrl:
                           localNetStaticConfig.LOCALNET_APP_VALIDATOR_URL,
@@ -304,7 +313,7 @@ export class OTCTrade {
         // TODO: check settlementRefId?
         const fetchRelevantAllocations = async () => {
             const allocationContracts =
-                await extendedSDK.token.allocation.pending(this.venue)
+                await extendedSDK.token.v1.allocation.pending(this.venue)
             return allocationContracts.filter((a) => {
                 const { settlement } = a.interfaceViewValue.allocation
                 return settlement.executor === this.venue
@@ -330,7 +339,7 @@ export class OTCTrade {
             relevantAllocations.map(async (a) => {
                 const cid = a.contractId
                 const choiceContext =
-                    await extendedSDK.token.allocation.context.execute({
+                    await extendedSDK.token.v1.allocation.context.execute({
                         allocationCid: cid,
                         registryUrl:
                             localNetStaticConfig.LOCALNET_REGISTRY_API_URL,

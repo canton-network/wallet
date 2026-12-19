@@ -1,11 +1,9 @@
 {
     "extends": "../../tsconfig.base.json",
     "compilerOptions": {
-        "outDir": "./dist",
-        "rootDir": "./src",
-        "emitDeclarationOnly": false,
+        "module": "nodenext",
         "moduleResolution": "nodenext",
-        "module": "nodenext"
+        "types": ["node"]
     },
     "include": ["src"]
 }

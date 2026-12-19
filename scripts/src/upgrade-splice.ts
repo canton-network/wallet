@@ -1,19 +1,21 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import { spawnSync } from 'child_process'
 import fs from 'fs'
 import path from 'path'
-import { spawnSync } from 'child_process'
+
 import { input, select } from '@inquirer/prompts'
+
 import {
     error,
     success,
     getRepoRoot,
     VERSIONS_CONFIG_PATH,
     getArgValue,
-    Network,
-    SupportedVersions,
-} from './lib/utils.js'
+    type Network,
+    type SupportedVersions,
+} from './lib/utils.ts'
 
 async function getNetworkInput(): Promise<Network> {
     const networkArg = getArgValue('network')
@@ -116,11 +118,6 @@ async function main() {
         const versionConfigRaw = fs.readFileSync(VERSIONS_CONFIG_PATH, 'utf8')
         const versionConfig = JSON.parse(versionConfigRaw)
 
-        // Update DAML_RELEASE_VERSION, but only when upgrading for devnet
-        if (network === 'devnet') {
-            versionConfig.DAML_RELEASE_VERSION = damlRelease
-        }
-
         // Update SUPPORTED_VERSIONS.*.canton.version (match on major.minor)
         const majorMinor = damlRelease
             .split('-')[0]
@@ -178,7 +175,12 @@ async function main() {
             process.exit(1)
         }
     }
-    spawnSync('yarn run prettier . --check')
+    // Format the downloaded API specs and the regenerated clients
+    const format = spawnSync('pnpm', ['exec', 'oxfmt'], { stdio: 'inherit' })
+    if (format.status !== 0) {
+        console.error(error('oxfmt failed'))
+        process.exit(1)
+    }
     console.log(success('Upgrade completed successfully.'))
 }
 

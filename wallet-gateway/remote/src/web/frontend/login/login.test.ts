@@ -1,42 +1,46 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { fixture, waitUntil } from '@open-wc/testing-helpers'
-import { html } from 'lit'
 import {
     LoginConnectEvent,
+    type WgInfoTip,
     type WgLoginForm,
 } from '@canton-network/core-wallet-ui-components'
+import { fixture, waitUntil } from '@open-wc/testing-helpers'
+import { html } from 'lit'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
 import {
     createMockUserClient,
     makeIdp,
     makePublicNetwork,
     mockRequest,
-} from '../test-helpers.js'
+} from '../__tests__/test-helpers.ts'
 
 const {
     mockCreateUserClient,
     handleErrorToast,
     mockRedirectToIntendedOrDefault,
     mockAddUserSession,
-    mockGetAccessToken,
     mockAccessTokenSet,
     mockExpirationDateSet,
     mockNetworkIdSet,
     mockNetworkIdGet,
+    mockOnboardingSessionIdSet,
     setLocationHref,
+    showToast,
 } = vi.hoisted(() => ({
     mockCreateUserClient: vi.fn(),
     handleErrorToast: vi.fn(),
     mockRedirectToIntendedOrDefault: vi.fn(),
     mockAddUserSession: vi.fn().mockResolvedValue(undefined),
-    mockGetAccessToken: vi.fn(),
     mockAccessTokenSet: vi.fn(),
     mockExpirationDateSet: vi.fn(),
     mockNetworkIdSet: vi.fn(),
     mockNetworkIdGet: vi.fn(() => 'net-1'),
+    mockOnboardingSessionIdSet: vi.fn(),
     setLocationHref: vi.fn(),
+    showToast: vi.fn(),
 }))
 
 const defaultAccessToken =
@@ -48,15 +52,15 @@ const defaultAccessToken =
     ) +
     '.signature'
 
-vi.mock('../index.js', () => ({
+vi.mock('../index.ts', () => ({
     redirectToIntendedOrDefault: mockRedirectToIntendedOrDefault,
     addUserSession: mockAddUserSession,
 }))
-vi.mock('../navigation.js', () => ({ setLocationHref }))
-vi.mock('../rpc-client.js', () => ({
+vi.mock('../navigation.ts', () => ({ setLocationHref }))
+vi.mock('../rpc-client.ts', () => ({
     createUserClient: mockCreateUserClient,
 }))
-vi.mock('../state-manager.js', () => ({
+vi.mock('../state-manager.ts', () => ({
     stateManager: {
         accessToken: {
             get: () => undefined,
@@ -64,16 +68,11 @@ vi.mock('../state-manager.js', () => ({
         },
         expirationDate: { set: mockExpirationDateSet },
         networkId: { set: mockNetworkIdSet, get: mockNetworkIdGet },
+        selfIssuedLoginSessionId: { set: mockOnboardingSessionIdSet },
+        currentOrigin: { get: vi.fn(), set: vi.fn(), clear: vi.fn() },
     },
 }))
-vi.mock('@canton-network/core-wallet-auth', () => ({
-    AuthTokenProvider: vi.fn().mockImplementation(function AuthTokenProvider() {
-        return {
-            getAccessToken: mockGetAccessToken,
-        }
-    }),
-    ClientCredentials: {},
-}))
+vi.mock('../utils.ts', () => ({ showToast }))
 vi.mock('@canton-network/core-wallet-ui-components', async (importOriginal) => {
     const actual =
         await importOriginal<
@@ -82,8 +81,11 @@ vi.mock('@canton-network/core-wallet-ui-components', async (importOriginal) => {
     return { ...actual, handleErrorToast }
 })
 
-import './login.js'
-import { LoginUI } from './login.js'
+import { SESSION_EXPIRED_TOAST } from '../constants.ts'
+import './login.ts'
+import type { AuthVerdict } from '../index.ts'
+import { PAGE_HELP } from '../page-help.ts'
+import type { LoginUI } from './login.ts'
 
 const selfSignedNetwork = makePublicNetwork({
     id: 'net-1',
@@ -111,11 +113,31 @@ function dispatchConnect(
     el: LoginUI,
     network = selfSignedNetwork,
     idp = selfSignedIdp,
-    clientId = 'client-id'
+    clientId = 'client-id',
+    clientSecret = 'client-secret',
+    username?: string
 ) {
     el.shadowRoot
         ?.querySelector('wg-login-form')
-        ?.dispatchEvent(new LoginConnectEvent(network, idp, clientId))
+        ?.dispatchEvent(
+            new LoginConnectEvent(
+                network,
+                idp,
+                clientId,
+                clientSecret,
+                username
+            )
+        )
+}
+
+// Stands in for <user-ui-auth-redirect>, which is mocked away with ../index.js
+async function settleAuth(el: LoginUI, verdict: AuthVerdict) {
+    el.shadowRoot
+        ?.querySelector('user-ui-auth-redirect')
+        ?.dispatchEvent(
+            new CustomEvent('auth-settled', { detail: { verdict } })
+        )
+    await el.updateComplete
 }
 
 function getLoginForm(el: LoginUI): WgLoginForm | null {
@@ -152,14 +174,13 @@ describe('LoginUI', () => {
         handleErrorToast.mockReset()
         mockRedirectToIntendedOrDefault.mockReset()
         mockAddUserSession.mockClear()
-        mockGetAccessToken.mockReset()
         mockAccessTokenSet.mockReset()
         mockExpirationDateSet.mockReset()
         mockNetworkIdSet.mockReset()
         mockNetworkIdGet.mockReset()
         mockNetworkIdGet.mockReturnValue('net-1')
+        mockOnboardingSessionIdSet.mockReset()
         setLocationHref.mockReset()
-        mockGetAccessToken.mockResolvedValue(defaultAccessToken)
         mockCreateUserClient.mockResolvedValue(createMockUserClient())
         mockRequest.mockImplementation(async ({ method }) => {
             if (method === 'listNetworks') {
@@ -171,9 +192,13 @@ describe('LoginUI', () => {
             if (method === 'selfSignedAccessToken') {
                 return { accessToken: defaultAccessToken }
             }
+            if (method === 'startSelfIssuedLoginSession') {
+                return { sessionId: 'onboarding-session-1' }
+            }
             return undefined
         })
         el = await fixture<LoginUI>(componentFixture)
+        await settleAuth(el, 'show-page')
     })
 
     afterEach(() => {
@@ -185,11 +210,69 @@ describe('LoginUI', () => {
         vi.useRealTimers()
     })
 
+    it('says why when an open page logged the user out', async () => {
+        showToast.mockClear()
+        history.replaceState({}, '', '/login?sessionExpired')
+
+        await fixture<LoginUI>(html`<user-ui-login></user-ui-login>`)
+
+        expect(showToast).toHaveBeenCalledWith(
+            SESSION_EXPIRED_TOAST.title,
+            SESSION_EXPIRED_TOAST.message,
+            SESSION_EXPIRED_TOAST.type
+        )
+        // Not again after a reload
+        expect(window.location.search).toBe('')
+    })
+
+    it('shows no toast without a reason', async () => {
+        showToast.mockClear()
+        history.replaceState({}, '', '/login')
+
+        await fixture<LoginUI>(html`<user-ui-login></user-ui-login>`)
+
+        expect(showToast).not.toHaveBeenCalled()
+    })
+
+    it('hides the login form until the user is known not to be logged in', async () => {
+        const pending = await fixture<LoginUI>(componentFixture)
+        expect(getLoginForm(pending)).toBeNull()
+
+        await settleAuth(pending, 'redirecting')
+        expect(getLoginForm(pending)).toBeNull()
+        expect(
+            pending.shadowRoot?.querySelector('wg-loading-state')
+        ).not.toBeNull()
+
+        await settleAuth(pending, 'show-page')
+        expect(getLoginForm(pending)).not.toBeNull()
+    })
+
+    it('shows the login form when the session could not be verified', async () => {
+        const pending = await fixture<LoginUI>(componentFixture)
+
+        await settleAuth(pending, 'unavailable')
+
+        expect(getLoginForm(pending)).not.toBeNull()
+    })
+
     it('renders the login form with loaded networks and idps', async () => {
         await waitUntil(() => el.networks.length === 1)
 
         expect(el.shadowRoot?.querySelector('wg-login-form')).not.toBeNull()
         expect(el.idps).toHaveLength(1)
+    })
+
+    it('explains the page in an info icon linking to the login docs', async () => {
+        const getInfoTip = () =>
+            getLoginForm(el)?.shadowRoot?.querySelector<WgInfoTip>(
+                'h3 wg-info-tip'
+            )
+        await waitUntil(getInfoTip, 'info icon rendered')
+        const infoTip = getInfoTip()
+
+        expect(infoTip?.text).toBe(PAGE_HELP.login.info)
+        expect(infoTip?.docsUrl).toBe(PAGE_HELP.login.docsUrl)
     })
 
     it('redirects after self-signed connect succeeds', async () => {
@@ -201,8 +284,14 @@ describe('LoginUI', () => {
             () => mockRedirectToIntendedOrDefault.mock.calls.length > 0
         )
 
-        expect(mockNetworkIdSet).toHaveBeenCalledWith('net-1')
-        expect(mockAccessTokenSet).toHaveBeenCalledWith(defaultAccessToken)
+        expect(mockNetworkIdSet).toHaveBeenCalledWith(
+            'net-1',
+            expect.any(String)
+        )
+        expect(mockAccessTokenSet).toHaveBeenCalledWith(
+            defaultAccessToken,
+            expect.any(String)
+        )
         expect(mockExpirationDateSet).toHaveBeenCalled()
         expect(mockAddUserSession).toHaveBeenCalledWith(
             defaultAccessToken,
@@ -211,18 +300,50 @@ describe('LoginUI', () => {
         expect(mockRedirectToIntendedOrDefault).toHaveBeenCalled()
     })
 
-    it('uses an empty client secret when the network omits one', async () => {
+    it('starts a self-issued login session and opens the self-issued login page', async () => {
         await waitUntil(() => el.networks.length === 1)
-
-        const networkWithoutSecret = makePublicNetwork({
-            id: 'net-1',
-            authMethod: 'client_credentials',
-            audience: 'aud',
-            scope: 'scope',
-            clientId: 'client-id',
+        const network = makePublicNetwork({
+            id: 'self-issued-network',
+            authMethod: 'self_issued',
         })
 
-        dispatchConnect(el, networkWithoutSecret, selfSignedIdp, 'client-id')
+        dispatchConnect(
+            el,
+            network,
+            selfSignedIdp,
+            undefined,
+            undefined,
+            'alice'
+        )
+
+        await waitUntil(() => setLocationHref.mock.calls.length > 0)
+        expect(mockRequest).toHaveBeenCalledWith({
+            method: 'startSelfIssuedLoginSession',
+            params: {
+                username: 'alice',
+                networkId: 'self-issued-network',
+                origin: window.location.origin,
+            },
+        })
+        expect(mockOnboardingSessionIdSet).toHaveBeenCalledWith(
+            'onboarding-session-1',
+            window.location.origin
+        )
+        const redirectUrl = new URL(setLocationHref.mock.calls[0]![0])
+        expect(redirectUrl.pathname).toBe('/self-issued-login/')
+        expect(redirectUrl.search).toBe('')
+    })
+
+    it('sends the client secret from the login form', async () => {
+        await waitUntil(() => el.networks.length === 1)
+
+        dispatchConnect(
+            el,
+            selfSignedNetwork,
+            selfSignedIdp,
+            'client-id',
+            'network-secret'
+        )
 
         await waitUntil(
             () => mockRedirectToIntendedOrDefault.mock.calls.length > 0
@@ -231,7 +352,11 @@ describe('LoginUI', () => {
         expect(mockRequest).toHaveBeenCalledWith(
             expect.objectContaining({
                 method: 'selfSignedAccessToken',
-                params: { networkId: 'net-1', clientId: 'client-id' },
+                params: {
+                    networkId: 'net-1',
+                    clientId: 'client-id',
+                    clientSecret: 'network-secret',
+                },
             })
         )
         expect(mockRedirectToIntendedOrDefault).toHaveBeenCalled()
@@ -240,11 +365,14 @@ describe('LoginUI', () => {
     it('shows loading state while connecting', async () => {
         await waitUntil(() => el.networks.length === 1)
 
-        let resolveToken!: (value: string) => void
-        mockGetAccessToken.mockReturnValue(
-            new Promise((resolve) => {
-                resolveToken = resolve
-            })
+        let resolveToken: ((value: { accessToken: string }) => void) | undefined
+        const defaultRequest = mockRequest.getMockImplementation()!
+        mockRequest.mockImplementation((args) =>
+            args.method === 'selfSignedAccessToken'
+                ? new Promise((resolve) => {
+                      resolveToken = resolve
+                  })
+                : defaultRequest(args)
         )
 
         dispatchConnect(el)
@@ -255,7 +383,8 @@ describe('LoginUI', () => {
             'Connecting to Self Signed Network...'
         )
 
-        resolveToken(defaultAccessToken)
+        await waitUntil(() => resolveToken)
+        resolveToken!({ accessToken: defaultAccessToken })
         await waitUntil(
             () => mockRedirectToIntendedOrDefault.mock.calls.length > 0
         )
@@ -321,6 +450,7 @@ describe('LoginUI', () => {
         dispatchConnect(
             el,
             selfSignedNetwork,
+            // @ts-expect-error testing handling of unsupported type on purpose
             makeIdp({ id: 'idp-1', type: 'saml' })
         )
 
@@ -359,8 +489,13 @@ describe('LoginUI', () => {
 
         expect(el.shadowRoot?.querySelector('wg-loading-state')).not.toBeNull()
         expect(el.connectingMessage).toBe('Redirecting to OAuth Network...')
-        expect(mockNetworkIdSet).toHaveBeenCalledWith('net-oauth')
-        expect(vi.mocked(fetch)).toHaveBeenCalledWith(oauthConfigUrl)
+        expect(mockNetworkIdSet).toHaveBeenCalledWith(
+            'net-oauth',
+            expect.any(String)
+        )
+        expect(vi.mocked(fetch)).toHaveBeenCalledWith(oauthConfigUrl, {
+            headers: { Accept: 'application/json' },
+        })
 
         const storedKeys = Object.keys(sessionStorage).filter((key) =>
             key.startsWith('oauth-pkce-')
@@ -376,6 +511,36 @@ describe('LoginUI', () => {
         expect(redirectUrl).toContain('response_type=code')
         expect(redirectUrl).toContain('client_id=oauth-client-id')
         expect(redirectUrl).toContain('code_challenge_method=S256')
+        const state = JSON.parse(
+            atob(new URL(redirectUrl).searchParams.get('state')!)
+        )
+        expect(sessionStorage.getItem(`oauth-network-${state.stateId}`)).toBe(
+            'net-oauth'
+        )
         expect(mockRedirectToIntendedOrDefault).not.toHaveBeenCalled()
+        const search = new URL(redirectUrl).searchParams
+        expect(search.get('scope')).toBe('openid profile')
+        expect(search.get('audience')).toBe('audience')
+    })
+
+    it("sends the IdP's prompt with the authorization request", async () => {
+        await waitUntil(() => el.networks.length === 1)
+        stubOAuthConfigFetch()
+
+        dispatchConnect(
+            el,
+            oauthNetwork,
+            makeIdp({
+                id: 'idp-oauth',
+                type: 'oauth',
+                configUrl: oauthConfigUrl,
+                prompt: 'select_account',
+            }),
+            'oauth-client-id'
+        )
+        await waitUntil(() => setLocationHref.mock.calls.length > 0)
+
+        const redirectUrl = new URL(setLocationHref.mock.calls[0]![0] as string)
+        expect(redirectUrl.searchParams.get('prompt')).toBe('select_account')
     })
 })

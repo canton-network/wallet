@@ -1,4 +1,4 @@
-# Wallet Gateway
+# Wallet
 
 A TypeScript framework for building wallet integrations on the [Canton Network](https://www.canton.network/). It provides the **Wallet Gateway** (server and browser extension), the **dApp SDK**, the **Wallet SDK**, and a set of shared core modules.
 
@@ -25,7 +25,7 @@ A TypeScript framework for building wallet integrations on the [Canton Network](
 
 The **dApp API** is a JSON-RPC 2.0 interface specified by [CIP-103](https://github.com/canton-foundation/cips/blob/main/cip-0103/cip-0103.md). It defines how dApps communicate with wallet providers on the Canton Network. Key methods include:
 
-The dApp SDK (`@canton-network/dapp-sdk`) implements this protocol and adds a higher-level API, multi-transport support, and an [EIP-1193](https://eips.ethereum.org/EIPS/eip-1193)-style provider (`window.canton`).
+The dApp SDK (`@canton-network/dapp-sdk`) implements this protocol and adds a higher-level API, multi-transport support, and an [EIP-1193](https://eips.ethereum.org/EIPS/eip-1193)-style provider via `getConnectedProvider()` after `connect()`.
 
 ## Wallet SDK
 
@@ -73,11 +73,14 @@ Shared libraries used by the Wallet Gateway, SDKs, and signing providers:
 | `core-wallet-store-inmemory`  | [`core/wallet-store-inmemory`](core/wallet-store-inmemory)   | In-memory implementation for testing and development                    |
 | **Signing**                   |                                                              |                                                                         |
 | `core-signing-lib`            | [`core/signing-lib`](core/signing-lib)                       | Core library and interfaces for signing driver implementations          |
+| `core-signing-scheme`         | [`core/signing-scheme`](core/signing-scheme)                 | Key generation, signing, verification and fingerprints per algorithm    |
 | `core-signing-store-sql`      | [`core/signing-store-sql`](core/signing-store-sql)           | SQL persistence for signing keys and transactions                       |
 | `core-signing-internal`       | [`core/signing-internal`](core/signing-internal)             | Internal (wallet-kernel) signing driver using Ed25519                   |
 | `core-signing-participant`    | [`core/signing-participant`](core/signing-participant)       | Canton participant-managed signing driver                               |
 | `core-signing-fireblocks`     | [`core/signing-fireblocks`](core/signing-fireblocks)         | Fireblocks signing driver integration                                   |
 | `core-signing-blockdaemon`    | [`core/signing-blockdaemon`](core/signing-blockdaemon)       | Blockdaemon signing driver integration                                  |
+| `core-signing-securosys`      | [`core/signing-securosys`](core/signing-securosys)           | Securosys TSB signing driver integration                                |
+| `core-signing-dsrv`           | [`core/signing-dsrv`](core/signing-dsrv)                     | DSRV signing API driver integration                                     |
 | **RPC & Transport**           |                                                              |                                                                         |
 | `core-types`                  | [`core/types`](core/types)                                   | Shared types and transport-agnostic parsers                             |
 | `core-rpc-transport`          | [`core/rpc-transport`](core/rpc-transport)                   | RPC transport implementations                                           |
@@ -98,10 +101,13 @@ Shared libraries used by the Wallet Gateway, SDKs, and signing providers:
 
 ### Examples
 
-| Path                                       | Description                                                       |
-| ------------------------------------------ | ----------------------------------------------------------------- |
-| [`examples/ping`](examples/ping)           | Minimal dApp demonstrating connect, prepare, and execute flows    |
-| [`examples/portfolio`](examples/portfolio) | Portfolio dApp showcasing account listing and transaction history |
+| Path                                               | Description                                                             |
+| -------------------------------------------------- | ----------------------------------------------------------------------- |
+| [`examples`](examples)                             | Overview of all examples and their reserved development ports           |
+| [`examples/automation`](examples/automation)       | Python service-account automation using the Wallet Gateway JSON-RPC API |
+| [`examples/ping`](examples/ping)                   | Minimal dApp demonstrating connect, prepare, and execute flows          |
+| [`examples/portfolio`](examples/portfolio)         | Portfolio dApp showcasing account listing and transaction history       |
+| [`examples/walletconnect`](examples/walletconnect) | Wallet-side WalletConnect v2 implementation using Reown WalletKit       |
 
 ### Documentation
 
@@ -116,36 +122,42 @@ Shared libraries used by the Wallet Gateway, SDKs, and signing providers:
 
 ### Prerequisites
 
-- Node.js 20+
-- Yarn 4 (Corepack)
+- Node.js 26+ (see `.nvmrc` for exact version)
+- pnpm (version specified in `package.json#packageManager`)
 - A running Canton participant node (or use the included local setup)
 
 ### Quick Start
 
 ```bash
 # Install dependencies
-yarn install
+pnpm install
 
 # Build everything
-yarn build:all
+pnpm build:all
 
 # Start all services (Wallet Gateway, mock OAuth, Example dApps, etc.)
-yarn start:all
+pnpm start:all
 
 # Start a local Canton Participant Node
-yarn start:canton
+pnpm start:canton
 ```
 
 Active processes can be monitored with:
 
 ```bash
-yarn pm2 list
+pnpm pm2 list
 ```
 
 To stop everything:
 
 ```bash
-yarn stop:all
+pnpm stop:all
+```
+
+alternatively, completely stop the pm2 server:
+
+```bash
+pnpm pm2 kill
 ```
 
 ### Running the Browser Extension

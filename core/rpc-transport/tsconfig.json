@@ -1,8 +1,12 @@
 {
     "extends": "../../tsconfig.base.json",
-    "compilerOptions": {
-        "rootDir": "./src",
-        "outDir": "./dist"
-    },
-    "include": ["src"]
+    "include": ["src"],
+    "references": [
+        {
+            "path": "../types"
+        },
+        {
+            "path": "../rpc-errors"
+        }
+    ]
 }

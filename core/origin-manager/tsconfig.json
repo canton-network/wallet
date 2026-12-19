@@ -1,0 +1,12 @@
+{
+    "extends": "../../tsconfig.base.json",
+    "compilerOptions": {
+        "noUncheckedIndexedAccess": true
+    },
+    "include": ["src"],
+    "references": [
+        {
+            "path": "../types"
+        }
+    ]
+}

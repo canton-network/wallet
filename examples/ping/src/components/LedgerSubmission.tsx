@@ -1,115 +1,113 @@
+import { parsePreparedTransaction } from '@canton-network/core-tx-visualizer'
+import type * as sdk from '@canton-network/dapp-sdk'
+import {
+    useAccounts,
+    useConnection,
+    useLedgerApi,
+    usePrepareExecute,
+    usePrepareExecuteAndWait,
+    useTxChanged,
+} from '@canton-network/dapp-sdk-react'
 import { useContext, useState } from 'react'
-import { ErrorContext } from '../ErrorContext'
+
 import {
     createPingCommand,
     exercisePongCommand,
-} from '../commands/createPingCommand'
-import { useTransactions } from '../hooks/useTransactions'
-import { parsePreparedTransaction } from '@canton-network/core-tx-visualizer'
+} from '../commands/createPingCommand.ts'
+import { ErrorContext } from '../ErrorContext.ts'
+import { prettyjson } from '../utils.ts'
 
-import * as sdk from '@canton-network/dapp-sdk'
-import { prettyjson } from '../utils'
-
-export function LedgerSubmission(props: {
-    primaryParty?: string
-    ledgerApiVersion?: string
-    connectResult?: sdk.dappAPI.ConnectResult
-}) {
+export function LedgerSubmission() {
     const { setErrorMsg } = useContext(ErrorContext)
-    const [loading, setLoading] = useState(false)
+    const { isConnected: connected } = useConnection()
+    const { primaryAccount } = useAccounts()
+    const primaryParty = primaryAccount?.partyId
 
-    const transactions = useTransactions(props.connectResult)
-    const connected = props.connectResult?.isConnected ?? false
+    const execute = usePrepareExecute()
+    const executeAndWait = usePrepareExecuteAndWait()
+    const ledgerApi = useLedgerApi()
+    const loading =
+        execute.isPending || executeAndWait.isPending || ledgerApi.isPending
+
+    const [transactions, setTransactions] = useState<
+        sdk.dappAPI.TxChangedEvent[]
+    >([])
+    useTxChanged((event) => setTransactions((prev) => [event, ...prev]))
+
+    function reportError(action: string) {
+        return (err: unknown) => {
+            console.error(`Error ${action}:`, err)
+            setErrorMsg(
+                err instanceof Error ? err.message : JSON.stringify(err)
+            )
+        }
+    }
 
     function createPingContract() {
         setErrorMsg('')
-        setLoading(true)
-
-        sdk.prepareExecute(createPingCommand(props.primaryParty!))
-            .then(() => {
-                setLoading(false)
-            })
-            .catch((err) => {
-                console.error('Error creating ping contract:', err)
-                setLoading(false)
-                setErrorMsg(
-                    err instanceof Error ? err.message : JSON.stringify(err)
-                )
-            })
+        execute
+            .mutateAsync(createPingCommand(primaryParty!))
+            .catch(reportError('creating ping contract'))
     }
 
     function createPingContractAndWait() {
         setErrorMsg('')
-        setLoading(true)
-
-        sdk.prepareExecuteAndWait(createPingCommand(props.primaryParty!))
-            .then(() => {
-                setLoading(false)
-            })
-            .catch((err) => {
-                console.error('Error creating ping contract:', err)
-                setLoading(false)
-                setErrorMsg(
-                    err instanceof Error ? err.message : JSON.stringify(err)
-                )
-            })
+        executeAndWait
+            .mutateAsync(createPingCommand(primaryParty!))
+            .catch(reportError('creating ping contract'))
     }
 
     async function getByUpdateId(updateId: string) {
-        const response = await sdk.ledgerApi({
+        return ledgerApi.mutateAsync({
             requestMethod: 'post',
-            resource: `/v2/updates/transaction-by-id`,
+            resource: `/v2/updates/update-by-id`,
             body: {
                 updateId,
-                transactionFormat: {
-                    eventFormat: {
-                        filtersByParty: {
-                            [props.primaryParty!]: {
-                                cumulative: [
-                                    {
-                                        identifierFilter: {
-                                            TemplateFilter: {
-                                                value: {
-                                                    templateId:
-                                                        '#canton-builtin-admin-workflow-ping:Canton.Internal.Ping:Ping',
-                                                    includeInterfaceView: true,
-                                                    includeCreatedEventBlob: true,
+                updateFormat: {
+                    includeTransactions: {
+                        eventFormat: {
+                            filtersByParty: {
+                                [primaryParty!]: {
+                                    cumulative: [
+                                        {
+                                            identifierFilter: {
+                                                TemplateFilter: {
+                                                    value: {
+                                                        templateId:
+                                                            '#canton-builtin-admin-workflow-ping:Canton.Internal.Ping:Ping',
+                                                        includeInterfaceView: true,
+                                                        includeCreatedEventBlob: true,
+                                                    },
                                                 },
                                             },
                                         },
-                                    },
-                                ],
+                                    ],
+                                },
                             },
+                            verbose: false,
                         },
-                        verbose: false,
+                        transactionShape: 'TRANSACTION_SHAPE_ACS_DELTA',
                     },
-                    verbose: false,
-                    transactionShape: 'TRANSACTION_SHAPE_ACS_DELTA',
                 },
             },
         })
-
-        return response
     }
 
     async function exercisePong(updateId: string) {
-        setErrorMsg('')
-        setLoading(true)
-
         const responseByUpdateId = await getByUpdateId(updateId)
-        const contractId =
-            responseByUpdateId.transaction.events[0].CreatedEvent.contractId
-        sdk.prepareExecute(exercisePongCommand(contractId))
-            .then(() => {
-                setLoading(false)
-            })
-            .catch((err) => {
-                console.error('Error exercising pong contract:', err)
-                setLoading(false)
-                setErrorMsg(
-                    err instanceof Error ? err.message : JSON.stringify(err)
-                )
-            })
+        const update = responseByUpdateId.update
+        if (!update || !('Transaction' in update)) {
+            throw new Error('Expected transaction update')
+        }
+        const created = update.Transaction.value.events.find(
+            (event) => 'CreatedEvent' in event
+        )
+        if (!created) {
+            throw new Error('Expected the ping to be created')
+        }
+        await execute.mutateAsync(
+            exercisePongCommand(created.CreatedEvent.contractId)
+        )
     }
 
     return (
@@ -117,13 +115,13 @@ export function LedgerSubmission(props: {
             <div className="card">
                 <h2>Ledger Submission</h2>
                 <button
-                    disabled={!props.primaryParty || loading}
+                    disabled={!primaryParty || loading}
                     onClick={createPingContract}
                 >
                     create Ping contract
                 </button>
                 <button
-                    disabled={!props.primaryParty || loading}
+                    disabled={!primaryParty || loading}
                     onClick={createPingContractAndWait}
                 >
                     create Ping contract and wait
@@ -151,12 +149,17 @@ export function LedgerSubmission(props: {
                                                 parsed.entityName ===
                                                     'Ping' && (
                                                     <button
-                                                        onClick={() =>
+                                                        onClick={() => {
+                                                            setErrorMsg('')
                                                             exercisePong(
                                                                 msg.payload
                                                                     .updateId
+                                                            ).catch(
+                                                                reportError(
+                                                                    'exercising pong contract'
+                                                                )
                                                             )
-                                                        }
+                                                        }}
                                                     >
                                                         Exercise Pong
                                                     </button>

@@ -1,277 +1,229 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { css, html } from 'lit'
-import { customElement, property, query } from 'lit/decorators.js'
-import { BaseElement } from '../internal/base-element.js'
-import { chevronDownIcon } from '../icons/index.js'
+import type {
+    KeyName,
+    PartyHint,
+    SigningProviderId,
+} from '@canton-network/core-wallet-user-rpc-client'
+import { html, nothing } from 'lit'
+import { customElement, property, state } from 'lit/decorators.js'
+
+import { chevronDownIcon } from '../icons/index.ts'
+import {
+    signingProviderHint,
+    signingProviderLabel,
+} from '../signing-providers.ts'
+import type { KeyChangeEvent } from './key-picker.ts'
+import './key-picker.ts'
+import { SigningProviderChangeEvent, WgWalletForm } from './wallet-form.ts'
+export { SigningProviderChangeEvent } from './wallet-form.ts'
 
 export class WalletCreateEvent extends Event {
     constructor(
-        public partyHint: string,
-        public signingProviderId: string,
-        public primary: boolean
+        public partyHint: PartyHint,
+        public signingProviderId: SigningProviderId,
+        public primary: boolean,
+        public keyName?: KeyName | undefined
     ) {
         super('wallet-create', { bubbles: true, composed: true })
     }
 }
 
-// TODO: should we rename this to party-create-form?
+export
 @customElement('wg-wallet-create-form')
-export class WgWalletCreateForm extends BaseElement {
-    @property({ type: Array }) signingProviders: string[] = []
-    @property({ type: Array }) networkIds: string[] = []
-    @property({ type: Boolean }) loading = false
-    @property({ type: String }) submitLabel = 'Add'
-    @property({ type: String }) loadingLabel = 'Adding...'
-    @property({ type: String }) loadingMessage =
-        'Creating party, please wait...'
+class WgWalletCreateForm extends WgWalletForm {
+    protected readonly submitLabel = 'Add'
+    protected readonly submittingLabel = 'Adding...'
+    protected readonly submittingMessage = 'Creating party, please wait...'
+    protected get submitDisabled(): boolean {
+        return this.hasNoSigningProviders
+    }
 
-    @query('#party-id-hint') accessor partyHintInput: HTMLInputElement | null =
-        null
-    @query('#signing-provider-id')
-    accessor signingProviderSelect: HTMLSelectElement | null = null
-    @query('#primary') accessor primaryCheckbox: HTMLInputElement | null = null
+    @property({ type: Array }) accessor keySigningProviders: string[] = []
+    @property({ type: Boolean }) accessor showPrimary = true
 
-    static styles = [
-        BaseElement.styles,
-        css`
-            :host {
-                display: block;
-            }
+    @state() accessor partyHint = ''
+    @property() accessor selectedSigningProvider = ''
+    @state() accessor isPrimaryValue = false
+    @state() accessor publicKeyValue = ''
 
-            .form-fields {
-                gap: var(--wg-space-4);
-            }
-
-            .field-group {
-                gap: var(--wg-space-2);
-            }
-
-            .field-label {
-                font-size: var(--wg-font-size-sm);
-                font-weight: var(--wg-font-weight-medium);
-                color: var(--wg-text-secondary);
-                line-height: var(--wg-line-height-tight);
-            }
-
-            .required {
-                color: var(--wg-label-required-color);
-            }
-
-            .field-control {
-                width: 100%;
-                border: 1px solid var(--wg-input-border);
-                border-radius: 4px;
-                background: var(--wg-input-bg);
-                color: var(--wg-input-text);
-                padding: 12px 14px;
-            }
-
-            .field-control::placeholder {
-                color: var(--wg-input-placeholder);
-            }
-
-            .field-control:focus {
-                border-color: var(--wg-input-border-focus);
-                box-shadow: 0 0 0 3px rgba(var(--wg-accent-rgb), 0.12);
-            }
-
-            .field-control:disabled {
-                background: rgba(15, 23, 42, 0.04);
-                color: var(--wg-text-secondary);
-                opacity: 1;
-            }
-
-            .select-wrap {
-                position: relative;
-            }
-
-            .select-wrap .field-control {
-                padding-right: 40px;
-                appearance: none;
-                -webkit-appearance: none;
-            }
-
-            .select-chevron {
-                position: absolute;
-                top: 50%;
-                right: 12px;
-                transform: translateY(-50%);
-                color: var(--wg-text-secondary);
-                pointer-events: none;
-                display: inline-flex;
-            }
-
-            .primary-row {
-                display: flex;
-                align-items: center;
-                gap: var(--wg-space-2);
-                margin-top: var(--wg-space-1);
-                padding: 0;
-                border: none;
-                background: transparent;
-            }
-
-            .form-check-input {
-                accent-color: var(--wg-primary);
-                margin: 0;
-                flex: 0 0 auto;
-            }
-
-            .primary-row .form-check-input {
-                float: none;
-                margin-left: 0;
-            }
-
-            .form-check-input:focus {
-                box-shadow: 0 0 0 3px rgba(var(--wg-accent-rgb), 0.12);
-            }
-
-            .primary-label {
-                color: var(--wg-text-secondary);
-                font-size: var(--wg-font-size-sm);
-                font-weight: var(--wg-font-weight-medium);
-            }
-
-            .submit-wrap {
-                gap: var(--wg-space-3);
-            }
-
-            .submit-button {
-                min-height: 44px;
-            }
-
-            .loading-message {
-                margin: 0;
-                color: var(--wg-text-secondary);
-                font-size: var(--wg-font-size-sm);
-                text-align: center;
-            }
-        `,
-    ]
-
-    private onSubmit(event: Event) {
+    protected onSubmit = (event: SubmitEvent) => {
         event.preventDefault()
 
-        if (this.loading) {
+        if (this.isLoading || this.hasNoSigningProviders) {
             return
         }
 
-        const partyHint = this.partyHintInput?.value || ''
-        const signingProviderId = this.signingProviderSelect?.value || ''
-        const primary = this.primaryCheckbox?.checked || false
+        const selectedKey = this.publicKeys.find(
+            (key) => key.id === this.publicKeyValue
+        )
+        const keyName = selectedKey?.name
 
         this.dispatchEvent(
-            new WalletCreateEvent(partyHint, signingProviderId, primary)
+            new WalletCreateEvent(
+                this.partyHint,
+                this.selectedSigningProvider,
+                this.isPrimaryValue,
+                keyName
+            )
         )
     }
 
-    reset() {
-        if (this.partyHintInput) {
-            this.partyHintInput.value = ''
-        }
-        if (this.primaryCheckbox) {
-            this.primaryCheckbox.checked = false
-        }
+    private get showPublicKeySelect(): boolean {
+        return (
+            !!this.selectedSigningProvider &&
+            this.keySigningProviders.includes(this.selectedSigningProvider)
+        )
     }
 
-    protected render() {
+    private onSigningProviderChange(event: Event) {
+        const signingProviderId = (event.target as HTMLSelectElement).value
+        this.selectedSigningProvider = signingProviderId
+        this.publicKeyValue = ''
+        this.dispatchEvent(new SigningProviderChangeEvent(signingProviderId))
+    }
+
+    protected get isLoading(): boolean {
+        return (
+            this.submitting ||
+            this.signingProvidersLoading ||
+            (this.showPublicKeySelect && this.publicKeysLoading)
+        )
+    }
+
+    private onPartyHintInput = (event: InputEvent) => {
+        this.partyHint = (event.target as HTMLInputElement).value
+    }
+
+    private onPrimaryChange = (event: Event) => {
+        this.isPrimaryValue = (event.target as HTMLInputElement).checked
+    }
+
+    protected get formFields() {
         return html`
-            <form
-                class="d-flex flex-column h-100"
-                aria-busy=${this.loading ? 'true' : 'false'}
-                @submit=${this.onSubmit}
-            >
-                <div class="form-fields d-flex flex-column">
-                    <div class="field-group d-flex flex-column">
-                        <label
-                            for="party-id-hint"
-                            class="form-label field-label mb-0"
-                        >
-                            Party ID Hint <span class="required">*</span>
-                        </label>
-                        <input
-                            ?disabled=${this.loading}
-                            class="form-control field-control"
-                            id="party-id-hint"
-                            type="text"
-                            placeholder="Enter the name of your wallet?"
-                            required
-                        />
-                    </div>
+            <div class="field-group d-flex flex-column">
+                <label for="party-id-hint" class="form-label field-label mb-0">
+                    Party hint <span class="required">*</span>
+                </label>
+                <input
+                    .value=${this.partyHint}
+                    @input=${this.onPartyHintInput}
+                    ?disabled=${this.submitting}
+                    class="form-control field-control"
+                    id="party-id-hint"
+                    type="text"
+                    placeholder="e.g. alice"
+                    aria-describedby="party-id-hint-help"
+                    required
+                />
+                <p id="party-id-hint-help" class="form-text mt-0 mb-0">
+                    The start of the party ID, for example alice::1220…
+                </p>
+            </div>
 
-                    <div class="field-group d-flex flex-column">
-                        <label
-                            for="signing-provider-id"
-                            class="form-label field-label mb-0"
-                        >
-                            Signing Provider <span class="required">*</span>
-                        </label>
-                        <div class="select-wrap">
-                            <select
-                                ?disabled=${this.loading}
-                                class="form-select field-control"
-                                id="signing-provider-id"
-                                required
-                            >
-                                <option disabled selected value="">
-                                    Select signing provider
-                                </option>
-                                ${this.signingProviders.map(
-                                    (providerId) =>
-                                        html`<option value=${providerId}>
-                                            ${providerId}
-                                        </option>`
-                                )}
-                            </select>
-                            <span class="select-chevron"
-                                >${chevronDownIcon}</span
-                            >
-                        </div>
-                    </div>
-
-                    <div class="primary-row mb-0">
-                        <input
-                            id="primary"
-                            type="checkbox"
-                            class="form-check-input"
-                            ?disabled=${this.loading}
-                        />
-                        <label
-                            for="primary"
-                            class="form-check-label primary-label"
-                            >Set as primary wallet</label
-                        >
-                    </div>
-                </div>
-
-                <div class="submit-wrap mt-auto pt-3 d-flex flex-column">
-                    <button
-                        class="submit-button btn btn-primary rounded-pill w-100 d-inline-flex align-items-center justify-content-center gap-2"
-                        ?disabled=${this.loading}
-                        type="submit"
+            <div class="field-group d-flex flex-column">
+                <label
+                    for="signing-provider-id"
+                    class="form-label field-label mb-0"
+                >
+                    Signing provider <span class="required">*</span>
+                </label>
+                <div class="select-wrap">
+                    <select
+                        .value=${this.selectedSigningProvider}
+                        ?disabled=${
+                            this.submitting ||
+                            this.signingProvidersLoading ||
+                            this.hasNoSigningProviders
+                        }
+                        class="form-select field-control"
+                        id="signing-provider-id"
+                        aria-describedby="signing-provider-help"
+                        required
+                        @change=${this.onSigningProviderChange}
                     >
-                        ${this.loading
-                            ? html`<span
-                                  class="spinner-border spinner-border-sm"
-                                  aria-hidden="true"
-                              ></span>`
-                            : null}
-                        ${this.loading ? this.loadingLabel : this.submitLabel}
-                    </button>
-
-                    ${this.loading
-                        ? html`<p
-                              class="loading-message"
-                              role="status"
-                              aria-live="polite"
-                          >
-                              ${this.loadingMessage}
-                          </p>`
-                        : null}
+                        <option
+                            disabled
+                            .selected=${!this.selectedSigningProvider}
+                            value=""
+                        >
+                            ${
+                                this.signingProvidersLoading
+                                    ? this.signingProvidersLoadingLabel
+                                    : this.hasNoSigningProviders
+                                      ? this.noSigningProvidersLabel
+                                      : 'Select signing provider'
+                            }
+                        </option>
+                        ${this.signingProviders.map(
+                            (provider) =>
+                                html`<option
+                                    value=${provider.id}
+                                    .selected=${
+                                        this.selectedSigningProvider ===
+                                        provider.id
+                                    }
+                                >
+                                    ${signingProviderLabel(
+                                        provider.id,
+                                        this.walletType,
+                                        this.signingProviders
+                                    )}
+                                </option>`
+                        )}
+                    </select>
+                    <span class="select-chevron">${chevronDownIcon}</span>
                 </div>
-            </form>
+                <p id="signing-provider-help" class="form-text mt-0 mb-0">
+                    ${signingProviderHint(
+                        this.selectedSigningProvider,
+                        this.walletType
+                    )}
+                </p>
+            </div>
+
+            ${
+                this.showPublicKeySelect
+                    ? html`<wg-key-picker
+                          .keys=${this.publicKeys}
+                          .value=${this.publicKeyValue}
+                          valueKey="id"
+                          fieldId="vault-name"
+                          label="Vault name"
+                          .placeholder=${
+                              this.isLoading
+                                  ? 'Loading vaults...'
+                                  : 'Select vault name'
+                          }
+                          ?disabled=${this.isLoading}
+                          @key-change=${(event: KeyChangeEvent) => {
+                              this.publicKeyValue = event.value
+                          }}
+                      ></wg-key-picker>`
+                    : nothing
+            }
+            ${
+                this.showPrimary
+                    ? html`
+                          <div class="primary-row mb-0">
+                              <input
+                                  id="primary"
+                                  type="checkbox"
+                                  .checked=${this.isPrimaryValue}
+                                  @change=${this.onPrimaryChange}
+                                  class="form-check-input"
+                                  ?disabled=${this.submitting}
+                              />
+                              <label
+                                  for="primary"
+                                  class="form-check-label primary-label"
+                                  >Set as primary wallet</label
+                              >
+                          </div>
+                      `
+                    : nothing
+            }
         `
     }
 }

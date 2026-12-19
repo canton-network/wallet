@@ -6,9 +6,30 @@
             "default",
             "!{projectRoot}/**/*.stories.@(js|jsx|ts|tsx|mdx)",
             "!{projectRoot}/.storybook/**/*",
-            "!{projectRoot}/tsconfig.storybook.json"
+            "!{projectRoot}/**/*.@(spec|test).@(ts|tsx)",
+            "!{projectRoot}/**/__tests__/**/*",
+            "!{projectRoot}/vitest.*.ts",
+            "!{workspaceRoot}/vitest.base.ts"
         ],
-        "sharedGlobals": []
+        "sharedGlobals": [
+            "{workspaceRoot}/vitest.base.ts",
+            "{workspaceRoot}/tsdown.base.ts",
+            "{workspaceRoot}/tsconfig.*.json",
+            "{workspaceRoot}/vite.decorators.ts",
+            "{workspaceRoot}/vite.source.ts",
+            "{workspaceRoot}/scripts/src/lib/version-config.json",
+            "{workspaceRoot}/.nvmrc",
+            "{workspaceRoot}/pnpm-workspace.yaml"
+        ],
+        "e2eGlobals": [
+            "{workspaceRoot}/canton/**/*",
+            "{workspaceRoot}/scripts/**/*",
+            "{workspaceRoot}/ecosystem.ci.config.js",
+            "{workspaceRoot}/package.json",
+            "{workspaceRoot}/wallet-gateway/test/**/*",
+            "{workspaceRoot}/.github/workflows/build.yml",
+            "{workspaceRoot}/.github/actions/**/*"
+        ]
     },
     "release": {
         "version": {
@@ -31,7 +52,7 @@
                 }
             },
             "dapp-sdk": {
-                "projects": ["sdk/dapp-sdk"],
+                "projects": ["sdk/dapp-sdk", "sdk/dapp-sdk-react"],
                 "projectsRelationship": "independent"
             },
             "wallet-sdk": {
@@ -42,8 +63,16 @@
                 "projects": ["wallet-gateway/remote"],
                 "projectsRelationship": "independent"
             },
+            "tool-conformance": {
+                "projects": ["tools/conformance-dapp", "tools/conformance-cli"],
+                "projectsRelationship": "independent"
+            },
             "example-portfolio": {
                 "projects": ["examples/portfolio"],
+                "projectsRelationship": "independent"
+            },
+            "create": {
+                "projects": ["examples/templates"],
                 "projectsRelationship": "independent"
             }
         }
@@ -54,19 +83,27 @@
         },
         "build": {
             "dependsOn": ["^build"],
+            "inputs": ["production", "^production"],
             "outputs": ["{projectRoot}/dist"],
             "cache": true
         },
         "test": {
             "dependsOn": ["^build"],
-            "cache": true
-        },
-        "test:coverage": {
-            "dependsOn": ["^build"],
-            "cache": true
+            "cache": true,
+            "configurations": {
+                "coverage": {
+                    "coverage": true
+                }
+            }
         },
         "test:migrations": {
             "dependsOn": ["^build"],
+            "inputs": ["default", "^production"],
+            "cache": true
+        },
+        "test:integration": {
+            "dependsOn": ["^build"],
+            "inputs": ["default", "^production"],
             "cache": true
         },
         "migrations:check-lock": {
@@ -77,11 +114,15 @@
                 "{workspaceRoot}/scripts/src/check-migration-lock.ts"
             ]
         },
-        "typecheck": {
-            "dependsOn": ["^build"]
-        },
         "lint": {
+            "dependsOn": ["^dist-types"],
             "cache": true,
+            "inputs": [
+                "default",
+                "^default",
+                "{workspaceRoot}/.oxlintrc.json",
+                "{workspaceRoot}/.gitignore"
+            ],
             "options": {
                 "max-warnings": 0
             }
@@ -91,9 +132,38 @@
         },
         "start": {
             "dependsOn": ["^build"]
+        },
+        "run": {
+            "dependsOn": ["^build"]
+        },
+        "snippets": {
+            "dependsOn": ["^build"],
+            "inputs": ["default", "^production", "e2eGlobals"],
+            "cache": false
+        },
+        "playwright:e2e": {
+            "dependsOn": ["^build"],
+            "inputs": ["default", "^production", "e2eGlobals"],
+            "cache": false
+        },
+        "typecheck": {
+            "dependsOn": ["^typecheck"],
+            "inputs": ["default", "^production"],
+            "cache": true
         }
     },
     "plugins": [
+        {
+            "plugin": "@nx/js/typescript",
+            "exclude": ["examples/templates/src/templates/**/*"],
+            "options": {
+                "typecheck": {
+                    "targetName": "typecheck",
+                    "configName": "tsconfig.json"
+                },
+                "build": false
+            }
+        },
         {
             "plugin": "@nx/playwright/plugin",
             "options": {
@@ -101,10 +171,19 @@
             }
         },
         {
-            "plugin": "@nx/eslint/plugin",
+            "plugin": "@nx/oxlint",
             "exclude": ["core/*-rpc-client/**/*", "damljs/**/*"],
             "options": {
                 "targetName": "lint"
+            }
+        },
+        {
+            "plugin": "@nx/vitest",
+            "include": ["**/vitest.config.ts"],
+            "exclude": ["docs/wallet-integration-guide/examples/**/*"],
+            "options": {
+                "testTargetName": "test",
+                "testMode": "run"
             }
         },
         {
@@ -115,6 +194,109 @@
                 "testStorybookTargetName": "test-storybook",
                 "staticStorybookTargetName": "static-storybook"
             }
+        },
+        {
+            "plugin": "./scripts/src/nx-layer-tags.ts",
+            "options": {
+                "layers": {
+                    "core/*": "core",
+                    "sdk/*": "sdk",
+                    "sdk/dapp-sdk-react": "sdk-binding",
+                    "wallet-gateway/*": "wallet",
+                    "e2e/*": "e2e",
+                    "examples/*": "app",
+                    "examples/templates/src/templates/dapp/*": "app",
+                    "tools/*": "app",
+                    "docs/wallet-integration-guide/examples": "docs",
+                    "api-specs": "tooling",
+                    "mock-oauth2": "tooling",
+                    "scripts": "tooling",
+                    "core/rpc-generator": "tooling"
+                }
+            }
         }
-    ]
+    ],
+    "analytics": false,
+    "neverConnectToCloud": true,
+    "conformance": {
+        "rules": [
+            {
+                "rule": "@nx/conformance/enforce-project-boundaries",
+                "projects": [
+                    "*",
+                    {
+                        "matcher": "!@canton-network/core-wallet-test-utils",
+                        "explanation": "TODO: e2e helper built on wallet-sdk"
+                    }
+                ],
+                "options": {
+                    "depConstraints": [
+                        {
+                            "sourceTag": "layer:core",
+                            "onlyDependOnProjectsWithTags": ["layer:core"]
+                        },
+                        {
+                            "sourceTag": "layer:sdk",
+                            "onlyDependOnProjectsWithTags": ["layer:core"]
+                        },
+                        {
+                            "sourceTag": "layer:sdk-binding",
+                            "onlyDependOnProjectsWithTags": [
+                                "layer:core",
+                                "layer:sdk"
+                            ]
+                        },
+                        {
+                            "sourceTag": "layer:wallet",
+                            "onlyDependOnProjectsWithTags": [
+                                "layer:core",
+                                "layer:sdk"
+                            ]
+                        },
+                        {
+                            "sourceTag": "layer:app",
+                            "onlyDependOnProjectsWithTags": [
+                                "layer:core",
+                                "layer:sdk",
+                                "layer:sdk-binding",
+                                "layer:app"
+                            ]
+                        },
+                        {
+                            "sourceTag": "layer:docs",
+                            "onlyDependOnProjectsWithTags": [
+                                "layer:core",
+                                "layer:sdk",
+                                "layer:sdk-binding",
+                                "layer:app"
+                            ]
+                        },
+                        {
+                            "sourceTag": "layer:tooling",
+                            "onlyDependOnProjectsWithTags": []
+                        },
+                        {
+                            "sourceTag": "layer:e2e",
+                            "onlyDependOnProjectsWithTags": ["layer:*"]
+                        }
+                    ]
+                }
+            },
+            {
+                "rule": "@nx/conformance/enforce-project-boundaries",
+                "options": {
+                    "depConstraints": [
+                        {
+                            "sourceTag": "npm:public",
+                            "notDependOnProjectsWithTags": ["npm:private"]
+                        },
+                        {
+                            "sourceTag": "npm:private",
+                            "onlyDependOnProjectsWithTags": ["*"]
+                        }
+                    ]
+                }
+            }
+        ]
+    }
 }

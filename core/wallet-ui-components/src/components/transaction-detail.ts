@@ -1,19 +1,24 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { html, css, nothing } from 'lit'
-import { customElement, property, state } from 'lit/decorators.js'
-import './back-link.js'
-import { BaseElement } from '../internal/base-element.js'
 import type { ParsedTransactionInfo } from '@canton-network/core-tx-visualizer'
-import { chevronDownIcon } from '../icons/index.js'
+import { html, css, nothing } from 'lit'
+
+import './back-link.ts'
+import './copy-button.ts'
+import { customElement, property, state } from 'lit/decorators.js'
+
+import { chevronDownIcon } from '../icons/index.ts'
+import { renderCopyableValue } from '../internal/activity-render.ts'
+import './page-header.ts'
 import {
-    formatActivityDate,
-    getActivityAmount,
     getActivityStatusBadgeClass,
     getActivityStatusLabel,
     getActivityType,
-} from '../internal/activity-utils.js'
+} from '../internal/activity-utils.ts'
+import { BaseElement } from '../internal/base-element.ts'
+import type { PageHelp } from './page-header.ts'
+import './timestamp.ts'
 
 /** Emitted when the user clicks the "Approve" button */
 export class TransactionApproveEvent extends Event {
@@ -29,36 +34,45 @@ export class TransactionDeleteEvent extends Event {
     }
 }
 
+export
 @customElement('wg-transaction-detail')
-export class WgTransactionDetail extends BaseElement {
-    @property() commandId = ''
+class WgTransactionDetail extends BaseElement {
+    @property() accessor commandId = ''
 
-    @property() externalTxId: string | null = null
+    @property() accessor externalTxId: string | null = null
 
-    @property() status = ''
+    @property() accessor status = ''
 
-    @property() txHash = ''
+    @property() accessor txHash = ''
 
-    @property() tx = ''
+    @property() accessor tx = ''
 
-    @property({ type: Object }) parsed: ParsedTransactionInfo | null = null
+    @property({ type: Object }) accessor parsed: ParsedTransactionInfo | null =
+        null
 
-    @property() createdAt: string | null = null
+    @property() accessor createdAt: string | null = null
 
-    @property() signedAt: string | null = null
+    @property() accessor signedAt: string | null = null
 
-    @property() origin: string | null = null
+    @property() accessor origin: string | null = null
 
-    @property() backHref = ''
+    @property() accessor backHref = ''
 
-    @property({ type: Boolean }) isApproving = false
+    /** Explains the page next to its heading */
+    @property({ attribute: false }) accessor help: PageHelp | undefined
 
-    @property({ type: Boolean }) isDeleting = false
+    @property({ type: Boolean }) accessor isApproving = false
+
+    @property({ type: Boolean }) accessor isDeleting = false
+
+    @property({ type: Boolean }) accessor isSigning = false
+
+    @property({ type: Boolean }) accessor submitFailed = false
 
     // Disables action buttons regardless of status
-    @property({ type: Boolean }) disabled = false
+    @property({ type: Boolean }) accessor disabled = false
 
-    @state() private decodedExpanded = false
+    @state() private accessor decodedExpanded = false
 
     static styles = [
         BaseElement.styles,
@@ -67,18 +81,6 @@ export class WgTransactionDetail extends BaseElement {
                 display: block;
                 max-width: 900px;
                 margin: 0 auto;
-            }
-
-            .page-header {
-                display: flex;
-                align-items: center;
-                justify-content: space-between;
-                gap: var(--wg-space-3);
-                margin-bottom: var(--wg-space-4);
-            }
-
-            .page-title {
-                color: var(--wg-text);
             }
 
             .detail-grid {
@@ -260,7 +262,12 @@ export class WgTransactionDetail extends BaseElement {
     ]
 
     private get isApproveDisabled() {
-        return this.disabled || this.isApproving || this.isDeleting
+        return (
+            this.disabled ||
+            this.isApproving ||
+            this.isDeleting ||
+            this.isSigning
+        )
     }
 
     private get isDeleteDisabled() {
@@ -269,37 +276,6 @@ export class WgTransactionDetail extends BaseElement {
 
     private toggleDecoded() {
         this.decodedExpanded = !this.decodedExpanded
-    }
-
-    private renderCopyableValue(
-        label: string,
-        value: string | null | undefined,
-        copyLabel: string
-    ) {
-        const resolvedValue = value || 'N/A'
-
-        return html`
-            <section class="field">
-                <div class="detail-row">
-                    <h2
-                        class="label small fw-semibold text-body-secondary mb-0"
-                    >
-                        ${label}
-                    </h2>
-                    <div class="detail-value">
-                        <p class="value mb-0 text-body">${resolvedValue}</p>
-                        ${value
-                            ? html`
-                                  <wg-copy-button
-                                      .value=${value}
-                                      .label=${copyLabel}
-                                  ></wg-copy-button>
-                              `
-                            : nothing}
-                    </div>
-                </div>
-            </section>
-        `
     }
 
     private renderInlineField(label: string, value: unknown) {
@@ -331,27 +307,29 @@ export class WgTransactionDetail extends BaseElement {
                         Signatories
                     </h2>
                     <div class="detail-value detail-value--stacked">
-                        ${signatories.length
-                            ? html`
-                                  <ul class="signatory-list">
-                                      ${signatories.map(
-                                          (signatory) => html`
-                                              <li class="copyable-row">
-                                                  <p
-                                                      class="value mb-0 text-body"
-                                                  >
-                                                      ${signatory}
-                                                  </p>
-                                                  <wg-copy-button
-                                                      .value=${signatory}
-                                                      label="Copy signatory"
-                                                  ></wg-copy-button>
-                                              </li>
-                                          `
-                                      )}
-                                  </ul>
-                              `
-                            : html`<p class="value mb-0 text-body">N/A</p>`}
+                        ${
+                            signatories.length
+                                ? html`
+                                      <ul class="signatory-list">
+                                          ${signatories.map(
+                                              (signatory) => html`
+                                                  <li class="copyable-row">
+                                                      <p
+                                                          class="value mb-0 text-body"
+                                                      >
+                                                          ${signatory}
+                                                      </p>
+                                                      <wg-copy-button
+                                                          .value=${signatory}
+                                                          label="Copy signatory"
+                                                      ></wg-copy-button>
+                                                  </li>
+                                              `
+                                          )}
+                                      </ul>
+                                  `
+                                : html`<p class="value mb-0 text-body">N/A</p>`
+                        }
                     </div>
                 </div>
             </section>
@@ -364,16 +342,18 @@ export class WgTransactionDetail extends BaseElement {
 
     protected render() {
         const activityType = getActivityType(this.parsed)
-        const amount = getActivityAmount(this.parsed)
         const decoded = this.parsed?.jsonString || 'N/A'
 
         return html`
-            <div class="page-header">
-                <h1 class="page-title h4 fw-semibold mb-0">Activity Details</h1>
-                ${this.backHref
-                    ? html`<wg-back-link href=${this.backHref}></wg-back-link>`
-                    : nothing}
-            </div>
+            <wg-page-header heading="Activity details" .help=${this.help}>
+                ${
+                    this.backHref
+                        ? html`<wg-back-link
+                              href=${this.backHref}
+                          ></wg-back-link>`
+                        : nothing
+                }
+            </wg-page-header>
 
             <div class="detail-grid">
                 ${this.renderInlineField(
@@ -387,30 +367,37 @@ export class WgTransactionDetail extends BaseElement {
                     </span>`
                 )}
                 ${this.renderInlineField('Action type', activityType)}
-                ${this.renderInlineField(
+                ${renderCopyableValue(
                     'Created at',
-                    formatActivityDate(this.createdAt)
+                    this.createdAt,
+                    'Copy created at timestamp',
+                    {
+                        display: html`<wg-timestamp
+                            .value=${this.createdAt}
+                        ></wg-timestamp>`,
+                    }
                 )}
-                ${this.renderInlineField('Amount', amount)}
                 ${this.renderSignatories()}
-                ${this.renderCopyableValue(
+                ${renderCopyableValue(
                     'Template',
                     this.parsed?.templateId || null,
                     'Copy template'
                 )}
-                ${this.renderCopyableValue(
+                ${renderCopyableValue(
                     'Command ID',
                     this.commandId,
                     'Copy command ID'
                 )}
-                ${this.externalTxId
-                    ? this.renderCopyableValue(
-                          'External transaction ID',
-                          this.externalTxId,
-                          'Copy external transaction ID'
-                      )
-                    : nothing}
-                ${this.renderCopyableValue(
+                ${
+                    this.externalTxId
+                        ? renderCopyableValue(
+                              'External transaction ID',
+                              this.externalTxId,
+                              'Copy external transaction ID'
+                          )
+                        : nothing
+                }
+                ${renderCopyableValue(
                     'Transaction hash',
                     this.txHash,
                     'Copy transaction hash'
@@ -430,25 +417,29 @@ export class WgTransactionDetail extends BaseElement {
                                 Transaction JSON Object
                             </h2>
                             <span
-                                class="toggle-icon ${this.decodedExpanded
-                                    ? 'open'
-                                    : ''}"
+                                class="toggle-icon ${
+                                    this.decodedExpanded ? 'open' : ''
+                                }"
                             >
                                 ${chevronDownIcon}
                             </span>
                         </button>
-                        ${this.parsed?.jsonString
-                            ? html`
-                                  <wg-copy-button
-                                      .value=${this.parsed.jsonString}
-                                      label="Copy transaction json object"
-                                  ></wg-copy-button>
-                              `
-                            : nothing}
+                        ${
+                            this.parsed?.jsonString
+                                ? html`
+                                      <wg-copy-button
+                                          .value=${this.parsed.jsonString}
+                                          label="Copy transaction json object"
+                                      ></wg-copy-button>
+                                  `
+                                : nothing
+                        }
                     </div>
-                    ${this.decodedExpanded
-                        ? this.renderDecodedBox(decoded)
-                        : nothing}
+                    ${
+                        this.decodedExpanded
+                            ? this.renderDecodedBox(decoded)
+                            : nothing
+                    }
                 </section>
             </div>
 
@@ -463,25 +454,31 @@ export class WgTransactionDetail extends BaseElement {
 
         return html`
             <div class="actions">
-                ${this.status === 'pending'
-                    ? html`
-                          <button
-                              class="btn btn-outline-danger rounded-pill d-inline-flex align-items-center justify-content-center gap-2"
-                              ?disabled=${this.isDeleteDisabled}
-                              @click=${() =>
-                                  this.dispatchEvent(
-                                      new TransactionDeleteEvent(this.commandId)
-                                  )}
-                          >
-                              ${this.isDeleting
-                                  ? html`<div
-                                        class="spinner-border spinner-border-sm"
-                                    ></div>`
-                                  : nothing}
-                              Reject
-                          </button>
-                      `
-                    : nothing}
+                ${
+                    this.status === 'pending'
+                        ? html`
+                              <button
+                                  class="btn btn-outline-danger rounded-pill d-inline-flex align-items-center justify-content-center gap-2"
+                                  ?disabled=${this.isDeleteDisabled}
+                                  @click=${() =>
+                                      this.dispatchEvent(
+                                          new TransactionDeleteEvent(
+                                              this.commandId
+                                          )
+                                      )}
+                              >
+                                  ${
+                                      this.isDeleting
+                                          ? html`<div
+                                                class="spinner-border spinner-border-sm"
+                                            ></div>`
+                                          : nothing
+                                  }
+                                  Reject
+                              </button>
+                          `
+                        : nothing
+                }
 
                 <button
                     class="btn btn-primary rounded-pill d-inline-flex align-items-center justify-content-center gap-2"
@@ -491,12 +488,18 @@ export class WgTransactionDetail extends BaseElement {
                             new TransactionApproveEvent(this.commandId)
                         )}
                 >
-                    ${this.isApproving
-                        ? html`<div
-                              class="spinner-border spinner-border-sm"
-                          ></div>`
-                        : nothing}
-                    Approve
+                    ${
+                        this.isApproving || this.isSigning
+                            ? html`<div
+                                  class="spinner-border spinner-border-sm"
+                              ></div>`
+                            : nothing
+                    }
+                    ${
+                        this.status === 'signed' && this.submitFailed
+                            ? 'Retry submit'
+                            : 'Approve'
+                    }
                 </button>
             </div>
         `

@@ -2,15 +2,25 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { css, html } from 'lit'
-import { customElement, property, state } from 'lit/decorators.js'
-import { BaseElement } from '../internal/base-element'
-import UserApiClient from '@canton-network/core-wallet-user-rpc-client'
-import { refreshIcon } from '../icons'
-import { handleErrorToast } from '../handle-errors'
-import { Toast } from './custom-toast'
+import { customElement, property } from 'lit/decorators.js'
 
+import { refreshIcon } from '../icons/index.ts'
+import { BaseElement } from '../internal/base-element.ts'
+import './tooltip.ts'
+
+export class WalletsSyncEvent extends Event {
+    constructor() {
+        super('wallets-sync', { bubbles: true, composed: true })
+    }
+}
+
+/**
+ * Refresh button for the parties list. It only reports clicks: the page does
+ * the sync, shows the result and refreshes the wallets.
+ */
+export
 @customElement('wg-wallets-sync')
-export class WgWalletsSync extends BaseElement {
+class WgWalletsSync extends BaseElement {
     static styles = [
         BaseElement.styles,
         css`
@@ -28,8 +38,8 @@ export class WgWalletsSync extends BaseElement {
                 display: inline-flex;
                 align-items: center;
                 justify-content: center;
-                width: 1.4rem;
-                height: 1.4rem;
+                width: 2rem;
+                height: 2rem;
                 padding: 0;
                 line-height: 1;
                 border-radius: var(--wg-radius-full);
@@ -39,8 +49,15 @@ export class WgWalletsSync extends BaseElement {
                     transform 0.2s ease;
             }
 
+            /* Neutral, so the accent color only means there are changes */
             .sync-button:hover:not(:disabled) {
+                color: var(--wg-text);
+                background: var(--wg-icon-bg);
+            }
+
+            .sync-button.out-of-sync:hover:not(:disabled) {
                 color: var(--wg-accent);
+                background: rgba(var(--wg-accent-rgb), 0.1);
             }
 
             .sync-button:disabled {
@@ -53,8 +70,8 @@ export class WgWalletsSync extends BaseElement {
             }
 
             .sync-icon {
-                width: 0.9rem;
-                height: 0.9rem;
+                width: 1rem;
+                height: 1rem;
                 display: inline-flex;
                 align-items: center;
                 justify-content: center;
@@ -75,78 +92,37 @@ export class WgWalletsSync extends BaseElement {
         `,
     ]
 
-    @property({ attribute: false }) client: UserApiClient | null = null
+    /** Highlights the button to show that there are changes to sync */
+    @property({ type: Boolean }) accessor syncNeeded = false
+    /** Shows a spinner and disables the button while a sync is in progress */
+    @property({ type: Boolean }) accessor syncing = false
+    /** Disables the button, e.g. while there is no API client yet */
+    @property({ type: Boolean }) accessor disabled = false
 
-    @state() accessor isSyncNeeded = false
-    @state() accessor isSyncing = false
-
-    connectedCallback(): void {
-        super.connectedCallback()
-        this.checkWalletSyncNeeded()
-    }
-
-    private async checkWalletSyncNeeded() {
-        if (!this.client) return
-
-        try {
-            const result = await this.client.request({
-                method: 'isWalletSyncNeeded',
-            })
-            this.isSyncNeeded = result?.walletSyncNeeded === true
-        } catch {
-            this.isSyncNeeded = true
-        }
-    }
-
-    syncWallets = async () => {
-        if (!this.client || this.isSyncing) return
-
-        this.isSyncing = true
-        try {
-            const result = await this.client.request({ method: 'syncWallets' })
-
-            const message = `Added: ${result.added.length}, Updated: ${result.updated.length}, Disabled: ${result.disabled.length}.`
-
-            const toast = new Toast()
-            toast.title = 'Wallet Sync Complete'
-            toast.message = message
-            toast.type = 'success'
-            document.body.appendChild(toast)
-
-            await this.checkWalletSyncNeeded()
-            this.dispatchEvent(
-                new CustomEvent('sync-success', {
-                    detail: {},
-                    bubbles: true,
-                    composed: true,
-                })
-            )
-        } catch (error) {
-            handleErrorToast(error)
-        } finally {
-            this.isSyncing = false
-        }
+    private onClick = () => {
+        this.dispatchEvent(new WalletsSyncEvent())
     }
 
     protected render() {
-        const title = this.isSyncing
+        const title = this.syncing
             ? 'Syncing parties...'
-            : this.isSyncNeeded
+            : this.syncNeeded
               ? 'Refresh parties (changes available)'
               : 'Refresh parties'
 
         return html`
-            <button
-                class="sync-button ${this.isSyncNeeded ? 'out-of-sync' : ''}"
-                .disabled=${!this.client || this.isSyncing}
-                @click=${this.syncWallets}
-                title=${title}
-                aria-label=${title}
-            >
-                <span class="sync-icon ${this.isSyncing ? 'spinning' : ''}">
-                    ${refreshIcon}
-                </span>
-            </button>
+            <wg-tooltip .text=${title} placement="bottom">
+                <button
+                    class="sync-button ${this.syncNeeded ? 'out-of-sync' : ''}"
+                    .disabled=${this.disabled || this.syncing}
+                    @click=${this.onClick}
+                    aria-label=${title}
+                >
+                    <span class="sync-icon ${this.syncing ? 'spinning' : ''}">
+                        ${refreshIcon}
+                    </span>
+                </button>
+            </wg-tooltip>
         `
     }
 }

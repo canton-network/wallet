@@ -2,19 +2,20 @@
 // @generated from protobuf file "com/daml/ledger/api/v2/testing/time_service.proto" (package "com.daml.ledger.api.v2.testing", syntax proto3)
 // tslint:disable
 //
-// Copyright (c) 2025 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
+// Copyright (c) 2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 //
 import type { RpcTransport } from '@protobuf-ts/runtime-rpc'
 import type { ServiceInfo } from '@protobuf-ts/runtime-rpc'
-import { TimeService } from './time_service.js'
-import type { Empty } from '../../../../../../google/protobuf/empty.js'
-import type { SetTimeRequest } from './time_service.js'
 import { stackIntercept } from '@protobuf-ts/runtime-rpc'
-import type { GetTimeResponse } from './time_service.js'
-import type { GetTimeRequest } from './time_service.js'
 import type { UnaryCall } from '@protobuf-ts/runtime-rpc'
 import type { RpcOptions } from '@protobuf-ts/runtime-rpc'
+
+import type { Empty } from '../../../../../../google/protobuf/empty.ts'
+import { TimeService } from './time_service.ts'
+import type { SetTimeRequest } from './time_service.ts'
+import type { GetTimeResponse } from './time_service.ts'
+import type { GetTimeRequest } from './time_service.ts'
 /**
  * Optional service, exposed for testing static time scenarios.
  *

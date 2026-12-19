@@ -1,48 +1,29 @@
 {
     "name": "@canton-network/example-ping",
-    "private": true,
     "version": "0.0.0",
+    "private": true,
     "type": "module",
     "scripts": {
         "dev": "vite",
-        "build": "tsc -b && vite build",
-        "e2e": "nx playwright:e2e --ui",
-        "e2e2": "nx playwright:e2e",
+        "build": "vite build",
         "preview": "vite preview"
     },
     "dependencies": {
-        "@canton-network/core-types": "workspace:^",
+        "@canton-network/core-tx-visualizer": "workspace:",
+        "@canton-network/core-types": "workspace:",
+        "@canton-network/core-wallet-ui-components": "workspace:",
         "@canton-network/dapp-sdk": "workspace:^",
+        "@canton-network/dapp-sdk-react": "workspace:^",
         "@canton-network/wallet-sdk": "workspace:^",
-        "react": "^19.2.4",
-        "react-dom": "^19.2.4"
+        "react": "catalog:",
+        "react-dom": "catalog:"
     },
     "devDependencies": {
-        "@canton-network/core-tx-visualizer": "workspace:^",
-        "@canton-network/core-wallet-test-utils": "workspace:^",
-        "@canton-network/core-wallet-ui-components": "workspace:^",
-        "@eslint/js": "^10.0.1",
-        "@playwright/test": "^1.58.2",
-        "@types/node": "^25.3.3",
-        "@types/react": "^19.2.14",
-        "@types/react-dom": "^19.2.3",
-        "@vitejs/plugin-react": "^5.1.4",
-        "eslint": "^10.0.2",
-        "eslint-plugin-react-hooks": "^7.0.1",
-        "eslint-plugin-react-refresh": "^0.5.2",
-        "globals": "^17.4.0",
-        "nx": "^22.5.3",
-        "typescript": "~5.9.3",
-        "typescript-eslint": "^8.56.1",
-        "vite": "^7.3.2"
-    },
-    "nx": {
-        "targets": {
-            "playwright:e2e": {
-                "dependsOn": [
-                    "^build"
-                ]
-            }
-        }
+        "@types/node": "catalog:",
+        "@types/react": "catalog:",
+        "@types/react-dom": "catalog:",
+        "@vitejs/plugin-react": "catalog:",
+        "typescript": "catalog:",
+        "vite": "catalog:"
     }
 }

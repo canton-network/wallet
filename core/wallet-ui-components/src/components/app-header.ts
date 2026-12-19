@@ -3,10 +3,12 @@
 
 import { css, html } from 'lit'
 import { customElement, property, state } from 'lit/decorators.js'
-import { BaseElement } from '../internal/base-element'
-import { toRelPath } from '../routing'
-import { menuIcon } from '../icons'
+
+import './tooltip.ts'
 import cantonLogo from '../../images/logos/canton-logo.png'
+import { menuIcon, clipboardIcon } from '../icons/index.ts'
+import { BaseElement } from '../internal/base-element.ts'
+import { toRelPath } from '../routing.ts'
 
 export class LogoutEvent extends Event {
     constructor() {
@@ -14,14 +16,27 @@ export class LogoutEvent extends Event {
     }
 }
 
-@customElement('app-header')
-export class AppHeader extends BaseElement {
-    @property({ type: String }) iconSrc: string = 'images/icon.png'
-    @property({ type: String }) networkName: string = 'No network connected'
-    @property({ type: Boolean }) networkConnected = false
+export class CopyDappApiUrlEvent extends Event {
+    constructor() {
+        super('copy-dapp-api-url', { bubbles: true, composed: true })
+    }
+}
 
-    @state() private menuOpen = false
-    @state() private darkMode = localStorage.getItem('theme') === 'dark'
+export
+@customElement('app-header')
+class AppHeader extends BaseElement {
+    @property({ type: String }) accessor iconSrc: string = 'images/icon.png'
+    @property({ type: String }) accessor networkName: string =
+        'No network connected'
+    @property({ type: Boolean }) accessor networkConnected = false
+    @property({ type: String }) accessor dappApiUrl: string = ''
+    @property({ type: Boolean }) accessor isAdmin = false
+    // Number of server warnings, shown to the admin user
+    @property({ type: Number }) accessor warningCount = 0
+
+    @state() private accessor menuOpen = false
+    @state() private accessor darkMode =
+        localStorage.getItem('theme') === 'dark'
 
     static styles = [
         BaseElement.styles,
@@ -180,6 +195,31 @@ export class AppHeader extends BaseElement {
                 gap: var(--wg-space-3);
             }
 
+            .menu-item-with-icon {
+                justify-content: space-between;
+                gap: var(--wg-space-2);
+            }
+
+            .menu-item-text {
+                display: flex;
+                flex-direction: column;
+                min-width: 0;
+            }
+
+            .menu-item-detail {
+                color: var(--wg-text-secondary);
+                font-size: var(--wg-font-size-xs);
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+
+            .menu-item-icon {
+                display: inline-flex;
+                align-items: center;
+                flex-shrink: 0;
+            }
+
             .menu-item:hover {
                 background: rgba(var(--wg-accent-rgb), 0.1);
             }
@@ -235,6 +275,25 @@ export class AppHeader extends BaseElement {
         this.dispatchEvent(new LogoutEvent())
     }
 
+    private warningBadge() {
+        if (!this.isAdmin || this.warningCount === 0) return ''
+        const label = `${this.warningCount} server ${
+            this.warningCount === 1 ? 'warning' : 'warnings'
+        }`
+        return html`<wg-tooltip .text=${label} placement="left"
+            ><span
+                class="badge rounded-pill text-bg-warning"
+                aria-label=${label}
+                >${this.warningCount}</span
+            ></wg-tooltip
+        >`
+    }
+
+    private copyDappApiUrl() {
+        this.menuOpen = false
+        this.dispatchEvent(new CopyDappApiUrlEvent())
+    }
+
     render() {
         return html`
             <header>
@@ -247,13 +306,18 @@ export class AppHeader extends BaseElement {
                     <img src=${cantonLogo} alt="Canton logo" />
                 </button>
 
-                <div class="network-pill" title=${this.networkName}>
+                <div
+                    class="network-pill"
+                    data-testid="network-status-${this.networkConnected ? 'connected' : 'disconnected'}"
+                >
                     <span
-                        class="status-dot ${this.networkConnected
-                            ? 'online'
-                            : 'offline'}"
+                        class="status-dot ${
+                            this.networkConnected ? 'online' : 'offline'
+                        }"
                     ></span>
-                    <span class="network-name">${this.networkName}</span>
+                    <wg-tooltip class="network-name" truncate
+                        >${this.networkName}</wg-tooltip
+                    >
                 </div>
 
                 <div class="menu-wrap">
@@ -265,12 +329,13 @@ export class AppHeader extends BaseElement {
                         @click=${this.toggleMenu}
                     >
                         <span
-                            class="page-trigger-icon ${this.menuOpen
-                                ? 'open'
-                                : ''}"
+                            class="page-trigger-icon ${
+                                this.menuOpen ? 'open' : ''
+                            }"
                         >
                             ${menuIcon}
                         </span>
+                        ${this.warningBadge()}
                     </button>
 
                     <div class="dropdown ${this.menuOpen ? 'open' : ''}">
@@ -298,10 +363,56 @@ export class AppHeader extends BaseElement {
                         <button
                             type="button"
                             class="menu-item"
+                            @click=${() => this.navigateTo('/api-keys/')}
+                        >
+                            <span>API Keys</span>
+                        </button>
+                        <button
+                            type="button"
+                            class="menu-item"
                             @click=${() =>
                                 this.navigateTo('/identity-providers/')}
                         >
                             <span>Identity Providers</span>
+                        </button>
+                        ${
+                            this.isAdmin
+                                ? html`
+                                      <button
+                                          type="button"
+                                          class="menu-item"
+                                          @click=${() =>
+                                              this.navigateTo('/admin/')}
+                                      >
+                                          <span>Administration</span>
+                                          ${this.warningBadge()}
+                                      </button>
+                                  `
+                                : ''
+                        }
+                        <button
+                            type="button"
+                            class="menu-item menu-item-with-icon"
+                            aria-label=${
+                                this.dappApiUrl
+                                    ? `Copy dApp API URL: ${this.dappApiUrl}`
+                                    : 'Copy dApp API URL'
+                            }
+                            @click=${this.copyDappApiUrl}
+                        >
+                            <span class="menu-item-text">
+                                <span>dApp API URL</span>
+                                ${
+                                    this.dappApiUrl
+                                        ? html`<span class="menu-item-detail"
+                                              >${this.dappApiUrl}</span
+                                          >`
+                                        : ''
+                                }
+                            </span>
+                            <span class="menu-item-icon" aria-hidden="true"
+                                >${clipboardIcon}</span
+                            >
                         </button>
 
                         <div class="menu-divider"></div>

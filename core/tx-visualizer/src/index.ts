@@ -3,64 +3,110 @@
 
 import {
     PreparedTransaction,
-    TopologyTransaction,
+    UntypedVersionedMessage,
+    decodeUnknownFields,
+    v30_topology,
+    v31_topology,
 } from '@canton-network/core-ledger-proto'
-import { computePreparedTransaction } from './hashing_scheme_v2.js'
-import { fromBase64, toBase64, toHex } from './utils.js'
-export {
-    computeSha256CantonHash,
-    computeMultiHashForTopology,
-} from './hashing_scheme_v2.js'
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
+import { fromBase64 } from './utils.ts'
+export {
+    decodeUnknownFields,
+    type RawFields,
+    type RawValue,
+} from '@canton-network/core-ledger-proto'
+
+/* oxlint-disable typescript/no-explicit-any */
+
+/**
+ * Options for decoding protobuf encoded transactions.
+ */
+export interface DecodeOptions {
+    /**
+     * Shall unknown fields be read, ignored or raise an error?
+     *
+     * `true`: keeps the unknown field on the message, readable via
+     * `decodeUnknownFields`. This is the default behaviour.
+     *
+     * `false`: ignores the unknown field.
+     *
+     * `"throw"`: throws an error.
+     */
+    readUnknownField?: boolean | 'throw'
+}
+
+const toReadOptions = (options?: DecodeOptions) =>
+    options?.readUnknownField === undefined
+        ? undefined
+        : { readUnknownField: options.readUnknownField }
 
 /**
  * Decodes a base64 encoded prepared transaction into a well-typed data model, generated directly from Protobuf definitions.
  *
  * @param preparedTransaction - The prepared transaction in base64 format
+ * @param options - Decode options, e.g. `{ readUnknownField: 'throw' }` to reject unknown fields
  * @returns The decoded prepared transaction
  */
 export const decodePreparedTransaction = (
-    preparedTransaction: string
+    preparedTransaction: string,
+    options?: DecodeOptions
 ): PreparedTransaction => {
     const bytes = fromBase64(preparedTransaction)
-    return PreparedTransaction.fromBinary(bytes)
+    return PreparedTransaction.fromBinary(bytes, toReadOptions(options))
 }
 
-export const decodeTopologyTransaction = (
-    topologyTx: string
-): TopologyTransaction => {
-    const bytes = fromBase64(topologyTx)
-    return TopologyTransaction.fromBinary(bytes)
-}
+/** A decoded topology transaction, tagged with its proto version */
+export type VersionedTopologyTransaction =
+    | { version: 30; transaction: v30_topology.TopologyTransaction }
+    | { version: 31; transaction: v31_topology.TopologyTransaction }
 
 /**
- * Computes the hash of a prepared transaction.
+ * Decodes a base64 encoded topology transaction into a well-typed data model, generated directly from Protobuf definitions.
  *
- * @param preparedTransaction - The prepared transaction to hash
- * @param format - The format of the output hash (base64 or hex)
- * @returns The computed hash in the specified format
+ * @param topologyTx - The topology transaction in base64 format, as the Ledger API returns it:
+ *   an `UntypedVersionedMessage` that wraps the serialized `TopologyTransaction` with its proto version
+ * @param options - Decode options, e.g. `{ readUnknownField: 'throw' }` to reject unknown fields
+ * @returns The decoded topology transaction with its proto version
+ * @throws if the transaction is not wrapped or has a proto version other than 30 or 31
  */
-export const hashPreparedTransaction = async (
-    preparedTransaction: string | PreparedTransaction,
-    format: 'base64' | 'hex' = 'base64'
-): Promise<string> => {
-    let preparedTx: PreparedTransaction
-
-    if (typeof preparedTransaction === 'string') {
-        preparedTx = decodePreparedTransaction(preparedTransaction)
-    } else {
-        preparedTx = preparedTransaction
+export const decodeTopologyTransaction = (
+    topologyTx: string,
+    options?: DecodeOptions
+): VersionedTopologyTransaction => {
+    const readOptions = toReadOptions(options)
+    const message = UntypedVersionedMessage.fromBinary(
+        fromBase64(topologyTx),
+        readOptions
+    )
+    switch (message.version) {
+        case 30:
+            return {
+                version: 30,
+                transaction: v30_topology.TopologyTransaction.fromBinary(
+                    dataOf(message),
+                    readOptions
+                ),
+            }
+        case 31:
+            return {
+                version: 31,
+                transaction: v31_topology.TopologyTransaction.fromBinary(
+                    dataOf(message),
+                    readOptions
+                ),
+            }
+        default:
+            throw new Error(
+                `Unsupported topology transaction proto version ${message.version}, expected 30 or 31`
+            )
     }
+}
 
-    const hash = await computePreparedTransaction(preparedTx)
-
-    switch (format) {
-        case 'base64':
-            return toBase64(hash)
-        case 'hex':
-            return toHex(hash)
+const dataOf = ({ wrapper }: Pick<UntypedVersionedMessage, 'wrapper'>) => {
+    if (wrapper.oneofKind !== 'data') {
+        throw new Error('Topology transaction without data')
     }
+    return wrapper.data
 }
 
 type ValidationResult = Record<
@@ -73,12 +119,13 @@ type ValidationResult = Record<
 
 export const validateAuthorizedPartyIds = (
     preparedTransaction: string | PreparedTransaction,
-    authorizedPartyIds: string[]
+    authorizedPartyIds: string[],
+    options?: DecodeOptions
 ): ValidationResult => {
     let preparedTx: PreparedTransaction
 
     if (typeof preparedTransaction === 'string') {
-        preparedTx = decodePreparedTransaction(preparedTransaction)
+        preparedTx = decodePreparedTransaction(preparedTransaction, options)
     } else {
         preparedTx = preparedTransaction
     }
@@ -155,13 +202,28 @@ export interface ParsedTransactionInfo {
     amount?: string
 }
 
-function decodePreparedTransactionToJsonString(txBase64: string): string {
-    const t = decodePreparedTransaction(txBase64)
-    return JSON.stringify(
-        t,
-        (key, value) => (typeof value === 'bigint' ? value.toString() : value),
-        2
-    )
+// JSON.stringify drops symbol keys, so expose unknown fields under a regular key
+function toJsonValue(_key: string, value: unknown): unknown {
+    if (typeof value === 'bigint') {
+        return value.toString()
+    }
+
+    if (value !== null && typeof value === 'object') {
+        const unknownFields = decodeUnknownFields(value)
+        if (unknownFields) {
+            return { ...value, unknownFields }
+        }
+    }
+
+    return value
+}
+
+function decodePreparedTransactionToJsonString(
+    txBase64: string,
+    options?: DecodeOptions
+): string {
+    const t = decodePreparedTransaction(txBase64, options)
+    return JSON.stringify(t, toJsonValue, 2)
 }
 
 function getNodeType(node: any) {
@@ -227,8 +289,25 @@ function extractChoiceIdAndAmount(obj: any) {
     const create = getNodeType(createNode)?.create
 
     const choiceId = exercise?.choiceId
-    const amount =
+    const exerciseAmount =
         getNumericValue(getFieldValue(exercise?.chosenValue, 'amount')) ??
+        // TransferFactory_Transfer of the token standard
+        getNumericValue(
+            getFieldValue(
+                getFieldValue(exercise?.chosenValue, 'transfer'),
+                'amount'
+            )
+        ) ??
+        getNumericValue(
+            getFieldValue(
+                getFieldValue(
+                    getFieldValue(exercise?.chosenValue, 'allocation'),
+                    'transferLeg'
+                ),
+                'amount'
+            )
+        )
+    const createAmount =
         getNumericValue(getFieldValue(create?.argument, 'amount')) ??
         getNumericValue(
             getFieldValue(
@@ -236,6 +315,7 @@ function extractChoiceIdAndAmount(obj: any) {
                 'initialAmount'
             )
         )
+    const amount = exercise ? exerciseAmount : createAmount
 
     return {
         ...(choiceId ? { choiceId } : {}),
@@ -244,9 +324,10 @@ function extractChoiceIdAndAmount(obj: any) {
 }
 
 export function parsePreparedTransaction(
-    txBase64: string
+    txBase64: string,
+    options?: DecodeOptions
 ): ParsedTransactionInfo {
-    const jsonString = decodePreparedTransactionToJsonString(txBase64)
+    const jsonString = decodePreparedTransactionToJsonString(txBase64, options)
     const obj = JSON.parse(jsonString)
 
     const result: ParsedTransactionInfo = {

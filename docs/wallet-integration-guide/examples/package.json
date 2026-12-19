@@ -3,12 +3,9 @@
     "version": "0.0.0",
     "private": true,
     "description": "Example typescripts to be used in combination with the wallet integration guide.",
-    "author": "Phillip Olesen <phillip.olesen@digitalasset.com>",
     "license": "Apache-2.0",
-    "packageManager": "yarn@4.9.4",
     "type": "module",
     "scripts": {
-        "build": "tsc -b",
         "clean": "tsc -b --clean",
         "snippets": "vitest run",
         "snippets-update": "vitest run -u",
@@ -26,38 +23,50 @@
         "run-12": "tsx ./scripts/12-subscribe-to-events.ts | pino-pretty",
         "run-13": "tsx ./scripts/13-rewards-for-deposits/index.ts | pino-pretty",
         "run-14": "tsx ./scripts/14-offline-signing.ts | pino-pretty",
+        "run-15": "tsx ./scripts/15-token-namespace-no-validator-url.ts | pino-pretty",
+        "run-16": "tsx ./scripts/16-amulet-namespace-no-validator-url.ts | pino-pretty",
+        "run-17": "tsx ./scripts/17-multi-sync/index.ts | pino-pretty",
+        "run-18": "tsx ./scripts/18-two-step-transfer-v2/index.ts | pino-pretty",
+        "run-19": "tsx ./scripts/19-token-standard-allocation-v2.ts | pino-pretty",
+        "run-20": "tsx ./scripts/20-party-allocation-ml-dsa-65.ts | pino-pretty",
+        "run-21": "tsx ./scripts/21-buy-traffic/index.ts | pino-pretty",
         "stress-run-01": "tsx ./scripts/stress/01-merge-utxos.ts | pino-pretty",
         "stress-run-02": "tsx ./scripts/stress/02-merge-utxos-delegate.ts | pino-pretty",
         "stress-run-03": "tsx ./scripts/stress/03-acs-cache.ts | pino-pretty"
     },
-    "devDependencies": {
-        "@canton-network/core-signing-lib": "workspace:^",
-        "@types/node": "^25.3.3",
-        "@vitest/coverage-v8": "^4.1.2",
-        "pino-pretty": "^13.1.3",
-        "tsx": "^4.21.0",
-        "typescript": "^5.9.3",
-        "vitest": "^4.1.2"
-    },
     "dependencies": {
-        "@canton-network/core-ledger-client": "workspace:^",
-        "@canton-network/core-ledger-client-types": "workspace:^",
-        "@canton-network/core-ledger-proto": "workspace:^",
-        "@canton-network/core-signing-lib": "workspace:^",
-        "@canton-network/core-tx-parser": "workspace:^",
-        "@canton-network/core-types": "workspace:^",
-        "@canton-network/core-wallet-auth": "workspace:^",
+        "@canton-network/core-ledger-client": "workspace:",
+        "@canton-network/core-ledger-client-types": "workspace:",
+        "@canton-network/core-splice-codegen": "workspace:",
+        "@canton-network/core-token-standard": "workspace:",
+        "@canton-network/core-token-standard-v2": "workspace:",
+        "@canton-network/core-traffic-purchase": "workspace:",
+        "@canton-network/core-tx-hashing": "workspace:",
+        "@canton-network/core-tx-parser": "workspace:",
+        "@canton-network/core-types": "workspace:",
+        "@canton-network/core-wallet-auth": "workspace:",
+        "@canton-network/example-test-token-v1-registry": "workspace:^",
+        "@canton-network/example-test-token-v2-registry": "workspace:^",
         "@canton-network/wallet-sdk": "workspace:^",
-        "bip39": "^3.1.0",
-        "decimal.js": "^10.6.0",
-        "pino": "10.3.1",
-        "tweetnacl": "^1.0.3",
-        "tweetnacl-util": "^0.15.1",
-        "uuid": "^14.0.0"
+        "@logtape/adaptor-pino": "catalog:",
+        "@logtape/logtape": "catalog:",
+        "bip39": "catalog:",
+        "decimal.js": "catalog:",
+        "pino": "catalog:"
+    },
+    "devDependencies": {
+        "@canton-network/core-wallet-test-utils": "workspace:",
+        "@types/node": "catalog:",
+        "@vitest/coverage-v8": "catalog:",
+        "pino-pretty": "catalog:",
+        "tsx": "catalog:",
+        "typescript": "catalog:",
+        "vitest": "catalog:"
     },
     "nx": {
         "targets": {
-            "snippets": {
+            "build": {
+                "executor": "nx:noop",
                 "dependsOn": [
                     "^build"
                 ]

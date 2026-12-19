@@ -3,15 +3,15 @@
 
 import { WebSocketClient } from '@canton-network/core-asyncapi-client'
 
-import { SDKLogger } from '../../logger/logger.js'
+import type { SDKLogger } from '../../logger/logger.ts'
 import {
-    UpdatesOptions,
-    CompletionOptions,
+    type UpdatesOptions,
+    type CompletionOptions,
+    type EventsContext,
     InvalidSubscriptionOptionsError,
-    EventsContext,
-    UpdateEvent,
-    CompletionEvent,
-} from './types.js'
+    type UpdateEvent,
+    type CompletionEvent,
+} from './types.ts'
 
 export class EventsNamespace {
     private websocketClient: WebSocketClient

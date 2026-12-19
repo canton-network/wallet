@@ -1,13 +1,13 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { LedgerCommonSchemas } from '@canton-network/core-ledger-client-types'
-import { ContractId, PartyId } from '@canton-network/core-types'
+import type { LedgerCommonSchemas } from '@canton-network/core-ledger-client-types'
+import type { ContractId, PartyId } from '@canton-network/core-types'
 
 export type ACSKey = Partial<{
-    party: PartyId
-    templateId: string
-    interfaceId: string
+    party: PartyId | undefined
+    templateId: string | undefined
+    interfaceId: string | undefined
 }>
 
 export type ACEvent = {

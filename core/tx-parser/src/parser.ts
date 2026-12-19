@@ -1,27 +1,38 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import {
-    ensureInterfaceViewIsPresent,
-    getInterfaceView,
-    getKnownInterfaceView,
-    getMetaKeyValue,
-    hasInterface,
-    mergeMetas,
-    removeParsedMetaKeys,
-} from './utils.js'
+    EventFilterBySetup,
+    type LedgerCommonSchemas,
+} from '@canton-network/core-ledger-client-types'
+import type {
+    Ops,
+    AbstractLedgerProvider,
+} from '@canton-network/core-provider-ledger'
+import {
+    HOLDING_INTERFACE_ID,
+    type HoldingView,
+    type Lock,
+    TRANSFER_INSTRUCTION_INTERFACE_ID,
+} from '@canton-network/core-token-standard'
+import {
+    HOLDING_INTERFACE_ID_V2,
+    type HoldingView as HoldingViewV2,
+} from '@canton-network/core-token-standard-v2'
+import type { PartyId } from '@canton-network/core-types'
+import { BigNumber } from 'bignumber.js'
+
 import {
     BurnedMetaKey,
     matchInterfaceIds,
     ReasonMetaKey,
     SenderMetaKey,
     TxKindMetaKey,
-} from './constants.js'
-import {
-    Holding,
+} from './constants.ts'
+import { InstrumentMap } from './instrumentmap.ts'
+import type {
+    Holding as HoldingWithContractId,
     HoldingsChangeSummary,
-    HoldingLock,
     HoldingsChange,
     Label,
     TokenStandardEvent,
@@ -30,24 +41,28 @@ import {
     TransferInstructionView,
     TransferInstructionCurrentTag,
     TransferObject,
-} from './types.js'
-import { InstrumentMap } from './instrumentmap.js'
-
+    Holding,
+} from './types.ts'
+/* oxlint-disable typescript/no-explicit-any */
 import {
-    EventFilterBySetup,
-    type LedgerCommonSchemas,
-} from '@canton-network/core-ledger-client-types'
-import BigNumber from 'bignumber.js'
-import { PartyId } from '@canton-network/core-types'
+    ensureInterfaceViewIsPresent,
+    getInterfaceView,
+    getKnownInterfaceView,
+    getMetaKeyValue,
+    hasInterface,
+    mergeMetas,
+    removeParsedMetaKeys,
+} from './utils.ts'
 import {
-    HOLDING_INTERFACE_ID,
-    TRANSFER_INSTRUCTION_INTERFACE_ID,
-} from '@canton-network/core-token-standard'
-
-import {
-    AbstractLedgerProvider,
-    Ops,
-} from '@canton-network/core-provider-ledger'
+    deriveV2Label,
+    holdingCidsOf,
+    extractHoldingsChange,
+    getHoldingViewV2,
+    netChangeCids,
+    sameAccount,
+    toHolding,
+    type V2LabelDetails,
+} from './v2-events.ts'
 
 type ArchivedEvent = LedgerCommonSchemas['ArchivedEvent']
 type CreatedEvent = LedgerCommonSchemas['CreatedEvent']
@@ -57,9 +72,18 @@ type JsTransaction = LedgerCommonSchemas['JsTransaction']
 type JsGetEventsByContractIdResponse =
     LedgerCommonSchemas['JsGetEventsByContractIdResponse']
 
+type ContractEvents = {
+    created?: JsGetEventsByContractIdResponse['created']
+    archived?: JsGetEventsByContractIdResponse['archived']
+}
+interface EmittedEvent {
+    nodeId: number
+    lastNodeId: number
+    event: TokenStandardEvent
+}
 function currentStatusFromChoiceOrResult(
-    choice?: string | undefined,
-    resultTag?: string | undefined
+    choice?: string,
+    resultTag?: string
 ): TransferInstructionCurrentTag {
     // If the result explicitly says Failed/Completed, prefer it.
     if (resultTag === 'TransferInstructionResult_Failed') return 'Failed'
@@ -133,6 +157,7 @@ export class TransactionParser {
     private readonly partyId: PartyId
     private readonly transaction: JsTransaction
     private readonly isMasterUser: boolean
+    private explainedCids = new Set<string>()
 
     constructor(
         ledgerProvider: AbstractLedgerProvider,
@@ -149,7 +174,7 @@ export class TransactionParser {
 
     async parseTransaction(): Promise<Transaction> {
         const tx = this.transaction
-        const events = await this.parseEvents([...(tx.events || [])].reverse())
+        const events = await this.parseEvents((tx.events || []).toReversed())
         return {
             updateId: tx.updateId,
             offset: tx.offset,
@@ -160,7 +185,7 @@ export class TransactionParser {
     }
 
     async parseTransferObjects(): Promise<TransferObject[]> {
-        const eventsStack = [...(this.transaction.events || [])].reverse()
+        const eventsStack = (this.transaction.events || []).toReversed()
         const results = await this.fetchTransferObjectChoice(eventsStack)
         return results
     }
@@ -194,21 +219,60 @@ export class TransactionParser {
         return result
     }
 
+    private async fetchContractEvents(
+        contractId: string,
+        interfaceIds: string[]
+    ): Promise<ContractEvents | null> {
+        const body: Ops.PostV2EventsEventsByContractId['ledgerApi']['params']['body'] =
+            {
+                contractId,
+                eventFormat: EventFilterBySetup({
+                    interfaceIds,
+                    isMasterUser: this.isMasterUser,
+                    partyId: this.partyId,
+                    verbose: true,
+                }),
+            }
+
+        const events = await this.ledgerProvider
+            .request<Ops.PostV2EventsEventsByContractId>({
+                method: 'ledgerApi',
+                params: {
+                    resource: '/v2/events/events-by-contract-id',
+                    requestMethod: 'post',
+                    body,
+                },
+            })
+            .catch((err) => {
+                if (isContractEventsNotFoundError(err)) return null
+                throw err
+            })
+
+        if (!events) return null
+        return { created: events.created, archived: events.archived }
+    }
+
     private async parseEvents(
         eventsStack: Event[]
     ): Promise<TokenStandardEvent[]> {
+        const v2 = await this.collectV2Events()
+        this.explainedCids = v2.explained
+
+        const v1Events: EmittedEvent[] = []
+        //V1 choices whose holdings are explained by V2 events
+        const contextOnly: EmittedEvent[] = []
+
         let callStack: Array<{
             parentChoiceName: string
             untilNodeId: number
         }> = []
         let continueAfterNodeId = -1
-        const result: TokenStandardEvent[] = []
         while (eventsStack.length > 0) {
             const currentEvent = eventsStack.pop()!
 
             const { nodeId, createdEvent, archivedEvent, exercisedEvent } =
                 getNodeIdAndEvent(currentEvent)
-            callStack = callStack.filter((s) => s.untilNodeId <= nodeId)
+            callStack = callStack.filter((s) => s.untilNodeId >= nodeId)
             const parentChoice =
                 (callStack[callStack.length - 1] &&
                     callStack[callStack.length - 1].parentChoiceName) ||
@@ -229,15 +293,27 @@ export class TransactionParser {
                 )
             }
             if (parsed && isLeafEventNode(parsed)) {
-                // Exclude events where nothing happened
-                if (holdingChangesNonEmpty(parsed.event)) {
-                    result.push({
+                const emittedV1: EmittedEvent = {
+                    nodeId,
+                    lastNodeId: parsed.continueAfterNodeId,
+                    event: {
                         ...parsed.event,
                         label: {
                             ...parsed.event.label,
                             meta: removeParsedMetaKeys(parsed.event.label.meta),
                         },
-                    })
+                    },
+                }
+
+                // Exclude events with no holding changes, but keep transfer
+                // instruction events so pending offers remain visible.
+                if (
+                    holdingChangesNonEmpty(parsed.event) ||
+                    parsed.event.transferInstruction?.transfer != null
+                ) {
+                    v1Events.push(emittedV1)
+                } else if (choiceOf(emittedV1)) {
+                    contextOnly.push(emittedV1)
                 }
                 continueAfterNodeId = parsed.continueAfterNodeId
             } else if (parsed) {
@@ -247,13 +323,59 @@ export class TransactionParser {
                 })
             }
         }
-        return result
+
+        for (const v1 of [...v1Events, ...contextOnly]) {
+            const choice = choiceOf(v1)
+            if (!choice) continue
+            for (const e of v2.events) {
+                if (e.nodeId >= v1.nodeId && e.nodeId <= v1.lastNodeId) {
+                    ;(
+                        e.event.label as {
+                            tokenStandardChoice?: TokenStandardChoice | null
+                        }
+                    ).tokenStandardChoice = choice
+                }
+            }
+        }
+
+        const kept: EmittedEvent[] = []
+        for (const v1 of v1Events) {
+            const ti = v1.event.transferInstruction
+            if (holdingChangesNonEmpty(v1.event) || ti?.transfer == null) {
+                kept.push(v1)
+                continue
+            }
+            const inRange = v2.events.filter(
+                (e) =>
+                    e.nodeId >= v1.nodeId &&
+                    e.nodeId <= v1.lastNodeId &&
+                    e.event.transferInstruction == null
+            )
+            const target = inRange.find(hasExternalLegs) ?? inRange[0]
+            if (target) target.event.transferInstruction = ti
+            else kept.push(v1)
+        }
+
+        const cleanupV2 = v2.events.map((e) => ({
+            ...e,
+            event: {
+                ...e.event,
+                label: {
+                    ...e.event.label,
+                    meta: removeParsedMetaKeys(e.event.label.meta),
+                },
+            },
+        }))
+        return [...kept, ...cleanupV2]
+            .sort((a, b) => a.nodeId - b.nodeId)
+            .map((e) => e.event)
     }
 
     private parseRawCreate(
         create: CreatedEvent,
         parentChoice: string
     ): EventParseResult | null {
+        if (this.explainedCids.has(create.contractId)) return null
         return this.buildRawEvent(create, create.nodeId, (result) => {
             return {
                 // TODO: this code currently only looks at the first instrument
@@ -279,6 +401,7 @@ export class TransactionParser {
         archive: ArchivedEvent,
         parentChoice: string
     ): Promise<EventParseResult | null> {
+        if (this.explainedCids.has(archive.contractId)) return null
         const events = await this.getEventsForArchive(archive)
         if (!events) {
             return null
@@ -348,11 +471,25 @@ export class TransactionParser {
                     result = {
                         payload: holdingView,
                         unlockedHoldingsChange: {
-                            creates: isLocked ? [] : [holdingView],
+                            creates: isLocked
+                                ? []
+                                : [
+                                      toHoldingWithContractId(
+                                          holdingView,
+                                          originalCreate.contractId
+                                      ),
+                                  ],
                             archives: [],
                         },
                         lockedHoldingsChange: {
-                            creates: isLocked ? [holdingView] : [],
+                            creates: isLocked
+                                ? [
+                                      toHoldingWithContractId(
+                                          holdingView,
+                                          originalCreate.contractId
+                                      ),
+                                  ]
+                                : [],
                             archives: [],
                         },
                         lockedHoldingsChangeSummaries,
@@ -421,10 +558,12 @@ export class TransactionParser {
                     lockedHoldingsChange: result.lockedHoldingsChange,
                     lockedHoldingsChangeSummaries:
                         result.lockedHoldingsChangeSummaries,
+                    // oxlint-disable-next-line typescript/no-deprecated -- keeps the deprecated field populated
                     lockedHoldingsChangeSummary:
                         result.lockedHoldingsChangeSummary,
                     unlockedHoldingsChangeSummaries:
                         result.unlockedHoldingsChangeSummaries,
+                    // oxlint-disable-next-line typescript/no-deprecated -- keeps the deprecated field populated
                     unlockedHoldingsChangeSummary:
                         result.unlockedHoldingsChangeSummary,
                     transferInstruction: result.transferInstruction,
@@ -445,7 +584,17 @@ export class TransactionParser {
         switch (exercise.choice) {
             case 'TransferRule_Transfer':
             case 'TransferFactory_Transfer':
+            case 'AllocationFactory_Allocate':
+            case 'Allocation_ExecuteTransfer':
                 result = await this.buildTransfer(exercise, tokenStandardChoice)
+                break
+            case 'Allocation_Withdraw':
+            case 'Allocation_Cancel':
+                result = await this.buildBasic(
+                    exercise,
+                    'Unlock',
+                    tokenStandardChoice
+                )
                 break
             case 'TransferInstruction_Accept':
             case 'TransferInstruction_Reject':
@@ -466,7 +615,11 @@ export class TransactionParser {
                 const meta = mergeMetas(exercise)
                 const txKind = getMetaKeyValue(TxKindMetaKey, meta)
                 if (txKind) {
-                    result = await this.parseViaTxKind(exercise, txKind)
+                    result = await this.parseViaTxKind(
+                        exercise,
+                        txKind,
+                        tokenStandardChoice
+                    )
                 }
                 break
             }
@@ -507,11 +660,13 @@ export class TransactionParser {
                     label: result.label,
                     lockedHoldingsChange,
                     lockedHoldingsChangeSummaries,
+                    // oxlint-disable-next-line typescript/no-deprecated -- keeps the deprecated field populated
                     lockedHoldingsChangeSummary:
                         lockedHoldingsChangeSummaries[0] ??
                         emptyHoldingsChangeSummary,
                     unlockedHoldingsChange,
                     unlockedHoldingsChangeSummaries,
+                    // oxlint-disable-next-line typescript/no-deprecated -- keeps the deprecated field populated
                     unlockedHoldingsChangeSummary:
                         unlockedHoldingsChangeSummaries[0] ??
                         emptyHoldingsChangeSummary,
@@ -524,7 +679,8 @@ export class TransactionParser {
 
     private async parseViaTxKind(
         exercisedEvent: ExercisedEvent,
-        txKind: string
+        txKind: string,
+        tokenStandardChoice: TokenStandardChoice
     ): Promise<ParsedKnownExercisedEvent | null> {
         switch (txKind) {
             case 'transfer':
@@ -537,10 +693,16 @@ export class TransactionParser {
                 return await this.buildBasic(exercisedEvent, 'Unlock', null)
             case 'expire-dust':
                 return await this.buildBasic(exercisedEvent, 'ExpireDust', null)
+            case 'settle-V2-allocation':
+                return await this.buildMergeSplit(
+                    exercisedEvent,
+                    tokenStandardChoice
+                )
             default:
-                throw new Error(
+                console.warn(
                     `Unknown tx-kind '${txKind}' in ${JSON.stringify(exercisedEvent)}`
                 )
+                return null
         }
     }
 
@@ -554,16 +716,22 @@ export class TransactionParser {
             transferInstructions?.transfer?.meta
         )
         const reason = getMetaKeyValue(ReasonMetaKey, meta)
-        const choiceArgumentTransfer = (
+        const rawTransferArg = (
             exercisedEvent.choiceArgument as {
                 transfer?: any
             }
         ).transfer
+        // Ignore `transfer` arguments that aren't a token-standard transfer,
+        // e.g. AmuletRules_Transfer's, which has no receiver or amount.
+        const choiceArgumentTransfer =
+            rawTransferArg?.receiver != null && rawTransferArg?.amount != null
+                ? rawTransferArg
+                : undefined
 
         const sender: string =
             transferInstructions?.transfer?.sender ||
             getMetaKeyValue(SenderMetaKey, meta) ||
-            choiceArgumentTransfer.sender
+            rawTransferArg?.sender
         if (!sender) {
             console.error(
                 `Malformed transfer didn't contain sender. Will instead attempt to parse the children.
@@ -817,15 +985,13 @@ export class TransactionParser {
                 const holdingView = ensureInterfaceViewIsPresent(
                     selfEvent.created.createdEvent,
                     HOLDING_INTERFACE_ID
-                ).viewValue as Holding
-                mutatingResult.archives.push({
-                    amount: holdingView.amount,
-                    instrumentId: holdingView.instrumentId,
-                    contractId: exercisedEvent.contractId,
-                    owner: holdingView.owner,
-                    meta: holdingView.meta,
-                    lock: holdingView.lock,
-                })
+                ).viewValue as HoldingView
+                mutatingResult.archives.push(
+                    toHoldingWithContractId(
+                        holdingView,
+                        exercisedEvent.contractId
+                    )
+                )
             }
         }
 
@@ -844,15 +1010,13 @@ export class TransactionParser {
                         interfaceView.interfaceId
                     )
                 ) {
-                    const holdingView = interfaceView.viewValue as Holding
-                    mutatingResult.creates.push({
-                        amount: holdingView.amount,
-                        instrumentId: holdingView.instrumentId,
-                        contractId: createdEvent.contractId,
-                        owner: holdingView.owner,
-                        meta: holdingView.meta,
-                        lock: holdingView.lock,
-                    })
+                    const holdingView = interfaceView.viewValue as HoldingView
+                    mutatingResult.creates.push(
+                        toHoldingWithContractId(
+                            holdingView,
+                            createdEvent.contractId
+                        )
+                    )
                 }
             } else if (
                 (archivedEvent &&
@@ -868,35 +1032,38 @@ export class TransactionParser {
                     const holdingView = ensureInterfaceViewIsPresent(
                         contractEvents.created?.createdEvent,
                         HOLDING_INTERFACE_ID
-                    ).viewValue as Holding
-                    mutatingResult.archives.push({
-                        amount: holdingView.amount,
-                        instrumentId: holdingView.instrumentId,
-                        contractId:
+                    ).viewValue as HoldingView
+                    mutatingResult.archives.push(
+                        toHoldingWithContractId(
+                            holdingView,
                             archivedEvent?.contractId ||
-                            exercisedEvent!.contractId,
-                        owner: holdingView.owner,
-                        meta: holdingView.meta,
-                        lock: holdingView.lock,
-                    })
+                                exercisedEvent!.contractId
+                        )
+                    )
                 }
             }
         }
 
+        const unxplained = (h: Holding) => !this.explainedCids.has(h.contractId)
         return {
             // remove transient contracts
-            creates: mutatingResult.creates.filter(
-                (create) =>
-                    !mutatingResult.archives.some(
-                        (archive) => create.contractId === archive.contractId
-                    )
-            ),
-            archives: mutatingResult.archives.filter(
-                (archive) =>
-                    !mutatingResult.creates.some(
-                        (create) => create.contractId === archive.contractId
-                    )
-            ),
+            creates: mutatingResult.creates
+                .filter(
+                    (create) =>
+                        !mutatingResult.archives.some(
+                            (archive) =>
+                                create.contractId === archive.contractId
+                        )
+                )
+                .filter(unxplained),
+            archives: mutatingResult.archives
+                .filter(
+                    (archive) =>
+                        !mutatingResult.creates.some(
+                            (create) => create.contractId === archive.contractId
+                        )
+                )
+                .filter(unxplained),
         }
     }
 
@@ -907,39 +1074,10 @@ export class TransactionParser {
             return null
         }
 
-        const basePayload: Ops.PostV2EventsEventsByContractId['ledgerApi']['params']['body'] =
-            {
-                contractId: archivedEvent.contractId,
-                eventFormat: EventFilterBySetup({
-                    interfaceIds: [
-                        HOLDING_INTERFACE_ID,
-                        TRANSFER_INSTRUCTION_INTERFACE_ID,
-                    ],
-                    isMasterUser: this.isMasterUser,
-                    partyId: this.partyId,
-                    verbose: true,
-                }) as Ops.PostV2EventsEventsByContractId['ledgerApi']['params']['body']['eventFormat'],
-            }
-
-        const events = await this.ledgerProvider
-            .request<Ops.PostV2EventsEventsByContractId>({
-                method: 'ledgerApi',
-                params: {
-                    resource: '/v2/events/events-by-contract-id',
-                    requestMethod: 'post',
-                    body: basePayload,
-                },
-            })
-            .catch((err) => {
-                // This will happen for holdings with consuming choices
-                // where the party the script is running on is an actor on the choice
-                // but not a stakeholder.
-                if (err.code === 'CONTRACT_EVENTS_NOT_FOUND') {
-                    return null
-                } else {
-                    throw err
-                }
-            })
+        const events = await this.fetchContractEvents(
+            archivedEvent.contractId,
+            [HOLDING_INTERFACE_ID, TRANSFER_INSTRUCTION_INTERFACE_ID]
+        )
 
         if (!events) {
             return null
@@ -957,6 +1095,136 @@ export class TransactionParser {
             )
         }
         return { created, archived }
+    }
+
+    private async collectV2Events(): Promise<{
+        events: EmittedEvent[]
+        explained: Set<string>
+    }> {
+        const views = new Map<string, HoldingViewV2>()
+        const emitted: EmittedEvent[] = []
+        const explained = new Set<string>()
+        let stack: { choice: string; until: number }[] = []
+
+        for (const raw of this.transaction.events ?? []) {
+            const { nodeId, createdEvent, exercisedEvent } =
+                getNodeIdAndEvent(raw)
+            stack = stack.filter((s) => s.until >= nodeId)
+            const parentChoice = stack.at(-1)?.choice ?? 'none (root node)'
+
+            if (createdEvent) {
+                const view = getHoldingViewV2(createdEvent)
+                if (view) views.set(createdEvent.contractId, view)
+            }
+
+            if (!exercisedEvent) continue
+            stack.push({
+                choice: exercisedEvent.choice,
+                until: exercisedEvent.lastDescendantNodeId,
+            })
+
+            const change = extractHoldingsChange(exercisedEvent)
+            if (!change || change.account.owner !== this.partyId) continue
+
+            const { inputs, outputs } = netChangeCids(change)
+            const resolve = (cid: string) => this.resolveV2Holding(cid, views)
+            const ins = (await Promise.all(inputs.map(resolve))).filter(
+                (h): h is Holding => h !== null
+            )
+            const outs = (await Promise.all(outputs.map(resolve))).filter(
+                (h): h is Holding => h !== null
+            )
+
+            if (
+                [...ins, ...outs].some(
+                    (h) =>
+                        h.instrumentId.admin !== change.admin ||
+                        !sameAccount(h.account!, change.account)
+                )
+            ) {
+                console.warn(
+                    `Ignoring EventLog_holdingsChange at node ${nodeId}: holdings do not match admin/account`
+                )
+                continue
+            }
+
+            const lockedHoldingsChange: HoldingsChange = {
+                creates: outs.filter((h) => !!h.lock),
+                archives: ins.filter((h) => !!h.lock),
+            }
+
+            const unlockedHoldingsChange: HoldingsChange = {
+                creates: outs.filter((h) => !h.lock),
+                archives: ins.filter((h) => !h.lock),
+            }
+
+            const lockedHoldingsChangeSummaries = computeSummaries(
+                lockedHoldingsChange,
+                this.partyId
+            )
+            const unlockedHoldingsChangeSummaries = computeSummaries(
+                unlockedHoldingsChange,
+                this.partyId
+            )
+
+            const event: TokenStandardEvent = {
+                label: deriveV2Label({
+                    change,
+                    parentChoice,
+                    tokenStandardChoice: {
+                        name: exercisedEvent.choice,
+                        choiceArgument: exercisedEvent.choiceArgument,
+                        exerciseResult: exercisedEvent.exerciseResult,
+                    },
+                    onlyUnlocks:
+                        lockedHoldingsChange.creates.length === 0 &&
+                        lockedHoldingsChange.archives.length > 0,
+                }),
+                lockedHoldingsChange,
+                lockedHoldingsChangeSummaries,
+                // oxlint-disable-next-line typescript/no-deprecated -- keeps the deprecated field populated
+                lockedHoldingsChangeSummary:
+                    lockedHoldingsChangeSummaries[0] ??
+                    emptyHoldingsChangeSummary,
+                unlockedHoldingsChange,
+                unlockedHoldingsChangeSummaries,
+                // oxlint-disable-next-line typescript/no-deprecated -- keeps the deprecated field populated
+                unlockedHoldingsChangeSummary:
+                    unlockedHoldingsChangeSummaries[0] ??
+                    emptyHoldingsChangeSummary,
+                transferInstruction: null,
+            }
+
+            holdingCidsOf(change).forEach((cid: string) => explained.add(cid))
+
+            if (
+                holdingChangesNonEmpty(event) ||
+                change.transferLegSides.length > 0
+            ) {
+                emitted.push({ nodeId, lastNodeId: nodeId, event })
+            }
+        }
+
+        return { events: emitted, explained }
+    }
+
+    private async resolveV2Holding(
+        cid: string,
+        views: Map<string, HoldingViewV2>
+    ): Promise<Holding | null> {
+        const cached = views.get(cid)
+        if (cached) return toHolding(cid, cached)
+
+        const events = await this.fetchContractEvents(cid, [
+            HOLDING_INTERFACE_ID_V2,
+        ])
+
+        const view =
+            events?.created?.createdEvent &&
+            getHoldingViewV2(events.created.createdEvent)
+        if (!view) return null
+        views.set(cid, view)
+        return toHolding(cid, view)
     }
 }
 
@@ -1011,7 +1279,7 @@ function getNodeIdAndEvent(event: Event): NodeIdAndEvent {
             archivedEvent: event.ArchivedEvent,
         }
     } else {
-        throw new Error(`Impossible event type: ${event}`)
+        throw new Error(`Impossible event type: ${String(event)}`)
     }
 }
 
@@ -1020,7 +1288,7 @@ function getNodeIdAndEvent(event: Event): NodeIdAndEvent {
  *  instrument. */
 function sumHoldingsChange(
     change: HoldingsChange,
-    filter: (owner: string, lock: HoldingLock | null) => boolean
+    filter: (owner: string, lock: Lock | null) => boolean
 ): BigNumber {
     return sumHoldings(
         change.creates.filter((create) => filter(create.owner, create.lock))
@@ -1033,7 +1301,7 @@ function sumHoldingsChange(
     )
 }
 
-function sumHoldings(holdings: Holding[]): BigNumber {
+function sumHoldings(holdings: HoldingView[]): BigNumber {
     if (holdings.length > 0) {
         // Sanity check.
         const instrumentId = holdings[0].instrumentId
@@ -1051,6 +1319,16 @@ function sumHoldings(holdings: Holding[]): BigNumber {
     return BigNumber.sum(
         ...holdings.map((h) => h.amount).concat(['0']) // avoid NaN
     )
+}
+
+function toHoldingWithContractId(
+    holding: HoldingView,
+    contractId: string
+): HoldingWithContractId {
+    return {
+        ...holding,
+        contractId,
+    }
 }
 
 function computeAmountChanges(
@@ -1100,7 +1378,7 @@ function computeSummary(
 function holdingsChangeByInstrument(
     changes: HoldingsChange
 ): InstrumentMap<HoldingsChange> {
-    const map = new InstrumentMap<{ creates: Holding[]; archives: Holding[] }>()
+    const map = new InstrumentMap<HoldingsChange>()
     for (const create of changes.creates) {
         if (map.has(create.instrumentId)) {
             map.get(create.instrumentId)!.creates.push(create)
@@ -1128,6 +1406,28 @@ function computeSummaries(
     )
 }
 
+const CONTRACT_EVENTS_NOT_FOUND = 'CONTRACT_EVENTS_NOT_FOUND'
+
+/** Detects the ledger API CONTRACT_EVENTS_NOT_FOUND error across the
+ *  different error shapes thrown by the various provider/transport stacks:
+ *  - JsCantonError from a direct ledger client:
+ *    `{ code: 'CONTRACT_EVENTS_NOT_FOUND', cause, ... }`
+ *  - JSON-RPC error response (e.g. wallet gateway over HTTP):
+ *    `{ error: { code, message, data: JsCantonError } }`
+ *  - JSON-RPC error object (e.g. extension window transport):
+ *    `{ code, message, data: JsCantonError }`
+ *  - As a last resort, a stringified error body containing the code. */
+export function isContractEventsNotFoundError(err: unknown): boolean {
+    const e = err as any
+    return (
+        e?.code === CONTRACT_EVENTS_NOT_FOUND ||
+        e?.data?.code === CONTRACT_EVENTS_NOT_FOUND ||
+        e?.error?.data?.code === CONTRACT_EVENTS_NOT_FOUND ||
+        (typeof e?.error?.data === 'string' &&
+            e.error.data.includes(CONTRACT_EVENTS_NOT_FOUND))
+    )
+}
+
 function holdingChangesNonEmpty(event: TokenStandardEvent): boolean {
     return (
         event.unlockedHoldingsChange.creates.length > 0 ||
@@ -1148,4 +1448,18 @@ const emptyHoldingsChangeSummary: HoldingsChangeSummary = {
     inputAmount: '0',
     outputAmount: '0',
     amountChange: '0',
+}
+
+function hasExternalLegs(e: EmittedEvent): boolean {
+    const v2Label = (e.event.label as { v2?: V2LabelDetails }).v2
+    return !!v2Label?.transferLegSides.some(
+        (l) => !sameAccount(l.otherside, v2Label.account)
+    )
+}
+
+function choiceOf(e: EmittedEvent): TokenStandardChoice | null {
+    return (
+        (e.event.label as { tokenStandardChoice?: TokenStandardChoice | null })
+            .tokenStandardChoice ?? null
+    )
 }

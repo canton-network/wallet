@@ -1,15 +1,20 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { PublicKey } from '@canton-network/core-signing-lib'
-import { v4 } from 'uuid'
-import { SDKContext } from '../../../sdk.js'
-import { ParticipantEndpointConfig } from './types.js'
-import { PreparedPartyCreationService } from './prepared.js'
-import { CreatePartyOptions } from './types.js'
-import { SDKLogger } from '../../../logger/index.js'
-import { LedgerProvider, Ops } from '@canton-network/core-provider-ledger'
+import { LedgerProvider, type Ops } from '@canton-network/core-provider-ledger'
+import {
+    toSpkiPublicKey,
+    type PublicKey,
+} from '@canton-network/core-signing-scheme'
 import { AuthTokenProvider } from '@canton-network/core-wallet-auth'
+
+import { SynchronizerResolver } from '../../../init/synchronizer.ts'
+import type { SDKLogger } from '../../../logger/index.ts'
+import type { SDKContext } from '../../../sdk.ts'
+import { ledgerSigningSpecsOf } from '../../utils/signing.ts'
+import { PreparedPartyCreationService } from './prepared.ts'
+import type { ParticipantEndpointConfig } from './types.ts'
+import type { CreatePartyOptions } from './types.ts'
 
 export class ExternalPartyNamespace {
     private readonly logger: SDKLogger
@@ -17,7 +22,6 @@ export class ExternalPartyNamespace {
     constructor(private readonly ctx: SDKContext) {
         this.logger = ctx.logger.child({ namespace: 'ExternalPartyClient' })
     }
-
     /**
      * Initiates party creation with the given public key.
      * @param publicKey - The public key for the party
@@ -32,7 +36,10 @@ export class ExternalPartyNamespace {
             this.resolveParticipantUids(
                 options?.confirmingParticipantEndpoints ?? []
             ),
-            options?.synchronizerId || this.resolveSynchronizerId(),
+            SynchronizerResolver.requireSynchronizerId(
+                this.ctx,
+                options?.synchronizerId
+            ),
         ]).then(
             ([
                 observingParticipantUids,
@@ -46,11 +53,13 @@ export class ExternalPartyNamespace {
                             resource: '/v2/parties/external/generate-topology',
                             body: {
                                 synchronizer: synchronizerId,
-                                partyHint: options?.partyHint ?? v4(),
+                                partyHint:
+                                    options?.partyHint ?? crypto.randomUUID(),
                                 publicKey: {
-                                    format: 'CRYPTO_KEY_FORMAT_RAW',
-                                    keyData: publicKey,
-                                    keySpec: 'SIGNING_KEY_SPEC_EC_CURVE25519',
+                                    format: 'CRYPTO_KEY_FORMAT_DER_X509_SUBJECT_PUBLIC_KEY_INFO',
+                                    keyData: toSpkiPublicKey(publicKey),
+                                    keySpec:
+                                        ledgerSigningSpecsOf(publicKey).keySpec,
                                 },
                                 localParticipantObservationOnly:
                                     options?.localParticipantObservationOnly ??
@@ -75,36 +84,9 @@ export class ExternalPartyNamespace {
                 logger: this.logger,
             },
             partyCreationPromise,
-            options
+            options,
+            publicKey
         )
-    }
-
-    private async resolveSynchronizerId() {
-        const connectedSynchronizers =
-            await this.ctx.ledgerProvider.request<Ops.GetV2StateConnectedSynchronizers>(
-                {
-                    method: 'ledgerApi',
-                    params: {
-                        resource: '/v2/state/connected-synchronizers',
-                        requestMethod: 'get',
-                        query: {},
-                    },
-                }
-            )
-
-        if (!connectedSynchronizers.connectedSynchronizers?.[0]) {
-            throw new Error('No connected synchronizers found')
-        }
-
-        const synchronizerId =
-            connectedSynchronizers.connectedSynchronizers[0].synchronizerId
-        if (connectedSynchronizers.connectedSynchronizers.length > 1) {
-            this.logger.warn(
-                `Found ${connectedSynchronizers.connectedSynchronizers.length} synchronizers, defaulting to ${synchronizerId}`
-            )
-        }
-
-        return synchronizerId
     }
 
     /**
@@ -119,8 +101,7 @@ export class ExternalPartyNamespace {
             hostingParticipantConfigs?.map((endpoint) => {
                 const provider = new LedgerProvider({
                     accessTokenProvider: new AuthTokenProvider(
-                        endpoint.tokenProviderConfig,
-                        this.logger
+                        endpoint.tokenProviderConfig
                     ),
                     baseUrl: endpoint.url,
                 })

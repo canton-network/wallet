@@ -1,13 +1,12 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { LedgerClient } from './ledger-client.js'
-
-import { Types } from './ledger-client.js'
-import { PartyId } from '@canton-network/core-types'
-
-import { Logger } from '@canton-network/core-types'
 import { ErrorInfo, RetryInfo } from '@canton-network/core-ledger-proto'
+import type { PartyId } from '@canton-network/core-types'
+import { getLogger } from '@logtape/logtape'
+
+import type { LedgerClient } from './ledger-client.ts'
+import type { Types } from './ledger-client.ts'
 
 type Completion = Types['Completion']['value']
 export type JSContractEntry = Types['JsContractEntry']
@@ -16,17 +15,23 @@ export type JsCantonError = Types['JsCantonError']
 const COMPLETIONS_LIMIT = '100'
 const COMPLETIONS_STREAM_IDLE_TIMEOUT_MS = '1000'
 
+const logger = getLogger(['core', 'ledger-client', 'ledger-api-utils'])
+
 /**
  * Polls the completions endpoint until
  * the completion with the given (userId, commandId, submissionId) is returned.
  * Then returns the updateId, synchronizerId and recordTime of that completion.
+ *
+ * Polls until the completion shows up unless `maxAttempts` is given, in which case
+ * it throws once that many polls found nothing (e.g. the completion was pruned).
  */
 export async function awaitCompletion(
     ledgerClient: LedgerClient,
     ledgerEnd: number,
     partyId: PartyId,
     userId: string,
-    commandIdOrSubmissionId: string
+    commandIdOrSubmissionId: string,
+    maxAttempts = Infinity
 ): Promise<Completion> {
     const responses = await ledgerClient.postWithRetry(
         '/v2/commands/completions',
@@ -82,41 +87,29 @@ export async function awaitCompletion(
                 ? lastCompletion.completionResponse.Completion.value.offset
                 : undefined
 
+        if (maxAttempts <= 1) {
+            throw new Error(
+                `Completion for ${commandIdOrSubmissionId} not found`
+            )
+        }
+
         return awaitCompletion(
             ledgerClient,
             newLedgerEnd || ledgerEnd, // !newLedgerEnd implies response was empty
             partyId,
             userId,
-            commandIdOrSubmissionId
+            commandIdOrSubmissionId,
+            maxAttempts - 1
         )
     }
 }
 
-export async function promiseWithTimeout<T>(
-    promise: Promise<T>,
-    timeoutMs: number,
-    errorMessage: string
-): Promise<T> {
-    let timeoutPid: NodeJS.Timeout | null = null
-    const timeoutPromise: Promise<T> = new Promise((_resolve, reject) => {
-        timeoutPid = setTimeout(() => reject(errorMessage), timeoutMs)
-    })
-
-    try {
-        return await Promise.race([promise, timeoutPromise])
-    } finally {
-        if (timeoutPid) {
-            clearTimeout(timeoutPid)
-        }
-    }
-}
-
-export type retryableOptions = {
+export type RetryableOptions = {
     retries: number
     delayMs: number
     cantonErrorKeys: string[]
 }
-export const defaultRetryableOptions: retryableOptions = {
+export const defaultRetryableOptions: RetryableOptions = {
     retries: 5,
     delayMs: 3000,
     cantonErrorKeys: [
@@ -131,29 +124,44 @@ export const defaultRetryableOptions: retryableOptions = {
 
 export async function retryable<T>(
     fn: () => Promise<T>,
-    retryableOptions: retryableOptions,
-    logger?: Logger
+    retryableOptions: RetryableOptions,
+    request: string
 ): Promise<T> {
-    for (let attempts = 1; attempts <= retryableOptions.retries; attempts++) {
+    const { retries, delayMs, cantonErrorKeys } = retryableOptions
+    const logFailure = (attempts: number, err: unknown) =>
+        logger.warn(
+            attempts > 1
+                ? '{request} failed after {attempts} attempts: {error}'
+                : '{request} failed and was not retried: {error}',
+            {
+                request,
+                attempts,
+                error: err instanceof Error ? err.message : err,
+            }
+        )
+
+    for (let attempts = 1; attempts <= retries; attempts++) {
         try {
             return await fn()
         } catch (err: unknown) {
-            const grpcError = asGrpcError(err)
-            const message: string = grpcError.message
+            let grpcError: ReturnType<typeof asGrpcError>
+            try {
+                grpcError = asGrpcError(err)
+            } catch {
+                logFailure(attempts, err)
+                throw err
+            }
             const shouldRetry =
-                retryableOptions.cantonErrorKeys.length === 0 ||
-                retryableOptions.cantonErrorKeys.some((key) =>
-                    message.includes(key)
+                cantonErrorKeys.length === 0 ||
+                cantonErrorKeys.some((key) => grpcError.message.includes(key))
+            if (attempts < retries && shouldRetry) {
+                logger.info(
+                    '{request} failed with a retryable error, retrying (attempt {attempts} of {retries}): {error}',
+                    { request, attempts, retries, error: grpcError.message }
                 )
-            if (attempts < retryableOptions.retries && shouldRetry) {
-                logger?.warn(
-                    `Caught retryiable error: ${message}. Retrying attempt ${attempts} of ${retryableOptions.retries}...`
-                )
-                await new Promise((res) =>
-                    setTimeout(res, retryableOptions.delayMs)
-                )
-                // continue to next attempt
+                await new Promise((res) => setTimeout(res, delayMs))
             } else {
+                logFailure(attempts, grpcError)
                 throw grpcError
             }
         }

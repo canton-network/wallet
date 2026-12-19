@@ -2,24 +2,46 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {
-    LedgerClient,
+    type LedgerClient,
     defaultRetryableOptions,
+    isJsCantonError,
 } from '@canton-network/core-ledger-client'
-import { AuthContext } from '@canton-network/core-wallet-auth'
 import {
-    Store,
-    Wallet,
+    type SigningDriverInterface,
+    SigningProvider,
+} from '@canton-network/core-signing-lib'
+import { WALLET_DISABLED_REASON } from '@canton-network/core-types'
+import type { AuthContext } from '@canton-network/core-wallet-auth'
+import {
+    canUserUseSelfIssuedAuth,
+    getSigningController,
+} from '@canton-network/core-wallet-services'
+import {
+    type Store,
+    type Wallet,
     PartyLevelRight,
     UserLevelRight,
 } from '@canton-network/core-wallet-store'
-import {
-    SigningDriverInterface,
-    SigningProvider,
-} from '@canton-network/core-signing-lib'
-import { Logger } from 'pino'
-import { PartyAllocationService } from './party-allocation-service.js'
-import { SyncWalletsResult } from '../user-api/rpc-gen/typings.js'
-import { WALLET_DISABLED_REASON } from '@canton-network/core-types'
+import type { Logger } from 'pino'
+
+import type { SyncWalletsResult } from '../user-api/rpc-gen/typings.ts'
+import type { PartyAllocationService } from './party-allocation-service.ts'
+
+type ProviderKey = { id: string; publicKey: string; fingerprint: string }
+/** Maps provider IDs to their corresponding provider keys */
+type ProviderKeyCache = Map<string, Promise<ProviderKey[]>>
+
+type RightsSnapshot = {
+    rightsByParty: Map<string, PartyLevelRight[]>
+    rightsByUser: Map<string, Set<UserLevelRight>>
+}
+
+type ReconciliationPlan = {
+    newParties: string[] //parties that user has rights to without row (insert)
+    walletsToRestore: Wallet[] // rows = initialized, enabled, and party has rights again
+    walletsWithoutParty: Wallet[] //usable rows whose party doesnt have rights, set to init or disabled
+    unmatchedWallets: Wallet[] // rows disabled bc no signing provider had their key (retried every sync)
+}
 
 export class WalletSyncService {
     constructor(
@@ -30,7 +52,7 @@ export class WalletSyncService {
         private signingDrivers: Partial<
             Record<SigningProvider, SigningDriverInterface>
         > = {},
-        private partyAllocator: PartyAllocationService
+        private partyAllocator?: PartyAllocationService
     ) {}
 
     private static readonly EMPTY_RIGHTS: PartyLevelRight[] = []
@@ -63,19 +85,72 @@ export class WalletSyncService {
         // Extract the namespace part from participantId
         // Format is hint::namespace
         const [, extractedNamespace] = participantId.split('::')
-        if (extractedNamespace) {
-            return extractedNamespace
-        } else {
+        if (!extractedNamespace)
             throw new Error(
                 `Invalid participantId format: expected "hint::namespace", got "${participantId}"`
             )
+        return extractedNamespace
+    }
+
+    // Fetches a provider's keys and their fingerprints. Errors are logged and yield no keys.
+    private async loadProviderKeys(
+        providerId: string,
+        driver: SigningDriverInterface
+    ): Promise<ProviderKey[]> {
+        const partyAllocator = this.requirePartyAllocator()
+        try {
+            const controller = getSigningController(driver, this.authContext)
+            const result = await controller.getKeys()
+
+            // In case of error getKeys resolve Promise but with error object
+            if ('error' in result) {
+                this.logger.warn(
+                    {
+                        providerId,
+                        error: result.error,
+                        error_description: result.error_description,
+                    },
+                    'Failed to get keys from signing provider'
+                )
+                return []
+            }
+
+            const keys = await Promise.all(
+                (result.keys ?? []).map(async (key) => {
+                    try {
+                        return {
+                            id: key.id,
+                            publicKey: key.publicKey,
+                            fingerprint:
+                                await partyAllocator.createFingerprintFromKey(
+                                    key.publicKey
+                                ),
+                        }
+                    } catch (err) {
+                        this.logger.warn(
+                            { err, providerId, keyId: key.id },
+                            'Skipping a signing provider key that cannot be fingerprinted'
+                        )
+                        return undefined
+                    }
+                })
+            )
+            return keys.filter((key) => key !== undefined)
+        } catch (err) {
+            this.logger.error(
+                { err, providerId },
+                'Error getting keys from signing provider'
+            )
+            return []
         }
     }
 
     // Protected for tests
+    // Pass the same keyCache for every party in a sync, so each provider is asked for its keys once.
     protected async resolveSigningProvider(
         partyNamespace: string,
-        participantNamespace: string
+        participantNamespace: string,
+        keyCache: ProviderKeyCache = new Map()
     ): Promise<
         | {
               signingProviderId: SigningProvider.PARTICIPANT
@@ -112,61 +187,30 @@ export class WalletSyncService {
                     continue
                 }
 
-                try {
-                    const controller = driver.controller(this.authContext)
-                    const result = await controller.getKeys()
+                const cachedKeys =
+                    keyCache.get(providerId) ??
+                    this.loadProviderKeys(providerId, driver)
+                keyCache.set(providerId, cachedKeys)
+                const keys = await cachedKeys
 
-                    // In case of error getKeys resolve Promise but with error object
-                    if ('error' in result) {
-                        this.logger.warn(
-                            {
-                                providerId,
-                                error: result.error,
-                                error_description: result.error_description,
-                            },
-                            'Failed to get keys from signing provider'
-                        )
-                        continue
-                    }
-
-                    // Try to match namespace with public keys
-                    if (result.keys) {
-                        for (const key of result.keys) {
-                            const normalizedKey =
-                                this.partyAllocator.normalizePublicKeyToBase64(
-                                    key.publicKey
-                                )
-                            if (!normalizedKey) continue
-
-                            const keyNamespace =
-                                this.partyAllocator.createFingerprintFromKey(
-                                    normalizedKey
-                                )
-                            if (keyNamespace === partyNamespace) {
-                                this.logger.info(
-                                    {
-                                        namespace: partyNamespace,
-                                        providerId,
-                                        keyId: key.id,
-                                        publicKey: key.publicKey,
-                                    },
-                                    'Matched namespace with signing provider'
-                                )
-                                return {
-                                    signingProviderId:
-                                        providerId as SigningProvider,
-                                    publicKey: key.publicKey,
-                                    matched: true,
-                                }
-                            }
-                        }
-                    }
-                } catch (err) {
-                    this.logger.error(
-                        { err, providerId },
-                        'Error getting keys from signing provider'
+                const key = keys.find(
+                    (key) => key.fingerprint === partyNamespace
+                )
+                if (key) {
+                    this.logger.info(
+                        {
+                            namespace: partyNamespace,
+                            providerId,
+                            keyId: key.id,
+                            publicKey: key.publicKey,
+                        },
+                        'Matched namespace with signing provider'
                     )
-                    // Continue to next signing provider
+                    return {
+                        signingProviderId: providerId as SigningProvider,
+                        publicKey: key.publicKey,
+                        matched: true,
+                    }
                 }
             }
 
@@ -192,10 +236,7 @@ export class WalletSyncService {
         }
     }
 
-    private async getRightsSnapshot(): Promise<{
-        rightsByParty: Map<string, PartyLevelRight[]>
-        rightsByUser: Map<string, Set<UserLevelRight>>
-    }> {
+    private async getRightsSnapshot(): Promise<RightsSnapshot> {
         const rights = await this.ledgerClient.getWithRetry(
             '/v2/users/{user-id}/rights',
             defaultRetryableOptions,
@@ -254,40 +295,58 @@ export class WalletSyncService {
         }
     }
 
+    private async getUserAuthParty(network: {
+        auth: { method: string }
+    }): Promise<string | null> {
+        if (network.auth.method !== 'self_issued') return null
+
+        try {
+            const response = await this.ledgerClient.getWithRetry(
+                '/v2/users/{user-id}',
+                defaultRetryableOptions,
+                {
+                    path: { 'user-id': this.authContext.userId },
+                }
+            )
+            const user = response.user ?? null
+            return canUserUseSelfIssuedAuth(user) ? user.primaryParty : null
+        } catch (error) {
+            if (isJsCantonError(error) && error.code === 'USER_NOT_FOUND') {
+                return null
+            } else {
+                throw error
+            }
+        }
+    }
+
     async isWalletSyncNeeded(): Promise<boolean> {
         try {
             const network = await this.store.getCurrentNetwork()
             const existingWallets = await this.store.getWallets()
             const { rightsByParty, rightsByUser } =
                 await this.getRightsSnapshot()
-            const partiesWithRights = Array.from(rightsByParty.keys())
 
-            // Treat disabled wallets as if they don't exist, so they can be re-synced
-            const enabledWallets = existingWallets.filter((w) => !w.disabled)
-            // Track by (partyId, networkId) combination to handle multi-hosted parties
-            const existingPartyNetworkPairs = new Set(
-                enabledWallets.map((w) => `${w.partyId}:${w.networkId}`)
+            const plan = this.planReconciliation(
+                existingWallets,
+                network.id,
+                rightsByParty
             )
 
-            // Check if there are parties on ledger that aren't in store for this network
-            const hasNewPartiesOnLedger = partiesWithRights.some(
-                (party) =>
-                    !existingPartyNetworkPairs.has(`${party}:${network.id}`)
-            )
-            if (hasNewPartiesOnLedger) return true
+            if (
+                plan.newParties.length > 0 ||
+                plan.walletsToRestore.length > 0 ||
+                plan.walletsWithoutParty.length > 0 ||
+                plan.unmatchedWallets.length > 0
+            ) {
+                return true
+            }
 
-            // Check if there are allocated wallets in store whose party is not on ledger
-            const hasWalletsWithoutParty = enabledWallets.some(
-                (wallet) =>
-                    wallet.status === 'allocated' &&
-                    !partiesWithRights.includes(wallet.partyId)
-            )
+            const hasChangedRights = existingWallets.some((w) => {
+                if (!(w.status === 'allocated' && !w.disabled)) return false
 
-            const hasChangedRights = enabledWallets.some((wallet) => {
-                if (wallet.status !== 'allocated') return false
-                const nextRights = rightsByParty.get(wallet.partyId)
+                const nextRights = rightsByParty.get(w.partyId)
                 if (!nextRights) return false
-                return !this.sameRights(wallet.rights, nextRights)
+                return !this.sameRights(w.rights, nextRights)
             })
 
             const currentUserRights = await this.store.getUserRights(network.id)
@@ -302,10 +361,19 @@ export class WalletSyncService {
                     (right) => !nextUserRights.includes(right)
                 )
 
+            const authParty = await this.getUserAuthParty(network)
+            const hasAuthPartyFlagMismatch =
+                network.auth.method === 'self_issued' &&
+                existingWallets.some(
+                    (wallet) =>
+                        Boolean(wallet.isAuthParty) !==
+                        (wallet.partyId === authParty)
+                )
+
             return (
-                hasWalletsWithoutParty ||
                 hasChangedRights ||
-                hasChangedUserRights
+                hasChangedUserRights ||
+                hasAuthPartyFlagMismatch
             )
         } catch (err) {
             this.logger.error({ err }, 'Error checking if sync is needed')
@@ -317,15 +385,11 @@ export class WalletSyncService {
     // Participant wallets: disable when party not on ledger (participant node reset, namespace changed).
     // Other wallets: mark as initialized so user can re-allocate (e.g. after external signing).
     private async handleWalletsWithoutParty(
-        allocatedWallets: Wallet[],
-        partiesWithRights: Set<string>
+        walletsWithoutParty: Wallet[]
     ): Promise<{
         updatedToInitialized: Wallet[]
         updatedToDisabled: Wallet[]
     }> {
-        const walletsWithoutParty = allocatedWallets.filter(
-            (wallet) => !partiesWithRights.has(wallet.partyId)
-        )
         const updatedToInitialized: Wallet[] = []
         const updatedToDisabled: Wallet[] = []
 
@@ -390,13 +454,54 @@ export class WalletSyncService {
         }
     }
 
+    // Retries provider resolution for wallets disabled with NO_SIGNING_PROVIDER_MATCHED,
+    // enabling them in place once a signing provider has their key.
+    private async handleUnmatchedWallets(
+        unmatchedWallets: Wallet[],
+        participantNamespace: string,
+        keyCache: ProviderKeyCache
+    ): Promise<Wallet[]> {
+        const reenabledWallets: Wallet[] = []
+        for (const wallet of unmatchedWallets) {
+            const resolved = await this.resolveSigningProvider(
+                wallet.namespace,
+                participantNamespace,
+                keyCache
+            )
+            if (!resolved.matched) continue
+
+            const update = {
+                signingProviderId: resolved.signingProviderId,
+                publicKey:
+                    'publicKey' in resolved
+                        ? resolved.publicKey
+                        : wallet.namespace,
+                disabled: false,
+                reason: '',
+            }
+            this.logger.info(
+                { wallet: { ...wallet, ...update } },
+                'Wallet sync result, enabling unmatched wallet'
+            )
+            await this.store.updateWallet({
+                partyId: wallet.partyId,
+                networkId: wallet.networkId,
+                ...update,
+            })
+            reenabledWallets.push({ ...wallet, ...update })
+        }
+        return reenabledWallets
+    }
+
     // Creates wallets for parties user has rights to
     private async handlePartiesWithoutWallet(
         newParties: string[],
         networkId: string,
         rightsByParty: Map<string, PartyLevelRight[]>,
-        participantNamespace: string
+        participantNamespace: string,
+        keyCache: ProviderKeyCache
     ): Promise<Wallet[]> {
+        this.requirePartyAllocator()
         return await Promise.all(
             newParties.map(async (partyId) => {
                 const [hint, namespace] = partyId.split('::')
@@ -404,7 +509,8 @@ export class WalletSyncService {
                 const resolvedSigningProvider =
                     await this.resolveSigningProvider(
                         namespace,
-                        participantNamespace
+                        participantNamespace,
+                        keyCache
                     )
 
                 const isMatched = resolvedSigningProvider.matched
@@ -428,6 +534,7 @@ export class WalletSyncService {
                     signingProviderId:
                         resolvedSigningProvider.signingProviderId,
                     disabled: !isMatched,
+                    userId: this.authContext.userId,
                     rights:
                         rightsByParty.get(partyId) ??
                         WalletSyncService.EMPTY_RIGHTS,
@@ -436,7 +543,7 @@ export class WalletSyncService {
                     }),
                 }
 
-                this.logger.info({ ...wallet }, 'Wallet sync result')
+                this.logger.info({ wallet }, 'Wallet sync result')
                 await this.store.addWallet(wallet)
                 return wallet
             })
@@ -450,8 +557,12 @@ export class WalletSyncService {
         const updatedWallets: Wallet[] = []
 
         for (const wallet of existingAllocatedWallets) {
-            const nextRights = rightsByParty.get(wallet.partyId)
-            if (!nextRights) continue
+            // Absent from the snapshot means the user has no rights for that party.
+            // Wallet rights will be set to empty for both syncRights and syncWallets, but status/disabled are updated only by syncWallets.
+            const nextRights = [
+                ...(rightsByParty.get(wallet.partyId) ??
+                    WalletSyncService.EMPTY_RIGHTS),
+            ]
             if (this.sameRights(wallet.rights, nextRights)) continue
 
             await this.store.updateWallet({
@@ -465,78 +576,342 @@ export class WalletSyncService {
         return updatedWallets
     }
 
+    private async handleRestoredWallets(
+        wallets: Wallet[],
+        rightsByParty: Map<string, PartyLevelRight[]>
+    ): Promise<Wallet[]> {
+        const restoredWallets: Wallet[] = []
+        for (const wallet of wallets) {
+            const update = {
+                status: 'allocated' as const,
+                rights: [
+                    ...(rightsByParty.get(wallet.partyId) ??
+                        WalletSyncService.EMPTY_RIGHTS),
+                ],
+            }
+            this.logger.info(
+                {
+                    partyId: wallet.partyId,
+                    signingProviderId: wallet.signingProviderId,
+                },
+                `Party rights restored, marking initialized wallet as allocated`
+            )
+
+            await this.store.updateWallet({
+                partyId: wallet.partyId,
+                networkId: wallet.networkId,
+                ...update,
+            })
+
+            restoredWallets.push({ ...wallet, ...update })
+        }
+
+        return restoredWallets
+    }
+
+    private requirePartyAllocator(): PartyAllocationService {
+        if (!this.partyAllocator) {
+            throw new Error(
+                'Party allocation service is required to sync wallets'
+            )
+        }
+        return this.partyAllocator
+    }
+
+    private async storeRights(snapshot: RightsSnapshot): Promise<Wallet[]> {
+        const network = await this.store.getCurrentNetwork()
+        await this.store.setUserRights(network.id, [
+            ...(snapshot.rightsByUser.get(this.authContext.userId) ??
+                new Set<UserLevelRight>()),
+        ])
+        const existingAllocatedWallets = (await this.store.getWallets()).filter(
+            (wallet) => wallet.status === 'allocated'
+        )
+        return this.handleRightsUpdates(
+            existingAllocatedWallets,
+            snapshot.rightsByParty
+        )
+    }
+
+    // Discover only auth party by id for self-issued auth login.
+    // It's less network intensive than full wallet sync and doesn't allow altering existing wallets before user proves they can sign the self issued token.
+    async syncAuthParty(partyId: string): Promise<Wallet | undefined> {
+        this.logger.info({ partyId }, 'Starting auth party sync...')
+        try {
+            this.requirePartyAllocator()
+            const network = await this.store.getCurrentNetwork()
+            if (network.auth.method !== 'self_issued') {
+                return undefined
+            }
+            const existing = (await this.store.getWallets()).find(
+                (wallet) => wallet.partyId === partyId
+            )
+            if (existing) {
+                await this.store.setAuthPartyWallet(partyId)
+                return (await this.store.getWallets()).find(
+                    (wallet) => wallet.partyId === partyId
+                )
+            }
+
+            const [hint, namespace] = partyId.split('::')
+            if (!hint || !namespace) return undefined
+
+            const participantNamespace = await this.getParticipantNamespace()
+            if (namespace === participantNamespace) {
+                this.logger.info(
+                    { partyId },
+                    'Auth party uses the participant namespace, skipping'
+                )
+                return undefined
+            }
+
+            const resolved = await this.resolveSigningProvider(
+                namespace,
+                participantNamespace
+            )
+            if (
+                !resolved.matched ||
+                resolved.signingProviderId === SigningProvider.PARTICIPANT
+            ) {
+                this.logger.info(
+                    { partyId },
+                    'No signing provider matched auth party, skipping'
+                )
+                return undefined
+            }
+
+            const { rightsByParty } = await this.getRightsSnapshot()
+            const wallet: Wallet = {
+                primary: false,
+                status: 'allocated',
+                partyId,
+                hint,
+                publicKey: resolved.publicKey,
+                namespace,
+                networkId: network.id,
+                signingProviderId: resolved.signingProviderId,
+                userId: this.authContext.userId,
+                rights:
+                    rightsByParty.get(partyId) ??
+                    WalletSyncService.EMPTY_RIGHTS,
+                isAuthParty: true,
+            }
+            await this.store.addWallet(wallet)
+            await this.store.setAuthPartyWallet(partyId)
+            return (await this.store.getWallets()).find(
+                (stored) => stored.partyId === partyId
+            )
+        } catch (err) {
+            this.logger.error({ err, partyId }, 'Auth party sync failed.')
+            throw err
+        }
+    }
+
+    async syncRights(): Promise<Wallet[]> {
+        this.logger.info('Starting rights sync...')
+        try {
+            const updated = await this.storeRights(
+                await this.getRightsSnapshot()
+            )
+            this.logger.info(
+                { updated: updated.map((wallet) => wallet.partyId) },
+                'Rights sync completed.'
+            )
+            return updated
+        } catch (err) {
+            this.logger.error({ err }, 'Rights sync failed.')
+            throw err
+        }
+    }
+
+    private generateSyncReport({
+        newWallets,
+        updatedToInitialized,
+        updatedToDisabled,
+        updatedToEnabled,
+        updatedToAllocated,
+        rightsUpdatedWallets,
+        existingWallets,
+        walletsAfterAuthParty,
+    }: {
+        newWallets: Wallet[]
+        updatedToInitialized: Wallet[]
+        updatedToDisabled: Wallet[]
+        updatedToEnabled: Wallet[]
+        updatedToAllocated: Wallet[]
+        rightsUpdatedWallets: Wallet[]
+        existingWallets: Wallet[]
+        walletsAfterAuthParty?: Wallet[]
+    }): SyncWalletsResult {
+        const added = new Set<string>()
+        const updated = new Set<string>()
+        const disabled = new Set<string>()
+
+        for (const wallet of newWallets) {
+            if (wallet.disabled) disabled.add(wallet.partyId)
+            else added.add(wallet.partyId)
+        }
+        for (const wallet of updatedToDisabled) {
+            disabled.add(wallet.partyId)
+        }
+        for (const wallet of updatedToInitialized) {
+            if (!disabled.has(wallet.partyId)) updated.add(wallet.partyId)
+        }
+        for (const wallet of updatedToEnabled) {
+            updated.add(wallet.partyId)
+        }
+
+        for (const wallet of updatedToAllocated) {
+            updated.add(wallet.partyId)
+        }
+        for (const wallet of rightsUpdatedWallets) {
+            if (
+                added.has(wallet.partyId) ||
+                disabled.has(wallet.partyId) ||
+                updated.has(wallet.partyId)
+            ) {
+                continue
+            }
+            if (wallet.disabled) disabled.add(wallet.partyId)
+            else updated.add(wallet.partyId)
+        }
+
+        const authPartyBefore = new Map(
+            existingWallets.map((wallet) => [
+                wallet.partyId,
+                Boolean(wallet.isAuthParty),
+            ])
+        )
+        for (const wallet of walletsAfterAuthParty ?? []) {
+            if (
+                Boolean(wallet.isAuthParty) ===
+                (authPartyBefore.get(wallet.partyId) ?? false)
+            ) {
+                continue
+            }
+            if (added.has(wallet.partyId) || disabled.has(wallet.partyId)) {
+                continue
+            }
+            updated.add(wallet.partyId)
+        }
+
+        return {
+            added: [...added],
+            updated: [...updated],
+            disabled: [...disabled],
+        }
+    }
+
+    private planReconciliation(
+        wallets: Wallet[],
+        networkId: string,
+        rightsByParty: Map<string, PartyLevelRight[]>
+    ): ReconciliationPlan {
+        const networkWallets = wallets.filter((w) => w.networkId === networkId)
+        const knownParties = new Set(networkWallets.map((w) => w.partyId))
+
+        return {
+            newParties: [...rightsByParty.keys()].filter(
+                (p) => !knownParties.has(p)
+            ),
+            walletsToRestore: networkWallets.filter(
+                (w) =>
+                    w.status === 'initialized' &&
+                    !w.disabled &&
+                    rightsByParty.has(w.partyId)
+            ),
+            walletsWithoutParty: networkWallets.filter(
+                (w) =>
+                    w.status === 'allocated' &&
+                    !w.disabled &&
+                    !rightsByParty.has(w.partyId)
+            ),
+            unmatchedWallets: networkWallets.filter(
+                (w) =>
+                    w.status === 'allocated' &&
+                    w.disabled &&
+                    w.reason ===
+                        WALLET_DISABLED_REASON.NO_SIGNING_PROVIDER_MATCHED &&
+                    rightsByParty.has(w.partyId)
+            ),
+        }
+    }
+
     async syncWallets(): Promise<SyncWalletsResult> {
         this.logger.info('Starting wallet sync...')
         try {
+            this.requirePartyAllocator()
             const participantNamespace = await this.getParticipantNamespace()
             const network = await this.store.getCurrentNetwork()
-            this.logger.info(network, 'Current network')
+            this.logger.info({ network }, 'Current network')
 
-            const { rightsByParty, rightsByUser } =
-                await this.getRightsSnapshot()
-            const partiesWithRights = Array.from(rightsByParty.keys())
+            const snapshot = await this.getRightsSnapshot()
+            const rightsUpdatedWallets = await this.storeRights(snapshot)
 
-            await this.store.setUserRights(network.id, [
-                ...(rightsByUser.get(this.authContext.userId) ??
-                    new Set<UserLevelRight>()),
-            ])
+            const { rightsByParty } = snapshot
 
             const existingWallets = await this.store.getWallets()
-            this.logger.info(existingWallets, 'Existing wallets')
-            // Skips wallets for which we didn't allocate a party
-            const existingAllocatedWallets = existingWallets.filter(
-                (w) => w.status === 'allocated'
-            )
-            const existingPartiesOnNetwork = new Set(
-                existingAllocatedWallets.map(
-                    (w) => `${w.partyId}:${w.networkId}`
-                )
-            )
+            this.logger.info({ existingWallets }, 'Existing wallets')
 
-            const newParties = partiesWithRights.filter(
-                (party) =>
-                    !existingPartiesOnNetwork.has(`${party}:${network.id}`)
-                // todo: filter on idp id
+            const plan = this.planReconciliation(
+                existingWallets,
+                network.id,
+                rightsByParty
             )
 
             const { updatedToInitialized, updatedToDisabled } =
-                await this.handleWalletsWithoutParty(
-                    existingAllocatedWallets,
-                    new Set(partiesWithRights)
-                )
+                await this.handleWalletsWithoutParty(plan.walletsWithoutParty)
 
-            const rightsUpdatedWallets = await this.handleRightsUpdates(
-                existingAllocatedWallets,
+            const updatedToAllocated = await this.handleRestoredWallets(
+                plan.walletsToRestore,
                 rightsByParty
             )
 
             this.logger.info(
                 {
-                    newParties,
+                    newParties: plan.newParties,
                     updatedToInitialized: updatedToInitialized.map(
                         (w) => w.partyId
                     ),
                     updatedToDisabled: updatedToDisabled.map((w) => w.partyId),
+                    updatedToAllocated: updatedToAllocated.map(
+                        (w) => w.partyId
+                    ),
                 },
-                'Wallets without parties'
+                'Wallets reconciled with ledger rights'
             )
 
-            const newParticipantWallets = await this.handlePartiesWithoutWallet(
-                newParties,
+            // Shared across both resolution passes, so each provider is asked for its keys once per sync
+            const keyCache: ProviderKeyCache = new Map()
+
+            // Wallets no signing provider matched yet are retried every sync, so they
+            // are enabled once a provider (e.g. Blockdaemon) learns about their key
+            const updatedToEnabled = await this.handleUnmatchedWallets(
+                plan.unmatchedWallets,
+                participantNamespace,
+                keyCache
+            )
+
+            const newWallets = await this.handlePartiesWithoutWallet(
+                plan.newParties,
                 network.id,
                 rightsByParty,
-                participantNamespace
+                participantNamespace,
+                keyCache
             )
 
-            // Set primary wallet if none exists, or if primary is on an initialized wallet
+            // Primary wallet must be allocated, enabled wallet. Set one when there is no primary or when current primary is not usable
             const networkWallets = await this.store.getWallets()
             const primaryWallet = networkWallets.find((w) => w.primary)
             const allocatedWallets = networkWallets.filter(
                 (w) => w.status === 'allocated' && !w.disabled
             )
             const needsPrimaryReset =
-                primaryWallet?.status === 'initialized' ||
-                (!primaryWallet && allocatedWallets.length > 0)
+                !primaryWallet ||
+                !(
+                    primaryWallet.status === 'allocated' &&
+                    !primaryWallet.disabled
+                )
             if (needsPrimaryReset && allocatedWallets.length > 0) {
                 await this.store.setPrimaryWallet(allocatedWallets[0].partyId)
                 this.logger.info(
@@ -544,34 +919,28 @@ export class WalletSyncService {
                 )
             }
 
-            const newWallets = newParticipantWallets
-            const updatedRaw = [
-                ...updatedToInitialized,
-                ...rightsUpdatedWallets,
-            ]
-
-            const added = newWallets.filter((wallet) => !wallet.disabled)
-            const updated = updatedRaw.filter((wallet) => !wallet.disabled)
-            const disabled = [
-                ...newWallets.filter((wallet) => wallet.disabled),
-                ...updatedRaw.filter((wallet) => wallet.disabled),
-                ...updatedToDisabled,
-            ]
-
-            this.logger.info(
-                {
-                    added,
-                    updated,
-                    disabled,
-                },
-                'Wallet sync completed.'
-            )
-
-            return {
-                added,
-                updated,
-                disabled,
+            // On self-issued auth networks set wallet.isAuthParty to true for a party that is in user.primaryParty, if every other setting of user enables primary party authentication
+            let walletsAfterAuthParty: Wallet[] | undefined
+            if (network.auth.method === 'self_issued') {
+                const authParty = await this.getUserAuthParty(network)
+                await this.store.setAuthPartyWallet(authParty ?? null)
+                walletsAfterAuthParty = await this.store.getWallets()
             }
+
+            const report = this.generateSyncReport({
+                newWallets,
+                updatedToInitialized,
+                updatedToDisabled,
+                updatedToEnabled,
+                updatedToAllocated,
+                rightsUpdatedWallets,
+                existingWallets,
+                walletsAfterAuthParty,
+            })
+
+            this.logger.info(report, 'Wallet sync completed.')
+
+            return report
         } catch (err) {
             this.logger.error({ err }, 'Wallet sync failed.')
             throw err

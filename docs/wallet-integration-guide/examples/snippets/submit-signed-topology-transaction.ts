@@ -8,10 +8,11 @@ export default async function () {
     const sdk = await SDK.create({
         auth: global.TOKEN_PROVIDER_CONFIG_DEFAULT,
         ledgerClientUrl: localNetStaticConfig.LOCALNET_APP_USER_LEDGER_URL,
+        synchronizerId: global.LOCALNET_GLOBAL_SYNCHRONIZER,
     })
 
     //Online signing
-    const keys = sdk.keys.generate()
+    const keys = await sdk.keys.generate({ algorithm: 'ed25519' })
 
     await sdk.party.external
         .create(keys.publicKey, {
@@ -21,7 +22,7 @@ export default async function () {
         .execute()
 
     //offline signing where the keys are held externally
-    const offlineSigningKeys = sdk.keys.generate()
+    const offlineSigningKeys = await sdk.keys.generate({ algorithm: 'ed25519' })
 
     const receiverPartyCreation = sdk.party.external.create(
         offlineSigningKeys.publicKey,

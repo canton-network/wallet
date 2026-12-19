@@ -2,12 +2,35 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {
-    assertConnected,
-    AuthContext,
+    LedgerClient,
+    type GetEndpoint,
+    type PostEndpoint,
+    type PrepareSubmissionResponse,
+    isValidGetEndpoint,
+    isValidPostEndpoint,
+} from '@canton-network/core-ledger-client'
+import { providerErrors, rpcErrors } from '@canton-network/core-rpc-errors'
+import {
+    assertIsConnected,
+    type AuthContext,
     AuthTokenProvider,
 } from '@canton-network/core-wallet-auth'
-import buildController from './rpc-gen/index.js'
 import {
+    networkStatus,
+    TransactionService,
+    ledgerPrepareParams,
+    logDynamically,
+    type HASHING_SCHEME_VERSION,
+    type NotificationService,
+    type SigningDrivers,
+} from '@canton-network/core-wallet-services'
+import type { Store, Transaction } from '@canton-network/core-wallet-store'
+import type { Network as StoreNetwork } from '@canton-network/core-wallet-store'
+import type { Logger } from 'pino'
+
+import type { KernelInfo as KernelInfoConfig } from '../config/Config.ts'
+import buildController from './rpc-gen/index.ts'
+import type {
     ConnectResult,
     LedgerApiParams,
     LedgerApiResult,
@@ -18,35 +41,68 @@ import {
     SignMessageResult,
     StatusEvent,
     Wallet,
-} from './rpc-gen/typings.js'
-import { Store, Transaction } from '@canton-network/core-wallet-store'
-import {
-    LedgerClient,
-    GetEndpoint,
-    PostEndpoint,
-    PrepareSubmissionResponse,
-} from '@canton-network/core-ledger-client'
-import { v4 } from 'uuid'
-import { NotificationService } from '../notification/NotificationService.js'
-import { KernelInfo as KernelInfoConfig } from '../config/Config.js'
-import { Logger } from 'pino'
-import { networkStatus, ledgerPrepareParams } from '../utils.js'
-import type { Network as StoreNetwork } from '@canton-network/core-wallet-store'
+} from './rpc-gen/typings.ts'
 
-export const dappController = (
-    kernelInfo: KernelInfoConfig,
-    dappUrl: string,
-    userUrl: string,
-    store: Store,
-    notificationService: NotificationService,
-    _logger: Logger,
-    origin: string | null,
+export interface DappControllerDeps {
+    signingDrivers: SigningDrivers
+}
+
+export interface DappControllerOptions {
+    kernelInfo: KernelInfoConfig
+    dappUrl: string
+    userUrl: string
+    store: Store
+    notificationService: NotificationService
+    logger: Logger
+    origin: string | null
+    deps: DappControllerDeps
+    hashingSchemeVersion: HASHING_SCHEME_VERSION
     context?: AuthContext
-) => {
+}
+
+export const dappController = ({
+    kernelInfo,
+    dappUrl,
+    userUrl,
+    store,
+    notificationService,
+    logger: _logger,
+    origin,
+    deps,
+    hashingSchemeVersion,
+    context,
+}: DappControllerOptions) => {
     const logger = _logger.child({ component: 'dapp-controller' })
+
+    function assertActAsPartiesBelongToUser(
+        actAs: string[],
+        wallets: Wallet[]
+    ): void {
+        for (const party of actAs) {
+            if (wallets.find((w) => w.partyId === party) === undefined) {
+                throw rpcErrors.invalidRequest(
+                    `Acting party ${party} does not belong to user`
+                )
+            }
+        }
+    }
+
+    async function getActiveSession(context: AuthContext) {
+        const session = await store.getSession(context.accessToken)
+        if (!session) {
+            throw providerErrors.unauthorized({
+                message: 'No active session found',
+            })
+        }
+        return session
+    }
+
     return buildController({
         connect: async () => {
-            if (!context || !(await store.getSession())) {
+            const session =
+                context && (await store.getSession(context.accessToken))
+
+            if (!context || !session) {
                 return {
                     isConnected: false,
                     isNetworkConnected: false,
@@ -55,18 +111,16 @@ export const dappController = (
                 } satisfies ConnectResult
             }
 
-            // const session = await store.getSession()
             const network = await store.getCurrentNetwork()
             const ledgerClient = new LedgerClient({
                 baseUrl: new URL(network.ledgerApi.baseUrl),
-                logger,
                 accessTokenProvider: AuthTokenProvider.fromToken(
-                    context.accessToken,
-                    logger
+                    context.accessToken
                 ),
             })
+
             const status = await networkStatus(ledgerClient)
-            const notifier = notificationService.getNotifier(context.userId)
+            const notifier = notificationService.getNotifier(session.id)
             const provider = {
                 id: kernelInfo.id,
                 version: 'TODO',
@@ -99,11 +153,14 @@ export const dappController = (
             return connection
         },
         disconnect: async () => {
-            if (!context) {
+            if (!context) return null
+
+            const session = await store.getSession(context.accessToken)
+            if (!session?.id) {
                 return null
             } else {
-                const notifier = notificationService.getNotifier(context.userId)
-                await store.removeSession()
+                const notifier = notificationService.getNotifier(session.id)
+                await store.removeSession(context.accessToken)
                 notifier.emit('statusChanged', {
                     provider: {
                         id: kernelInfo.id,
@@ -123,7 +180,7 @@ export const dappController = (
             return null
         },
         isConnected: async () => {
-            if (!context || !(await store.getSession())) {
+            if (!context || !(await store.getSession(context.accessToken))) {
                 return {
                     isConnected: false,
                     isNetworkConnected: false,
@@ -135,10 +192,8 @@ export const dappController = (
             const network = await store.getCurrentNetwork()
             const ledgerClient = new LedgerClient({
                 baseUrl: new URL(network.ledgerApi.baseUrl),
-                logger,
                 accessTokenProvider: AuthTokenProvider.fromToken(
-                    context.accessToken,
-                    logger
+                    context.accessToken
                 ),
             })
             const status = await networkStatus(ledgerClient)
@@ -151,13 +206,13 @@ export const dappController = (
             } satisfies ConnectResult
         },
         ledgerApi: async (params: LedgerApiParams) => {
+            assertIsConnected(context)
+
             const network = await store.getCurrentNetwork()
             const ledgerClient = new LedgerClient({
                 baseUrl: new URL(network.ledgerApi.baseUrl),
-                logger,
                 accessTokenProvider: AuthTokenProvider.fromToken(
-                    assertConnected(context).accessToken,
-                    logger
+                    context.accessToken
                 ),
             })
 
@@ -165,6 +220,11 @@ export const dappController = (
 
             switch (params.requestMethod) {
                 case 'get':
+                    if (!isValidGetEndpoint(params.resource)) {
+                        throw new Error(
+                            `Unsupported get resource: ${params.resource}`
+                        )
+                    }
                     result = await ledgerClient.getWithRetry(
                         params.resource as GetEndpoint,
                         undefined,
@@ -172,6 +232,11 @@ export const dappController = (
                     )
                     break
                 case 'post':
+                    if (!isValidPostEndpoint(params.resource)) {
+                        throw new Error(
+                            `Unsupported post resource: ${params.resource}`
+                        )
+                    }
                     result = await ledgerClient.postWithRetry(
                         params.resource as PostEndpoint,
                         params.body as never,
@@ -187,32 +252,56 @@ export const dappController = (
             return result
         },
         prepareExecute: async (params: PrepareExecuteParams) => {
-            const wallet = await store.getPrimaryWallet()
+            assertIsConnected(context)
+
+            const primaryWallet = await store.getPrimaryWallet()
+            const wallets = await store.getWallets()
             const network = await store.getCurrentNetwork()
 
-            if (context === undefined) {
-                throw new Error('Unauthenticated context')
+            // determine user ID
+            const gatewayUserId = context.userId
+            let ledgerUserId = context.userId
+            const accessTokenProvider: AuthTokenProvider =
+                AuthTokenProvider.fromToken(context.accessToken)
+
+            if (context.isApiKey) {
+                logger.info(
+                    'Authenticated with API Key, fetching m2m token for ledger access'
+                )
+                ledgerUserId = context.ledgerUserId
             }
 
+            // determine party ID
+            let actAs = params.actAs || []
+            if (actAs.length === 0) {
+                if (!primaryWallet) {
+                    throw new Error(
+                        'No primary wallet found. Create or sync a wallet and set it as primary before prepareExecute.'
+                    )
+                }
+                actAs = [primaryWallet.partyId]
+            }
+
+            assertActAsPartiesBelongToUser(actAs, wallets)
+
+            // determine wallet
+            const wallet = wallets.find((w) => w.partyId === actAs[0])
             if (wallet === undefined) {
-                throw new Error('No primary wallet found')
+                throw new Error(
+                    'No wallet found for the first acting party. Create or sync a wallet and set it as primary before prepareExecute.'
+                )
             }
 
             const ledgerClient = new LedgerClient({
                 baseUrl: new URL(network.ledgerApi.baseUrl),
-                logger,
-                accessTokenProvider: AuthTokenProvider.fromToken(
-                    context.accessToken,
-                    logger
-                ),
+                accessTokenProvider,
             })
 
-            const userId = context.userId
-            const notifier = notificationService.getNotifier(userId)
+            const session = await getActiveSession(context)
+            const notifier = notificationService.getNotifier(session.id)
 
-            params.commandId = params.commandId || v4()
-            const commandId = params.commandId
-            const transactionId = v4()
+            const commandId = params.commandId || crypto.randomUUID()
+            const transactionId = crypto.randomUUID()
 
             notifier.emit('txChanged', { status: 'pending', commandId })
 
@@ -220,33 +309,67 @@ export const dappController = (
                 network.synchronizerId ??
                 (await ledgerClient.getSynchronizerId())
 
-            const response = await prepareSubmission(
-                context.userId,
-                wallet.partyId,
+            logDynamically(
+                logger,
+                'prepareExecute: Submitting request to ledger',
+                {
+                    info: { transactionId },
+                    debug: {
+                        commandId,
+                        gatewayUserId,
+                        ledgerUserId,
+                        actAs,
+                        params,
+                    },
+                }
+            )
+
+            const prepared = await prepareSubmission(
+                ledgerUserId,
+                commandId,
+                actAs,
                 synchronizerId,
                 params,
-                ledgerClient
+                ledgerClient,
+                hashingSchemeVersion
             )
+
+            logDynamically(
+                logger,
+                'prepareExecute: Received response from ledger',
+                {
+                    info: { transactionId },
+                    debug: {
+                        commandId,
+                        gatewayUserId,
+                        ledgerUserId,
+                        actAs,
+                        prepared,
+                    },
+                }
+            )
+
             const transaction: Transaction = {
                 id: transactionId,
                 commandId,
                 status: 'pending',
-                preparedTransaction: response.preparedTransaction!,
-                preparedTransactionHash: response.preparedTransactionHash,
-                payload: params,
+                preparedTransaction: prepared.preparedTransaction,
+                preparedTransactionHash: prepared.preparedTransactionHash,
+                payload: { ...params, commandId, actAs },
                 origin: origin || null,
                 createdAt: new Date(),
             }
 
             logger.info(
                 {
-                    actAs: params.actAs || [wallet.partyId],
+                    actAs,
                     readAs: params.readAs || [],
-                    userId: context.userId,
+                    gatewayUserId,
+                    ledgerUserId,
                     commandId,
                     commands: params.commands?.[0],
                     confirmationRequestTrafficCostEstimation:
-                        response.costEstimation
+                        prepared.costEstimation
                             ?.confirmationRequestTrafficCostEstimation,
                 },
                 'prepared transaction traffic estimation'
@@ -254,9 +377,52 @@ export const dappController = (
 
             await store.setTransaction(transaction)
 
+            const approveUrl = `${userUrl}/approve/index.html?transactionId=${transactionId}&commandId=${commandId}&closeafteraction`
+
+            if (context.isApiKey) {
+                logger.info(
+                    {
+                        gatewayUserId,
+                        ledgerUserId,
+                        commandId,
+                        transactionId,
+                        signingProviderId: wallet.signingProviderId,
+                    },
+                    'Service account straight-through prepare/sign/execute'
+                )
+                const transactionService = new TransactionService(
+                    store,
+                    deps!.signingDrivers,
+                    notifier,
+                    hashingSchemeVersion
+                )
+                try {
+                    await transactionService.signAndExecute(
+                        context,
+                        network,
+                        wallet,
+                        transaction
+                    )
+                } catch (error) {
+                    logger.error(
+                        {
+                            err: error,
+                            gatewayUserId,
+                            ledgerUserId,
+                            commandId,
+                            transactionId,
+                            actAs,
+                            signingProviderId: wallet.signingProviderId,
+                        },
+                        'Service account sign/execute failed after prepare'
+                    )
+                    throw error
+                }
+            }
+
             return {
                 // closeafteraction query param flag makes approving or deleting tx close the popup
-                userUrl: `${userUrl}/approve/index.html?transactionId=${transactionId}&commandId=${commandId}&closeafteraction`,
+                userUrl: approveUrl,
             }
         },
         status: async () => {
@@ -267,7 +433,7 @@ export const dappController = (
                 url: dappUrl,
                 userUrl: `${userUrl}/login/`,
             }
-            if (!context || !(await store.getSession())) {
+            if (!context || !(await store.getSession(context.accessToken))) {
                 return {
                     provider: provider,
                     connection: {
@@ -279,18 +445,15 @@ export const dappController = (
                 }
             }
 
-            const session = await store.getSession()
+            const session = await store.getSession(context.accessToken)
             const network = await store.getCurrentNetwork()
             const ledgerClient = new LedgerClient({
                 baseUrl: new URL(network.ledgerApi.baseUrl),
-                logger,
                 accessTokenProvider: AuthTokenProvider.fromToken(
-                    context.accessToken,
-                    logger
+                    context.accessToken
                 ),
             })
             const status = await networkStatus(ledgerClient)
-
             return {
                 provider: provider,
                 connection: {
@@ -312,27 +475,19 @@ export const dappController = (
                 userUrl: `${userUrl}/login/`,
             }
         },
-        connected: async () => {
-            throw new Error('Only for events.')
-        },
-        onStatusChanged: async () => {
-            throw new Error('Only for events.')
-        },
-        accountsChanged: async () => {
-            throw new Error('Only for events.')
-        },
         listAccounts: async () => {
+            assertIsConnected(context)
+
             return await store.getWallets()
         },
-        txChanged: async () => {
-            throw new Error('Only for events.')
-        },
         getActiveNetwork: async (): Promise<Network> => {
+            assertIsConnected(context)
+
             const network: StoreNetwork = await store.getCurrentNetwork()
             return {
                 networkId: network.id,
                 ledgerApi: network.ledgerApi.baseUrl,
-                ...(context?.accessToken
+                ...(context.accessToken
                     ? { accessToken: context.accessToken }
                     : {}),
             }
@@ -340,22 +495,22 @@ export const dappController = (
         signMessage: async (
             params: SignMessageParams
         ): Promise<SignMessageResult> => {
+            assertIsConnected(context)
+
             if (!params?.message) throw new Error('Message is required')
 
             const wallet = await store.getPrimaryWallet()
-
-            if (context === undefined) {
-                throw new Error('Unauthenticated context')
-            }
 
             if (wallet === undefined) {
                 throw new Error('No primary wallet found')
             }
 
-            const notifier = notificationService.getNotifier(context.userId)
-            const messageId = v4()
+            const session = await getActiveSession(context)
+            const notifier = notificationService.getNotifier(session.id)
+            const messageId = crypto.randomUUID()
             await store.setMessageRaw({
                 id: messageId,
+                kind: 'regular',
                 status: 'pending',
                 userId: context.userId,
                 partyId: wallet.partyId,
@@ -376,11 +531,25 @@ export const dappController = (
             }
         },
         getPrimaryAccount: async function (): Promise<Wallet> {
+            assertIsConnected(context)
+
             const wallet = await store.getPrimaryWallet()
             if (!wallet) {
                 throw new Error('No primary wallet found')
             }
             return wallet
+        },
+        connected: async () => {
+            throw new Error('Only for events.')
+        },
+        onStatusChanged: async () => {
+            throw new Error('Only for events.')
+        },
+        accountsChanged: async () => {
+            throw new Error('Only for events.')
+        },
+        txChanged: async () => {
+            throw new Error('Only for events.')
         },
         messageSignature: function (): Promise<MessageSignatureEvent> {
             throw new Error('Only for events.')
@@ -390,13 +559,22 @@ export const dappController = (
 
 async function prepareSubmission(
     userId: string,
-    partyId: string,
+    commandId: string,
+    actAs: string[],
     synchronizerId: string,
     params: PrepareExecuteParams,
-    ledgerClient: LedgerClient
+    ledgerClient: LedgerClient,
+    hashingSchemeVersion: HASHING_SCHEME_VERSION
 ): Promise<PrepareSubmissionResponse> {
     return await ledgerClient.postWithRetry(
         '/v2/interactive-submission/prepare',
-        ledgerPrepareParams(userId, partyId, synchronizerId, params)
+        ledgerPrepareParams({
+            userId,
+            commandId,
+            actAs,
+            synchronizerId,
+            params,
+            hashingSchemeVersion,
+        })
     )
 }

@@ -1,17 +1,31 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { AuthTokenProvider } from '@canton-network/core-wallet-auth'
-import { parseAssets, ParsedURL } from '../namespace/utils/url.js'
-import { KeysNamespace } from '../namespace/keys/index.js'
-import { LedgerNamespace } from '../namespace/ledger/index.js'
-import { PartyNamespace } from '../namespace/party/index.js'
-import { UserNamespace } from '../namespace/user/index.js'
-import { TokenNamespace } from '../namespace/token/index.js'
-import { AssetNamespace } from '../namespace/asset/index.js'
-import { OfflineSDKContext, SDKContext } from '../sdk.js'
-import { SDKUtilsNamespace } from '../namespace/utils/index.js'
+import { AmuletService } from '@canton-network/core-amulet-service'
+import { ScanClient, ScanProxyClient } from '@canton-network/core-splice-client'
+import { TokenStandardService } from '@canton-network/core-token-standard-service'
 import {
+    AuthTokenProvider,
+    type AccessTokenProvider,
+} from '@canton-network/core-wallet-auth'
+
+import { AmuletNamespace } from '../namespace/amulet/namespace.ts'
+import { AssetNamespace } from '../namespace/asset/index.ts'
+import { EventsNamespace } from '../namespace/events/index.ts'
+import { KeysNamespace } from '../namespace/keys/index.ts'
+import { LedgerNamespace } from '../namespace/ledger/index.ts'
+import { PartyNamespace } from '../namespace/party/index.ts'
+import { TokenNamespace } from '../namespace/token/index.ts'
+import { TrafficAccountNamespace } from '../namespace/traffic/index.ts'
+import { UserNamespace } from '../namespace/user/index.ts'
+import { SDKUtilsNamespace } from '../namespace/utils/index.ts'
+import { parseAssets, ParsedURL } from '../namespace/utils/url.ts'
+import {
+    type OfflineSDKContext,
+    type SDKContext,
+    getValidatorParty,
+} from '../sdk.ts'
+import type {
     AmuletConfig,
     AssetConfig,
     BasicSDKInterface,
@@ -19,21 +33,35 @@ import {
     ExtendedFullSDKInterface,
     ExtendedSDKOptions,
     OfflineSDKInterface,
+    PluginConstructor,
+    PluginRegistration,
     RegisteredPlugins,
     SDKInterface,
     TokenConfig,
-} from './types/index.js'
-import {
-    ScanClient,
-    ScanProxyClient,
-    ValidatorInternalClient,
-} from '@canton-network/core-splice-client'
-import { AmuletService } from '@canton-network/core-amulet-service'
-import { TokenStandardService } from '@canton-network/core-token-standard-service'
-import { SDKLogger } from '../logger/logger.js'
-import { AmuletNamespace } from '../namespace/amulet/namespace.js'
-import { EventsNamespace } from '../namespace/events/index.js'
-import { SDKPlugin } from './plugin.js'
+    RegistryAuth,
+} from './types/index.ts'
+
+const noAuthProvider: AccessTokenProvider = {
+    async getAccessToken() {
+        return ''
+    },
+    async getAuthContext() {
+        return { accessToken: '', userId: '' }
+    },
+}
+
+const resolveAuth = (
+    registryAuth: RegistryAuth | undefined,
+    auth: AuthTokenProvider
+): AccessTokenProvider => {
+    if (registryAuth === 'none') {
+        return noAuthProvider
+    }
+    if (registryAuth) {
+        return new AuthTokenProvider(registryAuth)
+    }
+    return auth
+}
 
 const createNamespace: {
     [K in keyof ExtendedSDKOptions]: (
@@ -42,73 +70,79 @@ const createNamespace: {
     ) => Promise<ExtendedFullSDKInterface[K]>
 } = {
     amulet: async (ctx: SDKContext, config: AmuletConfig) => {
-        const auth = new AuthTokenProvider(config.auth, ctx.logger)
-        const scanProxyClient = new ScanProxyClient(
-            new ParsedURL(ctx, config.validatorUrl),
-            ctx.logger,
-            auth
-        )
+        const auth = new AuthTokenProvider(config.auth)
+
         const scanClient = new ScanClient(
             new ParsedURL(ctx, config.scanApiUrl),
-            ctx.logger,
             auth
         )
-        const validatorParty = await getValidatorParty(
-            new ParsedURL(ctx, config.validatorUrl),
-            ctx.logger,
-            auth
-        )
+        const validatorParty = config.validatorUrl
+            ? await getValidatorParty(
+                  new ParsedURL(ctx, config.validatorUrl),
+                  auth
+              )
+            : undefined
 
         const tokenStandardService = new TokenStandardService(
             ctx.ledgerProvider,
-            ctx.logger,
-            auth,
+            resolveAuth(config.registryAuth, auth),
             false
         )
 
-        const amuletService = new AmuletService(
-            tokenStandardService,
-            scanProxyClient,
-            scanClient
-        )
+        // Keep validator-proxy behavior for existing Amulet configurations
+        // that provide validatorUrl. Configurations without it use Scan
+        // directly.
+        const amuletService = config.validatorUrl
+            ? // oxlint-disable-next-line typescript/no-deprecated -- validator-proxy setups still need it
+              new AmuletService(
+                  tokenStandardService,
+                  new ScanProxyClient(
+                      new ParsedURL(ctx, config.validatorUrl),
+                      auth
+                  ),
+                  scanClient
+              )
+            : new AmuletService(tokenStandardService, scanClient)
 
         return new AmuletNamespace({
             commonCtx: ctx,
             registry: new ParsedURL(ctx, config.registryUrl),
             amuletService,
             tokenStandardService,
-            validatorParty,
+            ...(validatorParty && { validatorParty }),
         })
     },
     token: async (ctx: SDKContext, config: TokenConfig) => {
-        const auth = new AuthTokenProvider(config.auth, ctx.logger)
+        const auth = new AuthTokenProvider(config.auth)
         const tokenStandardService = new TokenStandardService(
             ctx.ledgerProvider,
-            ctx.logger,
-            auth,
+            resolveAuth(config.registryAuth, auth),
             false
         )
-        const validatorParty = await getValidatorParty(
-            new ParsedURL(ctx, config.validatorUrl),
-            ctx.logger,
-            auth
+
+        const registryUrls = config.registries.map(
+            (input) => new ParsedURL(ctx, input)
         )
+
+        const validatorParty = config.validatorUrl
+            ? await getValidatorParty(
+                  new ParsedURL(ctx, config.validatorUrl),
+                  auth
+              )
+            : undefined
 
         return new TokenNamespace({
             tokenStandardService,
-            registryUrls: config.registries.map(
-                (input) => new ParsedURL(ctx, input)
-            ),
-            validatorParty,
+            registryUrls,
             commonCtx: ctx,
+            ...(validatorParty && { validatorParty }),
         })
     },
     asset: async (ctx: SDKContext, config: AssetConfig) => {
-        const auth = new AuthTokenProvider(config.auth, ctx.logger)
+        const auth = new AuthTokenProvider(config.auth)
         const tokenStandardService = new TokenStandardService(
             ctx.ledgerProvider,
-            ctx.logger,
-            auth,
+            resolveAuth(config.registryAuth, auth),
             false
         )
 
@@ -121,19 +155,21 @@ const createNamespace: {
             list: parseAssets(
                 ctx,
                 await tokenStandardService.registriesToAssets(
-                    config.registries.map((registry) => registry.toString())
+                    config.registries.map((c) => new ParsedURL(ctx, c))
                 )
             ),
+            commonCtx: ctx,
         })
     },
     events: async (ctx: SDKContext, config: EventsConfig) => {
-        const auth = new AuthTokenProvider(config.auth, ctx.logger)
+        const auth = new AuthTokenProvider(config.auth)
         return new EventsNamespace({
             commonCtx: ctx,
             auth,
             websocketURL: new ParsedURL(ctx, config.websocketURL),
         })
     },
+    traffic: async (ctx: SDKContext) => new TrafficAccountNamespace(ctx),
 }
 
 export class InitializedSDK<
@@ -165,16 +201,61 @@ export class InitializedSDK<
     }
 
     public registerPlugins<
-        P extends Record<string, new (ctx: SDKContext) => SDKPlugin>,
-    >(plugins: P): SDKInterface<CurrentlyExtended> & RegisteredPlugins<P> {
-        for (const name in plugins) {
-            const plugin = new plugins[name](this.ctx)
-            Object.defineProperty(this, name, {
-                value: plugin,
-                writable: false,
-                enumerable: true,
-                configurable: false,
-            })
+        /**
+         * @deprecated `Record<string, PluginConstructor>` is deprecated. Use `PluginConstructor[]` instead.
+         */
+        P extends
+            | PluginConstructor<CurrentlyExtended>[]
+            | Record<string, PluginConstructor<CurrentlyExtended>>,
+    >(
+        plugins: PluginRegistration<P>
+    ): SDKInterface<CurrentlyExtended> & RegisteredPlugins<P> {
+        // An extended SDK carries the namespaces it was extended with.
+        const namespace = this as unknown as SDKInterface<CurrentlyExtended>
+        if (Array.isArray(plugins)) {
+            for (const pluginConstructor of plugins as PluginConstructor<CurrentlyExtended>[]) {
+                const plugin = new pluginConstructor({
+                    ...this.ctx,
+                    namespace,
+                })
+                if (!plugin.name || typeof plugin.name !== 'string') {
+                    throw new Error(
+                        'Plugin must define a valid non-empty string name.'
+                    )
+                }
+                if (plugin.name in this) {
+                    throw new Error(
+                        `Plugin with name ${plugin.name} collides with an existing property on the SDK instance.`
+                    )
+                }
+                Object.defineProperty(this, plugin.name, {
+                    value: plugin,
+                    writable: false,
+                    enumerable: true,
+                    configurable: false,
+                })
+            }
+            /**
+             * @deprecated use PluginConstructor[] instead.
+             */
+        } else {
+            for (const [name, ctr] of Object.entries(plugins)) {
+                const plugin = new ctr({
+                    ...this.ctx,
+                    namespace,
+                })
+                if (name in this) {
+                    throw new Error(
+                        `Plugin with name ${name} collides with an existing property on the SDK instance.`
+                    )
+                }
+                Object.defineProperty(this, name, {
+                    value: plugin,
+                    writable: false,
+                    enumerable: true,
+                    configurable: false,
+                })
+            }
         }
 
         return this as SDKInterface<CurrentlyExtended> & RegisteredPlugins<P>
@@ -205,6 +286,9 @@ export class ExtendedInitializedSDK<
         : never
     declare readonly events: ExtendedItems extends 'events'
         ? EventsNamespace
+        : never
+    declare readonly traffic: ExtendedItems extends 'traffic'
+        ? TrafficAccountNamespace
         : never
 
     private constructor(
@@ -255,13 +339,4 @@ export class ExtendedInitializedSDK<
 
         return await super.extend(mergedConfig)
     }
-}
-
-async function getValidatorParty(
-    validatorUrl: URL,
-    logger: SDKLogger,
-    auth: AuthTokenProvider
-) {
-    const validator = new ValidatorInternalClient(validatorUrl, logger, auth)
-    return (await validator.get('/v0/validator-user')).party_id
 }

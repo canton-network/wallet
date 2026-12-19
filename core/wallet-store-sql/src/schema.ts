@@ -1,17 +1,24 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { authSchema, Idp, UserId } from '@canton-network/core-wallet-auth'
 import {
-    Wallet,
-    Transaction,
-    Session,
-    Network,
-    WalletStatus,
-    UpdateWallet,
+    authSchema,
+    oauthPromptSchema,
+    type Idp,
+    type UserId,
+} from '@canton-network/core-wallet-auth'
+import {
+    type Wallet,
+    type Transaction,
+    type Session,
+    type Network,
+    type WalletStatus,
+    type UpdateWallet,
     PartyLevelRight,
     UserLevelRight,
-    MessageRaw,
+    type MessageRaw,
+    type MessageRawKind,
+    type ApiKey,
 } from '@canton-network/core-wallet-store'
 
 interface MigrationTable {
@@ -21,9 +28,10 @@ interface MigrationTable {
 
 interface IdpTable {
     id: string
-    type: 'oauth' | 'self_signed'
-    issuer: string
-    configUrl: string | undefined
+    type: 'oauth' | 'self_signed' | 'self_issued'
+    issuer: string | null
+    configUrl: string | null
+    prompt: string | null
 }
 
 interface NetworkTable {
@@ -33,10 +41,11 @@ interface NetworkTable {
     description: string
     ledgerApiBaseUrl: string
     identityProviderId: string
-    userId: UserId | undefined // global if undefined
+    userId: UserId | null // global if null
 
     auth: string // json stringified
-    adminAuth: string | undefined // json stringified
+    adminAuth: string | null // json stringified
+    serviceAccountAuth: string | null // json stringified
 }
 
 /**
@@ -58,6 +67,7 @@ interface WalletTable {
     status: string | null
     disabled: number
     reason: string | null
+    isAuthParty: number
 }
 interface UpdateWalletProperties {
     primary?: number
@@ -66,6 +76,7 @@ interface UpdateWalletProperties {
     status?: string | null
     disabled?: number
     reason?: string | null
+    isAuthParty?: number
 }
 
 interface UserPartyRightTable {
@@ -94,10 +105,12 @@ interface TransactionTable {
     createdAt: string | null
     signedAt: string | null
     externalTxId: string | null
+    failureReason: string | null
 }
 
 interface MessageRawTable {
     id: string
+    kind: string
     status: string
     partyId: string
     publicKey: string
@@ -108,11 +121,27 @@ interface MessageRawTable {
     createdAt: string
     signedAt: string | null
     signature: string | null
+    externalTxId: string | null
+    failureReason: string | null
 }
 
-interface SessionTable extends Session {
+interface SessionTable {
     id: string
+    origin: string
+    network: string
+    accessTokenHash: string | null
     userId: UserId
+}
+
+interface ApiKeysTable {
+    id: string
+    digest: string
+    name: string
+    userId: UserId
+    email: string | null
+    networkId: string
+    createdAt: string
+    lastUsedAt: string | null
 }
 
 export interface DB {
@@ -125,6 +154,7 @@ export interface DB {
     transactions: TransactionTable
     messagesRaw: MessageRawTable
     sessions: SessionTable
+    apiKeys: ApiKeysTable
 }
 
 export const toIdp = (table: IdpTable): Idp => {
@@ -133,19 +163,35 @@ export const toIdp = (table: IdpTable): Idp => {
             if (!table.configUrl) {
                 throw new Error(`Missing configUrl for oauth IdP: ${table.id}`)
             }
+            if (table.issuer === null) {
+                throw new Error(`Missing issuer for oauth IdP: ${table.id}`)
+            }
 
             return {
                 id: table.id,
                 type: table.type,
                 issuer: table.issuer,
                 configUrl: table.configUrl,
+                ...(table.prompt !== null && {
+                    prompt: oauthPromptSchema.parse(table.prompt),
+                }),
             }
         }
         case 'self_signed':
+            if (table.issuer === null) {
+                throw new Error(
+                    `Missing issuer for self_signed IdP: ${table.id}`
+                )
+            }
             return {
                 id: table.id,
                 type: table.type,
                 issuer: table.issuer,
+            }
+        case 'self_issued':
+            return {
+                id: table.id,
+                type: table.type,
             }
     }
 }
@@ -158,13 +204,23 @@ export const fromIdp = (idp: Idp): IdpTable => {
                 type: idp.type,
                 issuer: idp.issuer,
                 configUrl: idp.configUrl,
+                prompt: idp.prompt ?? null,
             }
         case 'self_signed':
             return {
                 id: idp.id,
                 type: idp.type,
                 issuer: idp.issuer,
-                configUrl: undefined,
+                configUrl: null,
+                prompt: null,
+            }
+        case 'self_issued':
+            return {
+                id: idp.id,
+                type: idp.type,
+                issuer: null,
+                configUrl: null,
+                prompt: null,
             }
     }
 }
@@ -189,6 +245,13 @@ export const toNetwork = (table: NetworkTable): Network => {
                       : table.adminAuth
               )
             : undefined,
+        serviceAccountAuth: table.serviceAccountAuth
+            ? authSchema.parse(
+                  typeof table.serviceAccountAuth === 'string'
+                      ? JSON.parse(table.serviceAccountAuth)
+                      : table.serviceAccountAuth
+              )
+            : undefined,
     }
 }
 
@@ -202,23 +265,42 @@ export const fromNetwork = (
         synchronizerId: network.synchronizerId ?? null,
         description: network.description,
         ledgerApiBaseUrl: network.ledgerApi.baseUrl,
-        userId: userId,
+        userId: userId ?? null,
         identityProviderId: network.identityProviderId,
         auth: JSON.stringify(network.auth),
-        adminAuth: network.adminAuth
-            ? JSON.stringify(network.adminAuth)
-            : undefined,
+        adminAuth: network.adminAuth ? JSON.stringify(network.adminAuth) : null,
+        serviceAccountAuth: network.serviceAccountAuth
+            ? JSON.stringify(network.serviceAccountAuth)
+            : null,
+    }
+}
+
+export const toSession = (table: SessionTable): Session => {
+    return {
+        id: table.id,
+        network: table.network,
+        origin: table.origin,
+        ...(table.accessTokenHash
+            ? { accessTokenHash: table.accessTokenHash }
+            : {}),
+        userId: table.userId,
     }
 }
 
 export const fromWallet = (wallet: Wallet, userId: UserId): WalletTable => {
-    const { externalTxId, topologyTransactions, rights, ...rest } = wallet
-    void rights
+    const {
+        externalTxId,
+        topologyTransactions,
+        rights: _rights,
+        isAuthParty,
+        ...rest
+    } = wallet
     return {
         ...rest,
         primary: wallet.primary ? 1 : 0,
         userId: userId,
         disabled: wallet.disabled !== undefined && wallet.disabled ? 1 : 0,
+        isAuthParty: isAuthParty ? 1 : 0,
         reason: wallet.reason ?? null,
         externalTxId: externalTxId && externalTxId !== '' ? externalTxId : null,
         topologyTransactions:
@@ -239,6 +321,10 @@ export const toWalletUpdateProperties = (
         disabled,
         reason,
         primary,
+        signingProviderId,
+        publicKey,
+        namespace,
+        isAuthParty,
     } = params
     return {
         ...(status !== undefined && { status }),
@@ -247,6 +333,10 @@ export const toWalletUpdateProperties = (
         ...(primary !== undefined && { primary: primary ? 1 : 0 }),
         ...(disabled !== undefined && { disabled: disabled ? 1 : 0 }),
         ...(reason !== undefined && { reason }),
+        ...(signingProviderId !== undefined && { signingProviderId }),
+        ...(publicKey !== undefined && { publicKey }),
+        ...(namespace !== undefined && { namespace }),
+        ...(isAuthParty !== undefined && { isAuthParty: isAuthParty ? 1 : 0 }),
     }
 }
 
@@ -267,6 +357,8 @@ export const toWallet = (table: WalletTable): Wallet => {
         networkId: table.networkId,
         signingProviderId: table.signingProviderId,
         disabled: table.disabled === 1,
+        isAuthParty: Boolean(table.isAuthParty),
+        userId: table.userId,
         ...(table.externalTxId !== null && {
             externalTxId: table.externalTxId,
         }),
@@ -310,6 +402,7 @@ export const fromTransaction = (
         createdAt: transaction.createdAt?.toISOString() || null,
         signedAt: transaction.signedAt?.toISOString() || null,
         externalTxId: transaction.externalTxId ?? null,
+        failureReason: transaction.failureReason || null,
     }
 }
 
@@ -322,6 +415,8 @@ export const toTransaction = (table: TransactionTable): Transaction => {
         preparedTransactionHash: table.preparedTransactionHash,
         payload: table.payload ? JSON.parse(table.payload) : undefined,
         origin: table.origin || null,
+        userId: table.userId,
+        networkId: table.networkId,
     }
 
     if (table.createdAt) {
@@ -334,6 +429,10 @@ export const toTransaction = (table: TransactionTable): Transaction => {
 
     if (table.externalTxId) {
         result.externalTxId = table.externalTxId
+    }
+
+    if (table.failureReason) {
+        result.failureReason = table.failureReason
     }
 
     return result
@@ -351,6 +450,7 @@ export const fromMessageRaw = (
     }
     return {
         id: message.id,
+        kind: message.kind,
         status: message.status,
         userId: message.userId,
         partyId: message.partyId,
@@ -361,12 +461,15 @@ export const fromMessageRaw = (
         createdAt: message.createdAt.toISOString(),
         signedAt: message.signedAt?.toISOString() || null,
         signature: message.signature ?? null,
+        externalTxId: message.externalTxId ?? null,
+        failureReason: message.failureReason ?? null,
     }
 }
 
 export const toMessageRaw = (table: MessageRawTable): MessageRaw => {
     const result: MessageRaw = {
         id: table.id,
+        kind: table.kind as MessageRawKind,
         status: table.status as MessageRaw['status'],
         userId: table.userId,
         partyId: table.partyId,
@@ -382,6 +485,38 @@ export const toMessageRaw = (table: MessageRawTable): MessageRaw => {
     if (table.signature) {
         result.signature = table.signature
     }
+    if (table.externalTxId) {
+        result.externalTxId = table.externalTxId
+    }
+    if (table.failureReason) {
+        result.failureReason = table.failureReason
+    }
 
     return result
+}
+
+export const fromApiKey = (table: ApiKeysTable): ApiKey => {
+    return {
+        id: table.id,
+        digest: table.digest,
+        name: table.name,
+        userId: table.userId,
+        email: table.email,
+        networkId: table.networkId,
+        createdAt: new Date(table.createdAt),
+        lastUsedAt: table.lastUsedAt ? new Date(table.lastUsedAt) : undefined,
+    }
+}
+
+export const toApiKey = (apiKey: ApiKey): ApiKeysTable => {
+    return {
+        id: apiKey.id,
+        digest: apiKey.digest,
+        name: apiKey.name,
+        userId: apiKey.userId,
+        email: apiKey.email,
+        networkId: apiKey.networkId,
+        createdAt: apiKey.createdAt.toISOString(),
+        lastUsedAt: apiKey.lastUsedAt ? apiKey.lastUsedAt.toISOString() : null,
+    }
 }

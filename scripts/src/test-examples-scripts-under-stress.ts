@@ -27,10 +27,11 @@
     - SCRIPT_NAME: Run only a single script (full name match, e.g. '06-multi-hosted-party')
 */
 
+import child_process from 'child_process'
 import fs from 'fs'
 import path from 'path'
-import { error, getRepoRoot, success } from './lib/utils.js'
-import child_process from 'child_process'
+
+import { error, getRepoRoot, success } from './lib/utils.ts'
 
 const maxIoListeners = Number.parseInt(process.env.MAX_IO_LISTENERS ?? '', 10)
 if (Number.isFinite(maxIoListeners) && maxIoListeners > 0) {
@@ -103,7 +104,7 @@ if (scriptNameFilter) {
 
 async function executeScript(name: string) {
     console.log(success(`\n=== Executing script: ${name} ===`))
-    await cmd('yarn', ['tsx', path.join(dir, name)]).then(() => {
+    await cmd('pnpm', ['tsx', path.join(dir, name)]).then(() => {
         console.log(success(`Script ${name} executed successfully`))
     })
     console.log(success(`=== Finished script: ${name} ===\n`))
@@ -115,7 +116,7 @@ async function cmd(bin: string, args: string[]): Promise<void> {
     })
 
     // spawn pino-pretty
-    const pretty = child_process.spawn('yarn', ['pino-pretty'], {
+    const pretty = child_process.spawn('pnpm', ['pino-pretty'], {
         stdio: ['pipe', process.stdout, process.stderr],
     })
 
@@ -136,7 +137,7 @@ async function cmd(bin: string, args: string[]): Promise<void> {
     })
 }
 
-function startBackgroundStress(): child_process.ChildProcess {
+async function startBackgroundStress(): Promise<child_process.ChildProcess> {
     const target = path.join(dir, STRESS_BG_FILE)
     if (!fs.existsSync(target)) {
         throw new Error(`Background stress script not found: ${target}`)
@@ -153,7 +154,7 @@ BACKGROUND_STRESS_LOG_LEVEL: ${BACKGROUND_STRESS_LOG_LEVEL}`
         )
     )
 
-    const child = child_process.spawn('yarn', ['tsx', target], {
+    const child = child_process.spawn('pnpm', ['tsx', target], {
         stdio: ['ignore', 'pipe', 'pipe'],
         env: {
             ...process.env,
@@ -161,23 +162,26 @@ BACKGROUND_STRESS_LOG_LEVEL: ${BACKGROUND_STRESS_LOG_LEVEL}`
         },
     })
 
-    let ready = false
-    const onData = (buf: Buffer) => {
-        const s = buf.toString()
-        if (s.includes('[stress] ready') || s.includes('starting stress run')) {
-            child.stdout?.off('data', onData)
-            ready = true
-        }
-    }
-    child.stdout?.on('data', onData)
-
     // show only errors from stress
     child.stderr.pipe(process.stderr)
 
-    const start = Date.now()
-    while (Date.now() - start < WARMUP_MS && !ready) {
-        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50) // tiny sleep without reformatting structure
-    }
+    await new Promise<void>((resolve) => {
+        const timeout = setTimeout(done, WARMUP_MS)
+        function done() {
+            clearTimeout(timeout)
+            child.stdout?.off('data', onData)
+            resolve()
+        }
+        function onData(buf: Buffer) {
+            const s = buf.toString()
+            if (
+                s.includes('[stress] ready') ||
+                s.includes('starting stress run')
+            )
+                done()
+        }
+        child.stdout?.on('data', onData)
+    })
 
     console.log(success(`Background stress warmed up (<= ${WARMUP_MS}ms).`))
     return child
@@ -211,7 +215,7 @@ async function stopBackgroundStress(
 }
 
 // this is sequential, we can parallelize if needed
-const stressProc = startBackgroundStress()
+const stressProc = await startBackgroundStress()
 
 let failed = false
 for (const script of scripts) {

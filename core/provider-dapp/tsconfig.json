@@ -1,8 +1,24 @@
 {
     "extends": "../../tsconfig.web.json",
-    "compilerOptions": {
-        "rootDir": "./src",
-        "outDir": "./dist"
-    },
-    "include": ["src"]
+    "include": ["src"],
+    "references": [
+        {
+            "path": "../wallet-dapp-rpc-client"
+        },
+        {
+            "path": "../wallet-dapp-remote-rpc-client"
+        },
+        {
+            "path": "../types"
+        },
+        {
+            "path": "../splice-provider"
+        },
+        {
+            "path": "../rpc-transport"
+        },
+        {
+            "path": "../ledger-client-types"
+        }
+    ]
 }

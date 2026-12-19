@@ -1,5 +1,5 @@
 name: 'Setup Canton (Initial)'
-description: 'Cache, download and optionally start Canton environment for initial workflows'
+description: 'Download and cache Canton environment'
 inputs:
     network:
         description: 'Network type: devnet or mainnet'
@@ -11,7 +11,7 @@ runs:
     using: 'composite'
     steps:
         - name: Cache Canton binaries
-          uses: actions/cache/restore@v5
+          uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
           id: canton-cache
           with:
               path: .canton
@@ -21,7 +21,7 @@ runs:
         - name: Download Canton
           if: steps.canton-cache.outputs.cache-hit != 'true'
           shell: bash
-          run: yarn script:fetch:canton --network=${{ inputs.network }}
+          run: pnpm script:fetch:canton --network=${{ inputs.network }}
 
         - name: Save Canton cache
           if: steps.canton-cache.outputs.cache-hit != 'true'

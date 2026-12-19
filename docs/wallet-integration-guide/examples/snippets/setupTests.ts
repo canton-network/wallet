@@ -1,13 +1,17 @@
-import { beforeAll } from 'vitest'
-import { PartyId } from '@canton-network/core-types'
+import type { PartyId } from '@canton-network/core-types'
 import {
     localNetStaticConfig,
     SDK,
-    AmuletConfig,
-    AssetConfig,
-    TokenConfig,
-    TokenProviderConfig,
+    type AmuletConfig,
+    type AssetConfig,
+    type TokenConfig,
+    type TokenProviderConfig,
+    type SynchronizerSelector,
+    getValidatorParty,
 } from '@canton-network/wallet-sdk'
+import { beforeAll } from 'vitest'
+
+import { localNetGlobalSynchronizer } from '../scripts/utils/index.ts'
 
 declare global {
     var EXISTING_PARTY_1: PartyId
@@ -41,6 +45,7 @@ declare global {
             | 'HASHING_SCHEME_VERSION_UNSPECIFIED'
             | 'HASHING_SCHEME_VERSION_V2'
             | 'HASHING_SCHEME_VERSION_V3'
+            | 'HASHING_SCHEME_VERSION_V4'
         hashingDetails?: string
         costEstimation?: {
             estimationTimestamp?: string
@@ -54,6 +59,7 @@ declare global {
     var TOKEN_NAMESPACE_CONFIG: TokenConfig
     var AMULET_NAMESPACE_CONFIG: AmuletConfig
     var ASSET_CONFIG: AssetConfig
+    var LOCALNET_GLOBAL_SYNCHRONIZER: SynchronizerSelector
 }
 
 // @disable-snapshot-test
@@ -70,13 +76,11 @@ async function beforeEachSetup() {
     }
 
     global.TOKEN_NAMESPACE_CONFIG = {
-        validatorUrl: localNetStaticConfig.LOCALNET_APP_VALIDATOR_URL,
         registries: [localNetStaticConfig.LOCALNET_REGISTRY_API_URL],
         auth: TOKEN_PROVIDER_CONFIG_DEFAULT,
     }
 
     global.AMULET_NAMESPACE_CONFIG = {
-        validatorUrl: localNetStaticConfig.LOCALNET_APP_VALIDATOR_URL,
         scanApiUrl: localNetStaticConfig.LOCALNET_SCAN_API_URL,
         auth: TOKEN_PROVIDER_CONFIG_DEFAULT,
         registryUrl: localNetStaticConfig.LOCALNET_REGISTRY_API_URL,
@@ -87,17 +91,27 @@ async function beforeEachSetup() {
         auth: TOKEN_PROVIDER_CONFIG_DEFAULT,
     }
 
+    global.LOCALNET_GLOBAL_SYNCHRONIZER = localNetGlobalSynchronizer
+
     const sdk = await SDK.create({
         auth: global.TOKEN_PROVIDER_CONFIG_DEFAULT,
         ledgerClientUrl: localNetStaticConfig.LOCALNET_APP_USER_LEDGER_URL,
+        synchronizerId: global.LOCALNET_GLOBAL_SYNCHRONIZER,
         token: global.TOKEN_NAMESPACE_CONFIG,
         amulet: global.AMULET_NAMESPACE_CONFIG,
         asset: global.ASSET_CONFIG,
     })
 
+    global.VALIDATOR_OPERATOR_PARTY = await getValidatorParty(
+        localNetStaticConfig.LOCALNET_APP_VALIDATOR_URL,
+        TOKEN_PROVIDER_CONFIG_DEFAULT
+    )
+
     // ========= Setup Existing Party 1 =========
 
-    global.EXISTING_PARTY_1_KEYS = sdk.keys.generate()
+    global.EXISTING_PARTY_1_KEYS = await sdk.keys.generate({
+        algorithm: 'ed25519',
+    })
     global.EXISTING_PARTY_1 = (
         await sdk.party.external
             .create(global.EXISTING_PARTY_1_KEYS.publicKey, {})
@@ -106,7 +120,9 @@ async function beforeEachSetup() {
     ).partyId
 
     // ========= Setup Existing Party 2 =========
-    global.EXISTING_PARTY_2_KEYS = sdk.keys.generate()
+    global.EXISTING_PARTY_2_KEYS = await sdk.keys.generate({
+        algorithm: 'ed25519',
+    })
     global.EXISTING_PARTY_2 = (
         await sdk.party.external
             .create(global.EXISTING_PARTY_2_KEYS.publicKey, {})
@@ -151,7 +167,9 @@ async function beforeEachSetup() {
     // ========= Setup Validator Operator Party =========
 
     // ========= Setup Existing Party with Preapproval =========
-    global.EXISTING_PARTY_WITH_PREAPPROVAL_KEYS = sdk.keys.generate()
+    global.EXISTING_PARTY_WITH_PREAPPROVAL_KEYS = await sdk.keys.generate({
+        algorithm: 'ed25519',
+    })
     global.EXISTING_PARTY_WITH_PREAPPROVAL = (
         await sdk.party.external
             .create(global.EXISTING_PARTY_WITH_PREAPPROVAL_KEYS.publicKey, {})
@@ -165,6 +183,7 @@ async function beforeEachSetup() {
             await sdk.amulet.preapproval.command.create({
                 parties: {
                     receiver: global.EXISTING_PARTY_WITH_PREAPPROVAL,
+                    provider: global.VALIDATOR_OPERATOR_PARTY,
                 },
             })
 
@@ -173,7 +192,7 @@ async function beforeEachSetup() {
                 partyId: global.EXISTING_PARTY_WITH_PREAPPROVAL,
                 commands: createPreapprovalCommand,
             })
-            .sign(global.EXISTING_PARTY_WITH_PREAPPROVAL_KEYS.privateKey)
+            .sign(global.EXISTING_PARTY_WITH_PREAPPROVAL_KEYS)
             .execute({
                 partyId: global.EXISTING_PARTY_WITH_PREAPPROVAL,
             })
@@ -190,11 +209,11 @@ async function beforeEachSetup() {
                 commands: amuletTapCommand,
                 disclosedContracts: amuletTapDisclosedContracts,
             })
-            .sign(global.EXISTING_PARTY_1_KEYS.privateKey)
+            .sign(global.EXISTING_PARTY_1_KEYS)
             .execute({ partyId: global.EXISTING_PARTY_1 })
 
         const [transferCommand, transferDisclosedContracts] =
-            await sdk.token.transfer.create({
+            await sdk.token.v1.transfer.create({
                 sender: global.EXISTING_PARTY_1,
                 recipient: global.EXISTING_PARTY_2,
                 instrumentId: 'Amulet',
@@ -208,7 +227,7 @@ async function beforeEachSetup() {
                 commands: transferCommand,
                 disclosedContracts: transferDisclosedContracts,
             })
-            .sign(global.EXISTING_PARTY_1_KEYS.privateKey)
+            .sign(global.EXISTING_PARTY_1_KEYS)
             .execute({ partyId: global.EXISTING_PARTY_1 })
     }
     console.log('Setup complete')

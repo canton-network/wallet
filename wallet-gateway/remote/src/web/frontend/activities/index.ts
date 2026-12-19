@@ -1,27 +1,27 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { css, html } from 'lit'
-import { customElement, state } from 'lit/decorators.js'
-
+import {
+    type ParsedTransactionInfo,
+    parsePreparedTransaction,
+} from '@canton-network/core-tx-visualizer'
 import {
     BaseElement,
-    PageChangeEvent,
-    TransactionCardReviewEvent,
+    type PageChangeEvent,
+    type TransactionCardReviewEvent,
     handleErrorToast,
     toRelHref,
 } from '@canton-network/core-wallet-ui-components'
-import {
-    ParsedTransactionInfo,
-    parsePreparedTransaction,
-} from '@canton-network/core-tx-visualizer'
+import type { Transaction } from '@canton-network/core-wallet-user-rpc-client'
+import { css, html } from 'lit'
+import { customElement, state } from 'lit/decorators.js'
 
-import { createUserClient } from '../rpc-client'
-import { setLocationHref } from '../navigation.js'
-
-import '../index'
-import { stateManager } from '../state-manager'
-import { Transaction } from '@canton-network/core-wallet-user-rpc-client'
+import { detectCurrentOrigin } from '../listeners.ts'
+import { setLocationHref } from '../navigation.ts'
+import '../index.ts'
+import { PAGE_HELP } from '../page-help.ts'
+import { createUserClient } from '../rpc-client.ts'
+import { stateManager } from '../state-manager.ts'
 
 @customElement('user-ui-activities')
 export class UserUiActivities extends BaseElement {
@@ -38,6 +38,11 @@ export class UserUiActivities extends BaseElement {
     @state()
     accessor currentPage = 1
 
+    @state()
+    accessor totalTransactionCount = 0
+
+    private pageCursors: (string | undefined)[] = [undefined]
+
     private readonly pageSize = 4
 
     static styles = [
@@ -53,10 +58,11 @@ export class UserUiActivities extends BaseElement {
                 display: flex;
                 flex-direction: column;
                 gap: var(--wg-space-4);
+                transition: opacity 0.2s ease;
             }
 
-            .page-header {
-                margin-bottom: var(--wg-space-4);
+            .activity-list[aria-busy='true'] {
+                opacity: 0.5;
             }
 
             .pagination-wrap {
@@ -67,66 +73,77 @@ export class UserUiActivities extends BaseElement {
         `,
     ]
 
-    private get pagedTransactions() {
-        const start = (this.currentPage - 1) * this.pageSize
-        return this.transactions.slice(start, start + this.pageSize)
-    }
-
     protected render() {
         return html`
-            <div class="page-header">
-                <h1 class="h4 fw-semibold mb-0 text-body">Activities</h1>
-            </div>
+            <wg-page-header
+                heading="Activities"
+                .help=${PAGE_HELP.activities}
+            ></wg-page-header>
 
-            ${this.loading && !this.transactions.length
-                ? html`<p class="mb-0 text-body-secondary">
-                      Loading activities...
-                  </p>`
-                : this.transactions.length
-                  ? html`
-                        <div class="activity-list">
-                            ${this.pagedTransactions.map(
-                                (tx) => html`
-                                    <wg-transaction-card
-                                        .transactionId=${tx.id}
-                                        .commandId=${tx.commandId}
-                                        .externalTxId=${tx.externalTxId ?? null}
-                                        .status=${tx.status}
-                                        .parsed=${this.parsedTransactions.get(
-                                            tx.id
-                                        ) || null}
-                                        .createdAt=${tx.createdAt ?? null}
-                                        .signedAt=${tx.signedAt ?? null}
-                                        .origin=${tx.origin ?? null}
-                                        .loading=${this.loading}
-                                        @transaction-review=${this._onReview}
-                                    ></wg-transaction-card>
-                                `
-                            )}
-                        </div>
+            ${
+                this.loading && !this.transactions.length
+                    ? html`<wg-loading-state
+                          .text=${'Loading activities...'}
+                      ></wg-loading-state>`
+                    : this.transactions.length
+                      ? html`
+                            <div
+                                class="activity-list"
+                                aria-busy=${this.loading}
+                            >
+                                ${this.transactions.map(
+                                    (tx) => html`
+                                        <wg-transaction-card
+                                            .transactionId=${tx.id}
+                                            .commandId=${tx.commandId}
+                                            .externalTxId=${tx.externalTxId ?? null}
+                                            .status=${tx.status}
+                                            .failureReason=${
+                                                tx.status === 'failed'
+                                                    ? (tx.failureReason ?? null)
+                                                    : null
+                                            }
+                                            .parsed=${
+                                                this.parsedTransactions.get(
+                                                    tx.id
+                                                ) || null
+                                            }
+                                            .createdAt=${tx.createdAt ?? null}
+                                            .signedAt=${tx.signedAt ?? null}
+                                            .origin=${tx.origin ?? null}
+                                            .loading=${this.loading}
+                                            @transaction-review=${this._onReview}
+                                        ></wg-transaction-card>
+                                    `
+                                )}
+                            </div>
 
-                        ${this.transactions.length > this.pageSize
-                            ? html`
-                                  <div class="pagination-wrap">
-                                      <wg-pagination
-                                          .total=${this.transactions.length}
-                                          .pageSize=${this.pageSize}
-                                          .page=${this.currentPage}
-                                          @page-change=${this._onPageChange}
-                                      ></wg-pagination>
-                                  </div>
-                              `
-                            : ''}
-                    `
-                  : html`<p class="mb-0 text-body-secondary">
-                        No activities yet.
-                    </p>`}
+                            ${
+                                this.totalTransactionCount > this.pageSize
+                                    ? html`
+                                          <div class="pagination-wrap">
+                                              <wg-pagination
+                                                  .total=${this.totalTransactionCount}
+                                                  .pageSize=${this.pageSize}
+                                                  .page=${this.currentPage}
+                                                  .disabled=${this.loading}
+                                                  @page-change=${this._onPageChange}
+                                              ></wg-pagination>
+                                          </div>
+                                      `
+                                    : ''
+                            }
+                        `
+                      : html`<p class="mb-0 text-body-secondary">
+                            No activities yet.
+                        </p>`
+            }
         `
     }
 
     connectedCallback(): void {
         super.connectedCallback()
-        this.updateTransactions()
+        void this.updateTransactions(this.currentPage)
     }
 
     private _onReview(e: TransactionCardReviewEvent) {
@@ -135,19 +152,39 @@ export class UserUiActivities extends BaseElement {
     }
 
     private _onPageChange(e: PageChangeEvent) {
-        this.currentPage = e.page
+        const targetPage = e.detail.page
+        if (targetPage === this.currentPage || targetPage < 1) return
+        this.currentPage = targetPage
+        void this.updateTransactions(targetPage)
     }
 
-    private async updateTransactions() {
+    private async updateTransactions(page: number) {
         this.loading = true
         try {
+            const currentOrigin = await detectCurrentOrigin()
             const userClient = await createUserClient(
-                stateManager.accessToken.get()
+                await stateManager.accessToken.get(currentOrigin)
             )
+
+            const currentCursor = this.pageCursors[page - 1]
+
             const result = await userClient.request({
                 method: 'listTransactions',
+                params: {
+                    limit: this.pageSize,
+                    ...(currentCursor !== undefined
+                        ? { cursor: currentCursor }
+                        : {}),
+                },
             })
             this.transactions = result.transactions || []
+
+            this.totalTransactionCount = result.count ?? 0
+
+            if (result.nextCursor) {
+                this.pageCursors[page] = result.nextCursor
+            }
+
             this.parsedTransactions = new Map(
                 this.transactions.map((tx) => {
                     try {
@@ -161,14 +198,6 @@ export class UserUiActivities extends BaseElement {
                     }
                 })
             )
-
-            const maxPage = Math.max(
-                1,
-                Math.ceil(this.transactions.length / this.pageSize)
-            )
-            if (this.currentPage > maxPage) {
-                this.currentPage = maxPage
-            }
         } catch (error) {
             handleErrorToast(error)
         } finally {

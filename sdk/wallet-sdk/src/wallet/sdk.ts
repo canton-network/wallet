@@ -1,66 +1,77 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { SDKLogger } from './logger/logger.js'
-import { SDKErrorHandler } from './error/handler.js'
+import type {
+    LedgerTypes as LedgerRpc,
+    LedgerCommonSchemas,
+} from '@canton-network/core-ledger-client-types'
+import type { DappLedgerRpc } from '@canton-network/core-provider-dapp'
 import {
-    AbstractLedgerProvider,
+    type AbstractLedgerProvider,
     LedgerProvider,
-    Ops,
+    type Ops,
 } from '@canton-network/core-provider-ledger'
+import { ValidatorInternalClient } from '@canton-network/core-splice-client'
 import {
-    EXTENDED_SDK_OPTION_KEYS,
-    ExtendedSDKOptions,
-    BasicSDKOptions,
-    OfflineSDKInterface,
-    GetExtendedKeys,
-    SDKInterface,
-} from './init/types/sdk.js'
-import { AuthTokenProvider } from '@canton-network/core-wallet-auth'
+    AuthTokenProvider,
+    type TokenProviderConfig,
+} from '@canton-network/core-wallet-auth'
+
+import { SDKErrorHandler } from './error/handler.ts'
+import type { SDKContext } from './index.ts'
 import {
     ExtendedInitializedSDK,
     OfflineInitializedSDK,
-} from './init/initializedSDK.js'
+} from './init/initializedSDK.ts'
+import { SynchronizerResolver } from './init/synchronizer.ts'
 import {
-    LedgerTypes as LedgerRpc,
-    type LedgerCommonSchemas,
-} from '@canton-network/core-ledger-client-types'
-import { AllowedLogAdapters } from './logger/types.js'
-import { DappLedgerRpc } from '@canton-network/core-provider-dapp'
-export * from './namespace/asset/index.js'
-export type * from './namespace/token/index.js'
-export type * from './namespace/amulet/index.js'
+    EXTENDED_SDK_OPTION_KEYS,
+    type ExtendedSDKOptions,
+    type BasicSDKOptions,
+    type OfflineSDKInterface,
+    type GetExtendedKeys,
+    type SDKInterface,
+} from './init/types/sdk.ts'
+import { SDKLogger } from './logger/logger.ts'
+import type { AllowedLogAdapters } from './logger/types.ts'
+export {
+    resolveCapabilities,
+    type AssetBody,
+} from '@canton-network/core-token-standard-service'
+export { findAsset } from './namespace/asset/index.ts'
+export type * from './namespace/asset/index.ts'
+export type * from './namespace/token/index.ts'
+export type * from './namespace/amulet/index.ts'
 export { type TokenProviderConfig } from '@canton-network/core-wallet-auth'
 export { LedgerProvider } from '@canton-network/core-provider-ledger'
 export {
     type Event,
     type CompletionEvent,
     type UpdateEvent,
-} from './namespace/events/index.js'
-export type * from './namespace/transactions/types.js'
+} from './namespace/events/index.ts'
+export type * from './namespace/transactions/types.ts'
 export {
     signTransactionHash,
     getPublicKeyFromPrivate,
-} from '@canton-network/core-signing-lib'
-export type LedgerTypes = LedgerCommonSchemas
+    signingScheme,
+    type KeyPair,
+    type LocalSigningAlgorithm,
+    type PrivateKey,
+    type PublicKey,
+    type SigningAlgorithm,
+} from '@canton-network/core-signing-scheme'
+export type { LedgerCommonSchemas }
 
-export type SDKContext = {
-    ledgerProvider: AbstractLedgerProvider
-    userId: string
-    logger: SDKLogger
-    error: SDKErrorHandler
-    defaultSynchronizerId: string
-}
-
-export type OfflineSDKContext = {
-    logger: SDKLogger
-    error: SDKErrorHandler
-}
-
-export * from './init/index.js'
-export { PrepareOptions, ExecuteOptions } from './namespace/ledger/index.js'
-export * from './namespace/transactions/prepared.js'
-export * from './namespace/transactions/signed.js'
+export * from './init/index.ts'
+export type {
+    PrepareOptions,
+    ExecuteOptions,
+} from './namespace/ledger/index.ts'
+export type * from './namespace/traffic/types.ts'
+export * from './plugins/traffic-purchase/index.ts'
+export * from './namespace/transactions/prepared.ts'
+export * from './namespace/transactions/signed.ts'
+export { ScanProxyClient } from '@canton-network/core-splice-client'
 
 export class SDK {
     static async create<
@@ -76,10 +87,7 @@ export class SDK {
             'ledgerProvider' in options
                 ? (options.ledgerProvider as AbstractLedgerProvider)
                 : (() => {
-                      authTokenProvider = new AuthTokenProvider(
-                          options.auth,
-                          logger
-                      )
+                      authTokenProvider = new AuthTokenProvider(options.auth)
 
                       return new LedgerProvider({
                           baseUrl: options.ledgerClientUrl,
@@ -93,7 +101,6 @@ export class SDK {
                 params: {
                     requestMethod: 'get',
                     resource: '/v2/authenticated-user',
-                    query: {},
                 },
             })
             .catch((err) => {
@@ -125,17 +132,17 @@ export class SDK {
             })
         }
 
-        const defaultSynchronizerId = await getDefaultSynchronizerId(
-            ledgerProvider,
-            logger
-        )
-
         const ctx: SDKContext = {
             ledgerProvider,
             userId: userId!,
             logger,
             error,
-            defaultSynchronizerId,
+            defaultSynchronizerId:
+                await SynchronizerResolver.resolveDefaultSynchronizerId(
+                    ledgerProvider,
+                    error,
+                    options.synchronizerId
+                ),
         }
 
         const config = {} as Pick<
@@ -168,31 +175,29 @@ export class SDK {
     }
 }
 
-async function getDefaultSynchronizerId(
-    provider: AbstractLedgerProvider,
-    logger: SDKLogger
+export async function getValidatorParty(
+    validatorUrl: URL,
+    auth: AuthTokenProvider | TokenProviderConfig
+): Promise<string>
+/**
+ * @deprecated The sdkLogger argument is no longer used. Configure SDK logging at the application level with @logtape. This argument will be removed in a future release.
+ * @param validatorUrl
+ * @param auth
+ * @param sdkLogger
+ */
+export async function getValidatorParty(
+    validatorUrl: URL,
+    auth: AuthTokenProvider | TokenProviderConfig,
+    sdkLogger: unknown
+): Promise<string>
+export async function getValidatorParty(
+    validatorUrl: URL,
+    auth: AuthTokenProvider | TokenProviderConfig,
+    // oxlint-disable-next-line no-unused-vars
+    sdkLogger?: unknown
 ) {
-    const connectedSynchronizers =
-        await provider.request<Ops.GetV2StateConnectedSynchronizers>({
-            method: 'ledgerApi',
-            params: {
-                resource: '/v2/state/connected-synchronizers',
-                requestMethod: 'get',
-                query: {},
-            },
-        })
-
-    if (!connectedSynchronizers.connectedSynchronizers?.[0]) {
-        throw new Error('No connected synchronizers found')
-    }
-
-    const defaultSynchronizerId =
-        connectedSynchronizers.connectedSynchronizers[0].synchronizerId
-    if (connectedSynchronizers.connectedSynchronizers.length > 1) {
-        logger.warn(
-            `Found ${connectedSynchronizers.connectedSynchronizers.length} synchronizers, defaulting to ${defaultSynchronizerId}`
-        )
-    }
-
-    return defaultSynchronizerId
+    const validatorAuth =
+        auth instanceof AuthTokenProvider ? auth : new AuthTokenProvider(auth)
+    const validator = new ValidatorInternalClient(validatorUrl, validatorAuth)
+    return (await validator.get('/v0/validator-user')).party_id
 }

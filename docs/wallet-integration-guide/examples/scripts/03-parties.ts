@@ -1,23 +1,25 @@
-import pino from 'pino'
 import { localNetStaticConfig, SDK } from '@canton-network/wallet-sdk'
+
+import { configureLogging } from './utils/configure-logging.ts'
 import {
     TOKEN_PROVIDER_CONFIG_DEFAULT,
     AMULET_NAMESPACE_CONFIG,
-} from './utils/index.js'
-
-const logger = pino({ name: 'v1-03-parties', level: 'info' })
+    localNetGlobalSynchronizer,
+} from './utils/index.ts'
+const logger = await configureLogging()
 
 const userId = localNetStaticConfig.LOCALNET_USER_ID
 
 const sdk = await SDK.create({
     auth: TOKEN_PROVIDER_CONFIG_DEFAULT,
     ledgerClientUrl: localNetStaticConfig.LOCALNET_APP_USER_LEDGER_URL,
+    synchronizerId: localNetGlobalSynchronizer,
     amulet: AMULET_NAMESPACE_CONFIG,
 })
 
 const allocatedParties = await Promise.all(
-    ['v1-03-alice', 'v1-03-bob'].map((partyHint) => {
-        const partyKeys = sdk.keys.generate()
+    ['v1-03-alice', 'v1-03-bob'].map(async (partyHint) => {
+        const partyKeys = await sdk.keys.generate({ algorithm: 'ed25519' })
         return sdk.party.external
             .create(partyKeys.publicKey, {
                 partyHint,
@@ -60,12 +62,12 @@ logger.info('Preparing multi hosted party...')
 
 const participantEndpoints = [
     {
-        url: new URL('http://127.0.0.1:3975'),
+        url: localNetStaticConfig.LOCALNET_APP_PROVIDER_LEDGER_URL,
         tokenProviderConfig: TOKEN_PROVIDER_CONFIG_DEFAULT,
     },
 ]
 
-const charlieKeys = sdk.keys.generate()
+const charlieKeys = await sdk.keys.generate({ algorithm: 'ed25519' })
 const charlie = await sdk.party.external
     .create(charlieKeys.publicKey, {
         partyHint: 'v1-03-charlie',
@@ -85,7 +87,7 @@ const pingResult = await sdk.ledger
         partyId: charlie.partyId,
         commands: charliePingCommand,
     })
-    .sign(charlieKeys.privateKey)
+    .sign(charlieKeys)
     .execute({
         partyId: charlie.partyId,
     })
@@ -97,7 +99,7 @@ logger.info(
 
 logger.info('Preparing multi hosted party with observing participant...')
 
-const observingCharlieKeys = sdk.keys.generate()
+const observingCharlieKeys = await sdk.keys.generate({ algorithm: 'ed25519' })
 const observingCharlie = await sdk.party.external
     .create(observingCharlieKeys.publicKey, {
         partyHint: 'v1-03-observingCharlie',
@@ -123,7 +125,7 @@ const observingPingResult = await sdk.ledger
         partyId: observingCharlie.partyId,
         commands: observingConradPingCommand,
     })
-    .sign(observingCharlieKeys.privateKey)
+    .sign(observingCharlieKeys)
     .execute({
         partyId: observingCharlie.partyId,
     })
@@ -132,3 +134,6 @@ logger.info(
     observingPingResult,
     'Successfully validated observing party allocation via Canton.Internal.Ping'
 )
+
+// Forcefully exit to prevent floating ledger retries from crashing the event loop
+process.exit(0)

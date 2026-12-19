@@ -4,14 +4,14 @@
 import {
     buildController,
     PartyMode,
-    SigningDriverInterface,
+    type SigningDriverInterface,
     SigningProvider,
-    SignMessageResult,
+    type SignMessageResult,
 } from '@canton-network/core-signing-lib'
-
-import {
+import type {
     SignTransactionParams,
     SignTransactionResult,
+    SignMessageParams,
     GetTransactionParams,
     GetTransactionResult,
     GetTransactionsResult,
@@ -26,13 +26,18 @@ import {
     SetConfigurationResult,
     Transaction,
 } from '@canton-network/core-signing-lib'
-import { DfnsHandler, DfnsCredentials, DfnsSignature } from './dfns.js'
-import { AuthContext } from '@canton-network/core-wallet-auth'
+import { ed25519RawPublicKey } from '@canton-network/core-signing-scheme'
 import _ from 'lodash'
 import { z } from 'zod'
 
-export type { DfnsCredentials, DfnsKey, DfnsSignature } from './dfns.js'
-export { DfnsHandler } from './dfns.js'
+import {
+    DfnsHandler,
+    type DfnsCredentials,
+    type DfnsSignature,
+} from './dfns.ts'
+
+export type { DfnsCredentials, DfnsKey, DfnsSignature } from './dfns.ts'
+export { DfnsHandler } from './dfns.ts'
 
 export interface DfnsConfig {
     orgId: string
@@ -48,7 +53,7 @@ const DfnsCredentialsSchema = z.object({
 
 const DfnsConfigSchema = z.object({
     orgId: z.string().min(1),
-    baseUrl: z.string().url(),
+    baseUrl: z.url(),
     credentials: DfnsCredentialsSchema,
 })
 
@@ -62,6 +67,7 @@ function toTransaction(sig: DfnsSignature, publicKey?: string): Transaction {
     }
     if (sig.signature) tx.signature = sig.signature
     if (publicKey) tx.publicKey = publicKey
+    if (sig.failureReason) tx.failureReason = sig.failureReason
     return tx
 }
 
@@ -76,29 +82,42 @@ export default class DfnsSigningDriver implements SigningDriverInterface {
 
     public partyMode = PartyMode.EXTERNAL
     public signingProvider = SigningProvider.DFNS
+    public label = 'DFNS'
+    public requiredClaims = []
 
-    private async resolveKeyId(keyIdentifier: {
+    /**
+     * Finds the Dfns key for a key identifier. Returns its public key raw, as Dfns
+     * stores it, so signing reports the same key as polling the transaction,
+     * whatever format the caller passed.
+     */
+    private async resolveKey(keyIdentifier: {
         id?: string
         publicKey?: string
-    }): Promise<string | undefined> {
-        if (keyIdentifier.id) return keyIdentifier.id
+    }): Promise<{ id: string; publicKey?: string } | undefined> {
+        if (keyIdentifier.id) {
+            return {
+                id: keyIdentifier.id,
+                publicKey: keyIdentifier.publicKey
+                    ? ed25519RawPublicKey(keyIdentifier.publicKey)
+                    : undefined,
+            }
+        }
         if (!keyIdentifier.publicKey) return undefined
 
-        const key = await this.dfns.findKeyByPublicKey(keyIdentifier.publicKey)
-        return key?.id
+        const key = await this.dfns.findKeyByPublicKey(
+            ed25519RawPublicKey(keyIdentifier.publicKey)
+        )
+        return key && { id: key.id, publicKey: key.publicKey }
     }
 
-    public controller = (
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
-        authContext: AuthContext | undefined
-    ) =>
+    public controller = () =>
         buildController({
             signTransaction: async (
                 params: SignTransactionParams
             ): Promise<SignTransactionResult> => {
                 try {
-                    const keyId = await this.resolveKeyId(params.keyIdentifier)
-                    if (!keyId) {
+                    const key = await this.resolveKey(params.keyIdentifier)
+                    if (!key) {
                         return {
                             error: 'key_not_found',
                             error_description:
@@ -115,12 +134,12 @@ export default class DfnsSigningDriver implements SigningDriverInterface {
                     }
 
                     const sig = await this.dfns.signHash(
-                        keyId,
+                        key.id,
                         params.txHash,
                         params.internalTxId
                     )
 
-                    return toTransaction(sig, params.keyIdentifier.publicKey)
+                    return toTransaction(sig, key.publicKey)
                 } catch (error) {
                     return {
                         error: 'signing_error',
@@ -164,7 +183,9 @@ export default class DfnsSigningDriver implements SigningDriverInterface {
 
                 try {
                     const txIds = new Set(params.txIds || [])
-                    const publicKeys = new Set(params.publicKeys || [])
+                    const publicKeys = new Set(
+                        params.publicKeys?.map(ed25519RawPublicKey)
+                    )
                     const transactions: Transaction[] = []
 
                     for await (const key of this.dfns.iterateKeys()) {
@@ -267,14 +288,55 @@ export default class DfnsSigningDriver implements SigningDriverInterface {
                 return params
             },
 
+            // TODO remove comment below and write a test once / if ever implemented
+            // v8 ignore next -- @preserve
             subscribeTransactions: async (
-                // eslint-disable-next-line @typescript-eslint/no-unused-vars
                 _params: SubscribeTransactionsParams
             ): Promise<SubscribeTransactionsResult> => {
                 return Promise.resolve({} as SubscribeTransactionsResult)
             },
-            signMessage: function (): Promise<SignMessageResult> {
-                throw new Error('Function not implemented.')
+            signMessage: async (
+                params: SignMessageParams
+            ): Promise<SignMessageResult> => {
+                try {
+                    if (params.message.length === 0) {
+                        return {
+                            error: 'bad_arguments',
+                            error_description:
+                                'A non-empty message is required to sign with Dfns.',
+                        }
+                    }
+
+                    const key = await this.resolveKey(params.keyIdentifier)
+                    if (!key) {
+                        return {
+                            error: 'key_not_found',
+                            error_description:
+                                'No Dfns key found for the provided key identifier.',
+                        }
+                    }
+
+                    const signingResult = await this.dfns.signMessage(
+                        key.id,
+                        params.message,
+                        params.internalTxId
+                    )
+                    return {
+                        txId: signingResult.id,
+                        status: signingResult.status,
+                        ...(signingResult.signature && {
+                            signature: signingResult.signature,
+                        }),
+                        ...(signingResult.failureReason && {
+                            failureReason: signingResult.failureReason,
+                        }),
+                    }
+                } catch (error) {
+                    return {
+                        error: 'signing_error',
+                        error_description: (error as Error).message,
+                    }
+                }
             },
         })
 }

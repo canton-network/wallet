@@ -1,15 +1,17 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import {
-    test as base,
-    Page,
-    ConsoleMessage,
-    Request,
-    Response,
-} from '@playwright/test'
 import * as fs from 'fs'
 import * as path from 'path'
+
+import {
+    test as base,
+    type Page,
+    type ConsoleMessage,
+    type Request,
+    type Response,
+    type TestInfo,
+} from '@playwright/test'
 
 interface LogEntry {
     timestamp: string
@@ -36,16 +38,7 @@ const captureScreenshot = async (
     sanitizedTitle: string,
     timestamp: string,
     label: string,
-    /* eslint-disable @typescript-eslint/no-explicit-any */
-    testInfo: typeof import('@playwright/test').test extends import('@playwright/test').PlaywrightTestArgs &
-        import('@playwright/test').PlaywrightTestOptions &
-        import('@playwright/test').PlaywrightWorkerArgs &
-        import('@playwright/test').PlaywrightWorkerOptions & {
-            [key: string]: any
-        }
-        ? any
-        : any
-    /* eslint-enable @typescript-eslint/no-explicit-any */
+    testInfo: TestInfo
 ) => {
     const screenshotPath = path.join(
         screenshotDir,

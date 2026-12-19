@@ -1,27 +1,47 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import type {
+    BrowserPlatform,
+    WalletPickerEntry,
+    WalletPickerError,
+    WalletPickerSuggestedEntry,
+} from '@canton-network/core-types'
 import { css } from 'lit'
-import { BaseElement } from '../internal/base-element'
-import { cssToString } from '../utils'
-import { WalletPickerEntry } from '@canton-network/core-types'
+
+import { BaseElement } from '../internal/base-element.ts'
+import { cssToString } from '../utils.ts'
 
 export type {
     WalletPickerEntry,
     WalletPickerResult,
 } from '@canton-network/core-types'
 
+/** What the opener tells the picker about the connection to the wallet the user picked */
+export type WalletPickerConnectStatus =
+    | {
+          messageType: 'SPLICE_WALLET_PICKER_CONNECT_STATUS'
+          status: 'connected'
+      }
+    | ({
+          messageType: 'SPLICE_WALLET_PICKER_CONNECT_STATUS'
+          status: 'error'
+      } & WalletPickerError)
+
+/** A remote gateway the user added by URL, as opposed to one from discovery */
+type CustomGatewayEntry = WalletPickerEntry & { url: string }
+
 const SUBSTITUTABLE_CSS = cssToString([
     BaseElement.styles,
     css`
         * {
             box-sizing: border-box;
-            font-family: var(--wg-theme-font-family);
-            color: var(--wg-theme-text-color);
+            font-family: var(--wg-font-family);
+            color: var(--wg-text);
         }
 
         .root {
-            background-color: var(--wg-theme-background-color);
+            background-color: var(--wg-bg);
             width: 100%;
             height: 100%;
             display: flex;
@@ -39,7 +59,7 @@ const SUBSTITUTABLE_CSS = cssToString([
             padding: 0 24px;
             display: flex;
             align-items: center;
-            border-bottom: 1px solid var(--wg-theme-border-color);
+            border-bottom: 1px solid var(--wg-border);
         }
 
         .header-logo {
@@ -51,7 +71,7 @@ const SUBSTITUTABLE_CSS = cssToString([
             font-size: 20px;
             font-weight: 600;
             padding: 16px 24px 12px;
-            color: var(--wg-theme-text-color);
+            color: var(--wg-text);
         }
 
         .view-title-row {
@@ -70,7 +90,7 @@ const SUBSTITUTABLE_CSS = cssToString([
             border: none;
             background: transparent;
             padding: 0;
-            color: var(--wg-theme-text-color);
+            color: var(--wg-text);
             text-decoration: none;
             display: inline-flex;
             align-items: center;
@@ -83,11 +103,11 @@ const SUBSTITUTABLE_CSS = cssToString([
         }
 
         .back-link:hover {
-            color: var(--wg-theme-text-color);
+            color: var(--wg-text);
         }
 
         .back-link:focus-visible {
-            outline: 2px solid var(--wg-theme-accent-color);
+            outline: 2px solid var(--wg-accent);
             outline-offset: 2px;
             border-radius: 4px;
         }
@@ -108,14 +128,51 @@ const SUBSTITUTABLE_CSS = cssToString([
             padding: 4px 12px 0;
         }
 
+        .wallet-suggested-card {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 12px;
+            padding: 14px 16px;
+            border-radius: 8px;
+            border: 1px solid var(--wg-border);
+            background: var(--wg-surface);
+            transition: all 0.15s ease;
+            width: 100%;
+            text-align: left;
+            margin-bottom: 8px;
+        }
+
+        .wallet-suggested-card.wallet-suggested-card-disabled {
+            opacity: 0.8;
+            background: var(--wg-border);
+        }
+
+        .btn-secondary.wallet-install-btn {
+            text-decoration: none;
+            padding: 2px 4px;
+            font-size: 12px;
+            background: var(--wg-surface);
+        }
+
+        .wallet-install-buttons
+            > .btn-secondary.wallet-install-btn:not(:first-child) {
+            margin-left: 4px;
+        }
+
+        .wallet-install-btn:hover {
+            background: var(--wg-surface-hover);
+            border-color: var(--wg-accent);
+        }
+
         .wallet-card {
             display: flex;
             align-items: center;
             gap: 12px;
             padding: 14px 16px;
             border-radius: 8px;
-            border: 1px solid var(--wg-theme-border-color);
-            background: var(--wg-theme-surface-color);
+            border: 1px solid var(--wg-border);
+            background: var(--wg-surface);
             cursor: pointer;
             transition: all 0.15s ease;
             width: 100%;
@@ -124,12 +181,12 @@ const SUBSTITUTABLE_CSS = cssToString([
         }
 
         .wallet-card:hover {
-            background: var(--wg-theme-surface-hover);
-            border-color: var(--wg-theme-accent-color);
+            background: var(--wg-surface-hover);
+            border-color: var(--wg-accent);
         }
 
         .wallet-card:focus-visible {
-            outline: 2px solid var(--wg-theme-accent-color);
+            outline: 2px solid var(--wg-accent);
             outline-offset: 2px;
         }
 
@@ -141,7 +198,7 @@ const SUBSTITUTABLE_CSS = cssToString([
             width: 32px;
             height: 32px;
             border-radius: 8px;
-            background: var(--wg-theme-icon-bg);
+            background: var(--wg-icon-bg);
             display: flex;
             align-items: center;
             justify-content: center;
@@ -159,7 +216,7 @@ const SUBSTITUTABLE_CSS = cssToString([
         .wallet-icon svg {
             width: 22px;
             height: 22px;
-            color: var(--wg-theme-text-secondary);
+            color: var(--wg-text-secondary);
         }
 
         .wallet-name {
@@ -167,37 +224,91 @@ const SUBSTITUTABLE_CSS = cssToString([
             min-width: 0;
             font-size: 15px;
             font-weight: 500;
+            line-height: 20px;
             overflow: hidden;
             text-overflow: ellipsis;
             white-space: nowrap;
         }
 
-        .wallet-remove-btn {
+        .wallet-info {
+            flex: 1;
+            min-width: 0;
+            min-height: 44px;
+            display: grid;
+            grid-template-columns: minmax(0, 1fr);
+            grid-template-rows: 26px;
+            align-items: center;
+            align-content: center;
+            gap: 2px;
+        }
+
+        .wallet-monogram {
+            background: linear-gradient(
+                135deg,
+                hsl(var(--hue) 75% 58%),
+                hsl(calc(var(--hue) + 45) 80% 45%)
+            );
+            color: #fff;
+            font-size: 15px;
+            font-weight: 700;
+        }
+
+        .wallet-url {
+            font-size: var(--wg-font-size-xs);
+            line-height: 16px;
+            color: var(--wg-text-secondary);
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .wallet-card-editing {
+            cursor: default;
+            border-color: var(--wg-accent);
+        }
+
+        .wallet-rename-input {
+            height: 26px;
+            padding: 0 8px;
+            border: 1px solid var(--wg-border);
+            border-radius: 6px;
+            background: var(--wg-bg);
+            color: var(--wg-text);
+            font-size: 15px;
+            font-weight: 500;
+        }
+
+        .wallet-action-btn {
             border: none;
             background: transparent;
-            color: var(--wg-theme-text-secondary);
+            color: var(--wg-text-secondary);
             display: inline-flex;
             align-items: center;
             justify-content: center;
             cursor: pointer;
-            transition: color 0.15s ease;
-            flex-shrink: 0;
+            transition:
+                color 0.15s ease,
+                background 0.15s ease;
             padding: 0;
-            width: 16px;
-            height: 16px;
+            width: 32px;
+            height: 32px;
+            border-radius: 6px;
+        }
+
+        .wallet-action-btn:hover {
+            color: var(--wg-text);
+            background: var(--wg-icon-bg);
         }
 
         .wallet-remove-btn:hover {
-            color: var(--wg-theme-error-color);
+            color: var(--wg-error);
         }
 
-        .wallet-remove-btn:focus-visible {
-            outline: 2px solid var(--wg-theme-accent-color);
-            outline-offset: 4px;
-            border-radius: 4px;
+        .wallet-action-btn:focus-visible {
+            outline: 2px solid var(--wg-accent);
         }
 
-        .wallet-remove-btn svg {
+        .wallet-action-btn svg {
             width: 16px;
             height: 16px;
         }
@@ -216,11 +327,15 @@ const SUBSTITUTABLE_CSS = cssToString([
             font-weight: 600;
             text-transform: uppercase;
             letter-spacing: 0.05em;
-            color: var(--wg-theme-text-color);
+            color: var(--wg-text);
             padding: 0 4px 8px;
         }
 
-        .custom-url-label .info-wrap {
+        .suggested-title {
+            margin-top: 24px;
+        }
+
+        .info-wrap {
             display: inline-flex;
             align-items: center;
         }
@@ -231,7 +346,7 @@ const SUBSTITUTABLE_CSS = cssToString([
             justify-content: center;
             width: 14px;
             height: 14px;
-            color: var(--wg-theme-text-secondary);
+            color: var(--wg-text-secondary);
             border: none;
             background: transparent;
             padding: 0;
@@ -239,24 +354,26 @@ const SUBSTITUTABLE_CSS = cssToString([
         }
 
         .custom-url-label .info-icon:focus-visible {
-            outline: 2px solid var(--wg-theme-accent-color);
+            outline: 2px solid var(--wg-accent);
             border-radius: 999px;
         }
 
-        .custom-url-label .info-tooltip {
+        /*
+         * Looks and times like wg-tooltip, which the popup can't load because
+         * it only gets this class's source. It fades and grows in after a
+         * short hover, like MUI's tooltip, and hides at once.
+         */
+        .info-tooltip {
+            --ease: cubic-bezier(0.4, 0, 0.2, 1);
             position: absolute;
-            bottom: calc(100% + 8px);
-            left: 50%;
-            transform: translateX(-50%);
             z-index: 20;
             width: max-content;
-            max-width: min(320px, 90vw);
-            padding: 8px 10px;
+            max-width: min(300px, 90vw);
+            padding: 4px 8px;
             border: none;
-            border-radius: 10px;
-            background: var(--wg-theme-primary-color);
-            color: var(--wg-theme-primary-text-color);
-            box-shadow: 0 10px 24px rgba(15, 23, 42, 0.22);
+            border-radius: var(--wg-radius-sm);
+            background: rgba(66, 66, 66, 0.92);
+            color: #fff;
             font-size: 12px;
             font-weight: 500;
             line-height: 1.4;
@@ -264,14 +381,56 @@ const SUBSTITUTABLE_CSS = cssToString([
             letter-spacing: normal;
             white-space: normal;
             opacity: 0;
+            scale: 0.75 0.5625;
             visibility: hidden;
             pointer-events: none;
-            transition: opacity 0.12s ease;
+            transition:
+                opacity 200ms var(--ease),
+                scale 133ms var(--ease),
+                visibility 0s 200ms;
         }
 
-        .custom-url-label .info-wrap:hover .info-tooltip {
+        /* Above the label, from its start: centred on the icon, it wouldn't fit */
+        .custom-url-label .info-tooltip {
+            bottom: calc(100% + 8px);
+            left: 0;
+            transform-origin: bottom left;
+        }
+
+        .info-wrap:hover .info-tooltip,
+        .info-wrap:has(:focus-visible) .info-tooltip {
             opacity: 1;
+            scale: 1;
             visibility: visible;
+            transition:
+                opacity 200ms var(--ease) 250ms,
+                scale 133ms var(--ease) 250ms,
+                visibility 0s 250ms;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .info-tooltip {
+                scale: 1;
+            }
+        }
+
+        .wallet-actions {
+            display: flex;
+            gap: 4px;
+            flex-shrink: 0;
+            /* Align the icons with the card padding; the hit area extends into it */
+            margin-right: -8px;
+        }
+
+        .wallet-action {
+            position: relative;
+        }
+
+        .wallet-action .info-tooltip {
+            top: 50%;
+            right: calc(100% + 8px);
+            transform: translateY(-50%);
+            transform-origin: center right;
         }
 
         .custom-url-row {
@@ -283,26 +442,26 @@ const SUBSTITUTABLE_CSS = cssToString([
         .custom-url-input {
             flex: 1;
             padding: 10px 14px;
-            border: 1px solid var(--wg-theme-border-color);
+            border: 1px solid var(--wg-border);
             border-radius: 8px;
             font-size: 14px;
             outline: none;
-            background: var(--wg-theme-surface-color);
-            color: var(--wg-theme-text-color);
+            background: var(--wg-surface);
+            color: var(--wg-text);
         }
 
         .custom-url-input:focus {
-            border-color: var(--wg-theme-accent-color);
-            box-shadow: 0 0 0 2px rgba(124, 58, 237, 0.15);
+            border-color: var(--wg-accent);
+            box-shadow: 0 0 0 2px rgba(var(--wg-accent-rgb), 0.15);
         }
 
         .custom-url-input::placeholder {
-            color: var(--wg-theme-text-secondary);
+            color: var(--wg-text-secondary);
         }
 
         .btn-add {
-            background: var(--wg-theme-primary-color);
-            color: var(--wg-theme-primary-text-color);
+            background: var(--wg-primary);
+            color: var(--wg-primary-text);
             border: none;
             border-radius: 20px;
             padding: 10px 24px;
@@ -314,7 +473,7 @@ const SUBSTITUTABLE_CSS = cssToString([
         }
 
         .btn-add:hover {
-            background: var(--wg-theme-primary-hover);
+            background: var(--wg-primary-hover);
         }
 
         .btn-add:disabled {
@@ -342,14 +501,14 @@ const SUBSTITUTABLE_CSS = cssToString([
         .status-view p {
             margin: 0;
             font-size: 14px;
-            color: var(--wg-theme-text-secondary);
+            color: var(--wg-text-secondary);
         }
 
         .spinner {
             width: 36px;
             height: 36px;
-            border: 3px solid var(--wg-theme-border-color);
-            border-top-color: var(--wg-theme-accent-color);
+            border: 3px solid var(--wg-border);
+            border-top-color: var(--wg-accent);
             border-radius: 50%;
             animation: spin 0.8s linear infinite;
         }
@@ -361,11 +520,16 @@ const SUBSTITUTABLE_CSS = cssToString([
         }
 
         .success-icon {
-            color: var(--wg-theme-success-color);
+            color: var(--wg-success);
         }
 
         .error-icon {
-            color: var(--wg-theme-error-color);
+            color: var(--wg-error);
+        }
+
+        .error-docs-link {
+            font-size: 14px;
+            color: var(--wg-accent);
         }
 
         .btn-row {
@@ -375,8 +539,8 @@ const SUBSTITUTABLE_CSS = cssToString([
         }
 
         .btn-primary {
-            background: var(--wg-theme-primary-color);
-            color: var(--wg-theme-primary-text-color);
+            background: var(--wg-primary);
+            color: var(--wg-primary-text);
             border: none;
             border-radius: 8px;
             padding: 10px 24px;
@@ -387,13 +551,13 @@ const SUBSTITUTABLE_CSS = cssToString([
         }
 
         .btn-primary:hover {
-            background: var(--wg-theme-primary-hover);
+            background: var(--wg-primary-hover);
         }
 
         .btn-secondary {
             background: transparent;
-            color: var(--wg-theme-text-secondary);
-            border: 1px solid var(--wg-theme-border-color);
+            color: var(--wg-text-secondary);
+            border: 1px solid var(--wg-border);
             border-radius: 8px;
             padding: 10px 24px;
             font-size: 14px;
@@ -402,7 +566,7 @@ const SUBSTITUTABLE_CSS = cssToString([
         }
 
         .empty-state {
-            color: var(--wg-theme-text-secondary);
+            color: var(--wg-text-secondary);
         }
     `,
 ])
@@ -419,6 +583,8 @@ const SUBSTITUTABLE_CSS = cssToString([
  *
  * Communication:
  *   - Reads wallet entries from localStorage key `splice_wallet_picker_entries`
+ *   - Reads custom gateways from `splice_wallet_picker_recent`; these can be
+ *     renamed or removed from within the picker
  *   - Posts a WalletPickerResult to window.opener via postMessage on selection
  *
  * States: list → connecting → connected | error
@@ -427,13 +593,31 @@ export class WalletPicker extends HTMLElement {
     static styles = SUBSTITUTABLE_CSS
 
     private readonly RECENT_KEY = 'splice_wallet_picker_recent'
+    // Inlined as strings, as module-level imports are unavailable in the popup
+    private readonly icons = {
+        back: '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" fill="currentColor" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M11.354 1.646a.5.5 0 0 1 0 .708L5.707 8l5.647 5.646a.5.5 0 0 1-.708.708l-6-6a.5.5 0 0 1 0-.708l6-6a.5.5 0 0 1 .708 0"/></svg>',
+        lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>',
+        monitor:
+            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/><circle cx="12" cy="10" r="2"/></svg>',
+        pencil: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><path d="M12.146.146a.5.5 0 0 1 .708 0l3 3a.5.5 0 0 1 0 .708l-10 10a.5.5 0 0 1-.168.11l-5 2a.5.5 0 0 1-.65-.65l2-5a.5.5 0 0 1 .11-.168zM11.207 2.5 13.5 4.793 14.793 3.5 12.5 1.207zm1.586 3L10.5 3.207 4 9.707V10h.5a.5.5 0 0 1 .5.5v.5h.5a.5.5 0 0 1 .5.5v.5h.293zm-9.761 5.175-.106.106-1.528 3.821 3.821-1.528.106-.106A.5.5 0 0 1 5 12.5V12h-.5a.5.5 0 0 1-.5-.5V11h-.5a.5.5 0 0 1-.468-.325"/></svg>',
+        trash: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><path d="M5.5 5.5A.5.5 0 0 1 6 6v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m2.5 0a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m3 .5a.5.5 0 0 0-1 0v6a.5.5 0 0 0 1 0z"/><path d="M14.5 3a1 1 0 0 1-1 1H13v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4h-.5a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1H6a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1h3.5a1 1 0 0 1 1 1zM4.118 4 4 4.059V13a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V4.059L11.882 4zM2.5 3h11V2h-11z"/></svg>',
+        check: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><path d="M12.736 3.97a.733.733 0 0 1 1.047 0c.286.289.29.756.01 1.05L7.88 12.01a.733.733 0 0 1-1.065.02L3.217 8.384a.757.757 0 0 1 0-1.06.733.733 0 0 1 1.047 0l3.052 3.093 5.4-6.425z"/></svg>',
+        cross: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><path d="M2.146 2.854a.5.5 0 1 1 .708-.708L8 7.293l5.146-5.147a.5.5 0 0 1 .708.708L8.707 8l5.147 5.146a.5.5 0 0 1-.708.708L8 8.707l-5.146 5.147a.5.5 0 0 1-.708-.708L7.293 8z"/></svg>',
+        info: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="16" y2="12"/><line x1="12" x2="12.01" y1="8" y2="8"/></svg>',
+        success:
+            '<svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>',
+        error: '<svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></svg>',
+    }
 
     private root: HTMLElement
     private entries: WalletPickerEntry[] = []
+    private platform: BrowserPlatform | 'unsupported' = 'unsupported'
+    private suggestedEntries: WalletPickerSuggestedEntry[] = []
     private recentGateways: { name: string; rpcUrl: string }[] = []
+    private editingRpcUrl: string | null = null
     private state: 'list' | 'connecting' | 'connected' | 'error' = 'list'
     private selectedEntry: WalletPickerEntry | null = null
-    private errorMessage = ''
+    private error: WalletPickerError | null = null
 
     private wcUri: string | null = null
     private wcQrDataUrl: string | null = null
@@ -441,20 +625,13 @@ export class WalletPicker extends HTMLElement {
     private readonly onOpenerStatusMessage = (event: MessageEvent): void => {
         if (event.origin !== window.location.origin) return
 
-        const data = event.data
+        const data = event.data as WalletPickerConnectStatus | undefined
         if (data?.messageType !== 'SPLICE_WALLET_PICKER_CONNECT_STATUS') return
 
         if (data.status === 'connected') {
             this.setConnected()
-            return
-        }
-
-        if (data.status === 'error') {
-            const message =
-                typeof data.message === 'string' && data.message.length > 0
-                    ? data.message
-                    : 'Failed to connect wallet'
-            this.setError(message)
+        } else {
+            this.setError(data)
         }
     }
 
@@ -475,7 +652,9 @@ export class WalletPicker extends HTMLElement {
         this.root.className = 'root'
 
         this.loadEntries()
+        this.loadSuggestedEntries()
         this.recentGateways = this.loadRecentGateways()
+        this.platform = this.detectBrowserPlatform()
     }
 
     // ── localStorage helpers (inlined so they survive .toString() serialisation) ──
@@ -490,32 +669,33 @@ export class WalletPicker extends HTMLElement {
         return []
     }
 
-    private saveRecentGateway(entry: { name: string; rpcUrl: string }): void {
-        const recent = this.loadRecentGateways().filter(
-            (r) => r.rpcUrl !== entry.rpcUrl
+    private saveRecentGateways(
+        recent: { name: string; rpcUrl: string }[]
+    ): void {
+        this.recentGateways = recent
+
+        if (recent.length === 0) {
+            localStorage.removeItem(this.RECENT_KEY)
+        } else {
+            localStorage.setItem(this.RECENT_KEY, JSON.stringify(recent))
+        }
+    }
+
+    private renameRecentGateway(rpcUrl: string, name: string): void {
+        // An empty name clears the label, falling back to the URL
+        const newName = name.trim() || rpcUrl
+        this.saveRecentGateways(
+            this.loadRecentGateways().map((r) =>
+                r.rpcUrl === rpcUrl ? { ...r, name: newName } : r
+            )
         )
-        recent.unshift(entry)
-        this.recentGateways = recent.slice(0, 5)
-        localStorage.setItem(
-            this.RECENT_KEY,
-            JSON.stringify(this.recentGateways)
-        )
+        this.stopRenaming()
     }
 
     private removeRecentGateway(rpcUrl: string): void {
-        this.recentGateways = this.loadRecentGateways().filter(
-            (r) => r.rpcUrl !== rpcUrl
+        this.saveRecentGateways(
+            this.loadRecentGateways().filter((r) => r.rpcUrl !== rpcUrl)
         )
-
-        if (this.recentGateways.length === 0) {
-            localStorage.removeItem(this.RECENT_KEY)
-        } else {
-            localStorage.setItem(
-                this.RECENT_KEY,
-                JSON.stringify(this.recentGateways)
-            )
-        }
-
         this.render()
     }
 
@@ -526,6 +706,18 @@ export class WalletPicker extends HTMLElement {
             this.entries = JSON.parse(stored)
         } catch {
             this.entries = []
+        }
+    }
+
+    private loadSuggestedEntries(): void {
+        const stored = localStorage.getItem(
+            'splice_wallet_picker_suggested_entries'
+        )
+        if (!stored) return
+        try {
+            this.suggestedEntries = JSON.parse(stored)
+        } catch {
+            this.suggestedEntries = []
         }
     }
 
@@ -552,7 +744,40 @@ export class WalletPicker extends HTMLElement {
         return [...this.entries, ...recentEntries]
     }
 
-    private isRemovableEntry(entry: WalletPickerEntry): boolean {
+    private getSuggestedEntries(): WalletPickerSuggestedEntry[] {
+        // We only want to show the following suggested entries:
+        // 1. Extensions that are not already detected (i.e. not in entries list)
+        const detectedEntries = this.getAllEntries()
+
+        const entries = this.suggestedEntries.filter((entry) => {
+            const alreadyInstalled = detectedEntries.some(
+                (e) => e.providerId === entry.providerId
+            )
+            return !alreadyInstalled
+        })
+
+        // We then want to sort the list priority by:
+        // 1. Extensions that are supported in the user's current browser
+        // 2. Alphabetically by name
+
+        return entries.sort((a, b) => {
+            const aSupported = a.installUrls.some(
+                (url) => url.platform === this.platform
+            )
+            const bSupported = b.installUrls.some(
+                (url) => url.platform === this.platform
+            )
+
+            if (aSupported && !bSupported) return -1
+            if (!aSupported && bSupported) return 1
+
+            return a.name.localeCompare(b.name)
+        })
+    }
+
+    private isCustomGateway(
+        entry: WalletPickerEntry
+    ): entry is CustomGatewayEntry {
         if (entry.type !== 'remote' || !entry.url) {
             return false
         }
@@ -611,15 +836,15 @@ export class WalletPicker extends HTMLElement {
         }, 1200)
     }
 
-    public setError(message: string): void {
-        this.errorMessage = message
+    public setError(error: WalletPickerError): void {
+        this.error = error
         this.state = 'error'
         this.render()
     }
 
     private goBackToList(): void {
         this.selectedEntry = null
-        this.errorMessage = ''
+        this.error = null
         this.state = 'list'
         this.render()
     }
@@ -632,8 +857,7 @@ export class WalletPicker extends HTMLElement {
         })
 
         const icon = this.el('span', '', { class: 'icon' })
-        icon.innerHTML =
-            '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" fill="currentColor" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M11.354 1.646a.5.5 0 0 1 0 .708L5.707 8l5.647 5.646a.5.5 0 0 1-.708.708l-6-6a.5.5 0 0 1 0-.708l6-6a.5.5 0 0 1 .708 0"/></svg>'
+        icon.innerHTML = this.icons.back
 
         backBtn.append(icon, this.el('span', 'Back'))
         backBtn.addEventListener('click', () => this.goBackToList())
@@ -658,44 +882,273 @@ export class WalletPicker extends HTMLElement {
         return header
     }
 
-    private renderWalletCard(entry: WalletPickerEntry): HTMLElement {
-        const card = this.el('div', '', {
-            class: 'wallet-card',
-            role: 'button',
-            tabindex: '0',
-            'aria-label': `Connect to ${entry.name}`,
-        })
-
+    private renderWalletIcon(
+        entry: WalletPickerEntry | WalletPickerSuggestedEntry
+    ): HTMLElement {
         const icon = this.el('div', '', { class: 'wallet-icon' })
-        if (entry.icon) {
+        if (
+            !entry.icon &&
+            'url' in entry &&
+            this.isRenamedCustomGateway(entry)
+        ) {
+            // Monogram with a hue derived from the URL, so that several
+            // renamed gateways are easy to tell apart at a glance. Scaling by
+            // the golden angle spreads similar URLs across the colour wheel.
+            let charCodeSum = 0
+            for (const char of entry.url) charCodeSum += char.charCodeAt(0)
+            const [initial = ''] = entry.name.trim()
+            icon.className = 'wallet-icon wallet-monogram'
+            icon.style.setProperty('--hue', String(charCodeSum * 137.5))
+            icon.innerText = initial.toUpperCase()
+        } else if (entry.icon) {
             const img = this.el('img', '', { src: entry.icon, alt: entry.name })
             icon.appendChild(img)
         } else {
             icon.innerHTML =
-                entry.type === 'browser'
-                    ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>'
-                    : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/><circle cx="12" cy="10" r="2"/></svg>'
+                entry.type === 'browser' ? this.icons.lock : this.icons.monitor
         }
-        card.appendChild(icon)
+        return icon
+    }
 
-        card.appendChild(this.el('span', entry.name, { class: 'wallet-name' }))
+    private isRenamedCustomGateway(
+        entry: WalletPickerEntry
+    ): entry is CustomGatewayEntry {
+        return this.isCustomGateway(entry) && entry.name !== entry.url
+    }
+
+    private renderWalletCard(entry: WalletPickerEntry): HTMLElement {
+        const isCustom = this.isCustomGateway(entry)
+
+        if (isCustom && entry.url === this.editingRpcUrl) {
+            return this.renderRenameCard(entry)
+        }
+
+        const card = this.el('div', '', {
+            class: 'wallet-card',
+            role: 'button',
+            tabindex: '0',
+            'aria-label': isCustom
+                ? `Connect to custom wallet ${entry.name} (${entry.url})`
+                : `Connect to ${entry.name}`,
+        })
+
+        card.appendChild(this.renderWalletIcon(entry))
+
+        if (isCustom) {
+            card.dataset.rpcUrl = entry.url
+            // Custom wallets can be freely renamed, so always show their URL
+            // to prevent impersonating known wallets
+            const info = this.el('div', '', {
+                class: 'wallet-info',
+                title: entry.url,
+            })
+            info.appendChild(
+                this.el('span', entry.name, { class: 'wallet-name' })
+            )
+            if (this.isRenamedCustomGateway(entry)) {
+                info.appendChild(
+                    this.el('span', entry.url, { class: 'wallet-url' })
+                )
+            }
+            card.appendChild(info)
+        } else {
+            card.appendChild(
+                this.el('span', entry.name, { class: 'wallet-name' })
+            )
+        }
+
         card.addEventListener('click', () => this.selectWallet(entry))
 
-        if (this.isRemovableEntry(entry) && entry.url) {
-            const removeButton = this.el('button', '', {
-                class: 'wallet-remove-btn',
-                type: 'button',
-                'aria-label': `Remove custom wallet ${entry.name}`,
-                title: `Remove custom wallet ${entry.name}`,
-            })
-            removeButton.innerHTML =
-                '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><path d="M5.5 5.5A.5.5 0 0 1 6 6v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m2.5 0a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m3 .5a.5.5 0 0 0-1 0v6a.5.5 0 0 0 1 0z"/><path d="M14.5 3a1 1 0 0 1-1 1H13v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4h-.5a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1H6a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1h3.5a1 1 0 0 1 1 1zM4.118 4 4 4.059V13a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V4.059L11.882 4zM2.5 3h11V2h-11z"/></svg>'
-            removeButton.addEventListener('click', (event: Event) => {
-                event.stopPropagation()
-                this.removeRecentGateway(entry.url!)
-            })
-            card.appendChild(removeButton)
+        if (isCustom) {
+            card.appendChild(
+                this.renderActions(
+                    this.renderActionButton(
+                        'wallet-rename-btn',
+                        'Rename',
+                        this.icons.pencil,
+                        () => this.startRenaming(entry.url)
+                    ),
+                    this.renderActionButton(
+                        'wallet-remove-btn',
+                        'Remove',
+                        this.icons.trash,
+                        () => this.removeRecentGateway(entry.url)
+                    )
+                )
+            )
         }
+
+        return card
+    }
+
+    private renderRenameCard(entry: CustomGatewayEntry): HTMLElement {
+        const card = this.el('div', '', {
+            class: 'wallet-card wallet-card-editing',
+        })
+        card.appendChild(this.renderWalletIcon(entry))
+
+        // Same layout as the regular card, with the name swapped for an input
+        // and the URL always shown, so that the card keeps its height
+        const info = this.el('div', '', { class: 'wallet-info' })
+        const input = this.el('input', '', {
+            class: 'wallet-rename-input',
+            type: 'text',
+            placeholder: 'Add a label',
+            maxlength: '64',
+            'aria-label': 'Label',
+        })
+        input.value = this.isRenamedCustomGateway(entry) ? entry.name : ''
+        info.append(
+            input,
+            this.el('span', entry.url, {
+                class: 'wallet-url',
+                title: entry.url,
+            })
+        )
+        card.appendChild(info)
+
+        const save = () => this.renameRecentGateway(entry.url, input.value)
+        const cancel = () => this.stopRenaming()
+
+        input.addEventListener('keydown', (e: KeyboardEvent) => {
+            // Enter and Escape confirm or dismiss input method suggestions
+            if (e.isComposing) return
+            if (e.key === 'Enter') {
+                // Otherwise the key press also clicks the rename button that
+                // receives focus once the rename is saved
+                e.preventDefault()
+                save()
+            }
+            if (e.key === 'Escape') cancel()
+        })
+
+        card.appendChild(
+            this.renderActions(
+                this.renderActionButton(
+                    'wallet-rename-save',
+                    'Save',
+                    this.icons.check,
+                    save
+                ),
+                this.renderActionButton(
+                    'wallet-rename-cancel',
+                    'Cancel',
+                    this.icons.cross,
+                    cancel
+                )
+            )
+        )
+        return card
+    }
+
+    private renderActions(...buttons: HTMLElement[]): HTMLElement {
+        const actions = this.el('div', '', { class: 'wallet-actions' })
+        actions.append(...buttons)
+        return actions
+    }
+
+    private renderActionButton(
+        className: string,
+        label: string,
+        svg: string,
+        onClick: () => void
+    ): HTMLElement {
+        const button = this.el('button', '', {
+            class: `wallet-action-btn ${className}`,
+            type: 'button',
+            'aria-label': label,
+        })
+        button.innerHTML = svg
+        button.addEventListener('click', (event: Event) => {
+            event.stopPropagation()
+            onClick()
+        })
+
+        const wrap = this.el('span', '', { class: 'info-wrap wallet-action' })
+        wrap.append(
+            button,
+            this.el('span', label, {
+                class: 'info-tooltip',
+                role: 'tooltip',
+            })
+        )
+        return wrap
+    }
+
+    private startRenaming(rpcUrl: string): void {
+        this.editingRpcUrl = rpcUrl
+        this.render()
+        this.shadowRoot
+            ?.querySelector<HTMLInputElement>('.wallet-rename-input')
+            ?.focus()
+    }
+
+    private stopRenaming(): void {
+        const rpcUrl = this.editingRpcUrl
+        this.editingRpcUrl = null
+        this.render()
+        // render() replaced the focused input, so return focus to the gateway
+        Array.from(
+            this.shadowRoot?.querySelectorAll<HTMLElement>('.wallet-card') ?? []
+        )
+            .find((card) => card.dataset.rpcUrl === rpcUrl)
+            ?.querySelector<HTMLButtonElement>('.wallet-rename-btn')
+            ?.focus()
+    }
+
+    private renderSuggestedWalletCard(
+        entry: WalletPickerSuggestedEntry
+    ): HTMLElement {
+        const existsForCurrentPlatform = entry.installUrls.some(
+            (install) => install.platform === this.platform
+        )
+
+        const className = existsForCurrentPlatform
+            ? 'wallet-suggested-card'
+            : 'wallet-suggested-card wallet-suggested-card-disabled'
+
+        const card = this.el('div', '', {
+            class: className,
+            tabindex: '0',
+            'aria-label': `Install ${entry.name}`,
+        })
+
+        card.appendChild(this.renderWalletIcon(entry))
+
+        card.appendChild(this.el('span', entry.name, { class: 'wallet-name' }))
+
+        const installButtons = this.el('div', '', {
+            class: 'wallet-install-buttons',
+        })
+
+        // Sort the available install URLs by:
+        // 1. The user's current detected browser
+        // 2. Alphabetically
+        const sortedInstallUrls = [...entry.installUrls].sort((a, b) => {
+            const aIsCurrentBrowser = this.platform === a.platform
+            const bIsCurrentBrowser = this.platform === b.platform
+
+            if (aIsCurrentBrowser && !bIsCurrentBrowser) return -1
+            if (!aIsCurrentBrowser && bIsCurrentBrowser) return 1
+
+            return a.platform.localeCompare(b.platform)
+        })
+
+        for (const { url, platform } of sortedInstallUrls) {
+            const badge = this.el('a', `Get for ${platform}`, {
+                class: 'btn-secondary wallet-install-btn',
+                href: url,
+                rel: 'noopener',
+                target: '_blank',
+            })
+            badge.addEventListener('click', (e: Event) => {
+                e.stopPropagation()
+                window.close()
+            })
+            installButtons.appendChild(badge)
+        }
+
+        card.appendChild(installButtons)
 
         return card
     }
@@ -734,6 +1187,19 @@ export class WalletPicker extends HTMLElement {
             }
         }
 
+        const suggestedEntries = this.getSuggestedEntries()
+
+        if (suggestedEntries.length > 0) {
+            const suggestedTitle = this.el('div', 'Suggested Wallets', {
+                class: 'custom-url-label suggested-title',
+            })
+            list.appendChild(suggestedTitle)
+
+            for (const entry of suggestedEntries) {
+                list.appendChild(this.renderSuggestedWalletCard(entry))
+            }
+        }
+
         container.appendChild(list)
 
         // Custom URL section
@@ -749,12 +1215,11 @@ export class WalletPicker extends HTMLElement {
             type: 'button',
             'aria-label': 'Wallet API help',
         })
-        infoIcon.innerHTML =
-            '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="16" y2="12"/><line x1="12" x2="12.01" y1="8" y2="8"/></svg>'
+        infoIcon.innerHTML = this.icons.info
 
         const infoTooltip = this.el(
             'div',
-            'Wallet not listed above? Enter its Wallet API. The wallet must support CIP-103.',
+            'Using a remote wallet? Enter its Wallet API URL. The wallet must support CIP-103. If it\'s a Wallet Gateway, you can copy the URL from its menu ("dApp API URL").',
             {
                 class: 'info-tooltip',
                 role: 'tooltip',
@@ -827,7 +1292,7 @@ export class WalletPicker extends HTMLElement {
             const code = this.el('code', this.wcUri)
             code.style.cssText =
                 'display:block;word-break:break-all;font-size:11px;' +
-                'background:var(--wg-theme-background-color, #111);' +
+                'background:var(--wg-bg);' +
                 'padding:12px;border-radius:6px;margin:8px 0;' +
                 'max-height:120px;overflow:auto;user-select:all;cursor:pointer;'
             view.appendChild(code)
@@ -836,9 +1301,10 @@ export class WalletPicker extends HTMLElement {
             const copyBtn = this.el('button', 'Copy URI')
             copyBtn.style.cssText =
                 'padding:8px 16px;border-radius:4px;border:none;' +
-                'background:#646cff;color:white;cursor:pointer;font-size:14px;margin-top:4px;'
+                'background:var(--wg-primary);color:var(--wg-primary-text);' +
+                'cursor:pointer;font-size:14px;margin-top:4px;'
             copyBtn.addEventListener('click', () => {
-                navigator.clipboard.writeText(uri)
+                void navigator.clipboard.writeText(uri)
                 copyBtn.innerText = 'Copied!'
                 setTimeout(() => {
                     copyBtn.innerText = 'Copy URI'
@@ -879,8 +1345,7 @@ export class WalletPicker extends HTMLElement {
         const view = this.el('div', '', { class: 'status-view' })
 
         const icon = this.el('div', '', { class: 'success-icon' })
-        icon.innerHTML =
-            '<svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>'
+        icon.innerHTML = this.icons.success
         view.appendChild(icon)
 
         view.appendChild(
@@ -905,14 +1370,26 @@ export class WalletPicker extends HTMLElement {
         const view = this.el('div', '', { class: 'status-view' })
 
         const icon = this.el('div', '', { class: 'error-icon' })
-        icon.innerHTML =
-            '<svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></svg>'
+        icon.innerHTML = this.icons.error
         view.appendChild(icon)
 
         view.appendChild(this.el('h3', 'Failed to connect'))
         view.appendChild(
-            this.el('p', this.errorMessage || 'An unexpected error occurred')
+            this.el('p', this.error?.message || 'An unexpected error occurred')
         )
+        if (this.error?.hint) {
+            view.appendChild(this.el('p', this.error.hint))
+        }
+        if (this.error?.docsUrl) {
+            view.appendChild(
+                this.el('a', 'Troubleshooting', {
+                    class: 'error-docs-link',
+                    href: this.error.docsUrl,
+                    target: '_blank',
+                    rel: 'noopener',
+                })
+            )
+        }
 
         const btnRow = this.el('div', '', { class: 'btn-row' })
         const retryBtn = this.el('button', 'Try Again', {
@@ -989,6 +1466,18 @@ export class WalletPicker extends HTMLElement {
             element.setAttribute(key, val)
         }
         return element
+    }
+
+    private detectBrowserPlatform(): BrowserPlatform | 'unsupported' {
+        const userAgent = window.navigator.userAgent
+
+        const isFirefox = /firefox/i.test(userAgent)
+        const isChrome = /chrome|chromium|crios/i.test(userAgent)
+
+        if (isFirefox) return 'firefox'
+        if (isChrome) return 'chrome'
+
+        return 'unsupported'
     }
 }
 

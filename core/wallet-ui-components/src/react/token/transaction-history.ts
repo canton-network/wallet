@@ -1,0 +1,512 @@
+// Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
+import type {
+    TokenStandardEvent,
+    Transaction,
+} from '@canton-network/core-tx-parser'
+
+import { formatAmount, toDecimalOrNull } from './decimal.ts'
+
+export type TransactionFilter = 'all' | 'received' | 'sent'
+export type TransactionDirection = 'received' | 'sent' | 'unknown'
+
+type TransactionEvent = Transaction['events'][number]
+
+type AllocationTransferLeg = {
+    sender: string
+    receiver: string
+    amount: string
+    instrumentId: { admin: string; id: string }
+}
+
+type AllocationLifecycle = 'reserved' | 'withdrawn' | 'cancelled' | null
+
+export type TransactionHistoryEntry = {
+    transaction: Transaction
+    event: TransactionEvent
+    eventIndex: number
+}
+
+export type TransactionDisplay = {
+    type: string
+    date: string
+    asset: string
+    instrumentId: { admin: string; id: string } | null
+    amount: string | null
+    balanceEffect: BalanceEffect
+    direction: TransactionDirection
+    counterparty: string | null
+    updateId: string
+}
+
+export type BalanceEffect = 'credit' | 'debit' | 'none'
+
+export const FILTER_LABEL_BY_FILTER = {
+    all: 'All',
+    received: 'Received',
+    sent: 'Sent',
+} satisfies Record<TransactionFilter, string>
+
+export function createTransactionHistoryEntries(
+    transactions: Transaction[]
+): TransactionHistoryEntry[] {
+    return transactions.flatMap((transaction) =>
+        transaction.events
+            .map((event, eventIndex) => ({
+                transaction,
+                event,
+                eventIndex,
+            }))
+            .filter(({ event }) => !isIntermediateUnlock(event, transaction))
+    )
+}
+
+export function filterTransactionHistoryEntries(
+    entries: TransactionHistoryEntry[],
+    partyId: string,
+    filter: TransactionFilter
+) {
+    if (filter === 'all') return entries
+
+    return entries.filter(
+        ({ event }) => getTransactionDirection(event, partyId) === filter
+    )
+}
+
+export function formatDisplayAmount(
+    display: TransactionDisplay
+): string | null {
+    if (display.amount === null) return null
+    switch (display.balanceEffect) {
+        case 'debit':
+            return `-${display.amount}`
+        case 'credit':
+            return `+${display.amount}`
+        case 'none':
+            return display.direction === 'received'
+                ? `+${display.amount}`
+                : display.direction === 'sent'
+                  ? `-${display.amount}`
+                  : display.amount
+    }
+}
+
+export function getTransactionDisplay(
+    entry: TransactionHistoryEntry,
+    partyId: string
+): TransactionDisplay {
+    const { transaction, event } = entry
+    const direction = getTransactionDirection(event, partyId)
+
+    return {
+        type: getTransactionType(event, direction),
+        date: transaction.recordTime,
+        asset: getTransactionAsset(event),
+        instrumentId: getInstrumentId(event),
+        amount: getTransactionAmount(event),
+        direction,
+        balanceEffect: getBalanceEffect(event, direction),
+        counterparty: getCounterparty(event, partyId),
+        updateId: transaction.updateId,
+    }
+}
+
+export function getEmptyMessage({
+    filter,
+    hasMoreHistory,
+    totalLoadedTransactions,
+}: {
+    filter: TransactionFilter
+    hasMoreHistory: boolean
+    totalLoadedTransactions: number
+}) {
+    if (filter === 'all') {
+        return hasMoreHistory && totalLoadedTransactions === 0
+            ? 'No transactions loaded yet.'
+            : 'There are currently no transactions in this wallet'
+    }
+
+    return hasMoreHistory
+        ? `No ${filter} transactions in the loaded history yet.`
+        : `No ${filter} transactions.`
+}
+
+/**
+ * Returns the user-facing Activity label for a parsed transaction event.
+ *
+ * Transfer-instruction lifecycle rows intentionally remain separate, matching
+ * Splice wallet history behavior. The labels distinguish offer creation
+ * (`Pending`) from terminal transfer outcomes (`Completed`, `Rejected`, etc.)
+ * so multiple rows from the same logical transfer do not look like duplicates.
+ */
+function getTransactionType(
+    event: TransactionEvent,
+    direction: TransactionDirection
+): string {
+    const allocationLifecycle = getAllocationLifecycle(event)
+    if (allocationLifecycle === 'reserved') return 'Allocation reserved'
+    if (allocationLifecycle === 'withdrawn') return 'Allocation withdrawn'
+    if (allocationLifecycle === 'cancelled') return 'Allocation cancelled'
+
+    // Only honor status tags when a real transfer view exists. The synthetic
+    // instruction the parser builds for direct transfers carries a placeholder
+    // 'Pending' status.
+    const status = event.transferInstruction?.transfer
+        ? event.transferInstruction.status.current?.tag
+        : undefined
+
+    if (status === 'Pending') {
+        if (direction === 'received') return 'Offer received ↘'
+        if (direction === 'sent') return 'Offer sent ↗'
+        return 'Transfer offer'
+    }
+
+    if (status === 'Completed') {
+        if (direction === 'received') return 'Transfer received ↘'
+        if (direction === 'sent') return 'Transfer sent ↗'
+        return 'Transfer completed'
+    }
+
+    if (status === 'Rejected') return 'Offer rejected'
+    if (status === 'Withdrawn') return 'Offer withdrawn'
+    if (status === 'Failed') return 'Offer failed'
+
+    if (event.label.type === 'Settlement' || isAllocationSettlement(event))
+        return 'Trade settled'
+    if (event.label.type === 'TransferOut') return 'Transfer sent ↗'
+    if (event.label.type === 'TransferIn') return 'Transfer received ↘'
+
+    if (event.label.type === 'MergeSplit') {
+        // Reward collection uses the merge operation but mints new value.
+        const mintAmount = toDecimalOrNull(event.label.mintAmount)
+        return mintAmount?.greaterThan(0) ? 'Rewards collected' : 'Merge/Split'
+    }
+    if (event.label.type === 'Mint') {
+        const reason = event.label.reason?.toLowerCase()
+        return reason?.includes('tapped') && reason.includes('faucet')
+            ? 'DevNet tap'
+            : 'Mint'
+    }
+    if (event.label.type === 'Burn') {
+        return event.label.reason?.toLowerCase() === 'traffic purchase'
+            ? 'Traffic purchase'
+            : 'Burn'
+    }
+    if (event.label.type === 'ExpireDust') return 'Dust expired'
+
+    if (event.label.type === 'Unlock') return 'Funds unlocked'
+    if (event.label.type === 'Lock') return 'Funds locked'
+
+    if (direction === 'received') return 'Received ↘'
+    if (direction === 'sent') return 'Sent ↗'
+
+    return event.label.type
+}
+
+function getTransactionAsset(event: TransactionEvent): string {
+    const instrumentId = getInstrumentId(event)
+    return instrumentId ? instrumentId.id || instrumentId.admin : '—'
+}
+
+function getInstrumentId(
+    event: TransactionEvent
+): { admin: string; id: string } | null {
+    return (
+        getAllocationTransferLeg(event)?.instrumentId ??
+        event.transferInstruction?.transfer?.instrumentId ??
+        getHoldingSummary(event)?.instrumentId ??
+        null
+    )
+}
+
+function getTransactionAmount(event: TransactionEvent): string | null {
+    const allocationLeg = getAllocationTransferLeg(event)
+    if (allocationLeg) return formatAmount(allocationLeg.amount)
+
+    const transfer = event.transferInstruction?.transfer
+    if (transfer) return formatAmount(transfer.amount ?? '0')
+
+    if (event.label.type === 'TransferOut') {
+        const total = sumAmounts(
+            event.label.receiverAmounts.map(({ amount }) => amount)
+        )
+        if (total) return formatAmount(total)
+    }
+
+    if (event.label.type === 'Unlock' || event.label.type === 'Lock') {
+        const locked = toDecimalOrNull(
+            event.lockedHoldingsChangeSummaries[0]?.amountChange ?? '0'
+        )
+        return locked ? formatAmount(locked.abs()) : null
+    }
+
+    if (event.label.type === 'Settlement' || isAllocationSettlement(event)) {
+        const change = getSettlementChange(event)
+        return change ? formatAmount(change.abs()) : null
+    }
+
+    const summary = getHoldingSummary(event)
+    if (!summary?.amountChange) return null
+
+    const amountChange = toDecimalOrNull(summary.amountChange)
+    if (amountChange) return formatAmount(amountChange.abs())
+
+    return formatAmount(summary.amountChange)
+}
+
+function getTransactionDirection(
+    event: TransactionEvent,
+    partyId: string
+): TransactionDirection {
+    if (getAllocationLifecycle(event)) return 'unknown'
+
+    const transfer = event.transferInstruction?.transfer
+    if (transfer) {
+        if (extractSenderFromTransferInstruction(event) === partyId)
+            return 'sent'
+        if (extractReceiverFromTransferInstruction(event) === partyId)
+            return 'received'
+        return 'unknown'
+    }
+
+    // Direct transfers have no transfer view, but the parsed label states
+    // the direction.
+    if (event.label.type === 'TransferIn') return 'received'
+    if (event.label.type === 'TransferOut') return 'sent'
+
+    if (event.label.type === 'Mint') return 'received'
+    if (event.label.type === 'Burn') return 'sent'
+    if (event.label.type === 'Unlock' || event.label.type === 'Lock')
+        return 'unknown'
+    if (event.label.type === 'Settlement') return 'unknown'
+
+    const summary = getHoldingSummary(event)
+    if (!summary?.amountChange) return 'unknown'
+
+    const amountChange = toDecimalOrNull(summary.amountChange)
+    if (!amountChange || amountChange.isZero()) return 'unknown'
+
+    return amountChange.isNegative() ? 'sent' : 'received'
+}
+
+function getCounterparty(
+    event: TransactionEvent,
+    partyId: string
+): string | null {
+    const allocationLifecycle = getAllocationLifecycle(event)
+    const allocationLeg = getAllocationTransferLeg(event)
+    if (allocationLifecycle === 'reserved') {
+        if (allocationLeg) {
+            if (allocationLeg.sender === partyId) return allocationLeg.receiver
+            if (allocationLeg.receiver === partyId) return allocationLeg.sender
+        }
+        return getAllocationCounterParty(event) ?? 'Self'
+    }
+    if (
+        allocationLifecycle === 'withdrawn' ||
+        allocationLifecycle === 'cancelled'
+    ) {
+        return 'Self'
+    }
+
+    const transfer = event.transferInstruction?.transfer
+    if (transfer) {
+        const sender = extractSenderFromTransferInstruction(event)
+        const receiver = extractReceiverFromTransferInstruction(event)
+
+        if (sender === partyId) return receiver || null
+        if (receiver === partyId) return sender || null
+        return null
+    }
+
+    // Direct transfers have no transfer view; the parsed label carries the
+    // counterparty instead.
+    if (event.label.type === 'TransferIn') return event.label.sender || null
+    if (event.label.type === 'TransferOut') {
+        const receiver = event.label.receiverAmounts
+            .map(({ receiver }) => receiver)
+            .find((receiver) => receiver !== partyId)
+        return receiver ?? null
+    }
+    if (event.label.type === 'MergeSplit') return 'Self'
+
+    if (event.label.type === 'Settlement') {
+        const parties = [
+            ...new Set(event.label.netTransfers.map((e) => e.counterparty)),
+        ]
+        return parties.length === 1 ? parties[0] : 'Multiple'
+    }
+
+    return null
+}
+
+function getAllocationCounterParty(event: TransactionEvent): string | null {
+    const allocation = getTokenStandardChoice(event)?.choiceArgument
+        ?.allocation as
+        | { transferLegSides?: { otherside: { owner: string | null } }[] }
+        | undefined
+
+    const owners = [
+        ...new Set(
+            (allocation?.transferLegSides ?? []).flatMap((leg) =>
+                leg.otherside.owner ? [leg.otherside.owner] : []
+            )
+        ),
+    ]
+    if (owners.length === 0) return null
+    return owners.length === 1 ? owners[0] : 'Multiple'
+}
+
+function getAllocationLifecycle(event: TransactionEvent): AllocationLifecycle {
+    const name =
+        getTokenStandardChoiceName(event) === 'EventLog_HoldingsChange'
+            ? (event.label as { v2?: { parentChoice: string } }).v2
+                  ?.parentChoice
+            : getTokenStandardChoiceName(event)
+    if (name === 'AllocationFactory_Allocate') return 'reserved'
+    if (name === 'Allocation_Withdraw') return 'withdrawn'
+    if (name === 'Allocation_Cancel') return 'cancelled'
+
+    return null
+}
+
+function getAllocationTransferLeg(
+    event: TransactionEvent
+): AllocationTransferLeg | null {
+    if (getTokenStandardChoiceName(event) !== 'AllocationFactory_Allocate') {
+        return null
+    }
+
+    const choice = getTokenStandardChoice(event)
+    return (
+        (choice?.choiceArgument?.allocation
+            ?.transferLeg as AllocationTransferLeg) ?? null
+    )
+}
+
+function getTokenStandardChoice(event: TransactionEvent) {
+    return 'tokenStandardChoice' in event.label
+        ? event.label.tokenStandardChoice
+        : null
+}
+
+function getTokenStandardChoiceName(event: TransactionEvent) {
+    return getTokenStandardChoice(event)?.name
+}
+
+function sumAmounts(amounts: string[]) {
+    return amounts.reduce((total, amount) => {
+        const parsed = toDecimalOrNull(amount)
+        return total && parsed ? total.plus(parsed) : null
+    }, toDecimalOrNull('0'))
+}
+
+function getHoldingSummary(event: TransactionEvent) {
+    return (
+        event.unlockedHoldingsChangeSummaries[0] ||
+        event.lockedHoldingsChangeSummaries[0]
+    )
+}
+
+function extractSenderFromTransferInstruction(event: TokenStandardEvent) {
+    const transfer = event.transferInstruction?.transfer
+    const sender =
+        typeof transfer.sender === 'object'
+            ? transfer.sender?.owner
+            : transfer.sender
+
+    return sender
+}
+
+function extractReceiverFromTransferInstruction(event: TokenStandardEvent) {
+    const transfer = event.transferInstruction?.transfer
+    const receiver =
+        typeof transfer.receiver === 'object'
+            ? transfer.receiver?.owner
+            : transfer.receiver
+
+    return receiver
+}
+
+/**
+ *
+ * Used for when a holding is consumed by another event in the same transaction as an internal step
+ * for example accepting an offer unlocks funds and then transfers them
+ * this should not show up as a separate row in the transaction history
+ */
+function isIntermediateUnlock(
+    event: TransactionEvent,
+    transaction: Transaction
+): boolean {
+    if (event.label.type !== 'Unlock') return false
+    const released = new Set(
+        event.unlockedHoldingsChange.creates.map((h) => h.contractId)
+    )
+
+    if (released.size === 0) return false
+
+    return transaction.events.some(
+        (other) =>
+            other !== event &&
+            [
+                ...other.unlockedHoldingsChange.archives,
+                ...other.lockedHoldingsChange.archives,
+            ].some((h) => released.has(h.contractId))
+    )
+}
+
+function getSettlementChange(event: TransactionEvent) {
+    const instrument = getInstrumentId(event)
+    if (!instrument) return null
+    return sumAmounts(
+        [
+            ...event.unlockedHoldingsChangeSummaries,
+            ...event.lockedHoldingsChangeSummaries,
+        ]
+            .filter(
+                (s) =>
+                    s.instrumentId.admin === instrument.admin &&
+                    s.instrumentId.id === instrument.id
+            )
+            .map((s) => s.amountChange ?? '0')
+    )
+}
+
+function getBalanceEffect(
+    event: TransactionEvent,
+    direction: TransactionDirection
+): BalanceEffect {
+    const status = event.transferInstruction?.transfer
+        ? event.transferInstruction.status.current?.tag
+        : undefined
+    if (status === 'Pending') return 'none'
+    if (direction === 'sent') return 'debit'
+    if (direction === 'received') return 'credit'
+
+    if (event.label.type === 'Settlement' || isAllocationSettlement(event)) {
+        const change = getSettlementChange(event)
+        if (change?.isPositive() && !change.isZero()) return 'credit'
+        if (change?.isNegative() && !change.isZero()) return 'debit'
+    }
+
+    return 'none'
+}
+
+/**
+ * v2 settlement choices. v1's Allocation_ExecuteTransfer is deliberately left out.
+ */
+const SETTLEMENT_CHOICES = new Set([
+    'SettlementFactory_SettleBatch',
+    'Allocation_Settle',
+])
+
+function isAllocationSettlement(event: TransactionEvent) {
+    const name =
+        getTokenStandardChoiceName(event) === 'EventLog_HoldingsChange'
+            ? (event.label as { v2?: { parentChoice: string } }).v2
+                  ?.parentChoice
+            : getTokenStandardChoiceName(event)
+
+    return name !== undefined && SETTLEMENT_CHOICES.has(name)
+}

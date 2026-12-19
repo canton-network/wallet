@@ -1,17 +1,20 @@
-import pino from 'pino'
-import { localNetStaticConfig, SDK } from '@canton-network/wallet-sdk'
-import path from 'path'
-import { fileURLToPath } from 'url'
 import { existsSync } from 'fs'
 import { readFile } from 'fs/promises'
+import path from 'path'
+import { fileURLToPath } from 'url'
+
+import { localNetStaticConfig, SDK } from '@canton-network/wallet-sdk'
+import { Decimal } from 'decimal.js'
+
+import { configureLogging } from '../utils/configure-logging.ts'
 import {
     TOKEN_NAMESPACE_CONFIG,
     TOKEN_PROVIDER_CONFIG_DEFAULT,
     AMULET_NAMESPACE_CONFIG,
-} from '../utils/index.js'
-import { batchTap } from './utils.js'
-import Decimal from 'decimal.js'
-const logger = pino({ name: 'v1-02-merge-delegation', level: 'info' })
+    localNetGlobalSynchronizer,
+} from '../utils/index.ts'
+import { batchTap } from './utils.ts'
+const logger = await configureLogging()
 
 const PATH_TO_LOCALNET = '../../../../../.localnet'
 const PATH_TO_DAR_IN_LOCALNET =
@@ -33,6 +36,7 @@ if (!existsSync(spliceUtilTokenStandardWalletDarPath)) {
 const sdk = await SDK.create({
     auth: TOKEN_PROVIDER_CONFIG_DEFAULT,
     ledgerClientUrl: localNetStaticConfig.LOCALNET_APP_USER_LEDGER_URL,
+    synchronizerId: localNetGlobalSynchronizer,
     token: TOKEN_NAMESPACE_CONFIG,
     amulet: AMULET_NAMESPACE_CONFIG,
 })
@@ -45,7 +49,7 @@ await sdk.ledger.dar.upload(
 
 logger.info(`DAR ${PATH_TO_DAR_IN_LOCALNET} successfully uploaded`)
 
-const aliceKeys = sdk.keys.generate()
+const aliceKeys = await sdk.keys.generate({ algorithm: 'ed25519' })
 
 const alice = await sdk.party.external
     .create(aliceKeys.publicKey, {
@@ -54,22 +58,17 @@ const alice = await sdk.party.external
     .sign(aliceKeys.privateKey)
     .execute()
 
-const totalSum = await batchTap(
-    115,
-    10,
-    sdk,
-    alice.partyId,
-    aliceKeys.privateKey,
-    logger
+const totalSum = await batchTap(115, 10, sdk, alice.partyId, aliceKeys, logger)
+logger.info(
+    `All taps successfully parsed with totalTapped: ${totalSum.toString()}`
 )
-logger.info(`All taps successfully parsed with totalTapped: ${totalSum}`)
 
-const batchMergingUtility = await sdk.token.utxos.delegatedMerge.setup()
+const batchMergingUtility = await sdk.token.v1.utxos.delegatedMerge.setup()
 
 logger.info({ batchMergingUtility })
 
 const mergeDelegationProposalCommand =
-    sdk.token.utxos.delegatedMerge.command.propose({
+    sdk.token.v1.utxos.delegatedMerge.command.propose({
         owner: alice.partyId,
     })
 
@@ -78,7 +77,7 @@ const mergeDelegationProposalResult = await sdk.ledger
         partyId: alice.partyId,
         commands: mergeDelegationProposalCommand,
     })
-    .sign(aliceKeys.privateKey)
+    .sign(aliceKeys)
     .execute({
         partyId: alice.partyId,
     })
@@ -89,7 +88,7 @@ logger.info(
 )
 
 const approveMergeDelegationProposalResult =
-    await sdk.token.utxos.delegatedMerge.approve({
+    await sdk.token.v1.utxos.delegatedMerge.approve({
         owner: alice.partyId,
     })
 
@@ -98,7 +97,7 @@ logger.info(
     'Successfully executed approveDelegationProposalCommand'
 )
 
-const mergeDelegationResult = await sdk.token.utxos.delegatedMerge.execute({
+const mergeDelegationResult = await sdk.token.v1.utxos.delegatedMerge.execute({
     party: alice.partyId,
 })
 
@@ -107,7 +106,7 @@ logger.info(
     'Successfully executed useMergeDelegationsCommand'
 )
 
-const utxosAlice = await sdk.token.utxos.list({
+const utxosAlice = await sdk.token.v1.utxos.list({
     partyId: alice.partyId,
 })
 

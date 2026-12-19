@@ -3,14 +3,16 @@
 
 import { css, html } from 'lit'
 import { customElement, property } from 'lit/decorators.js'
-import { chevronLeftIcon } from '../icons/index.js'
-import { BaseElement } from '../internal/base-element.js'
 
+import { chevronLeftIcon } from '../icons/index.ts'
+import { BaseElement } from '../internal/base-element.ts'
+
+export
 @customElement('wg-back-link')
-export class WgBackLink extends BaseElement {
-    @property() href = ''
+class WgBackLink extends BaseElement {
+    @property() accessor href = ''
 
-    @property() label = 'Back'
+    @property() accessor label = 'Back'
 
     static styles = [
         BaseElement.styles,

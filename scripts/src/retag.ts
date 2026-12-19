@@ -2,10 +2,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { exec as ex } from 'child_process'
-import { promisify } from 'util'
 import readline from 'readline'
-import { elideMiddle, mapObject, success } from './lib/utils.js'
+import { promisify } from 'util'
+
 import { bold, cyan } from 'yoctocolors'
+
+import { elideMiddle, mapObject, success } from './lib/utils.ts'
 
 const exec = promisify(ex)
 
@@ -18,7 +20,7 @@ const exec = promisify(ex)
  */
 async function main() {
     if (process.argv.length < 4) {
-        console.error('Usage: yarn script:retag <fake-sha> <real-sha>')
+        console.error('Usage: pnpm script:retag <fake-sha> <real-sha>')
         process.exit(1)
     }
 
@@ -122,4 +124,4 @@ async function currentTagCommit(tag: string) {
     return currentSha
 }
 
-main()
+void main()

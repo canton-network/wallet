@@ -9,112 +9,32 @@ const sharedEnvDevelopment = {
 export const apps = [
     {
         name: 'remote',
-        script: 'yarn workspace @canton-network/wallet-gateway-remote dev',
+        script: 'pnpm --filter @canton-network/wallet-gateway-remote dev',
         env_development: sharedEnvDevelopment,
     },
     {
         name: 'mock-oauth2-server',
-        script: 'yarn workspace @canton-network/mock-oauth2 dev',
-        env_development: sharedEnvDevelopment,
-    },
-    {
-        name: 'extension',
-        script: 'yarn workspace @canton-network/wallet-gateway-extension dev',
+        script: 'pnpm --filter @canton-network/mock-oauth2 dev',
         env_development: sharedEnvDevelopment,
     },
     {
         name: 'example-ping',
-        script: 'yarn workspace @canton-network/example-ping dev',
+        script: 'pnpm --filter @canton-network/example-ping dev',
         env_development: sharedEnvDevelopment,
     },
     {
-        name: 'example-porfolio',
-        script: 'yarn workspace @canton-network/example-portfolio dev',
-        env_development: sharedEnvDevelopment,
-    },
-    {
-        name: 'wallet-sdk',
-        script: 'yarn workspace @canton-network/wallet-sdk dev',
-        env_development: sharedEnvDevelopment,
-    },
-    {
-        name: 'dapp-sdk',
-        script: 'yarn workspace @canton-network/dapp-sdk dev',
-        env_development: sharedEnvDevelopment,
-    },
-    {
-        name: 'core-ledger-client',
-        script: 'yarn workspace @canton-network/core-ledger-client dev',
-        env_development: sharedEnvDevelopment,
-    },
-    {
-        name: 'core-splice-provider',
-        script: 'yarn workspace @canton-network/core-splice-provider dev',
-        env_development: sharedEnvDevelopment,
-    },
-    {
-        name: 'core-wallet-auth',
-        script: 'yarn workspace @canton-network/core-wallet-auth dev',
+        name: 'example-portfolio',
+        script: 'pnpm --filter @canton-network/example-portfolio dev',
         env_development: sharedEnvDevelopment,
     },
     {
         name: 'core-wallet-ui-components',
-        script: 'yarn workspace @canton-network/core-wallet-ui-components build:watch',
+        script: 'pnpm --filter @canton-network/core-wallet-ui-components build:watch',
         env_development: sharedEnvDevelopment,
     },
     {
-        name: 'core-wallet-store',
-        script: 'yarn workspace @canton-network/core-wallet-store dev',
-        env_development: sharedEnvDevelopment,
-    },
-    {
-        name: 'core-wallet-user-rpc-client',
-        script: 'yarn workspace @canton-network/core-wallet-user-rpc-client dev',
-        env_development: sharedEnvDevelopment,
-    },
-    {
-        name: 'core-wallet-dapp-rpc-client',
-        script: 'yarn workspace @canton-network/core-wallet-dapp-rpc-client dev',
-        env_development: sharedEnvDevelopment,
-    },
-    {
-        name: 'core-types',
-        script: 'yarn workspace @canton-network/core-types dev',
-        env_development: sharedEnvDevelopment,
-    },
-    {
-        name: 'core-rpc-transport',
-        script: 'yarn workspace @canton-network/core-rpc-transport dev',
-        env_development: sharedEnvDevelopment,
-    },
-    {
-        name: 'core-wallet-test-utils',
-        script: 'yarn workspace @canton-network/core-wallet-test-utils dev',
-        env_development: sharedEnvDevelopment,
-    },
-    {
-        name: 'core-tx-parser',
-        script: 'yarn workspace @canton-network/core-tx-parser dev',
-        env_development: sharedEnvDevelopment,
-    },
-    {
-        name: 'core-token-standard-service',
-        script: 'yarn workspace @canton-network/core-token-standard-service dev',
-        env_development: sharedEnvDevelopment,
-    },
-    {
-        name: 'core-ledger-client-types',
-        script: 'yarn workspace @canton-network/core-ledger-client-types dev',
-        env_development: sharedEnvDevelopment,
-    },
-    {
-        name: 'core-amulet-service',
-        script: 'yarn workspace @canton-network/core-amulet-service dev',
-        env_development: sharedEnvDevelopment,
-    },
-    {
-        name: 'core-asyncapi-client',
-        script: 'yarn workspace @canton-network/core-asyncapi-client dev',
+        name: 'core-wallet-ui-components-sb',
+        script: 'pnpm --filter @canton-network/core-wallet-ui-components dev',
         env_development: sharedEnvDevelopment,
     },
 ]

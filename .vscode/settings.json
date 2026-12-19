@@ -1,21 +1,13 @@
 {
-    "search.exclude": {
-        "**/.yarn": true,
-        "**/.pnp.*": true
-    },
-    "eslint.nodePath": ".yarn/sdks",
-    "prettier.prettierPath": ".yarn/sdks/prettier/index.cjs",
-    "typescript.tsdk": ".yarn/sdks/typescript/lib",
-    "typescript.enablePromptUseWorkspaceTsdk": true,
+    "search.exclude": {},
     "files.readonlyInclude": {
         "**/.daml/unpacked-dars/**": true
     },
     "files.watcherExclude": {
-        "**/target": true
+        "**/target/**": true
     },
     "editor.codeActionsOnSave": {
-        "source.fixAll.eslint": "always"
+        "source.fixAll.oxc": "always"
     },
-    "metals.inlayHints.implicitArguments.enable": true,
-    "metals.inlayHints.implicitConversions.enable": true,
+    "editor.defaultFormatter": "oxc.oxc-vscode"
 }

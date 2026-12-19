@@ -1,40 +1,67 @@
 {
     "name": "@canton-network/dapp-sdk",
-    "type": "module",
-    "version": "1.2.0",
+    "version": "1.13.0",
     "description": "Browser SDK for dApp development on the Canton Network",
+    "homepage": "https://github.com/canton-network/wallet/tree/main/sdk/dapp-sdk#readme",
+    "bugs": {
+        "url": "https://github.com/canton-network/wallet/issues"
+    },
     "license": "Apache-2.0",
-    "author": "Marc Juchli <marc.juchli@digitalasset.com>",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/canton-network/wallet.git",
+        "directory": "sdk/dapp-sdk"
+    },
+    "files": [
+        "dist/**",
+        "gateways.json"
+    ],
+    "type": "module",
     "main": "dist/index.cjs",
     "module": "dist/index.js",
     "types": "dist/index.d.ts",
     "exports": {
         ".": {
+            "@canton-network/source": "./src/index.ts",
             "types": "./dist/index.d.ts",
             "import": "./dist/index.js",
             "require": "./dist/index.cjs",
             "default": "./dist/index.js"
         }
     },
+    "publishConfig": {
+        "access": "public"
+    },
     "scripts": {
-        "build": "tsup --onSuccess \"tsc\"",
-        "dev": "tsup --watch --onSuccess \"tsc\"",
-        "flatpack": "yarn pack --out \"$FLATPACK_OUTDIR\"",
-        "clean": "tsc -b --clean; rm -rf dist",
-        "test": "vitest run --project browser-integration --passWithNoTests",
-        "test:coverage": "vitest run --project browser-integration --coverage --passWithNoTests"
+        "build": "tsdown --onSuccess \"tsc -p tsconfig.lib.json\"",
+        "flatpack": "pnpm pack --pack-destination \"$FLATPACK_OUTDIR\"",
+        "clean": "rm -rf dist",
+        "test:integration": "vitest run --project browser-integration"
     },
     "dependencies": {
-        "@canton-network/core-provider-dapp": "workspace:^",
-        "@canton-network/core-rpc-transport": "workspace:^",
-        "@canton-network/core-splice-provider": "workspace:^",
-        "@canton-network/core-types": "workspace:^",
-        "@canton-network/core-wallet-dapp-remote-rpc-client": "workspace:^",
-        "@canton-network/core-wallet-dapp-rpc-client": "workspace:^",
-        "@canton-network/core-wallet-discovery": "workspace:^",
-        "@canton-network/core-wallet-ui-components": "workspace:^",
-        "qrcode": "^1.5.4",
-        "uuid": "^14.0.0"
+        "@canton-network/core-ledger-client-types": "workspace:",
+        "@canton-network/core-provider-dapp": "workspace:",
+        "@canton-network/core-rpc-errors": "workspace:",
+        "@canton-network/core-rpc-transport": "workspace:",
+        "@canton-network/core-splice-provider": "workspace:",
+        "@canton-network/core-types": "workspace:",
+        "@canton-network/core-wallet-dapp-remote-rpc-client": "workspace:",
+        "@canton-network/core-wallet-dapp-rpc-client": "workspace:",
+        "@canton-network/core-wallet-discovery": "workspace:",
+        "@canton-network/core-wallet-ui-components": "workspace:",
+        "qrcode": "catalog:"
+    },
+    "devDependencies": {
+        "@types/node": "catalog:",
+        "@types/qrcode": "catalog:",
+        "@vitest/browser-playwright": "catalog:",
+        "@vitest/coverage-v8": "catalog:",
+        "@walletconnect/sign-client": "catalog:",
+        "@walletconnect/types": "catalog:",
+        "playwright": "catalog:",
+        "tsdown": "catalog:",
+        "typescript": "catalog:",
+        "vitest": "catalog:"
     },
     "peerDependencies": {
         "@walletconnect/sign-client": "^2.23.8",
@@ -48,29 +75,17 @@
             "optional": true
         }
     },
-    "devDependencies": {
-        "@types/node": "^25.3.3",
-        "@types/qrcode": "^1.5.6",
-        "@vitest/browser-playwright": "^4.1.2",
-        "@vitest/coverage-v8": "^4.1.2",
-        "@walletconnect/sign-client": "^2.23.8",
-        "@walletconnect/types": "^2.23.8",
-        "playwright": "^1.58.2",
-        "qrcode": "^1.5.4",
-        "tsup": "^8.5.1",
-        "typescript": "^5.9.3",
-        "vitest": "^4.1.2"
-    },
-    "files": [
-        "dist/**",
-        "gateways.json"
-    ],
-    "publishConfig": {
-        "access": "public"
-    },
-    "repository": {
-        "type": "git",
-        "url": "git+https://github.com/canton-network/wallet.git",
-        "directory": "sdk/dapp-sdk"
+    "nx": {
+        "targets": {
+            "test": {
+                "dependsOn": [
+                    "^build",
+                    "test:integration"
+                ],
+                "options": {
+                    "args": "--project=browser"
+                }
+            }
+        }
     }
 }

@@ -1,20 +1,25 @@
-import pino from 'pino'
-import { localNetStaticConfig, SDK } from '@canton-network/wallet-sdk'
+import fs from 'fs/promises'
 import path from 'path'
 import { fileURLToPath } from 'url'
-import fs from 'fs/promises'
-import { KeyPair } from '@canton-network/core-signing-lib'
-import { ASSET_CONFIG } from './utils/index.js'
-import { GenerateTransactionResponse } from '@canton-network/core-ledger-client'
+
+import type { GenerateTransactionResponse } from '@canton-network/core-ledger-client'
+import type { KeyPair } from '@canton-network/wallet-sdk'
+import { localNetStaticConfig, SDK } from '@canton-network/wallet-sdk'
+
+import { configureLogging } from './utils/configure-logging.ts'
+import { ASSET_CONFIG } from './utils/index.ts'
 import {
     TOKEN_NAMESPACE_CONFIG,
     TOKEN_PROVIDER_CONFIG_DEFAULT,
     AMULET_NAMESPACE_CONFIG,
-} from './utils/index.js'
+    localNetGlobalSynchronizer,
+} from './utils/index.ts'
+const logger = await configureLogging()
 
-const logger = pino({ name: 'v1-token-standard-allocation', level: 'info' })
-
-type PartyInfo = Omit<GenerateTransactionResponse, 'topologyTransactions'> & {
+export type PartyInfo = Omit<
+    GenerateTransactionResponse,
+    'topologyTransactions'
+> & {
     topologyTransactions?: string[] | undefined
     keyPair: KeyPair
 }
@@ -22,6 +27,7 @@ type PartyInfo = Omit<GenerateTransactionResponse, 'topologyTransactions'> & {
 const sdk = await SDK.create({
     auth: TOKEN_PROVIDER_CONFIG_DEFAULT,
     ledgerClientUrl: localNetStaticConfig.LOCALNET_APP_USER_LEDGER_URL,
+    synchronizerId: localNetGlobalSynchronizer,
     token: TOKEN_NAMESPACE_CONFIG,
     amulet: AMULET_NAMESPACE_CONFIG,
     asset: ASSET_CONFIG,
@@ -50,7 +56,7 @@ await sdk.ledger.dar.upload(darBytes, TRADING_APP_PACKAGE_ID)
 //allocate parties
 const allocatedParties = await Promise.all(
     ['v1-04-alice', 'v1-04-bob', 'v1-04-venue'].map(async (partyHint) => {
-        const partyKeys = sdk.keys.generate()
+        const partyKeys = await sdk.keys.generate({ algorithm: 'ed25519' })
         const party = await sdk.party.external
             .create(partyKeys.publicKey, {
                 partyHint,
@@ -90,7 +96,7 @@ await sdk.ledger
         commands: amuletTapCommand,
         disclosedContracts: amuletTapDisclosedContracts,
     })
-    .sign(sender.keyPair.privateKey)
+    .sign(sender.keyPair)
     .execute({ partyId: sender.partyId })
 
 // Mint holdings for bob
@@ -104,7 +110,7 @@ await sdk.ledger
         commands: amuletTapCommandBob,
         disclosedContracts: amuletTapDisclosedContractsBob,
     })
-    .sign(recipient.keyPair.privateKey)
+    .sign(recipient.keyPair)
     .execute({ partyId: recipient.partyId })
 
 //Alice creates OTCTradeProposal
@@ -150,7 +156,7 @@ await sdk.ledger
         commands: createProposal,
         disclosedContracts: [],
     })
-    .sign(sender.keyPair.privateKey)
+    .sign(sender.keyPair)
     .execute({ partyId: sender.partyId })
 
 logger.info(
@@ -190,7 +196,7 @@ await sdk.ledger
         commands: acceptCmd,
         disclosedContracts: [],
     })
-    .sign(recipient.keyPair.privateKey)
+    .sign(recipient.keyPair)
     .execute({ partyId: recipient.partyId })
 
 logger.info('Bob accepted OTCTradeProposal')
@@ -229,7 +235,7 @@ await sdk.ledger
         commands: initiateSettlementCmd,
         disclosedContracts: [],
     })
-    .sign(venue.keyPair.privateKey)
+    .sign(venue.keyPair)
     .execute({ partyId: venue.partyId })
 
 logger.info('Venue initated settlement of OTCTradeProposal')
@@ -248,10 +254,13 @@ if (!otcTradeCid) throw new Error('OTCTrade not found for venue')
 logger.info({ otcTradeCid }, `OtcTrades were found`)
 
 const pendingAllocationRequestsAlice =
-    await sdk.token.allocation.request.pending(sender.partyId)
+    await sdk.token.v1.allocation.request.pending(sender.partyId)
 
-const allocationRequestViewAlice =
-    pendingAllocationRequestsAlice?.[0].interfaceViewValue!
+const [allocationRequestAlice] = pendingAllocationRequestsAlice
+if (!allocationRequestAlice) {
+    throw new Error('No pending allocation request found for Alice')
+}
+const allocationRequestViewAlice = allocationRequestAlice.interfaceViewValue
 
 const legIdAlice = Object.keys(allocationRequestViewAlice.transferLegs).find(
     (key) =>
@@ -270,7 +279,7 @@ const specAlice = {
 //TODO: go over if we should pass in expectedAdmin or instrumentId/registryUrl
 
 const [allocateCmdAlice, allocateDisclosedAlice] =
-    await sdk.token.allocation.instruction.create({
+    await sdk.token.v1.allocation.instruction.create({
         allocationSpecification: specAlice,
         asset: amuletAsset,
     })
@@ -281,17 +290,19 @@ await sdk.ledger
         commands: allocateCmdAlice,
         disclosedContracts: allocateDisclosedAlice,
     })
-    .sign(sender.keyPair.privateKey)
+    .sign(sender.keyPair)
     .execute({ partyId: sender.partyId })
 
 logger.info('Alice created Allocation for her TransferLeg')
 
-const pendingAllocationRequestsBob = await sdk.token.allocation.request.pending(
-    recipient.partyId
-)
+const pendingAllocationRequestsBob =
+    await sdk.token.v1.allocation.request.pending(recipient.partyId)
 
-const allocationRequestViewBob =
-    pendingAllocationRequestsBob?.[0].interfaceViewValue!
+const [allocationRequestBob] = pendingAllocationRequestsBob
+if (!allocationRequestBob) {
+    throw new Error('No pending allocation request found for Bob')
+}
+const allocationRequestViewBob = allocationRequestBob.interfaceViewValue
 
 const legIdBob = Object.keys(allocationRequestViewAlice.transferLegs).find(
     (key) =>
@@ -311,7 +322,7 @@ const specBob = {
 //TODO: go over if we should pass in expectedAdmin or instrumentId/registryUrl
 
 const [allocateCmdBob, allocateDisclosedBlice] =
-    await sdk.token.allocation.instruction.create({
+    await sdk.token.v1.allocation.instruction.create({
         allocationSpecification: specBob,
         asset: amuletAsset,
     })
@@ -322,14 +333,14 @@ await sdk.ledger
         commands: allocateCmdBob,
         disclosedContracts: allocateDisclosedBlice,
     })
-    .sign(recipient.keyPair.privateKey)
+    .sign(recipient.keyPair)
     .execute({ partyId: recipient.partyId })
 
 logger.info('Bob created Allocation for his TransferLeg')
 
 // Once the legs have been allocated, venue settles the trade triggering transfer of holdings
 
-const allocationsVenue = await sdk.token.allocation.pending(venue.partyId)
+const allocationsVenue = await sdk.token.v1.allocation.pending(venue.partyId)
 
 const settlementRefId = allocationRequestViewAlice.settlement.settlementRef.id
 const relevantAllocations = allocationsVenue.filter(
@@ -346,7 +357,7 @@ if (relevantAllocations.length === 0)
 const allocationEntries = await Promise.all(
     relevantAllocations.map(async (a) => {
         const cid = a.contractId
-        const choiceContext = await sdk.token.allocation.context.execute({
+        const choiceContext = await sdk.token.v1.allocation.context.execute({
             allocationCid: cid,
             registryUrl: localNetStaticConfig.LOCALNET_REGISTRY_API_URL,
         })
@@ -365,16 +376,18 @@ const allocationEntries = await Promise.all(
     })
 )
 
-const allocationsWithContext: Record<string, { _1: string; _2: any }> =
-    Object.fromEntries(
-        allocationEntries.map((e) => [e.legId, { _1: e.cid, _2: e.extraArgs }])
-    )
+const allocationsWithContext: Record<
+    string,
+    { _1: string; _2: (typeof allocationEntries)[number]['extraArgs'] }
+> = Object.fromEntries(
+    allocationEntries.map((e) => [e.legId, { _1: e.cid, _2: e.extraArgs }])
+)
 
 const uniqueDisclosedContracts = Array.from(
     new Map(
         allocationEntries
             .flatMap((e) => e.disclosedContracts)
-            .map((d: any) => [d.contractId, d])
+            .map((d) => [d.contractId, d] as const)
     ).values()
 )
 
@@ -396,14 +409,14 @@ await sdk.ledger
         commands: settleCmd,
         disclosedContracts: uniqueDisclosedContracts,
     })
-    .sign(venue.keyPair.privateKey)
+    .sign(venue.keyPair)
     .execute({ partyId: venue.partyId })
 
 logger.info(
     'Venue settled the OTCTrade, holdings are transfered to Alice and Bob'
 )
 
-await sdk.token.utxos
+await sdk.token.v1.utxos
     .list({
         partyId: sender.partyId,
     })
@@ -414,7 +427,7 @@ await sdk.token.utxos
         )
     })
 
-await sdk.token.utxos
+await sdk.token.v1.utxos
     .list({
         partyId: recipient.partyId,
     })
@@ -425,3 +438,6 @@ await sdk.token.utxos
 await sdk.token.holdings({ partyId: recipient.partyId }).then((allHoldings) => {
     logger.info(allHoldings, 'List holding transactions (Bob)')
 })
+
+// Forcefully exit to prevent floating ledger retries from crashing the event loop
+process.exit(0)

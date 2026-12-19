@@ -1,8 +1,18 @@
 {
     "extends": "../../tsconfig.web.json",
-    "compilerOptions": {
-        "rootDir": "./src",
-        "outDir": "./dist"
-    },
-    "include": ["src"]
+    "include": ["src"],
+    "references": [
+        {
+            "path": "../wallet-store"
+        },
+        {
+            "path": "../wallet-auth"
+        },
+        {
+            "path": "../types"
+        },
+        {
+            "path": "../rpc-errors"
+        }
+    ]
 }

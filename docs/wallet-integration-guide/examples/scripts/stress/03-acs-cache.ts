@@ -1,18 +1,22 @@
 import { localNetStaticConfig, SDK } from '@canton-network/wallet-sdk'
-import { TOKEN_PROVIDER_CONFIG_DEFAULT } from '../utils/index.js'
-import pino from 'pino'
 
-const logger = pino({ name: 'stress-03-acs-cache', level: 'info' })
+import { configureLogging } from '../utils/configure-logging.ts'
+import {
+    TOKEN_PROVIDER_CONFIG_DEFAULT,
+    localNetGlobalSynchronizer,
+} from '../utils/index.ts'
+const logger = await configureLogging()
 
 const partiesToCreate = parseInt(process.env.PARTIES_AMOUNT ?? '') || 25
 
 const sdk = await SDK.create({
     auth: TOKEN_PROVIDER_CONFIG_DEFAULT,
     ledgerClientUrl: localNetStaticConfig.LOCALNET_APP_USER_LEDGER_URL,
+    synchronizerId: localNetGlobalSynchronizer,
 })
 
 const setupParty = async () => {
-    const keys = sdk.keys.generate()
+    const keys = await sdk.keys.generate({ algorithm: 'ed25519' })
 
     const { partyId } = await sdk.party.external
         .create(keys.publicKey)
@@ -28,7 +32,7 @@ const setupParty = async () => {
             commands: pingCommand,
             partyId,
         })
-        .sign(keys.privateKey)
+        .sign(keys)
         .execute({
             partyId,
         })

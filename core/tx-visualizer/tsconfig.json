@@ -1,9 +1,15 @@
 {
     "extends": "../../tsconfig.web.json",
     "compilerOptions": {
-        "rootDir": "./src",
-        "outDir": "./dist",
-        "resolveJsonModule": true
+        "types": ["node"]
     },
-    "include": ["src"]
+    "include": ["src", "src/**/*.json"],
+    "references": [
+        {
+            "path": "../tx-hashing"
+        },
+        {
+            "path": "../ledger-proto"
+        }
+    ]
 }

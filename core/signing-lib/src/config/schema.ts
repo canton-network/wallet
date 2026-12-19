@@ -9,11 +9,22 @@ export enum SigningProvider {
     FIREBLOCKS = 'fireblocks',
     BLOCKDAEMON = 'blockdaemon',
     DFNS = 'dfns',
+    SECUROSYS = 'securosys',
+    BITGO = 'bitgo',
+    DSRV = 'dsrv',
 }
+
+export const SIGN_MESSAGE_CAPABLE_SIGNING_PROVIDERS: readonly SigningProvider[] =
+    [
+        SigningProvider.WALLET_KERNEL,
+        SigningProvider.DFNS,
+        SigningProvider.FIREBLOCKS,
+        SigningProvider.SECUROSYS,
+    ]
 
 // Generic signing driver configuration schema
 export const signingDriverConfigSchema = z.object({
-    provider: z.nativeEnum(SigningProvider),
+    provider: z.enum(SigningProvider),
     properties: z.record(z.string(), z.any()).optional(),
 })
 

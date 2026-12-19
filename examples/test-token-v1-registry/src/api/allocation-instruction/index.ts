@@ -1,0 +1,28 @@
+// Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
+import type { OffLedger } from '@canton-network/core-token-standard'
+import { Router } from 'express'
+import { createExpressOpenApiRouter } from 'openapi-ts-router/express'
+import { type ZodType, z } from 'zod'
+
+import { getAllocationFactory } from './getAllocationFactory.ts'
+
+const allocationInstructionAPIRouter: Router = Router()
+
+const openAPIRouter =
+    createExpressOpenApiRouter<OffLedger.AllocationInstructionV1.paths>(
+        allocationInstructionAPIRouter
+    )
+
+openAPIRouter.post('/registry/allocation-instruction/v1/allocation-factory', {
+    handler: getAllocationFactory,
+    bodySchema: z.object({
+        choiceArguments: z.record(z.string(), z.unknown()),
+        excludeDebugFields: z.boolean(),
+    }) as unknown as ZodType<
+        OffLedger.AllocationInstructionV1.operations['getAllocationFactory']['requestBody']['content']['application/json']
+    >,
+})
+
+export default allocationInstructionAPIRouter

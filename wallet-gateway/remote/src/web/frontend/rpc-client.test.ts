@@ -1,14 +1,17 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { waitUntil } from '@open-wc/testing-helpers'
-import { LOGIN_PAGE_REDIRECT } from './constants.js'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { LOGIN_PAGE_REDIRECT } from './constants.ts'
 import {
     attemptRemoveSession,
     createUserClient,
+    createUserClientWithoutAutoLogout,
+    markSessionVerified,
     resetRpcClientCachesForTests,
-} from './rpc-client.js'
+} from './rpc-client.ts'
 
 const {
     mockRemoveSession,
@@ -69,19 +72,21 @@ vi.mock('@canton-network/core-rpc-transport', async (importOriginal) => {
         HttpTransport: SpiedHttpTransport,
     }
 })
-vi.mock('./navigation.js', () => ({
+vi.mock('./navigation.ts', () => ({
     setLocationHref: mockSetLocationHref,
 }))
-vi.mock('./state-manager.js', () => ({
+vi.mock('./state-manager.ts', () => ({
     stateManager: {
         accessToken: {
             get: () => authState.accessToken,
             clear: vi.fn(),
         },
         clearAuthState: mockClearAuthState,
+        currentOrigin: { get: vi.fn(), set: vi.fn(), clear: vi.fn() },
     },
 }))
 vi.mock('@canton-network/core-wallet-ui-components', () => ({
+    docsUrl: () => '',
     getCurrentRoute: mockGetCurrentRoute,
     toRelHref: mockToRelHref,
     toRelPath: (path: string) => path,
@@ -127,7 +132,7 @@ describe('rpc-client', () => {
     it('createUserClient uses userPath from gateway config', async () => {
         const customUserPath = `${window.location.origin}/api/v0/custom-user`
         fetchMock.mockResolvedValue(
-            new Response(JSON.stringify({ userPath: customUserPath }), {
+            new Response(JSON.stringify({ userApiUrl: customUserPath }), {
                 status: 200,
             })
         )
@@ -135,7 +140,12 @@ describe('rpc-client', () => {
         await createUserClient('test-token')
 
         expect(fetchMock).toHaveBeenCalledWith(
-            '/.well-known/wallet-gateway-config'
+            '/.well-known/wallet-gateway-config',
+            {
+                headers: {
+                    Accept: 'application/json',
+                },
+            }
         )
         expect(HttpTransportSpy).toHaveBeenCalledWith(
             new URL(customUserPath),
@@ -169,6 +179,27 @@ describe('rpc-client', () => {
         )
     })
 
+    it('leaves a 401 to the caller of createUserClientWithoutAutoLogout', async () => {
+        fetchMock.mockResolvedValue(
+            new Response(JSON.stringify({}), { status: 200 })
+        )
+        await createUserClientWithoutAutoLogout('session-token')
+        const transport = MockUserApiClient.lastTransport as {
+            handleErrorResponse: (response: Response) => Promise<never>
+        }
+
+        await expect(
+            transport.handleErrorResponse(
+                new Response('Unauthorized', { status: 401 })
+            )
+        ).rejects.toBeDefined()
+        // Gives a logout, if one was started, the time to run
+        await new Promise((resolve) => setTimeout(resolve, 50))
+
+        expect(mockClearAuthState).not.toHaveBeenCalled()
+        expect(mockSetLocationHref).not.toHaveBeenCalled()
+    })
+
     describe('401 auto logout', () => {
         async function trigger401OnAuthTransport() {
             fetchMock.mockResolvedValue(
@@ -189,9 +220,10 @@ describe('rpc-client', () => {
         it('clears auth state, removes session, and redirects to login', async () => {
             authState.accessToken = 'stale-token'
             mockGetCurrentRoute.mockReturnValue('/parties')
+            markSessionVerified()
 
             await expect(trigger401OnAuthTransport()).rejects.toMatchObject({
-                error: expect.objectContaining({ code: 401 }),
+                code: 4100,
             })
 
             await waitUntil(() => mockClearAuthState.mock.calls.length > 0)
@@ -204,6 +236,21 @@ describe('rpc-client', () => {
                 window.location.pathname
             )
             expect(mockToRelHref).toHaveBeenCalledWith(LOGIN_PAGE_REDIRECT)
+            // The login page tells the user why they have to log in again
+            expect(mockSetLocationHref).toHaveBeenCalledWith(
+                `${LOGIN_PAGE_REDIRECT}?sessionExpired`
+            )
+        })
+
+        it('says nothing about an expired session before the session was verified', async () => {
+            // e.g. a page that loads its data while a stored old session is checked
+            authState.accessToken = 'stale-token'
+            mockGetCurrentRoute.mockReturnValue('/parties')
+
+            await expect(trigger401OnAuthTransport()).rejects.toBeDefined()
+
+            await waitUntil(() => mockSetLocationHref.mock.calls.length > 0)
+
             expect(mockSetLocationHref).toHaveBeenCalledWith(
                 LOGIN_PAGE_REDIRECT
             )

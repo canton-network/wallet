@@ -11,10 +11,11 @@
             "params": [
                 {
                     "name": "params",
+                    "required": true,
                     "schema": {
                         "type": "object",
                         "title": "SignTransactionParams",
-                        "additionalProperties": true,
+                        "additionalProperties": false,
                         "properties": {
                             "tx": {
                                 "title": "tx",
@@ -34,6 +35,9 @@
                                 "title": "internalTxId",
                                 "type": "string",
                                 "description": "Internal txId used by the Wallet Gateway to store the transaction."
+                            },
+                            "extraParams": {
+                                "$ref": "#/components/schemas/ExtraParams"
                             }
                         },
                         "required": ["tx", "txHash", "keyIdentifier"]
@@ -62,6 +66,7 @@
             "params": [
                 {
                     "name": "params",
+                    "required": true,
                     "schema": {
                         "title": "SignMessageParams",
                         "type": "object",
@@ -75,9 +80,17 @@
                             "keyIdentifier": {
                                 "$ref": "#/components/schemas/KeyIdentifier",
                                 "description": "Identifier for the key to use for signing. At least one of publicKey or id must be provided."
+                            },
+                            "internalTxId": {
+                                "title": "internalTxId",
+                                "type": "string",
+                                "description": "Internal txId used by the Wallet Gateway to store the transaction"
+                            },
+                            "extraParams": {
+                                "$ref": "#/components/schemas/ExtraParams"
                             }
                         },
-                        "required": ["message"]
+                        "required": ["message", "keyIdentifier"]
                     }
                 }
             ],
@@ -94,11 +107,26 @@
                             "title": "SignatureResult",
                             "additionalProperties": false,
                             "properties": {
+                                "status": {
+                                    "$ref": "#/components/schemas/SigningStatus",
+                                    "description": "Status of the message signing request."
+                                },
                                 "signature": {
-                                    "$ref": "#/components/schemas/Signature"
+                                    "$ref": "#/components/schemas/Signature",
+                                    "description": "Signature of the message if it was signed."
+                                },
+                                "txId": {
+                                    "title": "txId",
+                                    "type": "string",
+                                    "description": "Unique identifier of the signed message given by the Signing Provider. This may not be the same as the internal txId given by the Wallet Gateway. Required when status is pending."
+                                },
+                                "failureReason": {
+                                    "title": "failureReason",
+                                    "type": "string",
+                                    "description": "Human readable reason why the Signing Provider rejected or failed to sign the message."
                                 }
                             },
-                            "required": ["signature"]
+                            "required": ["status"]
                         }
                     ]
                 }
@@ -111,15 +139,19 @@
             "params": [
                 {
                     "name": "params",
+                    "required": true,
                     "schema": {
                         "title": "getTransactionParams",
                         "type": "object",
-                        "additionalProperties": true,
+                        "additionalProperties": false,
                         "properties": {
                             "txId": {
                                 "title": "txId",
                                 "type": "string",
                                 "description": "Unique identifier assigned by the Signing Provider of the transaction to retrieve."
+                            },
+                            "extraParams": {
+                                "$ref": "#/components/schemas/ExtraParams"
                             }
                         },
                         "required": ["txId"]
@@ -147,10 +179,11 @@
             "params": [
                 {
                     "name": "params",
+                    "required": true,
                     "schema": {
                         "title": "GetTransactionsParams",
                         "type": "object",
-                        "additionalProperties": true,
+                        "additionalProperties": false,
                         "properties": {
                             "txIds": {
                                 "title": "txIds",
@@ -169,6 +202,9 @@
                                     "type": "string"
                                 },
                                 "description": "List of public keys to filter transactions by"
+                            },
+                            "extraParams": {
+                                "$ref": "#/components/schemas/ExtraParams"
                             }
                         },
                         "required": []
@@ -227,15 +263,19 @@
             "params": [
                 {
                     "name": "params",
+                    "required": true,
                     "schema": {
                         "title": "createKeyParams",
                         "type": "object",
-                        "additionalProperties": true,
+                        "additionalProperties": false,
                         "properties": {
                             "name": {
                                 "title": "name",
                                 "type": "string",
                                 "description": "A human readable name for the key."
+                            },
+                            "extraParams": {
+                                "$ref": "#/components/schemas/ExtraParams"
                             }
                         },
                         "required": ["name"]
@@ -275,6 +315,7 @@
             "params": [
                 {
                     "name": "params",
+                    "required": true,
                     "schema": {
                         "title": "setConfigurationParams",
                         "type": "object",
@@ -298,6 +339,7 @@
             "params": [
                 {
                     "name": "params",
+                    "required": true,
                     "schema": {
                         "title": "subscribeTransactionsParams",
                         "type": "object",
@@ -383,6 +425,12 @@
                 ],
                 "description": "Identifier for a key. At least one of publicKey or id must be provided (both can also be provided)."
             },
+            "ExtraParams": {
+                "title": "ExtraParams",
+                "type": "object",
+                "additionalProperties": true,
+                "description": "Signing provider specific parameters, passed through to the signing driver as-is. Keys not supported by the driver are ignored."
+            },
             "Key": {
                 "title": "Key",
                 "type": "object",
@@ -414,7 +462,7 @@
                     "keys": {
                         "title": "keysList",
                         "type": "array",
-                        "description": "List of keys availabile at the Wallet Provider",
+                        "description": "List of keys available at the Wallet Provider",
                         "items": {
                             "$ref": "#/components/schemas/Key"
                         }
@@ -474,6 +522,11 @@
                         "type": "object",
                         "additionalProperties": true,
                         "description": "Additional metadata about the transaction."
+                    },
+                    "failureReason": {
+                        "title": "failureReason",
+                        "type": "string",
+                        "description": "Human readable reason why the Signing Provider rejected or failed to sign the transaction."
                     }
                 },
                 "required": ["txId", "status"]

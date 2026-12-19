@@ -1,30 +1,32 @@
-import pino from 'pino'
 import {
-    CompletionEvent,
-    UpdateEvent,
+    type CompletionEvent,
+    type UpdateEvent,
     localNetStaticConfig,
     SDK,
 } from '@canton-network/wallet-sdk'
-import { TOKEN_PROVIDER_CONFIG_DEFAULT } from './utils/index.js'
 
-const logger = pino({ name: 'v1-12-subscribe-to-events', level: 'info' })
+import { configureLogging } from './utils/configure-logging.ts'
+import {
+    TOKEN_PROVIDER_CONFIG_DEFAULT,
+    localNetGlobalSynchronizer,
+} from './utils/index.ts'
+const logger = await configureLogging()
 
 const userId = localNetStaticConfig.LOCALNET_USER_ID
 
 const sdk = await SDK.create({
     auth: TOKEN_PROVIDER_CONFIG_DEFAULT,
     ledgerClientUrl: localNetStaticConfig.LOCALNET_APP_USER_LEDGER_URL,
+    synchronizerId: localNetGlobalSynchronizer,
     events: {
-        websocketURL: new URL(
-            `ws://${localNetStaticConfig.LOCALNET_APP_USER_LEDGER_URL.host}`
-        ),
+        websocketURL: `ws://${new URL(localNetStaticConfig.LOCALNET_APP_USER_LEDGER_URL).host}`,
         auth: TOKEN_PROVIDER_CONFIG_DEFAULT,
     },
 })
 
 const allocatedParties = await Promise.all(
-    ['v1-12-alice', 'v1-12-bob'].map((partyHint) => {
-        const partyKeys = sdk.keys.generate()
+    ['v1-12-alice', 'v1-12-bob'].map(async (partyHint) => {
+        const partyKeys = await sdk.keys.generate({ algorithm: 'ed25519' })
         return sdk.party.external
             .create(partyKeys.publicKey, {
                 partyHint,
@@ -54,12 +56,12 @@ logger.info('Preparing multi hosted party...')
 
 const participantEndpoints = [
     {
-        url: new URL('http://127.0.0.1:3975'),
+        url: localNetStaticConfig.LOCALNET_APP_PROVIDER_LEDGER_URL,
         tokenProviderConfig: TOKEN_PROVIDER_CONFIG_DEFAULT,
     },
 ]
 
-const charlieKeys = sdk.keys.generate()
+const charlieKeys = await sdk.keys.generate({ algorithm: 'ed25519' })
 const charlie = await sdk.party.external
     .create(charlieKeys.publicKey, {
         partyHint: 'v1-12-charlie',
@@ -73,7 +75,7 @@ logger.info(charlie, 'Multi hosted party allocated successfully')
 const commandsCompletionsEvents: CompletionEvent[] = []
 const commandsCompletionsController = new AbortController()
 logger.info('subscribing to command completions')
-const subscribeToCommandsMultiHostedParty = (async () => {
+const subscribeToCommandsMultiHostedParty = async () => {
     try {
         const stream = sdk.events.completions({
             beginOffset: 0,
@@ -84,15 +86,15 @@ const subscribeToCommandsMultiHostedParty = (async () => {
                 completion,
                 'received command completion update for multi hosted party'
             )
-            commandsCompletionsEvents.push(completion as any)
+            commandsCompletionsEvents.push(completion)
             if (commandsCompletionsController.signal.aborted) break
         }
     } catch (err) {
         if (!commandsCompletionsController.signal.aborted) throw err
     }
-})()
+}
 
-subscribeToCommandsMultiHostedParty
+void subscribeToCommandsMultiHostedParty()
 logger.info('subscribed to command completion')
 
 const charliePingCommand = sdk.utils.ping.create([
@@ -104,7 +106,7 @@ const pingResult = await sdk.ledger
         partyId: charlie.partyId,
         commands: charliePingCommand,
     })
-    .sign(charlieKeys.privateKey)
+    .sign(charlieKeys)
     .execute({
         partyId: charlie.partyId,
     })
@@ -116,7 +118,7 @@ logger.info(
 
 logger.info('Preparing multi hosted party with observing participant...')
 
-const observingCharlieKeys = sdk.keys.generate()
+const observingCharlieKeys = await sdk.keys.generate({ algorithm: 'ed25519' })
 const observingCharlie = await sdk.party.external
     .create(observingCharlieKeys.publicKey, {
         partyHint: 'v1-12-observingCharlie',
@@ -133,7 +135,7 @@ logger.info(
 const updateEvents: UpdateEvent[] = []
 const updatesController = new AbortController()
 
-const subscribeToPingUpdates = (async () => {
+const subscribeToPingUpdates = async () => {
     try {
         const stream = sdk.events.updates({
             partyId: observingCharlie.partyId,
@@ -148,9 +150,9 @@ const subscribeToPingUpdates = (async () => {
     } catch (err) {
         if (!updatesController.signal.aborted) throw err
     }
-})()
+}
 
-subscribeToPingUpdates
+void subscribeToPingUpdates()
 
 const observingConradPingCommand = sdk.utils.ping.create([
     {
@@ -164,7 +166,7 @@ const observingPingResult = await sdk.ledger
         partyId: observingCharlie.partyId,
         commands: observingConradPingCommand,
     })
-    .sign(observingCharlieKeys.privateKey)
+    .sign(observingCharlieKeys)
     .execute({
         partyId: observingCharlie.partyId,
     })

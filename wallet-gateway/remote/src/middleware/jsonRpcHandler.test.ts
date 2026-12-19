@@ -1,13 +1,17 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { Code } from '@canton-network/core-ledger-proto'
+import { rpcErrors, toHttpErrorCode } from '@canton-network/core-rpc-errors'
+import type { JsonRpcResponse } from '@canton-network/core-types'
 import type { Request, Response } from 'express'
 import { pino } from 'pino'
 import { sink } from 'pino-test'
-import type { JsonRpcResponse } from '@canton-network/core-types'
-import { rpcErrors, toHttpErrorCode } from '@canton-network/core-rpc-errors'
-import { handleRpcError, jsonRpcHandler } from './jsonRpcHandler.js'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { z } from 'zod'
+
+import { paramSchemas as dappParamSchemas } from '../dapp-api/rpc-gen/schemas.ts'
+import { handleRpcError, jsonRpcHandler } from './jsonRpcHandler.ts'
 
 function errorPayload(body: JsonRpcResponse) {
     if (!('error' in body)) {
@@ -48,6 +52,11 @@ describe('jsonRpcHandler', () => {
         return jsonRpcHandler<TestController>({
             controller: { resolve, reject, rpcError },
             logger,
+            paramSchemas: {
+                resolve: z.unknown(),
+                reject: z.unknown(),
+                rpcError: z.unknown(),
+            },
         })
     }
 
@@ -63,6 +72,165 @@ describe('jsonRpcHandler', () => {
 
         return res as unknown as Response
     }
+
+    describe('param validation', () => {
+        it.each([
+            [undefined, true],
+            [[], true],
+            [{}, true],
+            [[1], false],
+            [{ extra: true }, false],
+        ])(
+            'generated schema for a method without params accepts %j: %s',
+            (params, valid) => {
+                expect(dappParamSchemas.status!.safeParse(params).success).toBe(
+                    valid
+                )
+            }
+        )
+
+        const paramSchemas = {
+            resolve: z.strictObject({ message: z.string() }),
+        }
+
+        async function call(
+            params: unknown,
+            schemas: Record<string, z.ZodType> = paramSchemas
+        ) {
+            const res = makeRes()
+            jsonRpcHandler<TestController>({
+                controller: { resolve, reject, rpcError },
+                logger,
+                paramSchemas: schemas,
+            })(
+                {
+                    method: 'POST',
+                    body: { jsonrpc: '2.0', id: 1, method: 'resolve', params },
+                } as Request,
+                res,
+                vi.fn()
+            )
+            await waitForRpcResponse(res)
+            return res
+        }
+
+        it.each([
+            ['missing params', undefined],
+            ['a missing required property', {}],
+            ['a wrongly typed property', { message: 42 }],
+            ['an unknown property', { message: 'hi', extra: true }],
+        ])('rejects %s with InvalidParams', async (_, params) => {
+            const res = await call(params)
+
+            expect(resolve).not.toHaveBeenCalled()
+            expect(res.status).toHaveBeenCalledWith(
+                toHttpErrorCode(rpcErrors.invalidParams().code)
+            )
+            expect(
+                errorPayload(
+                    (res.json as ReturnType<typeof vi.fn>).mock
+                        .calls[0]![0] as JsonRpcResponse
+                ).code
+            ).toBe(rpcErrors.invalidParams().code)
+        })
+
+        it('passes valid params to the controller', async () => {
+            await call({ message: 'hi' })
+
+            expect(resolve).toHaveBeenCalledWith({ message: 'hi' })
+        })
+
+        it('passes the parsed params, without properties the schema does not describe', async () => {
+            await call(
+                { message: 'hi', extra: true },
+                { resolve: z.object({ message: z.string() }) }
+            )
+
+            expect(resolve).toHaveBeenCalledWith({ message: 'hi' })
+        })
+
+        it('reports flattened field and form errors', async () => {
+            const res = await call({ message: 42, extra: true })
+
+            const error = errorPayload(
+                (res.json as ReturnType<typeof vi.fn>).mock
+                    .calls[0]![0] as JsonRpcResponse
+            )
+            expect(error.message).toBe('Invalid params')
+            expect(error.data).toEqual({
+                formErrors: [expect.stringContaining('"extra"')],
+                fieldErrors: { message: [expect.any(String)] },
+            })
+        })
+
+        it('bounds the error payload for large invalid inputs', async () => {
+            const res = await call(
+                Object.fromEntries(
+                    Array.from({ length: 1000 }, (_, i) => [`key${i}`, i])
+                ),
+                {
+                    resolve: z.record(z.string(), z.string()),
+                }
+            )
+
+            const { data } = errorPayload(
+                (res.json as ReturnType<typeof vi.fn>).mock
+                    .calls[0]![0] as JsonRpcResponse
+            )
+            expect(
+                Object.keys((data as { fieldErrors: object }).fieldErrors)
+            ).toHaveLength(10)
+        })
+
+        it('truncates long issue messages', async () => {
+            const res = await call({
+                message: 'hi',
+                ['x'.repeat(10_000)]: true,
+            })
+
+            const { data } = errorPayload(
+                (res.json as ReturnType<typeof vi.fn>).mock
+                    .calls[0]![0] as JsonRpcResponse
+            )
+            const [formError] = (data as { formErrors: string[] }).formErrors
+            expect(formError!.length).toBe(200)
+        })
+
+        it('truncates long field names of the generated schema, which rejects unknown properties that are not null', async () => {
+            const res = await call(
+                { message: 'hi', ['x'.repeat(10_000)]: true },
+                { resolve: dappParamSchemas.signMessage! }
+            )
+
+            const { data } = errorPayload(
+                (res.json as ReturnType<typeof vi.fn>).mock
+                    .calls[0]![0] as JsonRpcResponse
+            )
+            expect(
+                Object.keys((data as { fieldErrors: object }).fieldErrors)
+            ).toEqual(['x'.repeat(100)])
+        })
+
+        it('passes missing params through when the param is optional', async () => {
+            await call(undefined, {
+                resolve: paramSchemas.resolve.optional(),
+            })
+
+            expect(resolve).toHaveBeenCalledWith(undefined)
+        })
+
+        it('rejects a controller method without a schema as not found', async () => {
+            const res = await call({ message: 'hi' }, {})
+
+            expect(resolve).not.toHaveBeenCalled()
+            expect(
+                errorPayload(
+                    (res.json as ReturnType<typeof vi.fn>).mock
+                        .calls[0]![0] as JsonRpcResponse
+                ).code
+            ).toBe(rpcErrors.methodNotFound().code)
+        })
+    })
 
     it('delegates to next() if method is not POST', () => {
         const handler = makeHandler()
@@ -123,7 +291,7 @@ describe('jsonRpcHandler', () => {
 
         expect(res.status).toHaveBeenCalled()
         const payload = (res.json as ReturnType<typeof vi.fn>).mock.calls[0][0]
-        expect(payload.id).toBeNull()
+        expect(payload.id).toBe(42)
         expect(payload.error.message).toContain('missing')
     })
 
@@ -221,23 +389,41 @@ describe('handleRpcError', () => {
 
     it('maps JsonRpcError to HTTP status from toHttpErrorCode and does not log RPC response as error', () => {
         const err = rpcErrors.invalidParams({ message: 'bad' })
-        const [status, body] = handleRpcError(err, 99, logger, 'whateverMethod')
+        const [status, body] = handleRpcError(err, 99, 'whateverMethod')
 
         expect(status).toBe(toHttpErrorCode(err.code))
         expect(status).toBe(400)
         expect(body).toEqual({
             jsonrpc: '2.0',
             id: 99,
-            error: err,
+            error: { code: err.code, message: 'bad' },
         })
         expect(errorLog).not.toHaveBeenCalled()
     })
 
-    it('uses generic method-specific message for non-JsonRpcError then replaces with Error.message', () => {
+    it('keeps the JsonRpcError message once the response is serialised', () => {
+        const err = rpcErrors.invalidParams({ message: 'error description' })
+        const [, body] = handleRpcError(err, 99)
+
+        expect(JSON.parse(JSON.stringify(body))).toMatchObject({
+            error: { code: err.code, message: 'error description' },
+        })
+    })
+
+    it('forwards data that was deliberately attached to a JsonRpcError', () => {
+        const err = rpcErrors.invalidParams({
+            message: 'bad',
+            data: { field: 'value' },
+        })
+        const [, body] = handleRpcError(err, 1)
+
+        expect(errorPayload(body)).toMatchObject({ data: { field: 'value' } })
+    })
+
+    it('forwards the Error message but not the error object itself', () => {
         const [status, body] = handleRpcError(
             new Error('some error'),
             'id',
-            logger,
             'submit'
         )
 
@@ -245,17 +431,28 @@ describe('handleRpcError', () => {
         expect(body).toEqual({
             jsonrpc: '2.0',
             id: 'id',
-            error: expect.objectContaining({
+            error: {
                 code: rpcErrors.internal().code,
                 message: 'some error',
-                data: expect.any(Error),
-            }),
+            },
         })
-        expect(errorLog).toHaveBeenCalledOnce()
+    })
+
+    it('does not leak enumerable properties of runtime errors', () => {
+        const dbError = Object.assign(new Error('connect ECONNREFUSED'), {
+            code: 'ECONNREFUSED',
+            address: '127.0.0.1',
+            port: 5432,
+        })
+
+        const [, body] = handleRpcError(dbError, 1, 'listWallets')
+
+        expect(errorPayload(body)).not.toHaveProperty('data')
+        expect(JSON.stringify(body)).not.toContain('5432')
     })
 
     it('uses generic message when method name is omitted', () => {
-        const [status, body] = handleRpcError(new Error('x'), null, logger)
+        const [status, body] = handleRpcError(new Error('x'), null)
 
         expect(status).toBe(500)
         expect(errorPayload(body)).toMatchObject({
@@ -264,7 +461,7 @@ describe('handleRpcError', () => {
     })
 
     it('maps string errors to the error message', () => {
-        const [status, body] = handleRpcError('plain', 0, logger)
+        const [status, body] = handleRpcError('plain', 0)
 
         expect(status).toBe(500)
         expect(errorPayload(body)).toMatchObject({
@@ -280,7 +477,7 @@ describe('handleRpcError', () => {
                 data: { hint: 1 },
             },
         }
-        const [status, body] = handleRpcError(custom, 3, logger)
+        const [status, body] = handleRpcError(custom, 3)
 
         expect(status).toBe(500)
         expect(body).toEqual({
@@ -295,7 +492,7 @@ describe('handleRpcError', () => {
             code: 'CODE',
             cause: 'something went wrong',
         }
-        const [status, body] = handleRpcError(ledgerErr, null, logger)
+        const [status, body] = handleRpcError(ledgerErr, null)
 
         expect(status).toBe(500)
         expect(errorPayload(body)).toMatchObject({
@@ -305,19 +502,37 @@ describe('handleRpcError', () => {
         })
     })
 
+    it.each([
+        [Code.UNAUTHENTICATED, 'UNAUTHENTICATED'],
+        [Code.PERMISSION_DENIED, 'PERMISSION_DENIED'],
+    ])(
+        'adds the gRPC code %i to the message of a Canton error',
+        (grpcCodeValue, name) => {
+            const ledgerErr = {
+                code: 'NA',
+                cause: 'A security-sensitive error has been received',
+                context: {},
+                errorCategory: -1,
+                grpcCodeValue,
+            }
+            const [status, body] = handleRpcError(ledgerErr, null)
+
+            expect(status).toBe(500)
+            expect(errorPayload(body)).toEqual({
+                code: rpcErrors.internal().code,
+                message: `A security-sensitive error has been received (${name})`,
+                data: ledgerErr,
+            })
+        }
+    )
+
     it('falls back to generic internal error for unknown payloads', () => {
-        const [status, body] = handleRpcError(
-            { foo: 'bar' },
-            2,
-            logger,
-            'wrongMethod'
-        )
+        const [status, body] = handleRpcError({ foo: 'bar' }, 2, 'wrongMethod')
 
         expect(status).toBe(500)
-        expect(errorPayload(body)).toMatchObject({
+        expect(errorPayload(body)).toEqual({
             code: rpcErrors.internal().code,
             message: 'Something went wrong while calling wrongMethod',
-            data: { foo: 'bar' },
         })
     })
 })

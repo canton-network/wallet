@@ -1,9 +1,10 @@
 import {
-    FeaturedAppRight,
+    type FeaturedAppRight,
     localNetStaticConfig,
 } from '@canton-network/wallet-sdk'
-import { RewardsForDepositsTestScriptParameters } from './types.js'
-import { partiesUtxos } from './utils.js'
+
+import type { RewardsForDepositsTestScriptParameters } from './types.ts'
+import { partiesUtxos } from './utils.ts'
 
 export default async (
     args: Omit<
@@ -28,12 +29,12 @@ export default async (
     })
 
     const createDelegateProxyCommandResult =
-        await sdk.token.transfer.delegatedProxy.create(treasury.partyId)
+        await sdk.token.v1.transfer.delegatedProxy.create(treasury.partyId)
 
     logger.info({ createDelegateProxyCommandResult })
 
     const [transferCommand, transferDisclosedContracts] =
-        await sdk.token.transfer.create({
+        await sdk.token.v1.transfer.create({
             sender: treasury.partyId,
             recipient: sender.partyId,
             amount: '100',
@@ -47,7 +48,7 @@ export default async (
             commands: transferCommand,
             disclosedContracts: transferDisclosedContracts,
         })
-        .sign(treasuryKeys.privateKey)
+        .sign(treasuryKeys)
         .execute({
             partyId: treasury.partyId,
         })
@@ -66,13 +67,13 @@ export default async (
     )
 
     const transferInstructionCid = (
-        await sdk.token.transfer.pending(treasury.partyId)
+        await sdk.token.v1.transfer.pending(treasury.partyId)
     )[0].contractId
 
     const [
         withdrawTransferInstructionProxyCommand,
         withdrawTransferInstructionProxyDisclosedContracts,
-    ] = await sdk.token.transfer.delegatedProxy.commands.withdraw({
+    ] = await sdk.token.v1.transfer.delegatedProxy.commands.withdraw({
         proxyCid,
         transferInstructionCid,
         featuredAppRight,
@@ -85,7 +86,7 @@ export default async (
             disclosedContracts:
                 withdrawTransferInstructionProxyDisclosedContracts,
         })
-        .sign(treasuryKeys.privateKey)
+        .sign(treasuryKeys)
         .execute({
             partyId: treasury.partyId,
         })

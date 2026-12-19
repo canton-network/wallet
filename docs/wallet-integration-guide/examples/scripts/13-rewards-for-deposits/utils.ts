@@ -1,5 +1,5 @@
-import { GenerateTransactionResponse } from '@canton-network/core-ledger-client'
-import { TokenNamespace } from '@canton-network/wallet-sdk'
+import type { GenerateTransactionResponse } from '@canton-network/core-ledger-client'
+import type { TokenNamespace } from '@canton-network/wallet-sdk'
 
 export const partiesUtxos = async (args: {
     token: TokenNamespace
@@ -8,13 +8,13 @@ export const partiesUtxos = async (args: {
 }) => {
     const { token, sender, treasury } = args
     const senderUtxos = (
-        await token.utxos.list({
+        await token.v1.utxos.list({
             partyId: sender.partyId,
         })
     ).reduce((acc, utxo) => acc + +utxo.interfaceViewValue.amount, 0)
 
     const treasuryUtxos = (
-        await token.utxos.list({
+        await token.v1.utxos.list({
             partyId: treasury.partyId,
         })
     ).reduce((acc, utxo) => acc + +utxo.interfaceViewValue.amount, 0)

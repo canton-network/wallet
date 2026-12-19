@@ -1,9 +1,17 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { DappAsyncProvider } from '@canton-network/core-provider-dapp'
-import buildController from './dapp-api/rpc-gen'
+import type { DappAsyncProvider } from '@canton-network/core-provider-dapp'
 import {
+    isCip103ErrorCode,
+    JsonRpcError,
+    rpcErrors,
+} from '@canton-network/core-rpc-errors'
+import type * as dappAsyncAPI from '@canton-network/core-wallet-dapp-remote-rpc-client'
+import { popup } from '@canton-network/core-wallet-ui-components'
+
+import buildController from './dapp-api/rpc-gen/index.ts'
+import type {
     ConnectResult,
     LedgerApiParams,
     MessageSignatureEvent,
@@ -13,10 +21,7 @@ import {
     SignMessageParams,
     SignMessageResult,
     Wallet,
-} from './dapp-api/rpc-gen/typings'
-import { ErrorCode } from './error'
-import { popup } from '@canton-network/core-wallet-ui-components'
-import * as dappAsyncAPI from '@canton-network/core-wallet-dapp-remote-rpc-client'
+} from './dapp-api/rpc-gen/typings.ts'
 
 const withTimeout = (
     reject: (reason?: unknown) => void,
@@ -25,12 +30,24 @@ const withTimeout = (
 ) =>
     setTimeout(() => {
         console.warn(`SDK: ${details}`)
-        reject({
-            status: 'error',
-            error: ErrorCode.Timeout,
-            details,
-        })
+        reject(rpcErrors.resourceUnavailable(details))
     }, timeoutMs)
+
+// Keeps the wallet's CIP-103 error code, falling back to transactionRejected
+// for wallets that don't report why it failed or send a code outside CIP-103.
+// JsonRpcError also throws on a non-integer code, so the caller would never settle.
+const toFailureError = (
+    details: string,
+    error: dappAsyncAPI.FailureError | undefined
+) => {
+    if (!error) {
+        return rpcErrors.transactionRejected(`${details}.`)
+    }
+    const message = `${details}: ${error.message}`
+    return isCip103ErrorCode(error.code)
+        ? new JsonRpcError(error.code, message, error.data)
+        : rpcErrors.transactionRejected(message)
+}
 
 export const dappSDKController = (provider: DappAsyncProvider) =>
     buildController({
@@ -111,11 +128,12 @@ export const dappSDKController = (provider: DappAsyncProvider) =>
                         if (event.status === 'failed') {
                             provider.removeListener('txChanged', listener)
                             clearTimeout(timeout)
-                            reject({
-                                status: 'error',
-                                error: ErrorCode.TransactionFailed,
-                                details: `Transaction with commandId ${event.commandId} failed to execute.`,
-                            })
+                            reject(
+                                toFailureError(
+                                    `Transaction with commandId ${event.commandId} failed to execute`,
+                                    event.error
+                                )
+                            )
                         }
                         if (event.status === 'executed') {
                             provider.removeListener('txChanged', listener)
@@ -187,11 +205,12 @@ export const dappSDKController = (provider: DappAsyncProvider) =>
                     clearTimeout(timeout)
 
                     if (event.status === 'failed') {
-                        reject({
-                            status: 'error',
-                            error: ErrorCode.TransactionFailed,
-                            details: `Message signing failed for messageId ${event.messageId}.`,
-                        })
+                        reject(
+                            toFailureError(
+                                `Message signing failed for messageId ${event.messageId}`,
+                                event.error
+                            )
+                        )
                         return
                     }
 

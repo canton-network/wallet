@@ -1,0 +1,15 @@
+{
+    "extends": "../../tsconfig.base.json",
+    "compilerOptions": {
+        "paths": {
+            "@daml/types": ["./node_modules/@daml/types"],
+            "@daml.js/*": ["../../damljs/traffic-purchase-models/*"]
+        }
+    },
+    "include": ["src"],
+    "references": [
+        {
+            "path": "../wallet-auth"
+        }
+    ]
+}

@@ -1,14 +1,15 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { css, CSSResultGroup, LitElement, unsafeCSS } from 'lit'
+import { css, type CSSResultGroup, LitElement, unsafeCSS } from 'lit'
 
 import 'bootstrap/dist/css/bootstrap.min.css'
 import '../../themes/default.css'
 
-import bootstrapCss from 'bootstrap/dist/css/bootstrap.min.css?inline'
+import mainStyles from '../styles/index.ts'
+
 import defaultTheme from '../../themes/default.css?inline'
-import mainStyles from '../styles/index.js'
+import bootstrapCss from 'bootstrap/dist/css/bootstrap.min.css?inline'
 
 /**
  * Use this element as the base class for all custom elements to ensure consistent theming
@@ -26,6 +27,7 @@ export class BaseElement extends LitElement {
                 --bs-body-font-weight: var(--wg-font-weight-normal);
                 --bs-body-line-height: var(--wg-line-height-normal);
                 --bs-body-color: var(--wg-text);
+                --bs-body-color-rgb: var(--wg-text-rgb);
                 --bs-body-bg: var(--wg-bg);
 
                 --bs-border-color: var(--wg-border);
@@ -40,7 +42,7 @@ export class BaseElement extends LitElement {
                 --bs-danger-rgb: var(--wg-error-rgb);
 
                 --bs-link-color: var(--wg-accent);
-                --bs-link-hover-color: #6d28d9;
+                --bs-link-hover-color: var(--wg-accent-hover);
 
                 margin: 0;
                 font-family: var(--bs-body-font-family);

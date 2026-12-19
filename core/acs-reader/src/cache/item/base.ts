@@ -1,17 +1,18 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { ACEvent, ACSState, PaginatedACSState } from '../../types'
-import { AbstractLedgerProvider } from '@canton-network/core-provider-ledger'
-import { LedgerCommonSchemas } from '@canton-network/core-ledger-client-types'
-import pino from 'pino'
-import {
-    ResolvedAcsOptions,
-    AcsService,
-    PaginatedResolvedAcsOptions,
-} from '../../service'
+import type { LedgerCommonSchemas } from '@canton-network/core-ledger-client-types'
+import type { AbstractLedgerProvider } from '@canton-network/core-provider-ledger'
+import { getLogger } from '@logtape/logtape'
 
-export const logger = pino({ name: 'acs-reader/cache' })
+import {
+    type ResolvedAcsOptions,
+    AcsService,
+    type PaginatedResolvedAcsOptions,
+} from '../../service.ts'
+import type { ACEvent, ACSState, PaginatedACSState } from '../../types.ts'
+
+export const logger = getLogger(['core', 'acs-reader', 'cache'])
 
 /**
  * Checks if an event represents a contract creation.

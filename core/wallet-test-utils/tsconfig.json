@@ -1,8 +1,33 @@
 {
     "extends": "../../tsconfig.web.json",
-    "compilerOptions": {
-        "rootDir": "./src",
-        "outDir": "./dist"
-    },
-    "include": ["src"]
+    "include": ["src"],
+    "references": [
+        {
+            "path": "../../sdk/wallet-sdk"
+        },
+        {
+            "path": "../token-standard-v2"
+        },
+        {
+            "path": "../wallet-user-rpc-client"
+        },
+        {
+            "path": "../wallet-auth"
+        },
+        {
+            "path": "../signing-scheme"
+        },
+        {
+            "path": "../types"
+        },
+        {
+            "path": "../rpc-transport"
+        },
+        {
+            "path": "../rpc-errors"
+        },
+        {
+            "path": "../ledger-client"
+        }
+    ]
 }

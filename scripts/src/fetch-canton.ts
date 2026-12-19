@@ -6,20 +6,22 @@
  * and place it in the canton/ directory.
  */
 
+import crypto from 'crypto'
+import * as fs from 'fs'
 import path from 'path'
+
 import {
     API_SPECS_PATH,
     SUPPORTED_VERSIONS,
     CANTON_PATH,
     downloadAndUnpackTarball,
     error,
+    pruneStaleApiSpecs,
     setCantonHash,
-    Network,
+    type Network,
     getNetworkArg,
     hasFlag,
-} from './lib/utils.js'
-import * as fs from 'fs'
-import crypto from 'crypto'
+} from './lib/utils.ts'
 
 async function main(network: Network) {
     const updateHash = hasFlag('updateHash')
@@ -33,7 +35,7 @@ async function main(network: Network) {
     const archiveUrl = `https://www.canton.io/releases/canton-open-source-${cantonVersions.version}.tar.gz`
     const cantonDownloadPath = path.join(CANTON_PATH, cantonVersions.version)
 
-    console.log(cantonDownloadPath)
+    console.log(`Downloading to ${cantonDownloadPath}`)
     await downloadAndUnpackTarball(archiveUrl, tarfile, cantonDownloadPath, {
         hash: cantonVersions.hash,
         strip: 1,
@@ -87,6 +89,14 @@ async function main(network: Network) {
             `Expected to find OpenAPI spec in ${openApiSpecDir} but directory does not exist. Please check if the structure of the Canton release has changed.`
         )
     }
+
+    pruneStaleApiSpecs('ledger-api')
+
+    const cantonSymlinkPath = path.join(CANTON_PATH, network)
+    // rmSync does not follow symlinks, so this also removes dangling links
+    fs.rmSync(cantonSymlinkPath, { force: true })
+    fs.symlinkSync(cantonDownloadPath, cantonSymlinkPath)
+    console.log(`Created symlink at ${cantonSymlinkPath}`)
 }
 
 main(getNetworkArg()).catch((e) => {

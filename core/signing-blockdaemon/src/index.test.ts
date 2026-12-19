@@ -1,10 +1,12 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import type { Transaction, Key } from '@canton-network/core-signing-lib'
+import { toSpkiPublicKey } from '@canton-network/core-signing-scheme'
 import { vi, expect, describe, test, beforeEach, type Mocked } from 'vitest'
-import BlockdaemonSigningDriver from './index.js'
-import { SigningAPIClient } from './signing-api-sdk.js'
-import { Transaction, Key } from '@canton-network/core-signing-lib'
+
+import BlockdaemonSigningDriver from './index.ts'
+import type { SigningAPIClient } from './signing-api-sdk.ts'
 
 describe('BlockdaemonSigningDriver constructor', () => {
     test('passes caip2 from config to the client', () => {
@@ -35,13 +37,13 @@ describe('BlockdaemonSigningDriver', () => {
         apiKey: 'test-api-key',
     }
     const userId = 'test-user-id'
+    const claims = { email: userId }
+    const publicKey = 'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8='
 
     let driver: BlockdaemonSigningDriver
     let mockClient: Mocked<SigningAPIClient>
 
     beforeEach(() => {
-        vi.clearAllMocks()
-
         mockClient = {
             signTransaction: vi.fn(),
             getTransaction: vi.fn(),
@@ -67,7 +69,7 @@ describe('BlockdaemonSigningDriver', () => {
         const signParams = {
             tx: 'tx-bytes',
             txHash: 'tx-hash',
-            keyIdentifier: { publicKey: 'some-public-key' },
+            keyIdentifier: { publicKey },
             internalTxId: 'internal-id',
         }
 
@@ -75,7 +77,7 @@ describe('BlockdaemonSigningDriver', () => {
             txId: 'tx-id',
             status: 'signed',
             signature: 'signature-bytes',
-            publicKey: 'some-public-key',
+            publicKey,
             metadata: {
                 ErrorCode: 'M0025',
                 ErrorProperties: {
@@ -90,7 +92,7 @@ describe('BlockdaemonSigningDriver', () => {
         )
 
         const result = await driver
-            .controller(userId)
+            .controller(claims)
             .signTransaction(signParams)
 
         expect(mockClient.signTransaction).toHaveBeenCalledWith({
@@ -124,7 +126,7 @@ describe('BlockdaemonSigningDriver', () => {
         mockClient.createKey.mockResolvedValue(mockResponse as Key)
 
         const result = await driver
-            .controller(userId)
+            .controller(claims)
             .createKey(createKeyParams)
 
         expect(mockClient.createKey).toHaveBeenCalledWith({
@@ -147,7 +149,7 @@ describe('BlockdaemonSigningDriver', () => {
             status: 'signed',
         } as Transaction)
 
-        await driver.controller(userId).getTransaction(getTransactionParams)
+        await driver.controller(claims).getTransaction(getTransactionParams)
 
         expect(mockClient.getTransaction).toHaveBeenCalledWith({
             txId: getTransactionParams.txId,
@@ -161,7 +163,7 @@ describe('BlockdaemonSigningDriver', () => {
         } as Transaction)
 
         const result = await driver
-            .controller(userId)
+            .controller(claims)
             .getTransaction({ txId: 'tx-1' })
 
         expect(result).toEqual({
@@ -180,7 +182,7 @@ describe('BlockdaemonSigningDriver', () => {
         } as Transaction)
 
         const result = await driver
-            .controller(userId)
+            .controller(claims)
             .getTransaction({ txId: 'tx-1' })
 
         expect(result).toEqual({
@@ -192,10 +194,112 @@ describe('BlockdaemonSigningDriver', () => {
         })
     })
 
+    test.each([
+        {
+            name: 'policy rejection with error code',
+            status: 'rejected',
+            metadata: {
+                ErrorCode: 'M0025',
+                ErrorProperties: {
+                    DebugMessage:
+                        'eval policy evaluate: M0025 blocked by rule/restriction',
+                },
+            },
+            failureReason:
+                'Blockdaemon rejected the signing request (error code M0025)',
+        },
+        {
+            name: 'failure without error code',
+            status: 'failed',
+            metadata: { ErrorProperties: { rule: 'max-amount' } },
+            failureReason: 'Blockdaemon failed to sign the request',
+        },
+        {
+            name: 'no error metadata',
+            status: 'rejected',
+            metadata: undefined,
+            failureReason: 'Blockdaemon rejected the signing request',
+        },
+    ] as const)(
+        'getTransaction derives failureReason from $name',
+        async ({ status, metadata, failureReason }) => {
+            mockClient.getTransaction.mockResolvedValue({
+                txId: 'tx-1',
+                status,
+                ...(metadata && { metadata }),
+            } as Transaction)
+
+            const result = await driver
+                .controller(claims)
+                .getTransaction({ txId: 'tx-1' })
+
+            expect(result).toMatchObject({ status, failureReason })
+        }
+    )
+
+    test('getTransaction sets no failureReason for a signed transaction', async () => {
+        mockClient.getTransaction.mockResolvedValue({
+            txId: 'tx-1',
+            status: 'signed',
+            metadata: { ErrorCode: 'M0025' },
+        } as Transaction)
+
+        const result = await driver
+            .controller(claims)
+            .getTransaction({ txId: 'tx-1' })
+
+        expect(result).not.toHaveProperty('failureReason')
+    })
+
+    test('forwards a public key in SPKI form as the raw key', async () => {
+        const spkiPublicKey = toSpkiPublicKey(publicKey)
+        mockClient.signTransaction.mockResolvedValue({
+            txId: 'tx-id',
+            status: 'signed',
+        } as Transaction)
+        mockClient.getTransactions.mockResolvedValue([])
+        const controller = driver.controller(claims)
+
+        await controller.signTransaction({
+            tx: 'tx-bytes',
+            txHash: 'tx-hash',
+            keyIdentifier: { publicKey: spkiPublicKey },
+        })
+        expect(mockClient.signTransaction).toHaveBeenCalledWith(
+            expect.objectContaining({
+                keyIdentifier: { publicKey },
+            })
+        )
+
+        await controller.getTransactions({ publicKeys: [spkiPublicKey] })
+        expect(mockClient.getTransactions).toHaveBeenCalledWith(
+            expect.objectContaining({ publicKeys: [publicKey] })
+        )
+    })
+
+    test('returns an error for a value that is not a public key', async () => {
+        const controller = driver.controller(claims)
+
+        const signed = await controller.signTransaction({
+            tx: 'tx-bytes',
+            txHash: 'tx-hash',
+            keyIdentifier: { publicKey: 'not-a-key' },
+        })
+        expect(signed).toMatchObject({ error: 'signing_error' })
+
+        const transactions = await controller.getTransactions({
+            publicKeys: ['not-a-key'],
+        })
+        expect(transactions).toMatchObject({ error: 'fetch_error' })
+
+        expect(mockClient.signTransaction).not.toHaveBeenCalled()
+        expect(mockClient.getTransactions).not.toHaveBeenCalled()
+    })
+
     test('getTransactions calls client.getTransactions with correct params', async () => {
         const getTransactionsParams = {
             txIds: ['tx-id-1', 'tx-id-2'],
-            publicKeys: ['pk-1'],
+            publicKeys: [publicKey],
         }
 
         const mockResponse = [
@@ -203,13 +307,13 @@ describe('BlockdaemonSigningDriver', () => {
                 txId: 'tx-id-1',
                 status: 'signed',
                 signature: 'sig-1',
-                publicKey: 'pk-1',
+                publicKey,
             },
             {
                 txId: 'tx-id-2',
                 status: 'pending',
                 signature: 'sig-2',
-                publicKey: 'pk-1',
+                publicKey,
             },
         ]
 
@@ -218,7 +322,7 @@ describe('BlockdaemonSigningDriver', () => {
         )
 
         const result = await driver
-            .controller(userId)
+            .controller(claims)
             .getTransactions(getTransactionsParams)
 
         expect(mockClient.getTransactions).toHaveBeenCalledWith({
@@ -253,7 +357,7 @@ describe('BlockdaemonSigningDriver', () => {
 
         mockClient.getKeys.mockResolvedValue(mockResponse as Key[])
 
-        const result = await driver.controller(userId).getKeys()
+        const result = await driver.controller(claims).getKeys()
 
         expect(mockClient.getKeys).toHaveBeenCalled()
 
@@ -268,7 +372,7 @@ describe('BlockdaemonSigningDriver', () => {
     })
 
     test('signTransaction returns key_not_found when publicKey is missing', async () => {
-        const result = await driver.controller(userId).signTransaction({
+        const result = await driver.controller(claims).signTransaction({
             tx: 'tx',
             txHash: 'hash',
             keyIdentifier: { id: 'keyIdentifier.id is not implemented yet' },
@@ -285,10 +389,10 @@ describe('BlockdaemonSigningDriver', () => {
     test('signTransaction returns signing_error when the client throws', async () => {
         mockClient.signTransaction.mockRejectedValue(new Error('sign failed'))
 
-        const result = await driver.controller(userId).signTransaction({
+        const result = await driver.controller(claims).signTransaction({
             tx: 'tx',
             txHash: 'hash',
-            keyIdentifier: { publicKey: 'pk' },
+            keyIdentifier: { publicKey },
         })
 
         expect(result).toEqual({
@@ -303,16 +407,16 @@ describe('BlockdaemonSigningDriver', () => {
             status: 'pending',
         } as Transaction)
 
-        await driver.controller(userId).signTransaction({
+        await driver.controller(claims).signTransaction({
             tx: 'tx',
             txHash: 'hash',
-            keyIdentifier: { publicKey: 'pk' },
+            keyIdentifier: { publicKey },
         })
 
         expect(mockClient.signTransaction).toHaveBeenCalledWith({
             tx: 'tx',
             txHash: 'hash',
-            keyIdentifier: { publicKey: 'pk' },
+            keyIdentifier: { publicKey },
             userIdentifier: userId,
         })
     })
@@ -321,7 +425,7 @@ describe('BlockdaemonSigningDriver', () => {
         mockClient.getTransaction.mockRejectedValue(new Error('not found'))
 
         const result = await driver
-            .controller(userId)
+            .controller(claims)
             .getTransaction({ txId: 'missing' })
 
         expect(result).toEqual({
@@ -335,7 +439,7 @@ describe('BlockdaemonSigningDriver', () => {
             { txId: 'tx-1', status: 'signed' },
         ] as Transaction[])
 
-        const result = await driver.controller(userId).getTransactions({
+        const result = await driver.controller(claims).getTransactions({
             txIds: ['tx-1'],
         })
 
@@ -353,8 +457,8 @@ describe('BlockdaemonSigningDriver', () => {
             },
         ] as Transaction[])
 
-        const result = await driver.controller(userId).getTransactions({
-            publicKeys: ['pk-1'],
+        const result = await driver.controller(claims).getTransactions({
+            publicKeys: [publicKey],
         })
 
         expect(result).toEqual({
@@ -363,13 +467,14 @@ describe('BlockdaemonSigningDriver', () => {
                     txId: 'tx-1',
                     status: 'failed',
                     metadata: { reason: 'rejected' },
+                    failureReason: 'Blockdaemon failed to sign the request',
                 },
             ],
         })
     })
 
     test('getTransactions returns bad_arguments when filters are missing', async () => {
-        const result = await driver.controller(userId).getTransactions({})
+        const result = await driver.controller(claims).getTransactions({})
 
         expect(result).toEqual({
             error: 'bad_arguments',
@@ -381,7 +486,7 @@ describe('BlockdaemonSigningDriver', () => {
     test('getTransactions returns fetch_error when the client throws', async () => {
         mockClient.getTransactions.mockRejectedValue(new Error('fetch failed'))
 
-        const result = await driver.controller(userId).getTransactions({
+        const result = await driver.controller(claims).getTransactions({
             txIds: ['tx-1'],
         })
 
@@ -394,7 +499,7 @@ describe('BlockdaemonSigningDriver', () => {
     test('getKeys returns fetch_error when the client throws', async () => {
         mockClient.getKeys.mockRejectedValue(new Error('keys failed'))
 
-        const result = await driver.controller(userId).getKeys()
+        const result = await driver.controller(claims).getKeys()
 
         expect(result).toEqual({
             error: 'fetch_error',
@@ -406,7 +511,7 @@ describe('BlockdaemonSigningDriver', () => {
         mockClient.createKey.mockRejectedValue(new Error('create failed'))
 
         const result = await driver
-            .controller(userId)
+            .controller(claims)
             .createKey({ name: 'new-key' })
 
         expect(result).toEqual({
@@ -416,7 +521,7 @@ describe('BlockdaemonSigningDriver', () => {
     })
 
     test('getConfiguration masks sensitive fields', async () => {
-        const result = await driver.controller(userId).getConfiguration()
+        const result = await driver.controller(claims).getConfiguration()
 
         expect(result).toEqual({
             BaseURL: 'http://localhost:3000',
@@ -432,7 +537,7 @@ describe('BlockdaemonSigningDriver', () => {
             CAIP2: 'canton:devnet',
         })
 
-        const result = await driver.controller(userId).getConfiguration()
+        const result = await driver.controller(claims).getConfiguration()
 
         expect(result.ApiKey).toBeUndefined()
         expect(result.MasterKey).toBeUndefined()
@@ -446,7 +551,7 @@ describe('BlockdaemonSigningDriver', () => {
             Caip2: 'canton:mainnet' as const,
         }
 
-        const result = await driver.controller(userId).setConfiguration(params)
+        const result = await driver.controller(claims).setConfiguration(params)
 
         expect(mockClient.setConfiguration).toHaveBeenCalledWith({
             BaseURL: 'https://api.example',

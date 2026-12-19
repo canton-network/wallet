@@ -1,0 +1,76 @@
+import { TestTokenV2 } from '@canton-network/core-splice-codegen'
+
+import { assertV2 } from '../utils/assert.ts'
+import type { TransferTestScriptParameters } from './types.ts'
+
+export default async (args: TransferTestScriptParameters) => {
+    const {
+        sdk,
+        sender,
+        receiver,
+        senderKeys,
+        receiverKeys,
+        registryUrl,
+        logger,
+    } = args
+
+    const [transferCommand, transferDisclosedContracts] =
+        await sdk.token.v2.transfer.create({
+            sender: sender.partyId,
+            recipient: receiver.partyId,
+            instrumentId: TestTokenV2.DAR.TestTokenID,
+            registryUrl,
+            amount: '2000',
+        })
+
+    logger.info('Transfer command created, ready for signing and execution')
+
+    await sdk.ledger
+        .prepare({
+            partyId: sender.partyId,
+            commands: transferCommand,
+            disclosedContracts: transferDisclosedContracts,
+        })
+        .sign(senderKeys)
+        .execute({ partyId: sender.partyId })
+
+    logger.info(
+        { sender, receiver },
+        'Submitted transfer command from Sender to Receiver'
+    )
+    const receiverPendingTransfers = await sdk.token.v2.transfer.pending(
+        receiver.partyId
+    )
+    logger.info(
+        receiverPendingTransfers,
+        'Receiver pending transfer instructions'
+    )
+
+    const [rejectCommand, rejectDisclosedContracts] =
+        await sdk.token.v2.transfer.reject(
+            receiverPendingTransfers[0].contractId,
+            [receiver.partyId],
+            registryUrl
+        )
+
+    await sdk.ledger
+        .prepare({
+            partyId: receiver.partyId,
+            commands: rejectCommand,
+            disclosedContracts: rejectDisclosedContracts,
+        })
+        .sign(receiverKeys)
+        .execute({ partyId: receiver.partyId })
+    logger.info('Receiver rejected the transfer instruction')
+
+    const pendingTransferAfterReject = await sdk.token.v2.transfer.pending(
+        receiver.partyId
+    )
+
+    assertV2(
+        !pendingTransferAfterReject.length,
+        'pendingTransferAfterReject is not empty'
+    )
+
+    logger.info('Successfully rejected the submitted transfer')
+}

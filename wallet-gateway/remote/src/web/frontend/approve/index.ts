@@ -1,25 +1,33 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { html } from 'lit'
-import { customElement, state } from 'lit/decorators.js'
+import {
+    type ParsedTransactionInfo,
+    parsePreparedTransaction,
+} from '@canton-network/core-tx-visualizer'
+import { PartyLevelRight } from '@canton-network/core-wallet-store'
 import {
     BaseElement,
     handleErrorToast,
     toRelHref,
 } from '@canton-network/core-wallet-ui-components'
-import {
-    ParsedTransactionInfo,
-    parsePreparedTransaction,
-} from '@canton-network/core-tx-visualizer'
-import { createUserClient } from '../rpc-client'
-import { setLocationHref } from '../navigation.js'
-import { stateManager } from '../state-manager'
-import '../index'
-import { ACTIVITIES_PAGE_REDIRECT } from '../constants'
-import { showToast } from '../utils'
-import { SignResult } from '@canton-network/core-wallet-user-rpc-client'
-import { PartyLevelRight } from '@canton-network/core-wallet-store'
+import type {
+    SignResult,
+    GetTransactionStatusResult,
+} from '@canton-network/core-wallet-user-rpc-client'
+import { html } from 'lit'
+import { customElement, state } from 'lit/decorators.js'
+
+import { ACTIVITIES_PAGE_REDIRECT } from '../constants.ts'
+import { detectCurrentOrigin } from '../listeners.ts'
+import '../index.ts'
+import { setLocationHref } from '../navigation.ts'
+import { PAGE_HELP } from '../page-help.ts'
+import { createUserClient } from '../rpc-client.ts'
+import { stateManager } from '../state-manager.ts'
+import { showToast } from '../utils.ts'
+
+const POLL_INTERVAL_MS = 3000
 
 @customElement('user-ui-approve')
 export class ApproveUi extends BaseElement {
@@ -39,11 +47,30 @@ export class ApproveUi extends BaseElement {
     @state() accessor canSubmit = true
     @state() accessor walletCapabilityMessage: string | null = null
 
+    @state() accessor externalTxId: string | null = null
+    @state() accessor failureReason: string | null = null
+    @state() accessor isSigning = false
+    private pollTimer: ReturnType<typeof setTimeout> | null = null
+    private pollDelay = POLL_INTERVAL_MS
+    private polling = false
+
     connectedCallback(): void {
         super.connectedCallback()
         const url = new URL(window.location.href)
         this.transactionId = url.searchParams.get('transactionId') || ''
+        this.pollDelay = POLL_INTERVAL_MS
+        document.addEventListener('visibilitychange', this.onVisibilityChange)
         void this.updateState()
+    }
+
+    disconnectedCallback(): void {
+        super.disconnectedCallback()
+        this.polling = false
+        this.stopPolling()
+        document.removeEventListener(
+            'visibilitychange',
+            this.onVisibilityChange
+        )
     }
 
     private closeOrGoToList() {
@@ -63,8 +90,9 @@ export class ApproveUi extends BaseElement {
     }
 
     private async updateState() {
+        const currentOrigin = await detectCurrentOrigin()
         const userClient = await createUserClient(
-            stateManager.accessToken.get()
+            await stateManager.accessToken.get(currentOrigin)
         )
 
         const result = await userClient.request({
@@ -79,6 +107,8 @@ export class ApproveUi extends BaseElement {
         this.createdAt = result.createdAt || null
         this.signedAt = result.signedAt || null
         this.origin = result.origin || null
+        this.externalTxId = result.externalTxId || null
+        this.failureReason = result.failureReason || null
 
         try {
             this.txParsed = parsePreparedTransaction(this.tx)
@@ -91,7 +121,7 @@ export class ApproveUi extends BaseElement {
             method: 'listWallets',
             params: {},
         })
-        const primaryWallet = wallets.find((w) => w.primary === true)
+        const primaryWallet = wallets.find((w) => w.primary)
         this.partyId = primaryWallet?.partyId || ''
         const rights = primaryWallet?.rights
         const submitCapable = !!(
@@ -102,6 +132,170 @@ export class ApproveUi extends BaseElement {
         this.walletCapabilityMessage = submitCapable
             ? null
             : 'The selected wallet is read-only for submission (no CanActAs/CanExecuteAs right).'
+
+        this.syncPolling()
+    }
+
+    private onVisibilityChange = () => {
+        if (document.hidden) {
+            this.stopPolling()
+        } else {
+            this.pollDelay = POLL_INTERVAL_MS
+            this.syncPolling()
+        }
+    }
+
+    private syncPolling() {
+        if (
+            this.isConnected &&
+            this.status === 'awaiting-signature' &&
+            !document.hidden
+        ) {
+            this.startPolling()
+        } else {
+            this.stopPolling()
+        }
+    }
+
+    private startPolling() {
+        if (this.pollTimer) return
+        this.pollTimer = setTimeout(() => void this.poll(), this.pollDelay)
+    }
+
+    private stopPolling() {
+        if (this.pollTimer) {
+            clearTimeout(this.pollTimer)
+            this.pollTimer = null
+        }
+    }
+
+    private async poll() {
+        this.pollTimer = null
+        if (this.polling) return
+        this.polling = true
+
+        try {
+            const currentOrigin = await detectCurrentOrigin()
+            const userClient = await createUserClient(
+                await stateManager.accessToken.get(currentOrigin)
+            )
+            const res: GetTransactionStatusResult = await userClient.request({
+                method: 'getTransactionStatus',
+                params: {
+                    transactionId: this.transactionId,
+                    partyId: this.partyId,
+                },
+            })
+
+            if (!this.isConnected) return
+            if (res.status !== this.status) {
+                this.pollDelay = POLL_INTERVAL_MS
+                await this.updateState()
+                return
+            }
+
+            this.pollDelay = Math.min(
+                this.pollDelay * 1.5,
+                POLL_INTERVAL_MS * 5
+            )
+        } catch (err) {
+            if (!this.isConnected) return
+            console.error(err)
+            this.pollDelay = Math.min(this.pollDelay * 2, POLL_INTERVAL_MS * 10)
+        } finally {
+            if (this.isConnected) {
+                this.polling = false
+                this.syncPolling()
+            }
+        }
+    }
+
+    private async handleApproveAction() {
+        if (this.isSigning || this.isApproving) return
+
+        if (this.status === 'signed') {
+            return this.handleExecute()
+        }
+
+        if (this.status === 'awaiting-signature') {
+            showToast(
+                'Awaiting external signature',
+                'Approve the request with your signing provider. This page will update automatically.',
+                'info'
+            )
+            return
+        }
+
+        if (this.status !== 'pending') {
+            return
+        }
+
+        return this.handleSign()
+    }
+
+    private async handleSign() {
+        if (!this.canSubmit) {
+            showToast(
+                'Read-only wallet',
+                'This wallet can read but not submit transactions',
+                'error'
+            )
+            return
+        }
+        this.isSigning = true
+
+        try {
+            const currentOrigin = await detectCurrentOrigin()
+            const userClient = await createUserClient(
+                await stateManager.accessToken.get(currentOrigin)
+            )
+            const result: SignResult = await userClient.request({
+                method: 'sign',
+                params: {
+                    transactionId: this.transactionId,
+                    partyId: this.partyId,
+                },
+            })
+
+            if (result.status === 'signed') {
+                await this.updateState()
+                return this.handleExecute()
+            }
+            await this.updateState()
+        } catch (err) {
+            console.error(err)
+            handleErrorToast(err, { message: 'Error signing activity' })
+            await this.updateState()
+        } finally {
+            this.isSigning = false
+        }
+    }
+
+    private async handleExecute() {
+        this.isApproving = true
+
+        try {
+            const currentOrigin = await detectCurrentOrigin()
+            const userClient = await createUserClient(
+                await stateManager.accessToken.get(currentOrigin)
+            )
+            await userClient.request({
+                method: 'execute',
+                params: {
+                    transactionId: this.transactionId,
+                    partyId: this.partyId,
+                },
+            })
+
+            showToast('', 'Activity executed successfully', 'success')
+            this.closeOrGoToList()
+        } catch (err) {
+            console.error(err)
+            handleErrorToast(err, { message: 'Error submitting transaction' })
+            await this.updateState()
+        } finally {
+            this.isApproving = false
+        }
     }
 
     private async handleReject() {
@@ -112,8 +306,9 @@ export class ApproveUi extends BaseElement {
         this.isDeleting = true
 
         try {
+            const currentOrigin = await detectCurrentOrigin()
             const userClient = await createUserClient(
-                stateManager.accessToken.get()
+                await stateManager.accessToken.get(currentOrigin)
             )
             await userClient.request({
                 method: 'deleteTransaction',
@@ -125,82 +320,30 @@ export class ApproveUi extends BaseElement {
         } catch (err) {
             console.error(err)
             handleErrorToast(err, { message: 'Error rejecting activity' })
+            await this.updateState()
         } finally {
             this.isDeleting = false
         }
     }
 
-    private async handleApprove() {
-        if (!this.canSubmit) {
-            showToast(
-                'Read-only wallet',
-                'This wallet can read but cannot submit transactions. Switch to a wallet with CanActAs or CanExecuteAs.',
-                'error'
-            )
-            return
-        }
-        this.isApproving = true
-
-        try {
-            const userClient = await createUserClient(
-                stateManager.accessToken.get()
-            )
-            const result: SignResult = await userClient.request({
-                method: 'sign',
-                params: {
-                    transactionId: this.transactionId,
-                    partyId: this.partyId,
-                },
-            })
-
-            if (result.status === 'pending') {
-                showToast(
-                    'Activity pending',
-                    'Complete signing in your external provider, then click Approve to finish.',
-                    'info'
-                )
-                await this.updateState()
-                return
-            }
-
-            if (result.status === 'signed') {
-                await userClient.request({
-                    method: 'execute',
-                    params: {
-                        signature: result.signature,
-                        signedBy: result.signedBy,
-                        transactionId: this.transactionId,
-                        partyId: this.partyId,
-                    },
-                })
-
-                showToast('', 'Activity executed successfully', 'success')
-                this.closeOrGoToList()
-                return
-            }
-
-            const message =
-                result.status === 'rejected'
-                    ? 'Activity was rejected'
-                    : 'Activity failed'
-            showToast('', message, 'error')
-            await this.updateState()
-        } catch (err) {
-            console.error(err)
-            handleErrorToast(err, { message: 'Error executing activity' })
-        } finally {
-            this.isApproving = false
-        }
-    }
-
     protected render() {
         return html`
-            ${this.walletCapabilityMessage
-                ? html`<div class="alert alert-warning" role="alert">
-                      ${this.walletCapabilityMessage}
-                  </div>`
-                : ''}
+            ${
+                this.walletCapabilityMessage
+                    ? html`<div class="alert alert-warning" role="alert">
+                          ${this.walletCapabilityMessage}
+                      </div>`
+                    : ''
+            }
+            ${
+                this.failureReason && this.status !== 'executed'
+                    ? html`<div class="alert alert-warning" role="alert">
+                          ${this.failureReason}
+                      </div>`
+                    : ''
+            }
             <wg-transaction-detail
+                .help=${PAGE_HELP.approve}
                 .commandId=${this.commandId}
                 .status=${this.status}
                 .txHash=${this.txHash}
@@ -209,11 +352,14 @@ export class ApproveUi extends BaseElement {
                 .createdAt=${this.createdAt}
                 .signedAt=${this.signedAt}
                 .origin=${this.origin}
+                .externalTxId=${this.externalTxId}
                 .backHref=${toRelHref(ACTIVITIES_PAGE_REDIRECT)}
                 .isApproving=${this.isApproving}
                 .isDeleting=${this.isDeleting}
+                .isSigning=${this.isSigning}
+                .submitFailed=${!!this.failureReason}
                 .disabled=${this.disabled}
-                @transaction-approve=${this.handleApprove}
+                @transaction-approve=${this.handleApproveAction}
                 @transaction-delete=${this.handleReject}
             ></wg-transaction-detail>
         `

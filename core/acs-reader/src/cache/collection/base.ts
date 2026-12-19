@@ -1,12 +1,21 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { LRUCache, LRUCacheOptions } from 'typescript-lru-cache'
-import { ACSKey } from '../../types'
-import { PaginatedResolvedAcsOptions, ResolvedAcsOptions } from '../../service'
-import { AbstractLedgerProvider } from '@canton-network/core-provider-ledger'
-import { LedgerCommonSchemas } from '@canton-network/core-ledger-client-types'
-import { ACSCache, BaseACSCache, PaginatedACSCache } from '../item'
+import type { LedgerCommonSchemas } from '@canton-network/core-ledger-client-types'
+import type { AbstractLedgerProvider } from '@canton-network/core-provider-ledger'
+import type { LRUCacheOptions } from 'typescript-lru-cache'
+import { LRUCache } from 'typescript-lru-cache'
+
+import type {
+    PaginatedResolvedAcsOptions,
+    ResolvedAcsOptions,
+} from '../../service.ts'
+import type { ACSKey } from '../../types.ts'
+import type {
+    ACSCache,
+    BaseACSCache,
+    PaginatedACSCache,
+} from '../item/index.ts'
 
 export type ACSCacheCollectionOptions = Pick<
     LRUCacheOptions<string, BaseACSCache>,
@@ -59,7 +68,7 @@ export abstract class BaseCacheCollection<
 
     protected abstract createCache(): Cache
 
-    private getCache(key: ACSKey) {
+    protected getCache(key: ACSKey) {
         const serializedKey = this.serializeKey(key)
         const existingCache = this.collection.get(serializedKey)
         if (existingCache) return existingCache
@@ -80,7 +89,7 @@ export abstract class BaseCacheCollection<
     }) {
         const cache = this.getCache(args.key)
         await cache.update(args.options)
-        return await cache.calculateAt(args.options.offset)
+        return cache.calculateAt(args.options.offset)
     }
 
     /**

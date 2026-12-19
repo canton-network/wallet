@@ -1,53 +1,40 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { html } from 'lit'
-import { customElement, state } from 'lit/decorators.js'
-
-import '@canton-network/core-wallet-ui-components'
+import {
+    authorizationUrl,
+    createPkcePair,
+    fetchOidcDiscovery,
+    jwtExpiresAt,
+} from '@canton-network/core-wallet-auth'
 import {
     BaseElement,
     handleErrorToast,
-    LoginConnectEvent,
-    WgLoginForm,
+    type LoginConnectEvent,
+    type WgLoginForm,
     toRelHref,
 } from '@canton-network/core-wallet-ui-components'
-import { createUserClient } from '../rpc-client'
-import { PublicNetwork, Idp } from '@canton-network/core-wallet-user-rpc-client'
-import { stateManager } from '../state-manager'
-import '../index'
-import { redirectToIntendedOrDefault, addUserSession } from '../index'
-import { setLocationHref } from '../navigation.js'
+import '@canton-network/core-wallet-ui-components'
+import type {
+    PublicNetwork,
+    Idp,
+} from '@canton-network/core-wallet-user-rpc-client'
+import { html } from 'lit'
+import { customElement, state } from 'lit/decorators.js'
 
-const PKCE_CODE_VERIFIER_LENGTH = 64
-
-const toBase64Url = (bytes: Uint8Array): string => {
-    const binary = String.fromCharCode(...bytes)
-    return btoa(binary)
-        .replace(/\+/g, '-')
-        .replace(/\//g, '_')
-        .replace(/=+$/g, '')
-}
-
-const createPkcePair = async (): Promise<{
-    verifier: string
-    challenge: string
-}> => {
-    const verifierBytes = crypto.getRandomValues(
-        new Uint8Array(PKCE_CODE_VERIFIER_LENGTH)
-    )
-    const verifier = toBase64Url(verifierBytes)
-
-    const digest = await crypto.subtle.digest(
-        'SHA-256',
-        new TextEncoder().encode(verifier)
-    )
-
-    return {
-        verifier,
-        challenge: toBase64Url(new Uint8Array(digest)),
-    }
-}
+import { SESSION_EXPIRED_PARAM, SESSION_EXPIRED_TOAST } from '../constants.ts'
+import {
+    redirectToIntendedOrDefault,
+    addUserSession,
+    type AuthSettledEvent,
+} from '../index.ts'
+import { detectCurrentOrigin } from '../listeners.ts'
+import { setLocationHref } from '../navigation.ts'
+import '../index.ts'
+import { PAGE_HELP } from '../page-help.ts'
+import { createUserClient } from '../rpc-client.ts'
+import { stateManager } from '../state-manager.ts'
+import { showToast } from '../utils.ts'
 
 @customElement('user-ui-login')
 export class LoginUI extends BaseElement {
@@ -58,34 +45,67 @@ export class LoginUI extends BaseElement {
     accessor idps: Idp[] = []
 
     @state()
+    accessor loading = true
+
+    @state()
     accessor connecting = false
 
     @state()
     accessor connectingMessage = 'Connecting...'
 
+    // The form stays hidden until it is known that the user isn't logged in
+    // already. Otherwise it shows up briefly before the redirect to the wallet.
+    @state()
+    private accessor showForm = false
+
+    private handleAuthSettled(e: AuthSettledEvent) {
+        this.showForm = e.detail.verdict !== 'redirecting'
+    }
+
     private async loadNetworks() {
+        const currentOrigin = await detectCurrentOrigin()
         const userClient = await createUserClient(
-            stateManager.accessToken.get()
+            await stateManager.accessToken.get(currentOrigin)
         )
         const response = await userClient.request({ method: 'listNetworks' })
         return response.networks
     }
 
     private async loadIdps() {
+        const currentOrigin = await detectCurrentOrigin()
         const userClient = await createUserClient(
-            stateManager.accessToken.get()
+            await stateManager.accessToken.get(currentOrigin)
         )
         const response = await userClient.request({ method: 'listIdps' })
         return response.idps
     }
 
+    private showSessionExpiredToastIfNeeded() {
+        const url = new URL(window.location.href)
+        if (!url.searchParams.has(SESSION_EXPIRED_PARAM)) return
+
+        const { title, message, type } = SESSION_EXPIRED_TOAST
+        showToast(title, message, type)
+        url.searchParams.delete(SESSION_EXPIRED_PARAM)
+        window.history.replaceState({}, '', url.toString())
+    }
+
     async connectedCallback() {
         super.connectedCallback()
+        this.showSessionExpiredToastIfNeeded()
         try {
-            this.networks = await this.loadNetworks()
-            this.idps = await this.loadIdps()
+            // Connecting needs both, so fetch them together and publish them update once both are resolved
+
+            const [networks, idps] = await Promise.all([
+                this.loadNetworks(),
+                this.loadIdps(),
+            ])
+            this.networks = networks
+            this.idps = idps
         } catch (e) {
             handleErrorToast(e)
+        } finally {
+            this.loading = false
         }
     }
 
@@ -100,16 +120,57 @@ export class LoginUI extends BaseElement {
     }
 
     private async handleConnect(e: LoginConnectEvent) {
-        const { selectedNetwork, selectedIdp, clientId } = e
+        const {
+            selectedNetwork,
+            selectedIdp,
+            clientId,
+            clientSecret,
+            username,
+        } = e
 
         this.connecting = true
         this.connectingMessage = `Connecting to ${selectedNetwork.name}...`
-        stateManager.networkId.set(selectedNetwork.id)
+        const currentOrigin = await detectCurrentOrigin()
+        stateManager.networkId.set(selectedNetwork.id, currentOrigin)
 
         try {
+            if (selectedNetwork.authMethod === 'self_issued') {
+                const onboardingUsername = username?.trim()
+                if (!onboardingUsername) {
+                    await this.showLoginError('Username is required.')
+                    return
+                }
+
+                const userClient = await createUserClient()
+                const { sessionId } = await userClient.request({
+                    method: 'startSelfIssuedLoginSession',
+                    params: {
+                        username: onboardingUsername,
+                        networkId: selectedNetwork.id,
+                        origin: currentOrigin,
+                    },
+                })
+                stateManager.selfIssuedLoginSessionId.set(
+                    sessionId,
+                    currentOrigin
+                )
+
+                setLocationHref(
+                    new URL(
+                        toRelHref('/self-issued-login'),
+                        window.location.origin
+                    ).toString()
+                )
+                return
+            }
+
             if (selectedIdp.type === 'self_signed') {
-                await this.selfSign(selectedNetwork.id, clientId)
-                redirectToIntendedOrDefault()
+                await this.selfSign(
+                    selectedNetwork.id,
+                    clientId ?? '',
+                    clientSecret ?? ''
+                )
+                await redirectToIntendedOrDefault()
                 return
             }
 
@@ -120,9 +181,14 @@ export class LoginUI extends BaseElement {
                         window.location.origin
                     ).toString()
 
-                    const config = await fetch(
-                        selectedIdp.configUrl || ''
-                    ).then((res) => res.json())
+                    const config = await fetchOidcDiscovery(
+                        selectedIdp.configUrl
+                    )
+                    if (!config.authorization_endpoint) {
+                        throw new Error(
+                            'OIDC discovery document has no authorization_endpoint'
+                        )
+                    }
 
                     const statePayload = {
                         configUrl: selectedIdp.configUrl,
@@ -136,26 +202,29 @@ export class LoginUI extends BaseElement {
                         `oauth-pkce-${statePayload.stateId}`,
                         verifier
                     )
+                    // The callback takes the network from here: unlike the
+                    // localStorage, no other tab or auth check clears it
+                    sessionStorage.setItem(
+                        `oauth-network-${statePayload.stateId}`,
+                        selectedNetwork.id
+                    )
 
-                    const params = new URLSearchParams({
-                        response_type: 'code',
-                        client_id: selectedNetwork.clientId || '',
-                        redirect_uri: redirectUri,
-                        nonce: crypto.randomUUID(),
-                        scope: selectedNetwork.scope || '',
-                        audience: selectedNetwork.audience || '',
-                        state: btoa(JSON.stringify(statePayload)),
-                        code_challenge: challenge,
-                        code_challenge_method: 'S256',
-                    })
+                    const url = authorizationUrl(
+                        config.authorization_endpoint,
+                        {
+                            clientId: selectedNetwork.clientId || '',
+                            redirectUri,
+                            scope: selectedNetwork.scope,
+                            audience: selectedNetwork.audience,
+                            prompt: selectedIdp.prompt,
+                            state: btoa(JSON.stringify(statePayload)),
+                            codeChallenge: challenge,
+                        }
+                    )
 
                     this.connectingMessage = `Redirecting to ${selectedNetwork.name}...`
 
-                    setTimeout(() => {
-                        setLocationHref(
-                            `${config.authorization_endpoint}?${params.toString()}`
-                        )
-                    }, 250)
+                    setTimeout(() => setLocationHref(url), 250)
                     return
                 }
 
@@ -179,20 +248,25 @@ export class LoginUI extends BaseElement {
         }
     }
 
-    protected async selfSign(networkId: string, clientId: string) {
+    protected async selfSign(
+        networkId: string,
+        clientId: string,
+        clientSecret: string
+    ) {
+        const currentOrigin = await detectCurrentOrigin()
         const userClient = await createUserClient(
-            stateManager.accessToken.get()
+            await stateManager.accessToken.get(currentOrigin)
         )
         const { accessToken } = await userClient.request({
             method: 'selfSignedAccessToken',
-            params: { networkId, clientId },
+            params: { networkId, clientId, clientSecret },
         })
 
-        const payload = JSON.parse(atob(accessToken.split('.')[1]))
         stateManager.expirationDate.set(
-            new Date(payload.exp * 1000).toISOString()
+            jwtExpiresAt(accessToken).toISOString(),
+            currentOrigin
         )
-        stateManager.accessToken.set(accessToken)
+        await stateManager.accessToken.set(accessToken, currentOrigin)
 
         await addUserSession(accessToken, networkId)
     }
@@ -204,11 +278,22 @@ export class LoginUI extends BaseElement {
             ></wg-loading-state>`
         }
 
+        if (!this.showForm) {
+            return html`
+                <user-ui-auth-redirect
+                    @auth-settled=${this.handleAuthSettled}
+                ></user-ui-auth-redirect>
+                <wg-loading-state .text=${'Loading...'}></wg-loading-state>
+            `
+        }
+
         return html`
             <wg-login-form
                 .networks=${this.networks}
                 .idps=${this.idps}
+                .loading=${this.loading}
                 .connecting=${this.connecting}
+                .help=${PAGE_HELP.login}
                 @login-connect=${this.handleConnect}
             ></wg-login-form>
         `

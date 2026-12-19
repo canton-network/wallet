@@ -1,6 +1,7 @@
 .idea/
 node_modules/
 dist
+out-tsc
 npm-debug.log
 .env
 .DS_Store
@@ -28,6 +29,7 @@ generated/
 
 .nx/cache
 .nx/workspace-data
+.nx/migrate-runs
 .cursor/rules/nx-rules.mdc
 .github/instructions/nx.instructions.md
 .github/.cache/
@@ -37,10 +39,13 @@ generated/
 
 storybook-static
 
-# unit tests output
+# tests output
 coverage/
 __screenshots__/
 .vitest-attachments/
+.vitest/
+playwright-report/
+test-results/
 
 
 **/target/
@@ -50,3 +55,4 @@ __screenshots__/
 
 # python
 **/__pycache__/
+**/.venv/

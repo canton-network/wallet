@@ -1,68 +1,85 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { AuthContext } from '@canton-network/core-wallet-auth'
-import { Store, UpdateWallet, Wallet } from '@canton-network/core-wallet-store'
 import {
-    Error as SigningError,
-    SigningDriverInterface,
+    type SigningDriverInterface,
     SigningProvider,
 } from '@canton-network/core-signing-lib'
-import { Logger } from 'pino'
-import { PartyAllocationService } from '../../party-allocation-service.js'
-import { PartyHint, Primary } from '../../../user-api/rpc-gen/typings.js'
-import type { WalletAllocator } from '../wallet-allocation-service.js'
-function handleSigningError<T extends object>(result: SigningError | T): T {
-    if ('error' in result) {
-        throw new Error(
-            `Error from signing driver: ${result.error_description}`
-        )
-    }
-    return result
-}
+import type { AuthContext } from '@canton-network/core-wallet-auth'
+import { getSigningController } from '@canton-network/core-wallet-services'
+import type {
+    Store,
+    UpdateWallet,
+    Wallet,
+} from '@canton-network/core-wallet-store'
+import type { Logger } from 'pino'
+
+import type { PartyHint, Primary } from '../../../user-api/rpc-gen/typings.ts'
+import type { PartyAllocationService } from '../../party-allocation-service.ts'
+import {
+    handleSigningProviderError,
+    type WalletAllocationOptions,
+    type WalletAllocator,
+} from '../wallet-allocation-service.ts'
 
 export class KernelWalletAllocator implements WalletAllocator {
     constructor(
         private store: Store,
-        private logger: Logger,
+        private _logger: Logger,
         private partyAllocator: PartyAllocationService,
-        private signingDriver: SigningDriverInterface
+        protected signingDriver: SigningDriverInterface
     ) {}
+
+    async getKeys(authContext: AuthContext) {
+        if (!this.signingDriver) return null
+        const driver = getSigningController(this.signingDriver, authContext)
+        return await driver.getKeys().then(handleSigningProviderError)
+    }
 
     async createWallet(
         authContext: AuthContext,
         partyHint: PartyHint,
-        primary: Primary = false
+        primary: Primary = false,
+        options: WalletAllocationOptions = {}
     ): Promise<Wallet> {
-        const driver = this.signingDriver.controller(authContext)
+        const driver = getSigningController(this.signingDriver, authContext)
         const key = await driver
             .createKey({
                 name: partyHint,
             })
-            .then(handleSigningError)
+            .then(handleSigningProviderError)
 
-        const party = await this.partyAllocator.allocateParty(
-            authContext.userId,
-            partyHint,
-            key.publicKey,
-            async (hash) => {
-                const { signature } = await driver
-                    .signTransaction({
-                        tx: '',
-                        txHash: hash,
-                        keyIdentifier: {
-                            publicKey: key.publicKey,
-                        },
-                    })
-                    .then(handleSigningError)
+        const signingCallback = async (hash: string) => {
+            const { signature } = await driver
+                .signTransaction({
+                    tx: '',
+                    txHash: hash,
+                    extraParams: { txPurpose: 'topology' },
+                    keyIdentifier: {
+                        publicKey: key.publicKey,
+                    },
+                })
+                .then(handleSigningProviderError)
 
-                if (!signature) {
-                    throw new Error('No signature returned from signing driver')
-                }
-
-                return signature
+            if (!signature) {
+                throw new Error('No signature returned from signing driver')
             }
-        )
+
+            return signature
+        }
+        const party =
+            options.grantRights === false
+                ? await this.partyAllocator.allocateParty(
+                      partyHint,
+                      key.publicKey,
+                      signingCallback
+                  )
+                : await this.partyAllocator.allocatePartyAndGrantRights(
+                      authContext.userId,
+                      partyHint,
+                      key.publicKey,
+                      signingCallback
+                  )
 
         const network = await this.store.getCurrentNetwork()
         const wallet: Wallet = {
@@ -71,6 +88,7 @@ export class KernelWalletAllocator implements WalletAllocator {
             namespace: party.namespace,
             signingProviderId: SigningProvider.WALLET_KERNEL,
             networkId: network.id,
+            userId: authContext.userId,
             status: 'allocated',
             primary,
             publicKey: key.publicKey,
@@ -84,17 +102,19 @@ export class KernelWalletAllocator implements WalletAllocator {
 
     async allocateParty(
         authContext: AuthContext,
-        existingWallet: Wallet
+        existingWallet: Wallet,
+        options: WalletAllocationOptions = {}
     ): Promise<void> {
-        const driver = this.signingDriver.controller(authContext)
+        const driver = getSigningController(this.signingDriver, authContext)
         const signingCallback = async (hash: string) => {
             const result = await driver
                 .signTransaction({
                     tx: '',
                     txHash: hash,
+                    extraParams: { txPurpose: 'topology' },
                     keyIdentifier: { publicKey: existingWallet.publicKey },
                 })
-                .then(handleSigningError)
+                .then(handleSigningProviderError)
 
             if (!result.signature) {
                 throw new Error('No signature returned from signing driver')
@@ -102,20 +122,27 @@ export class KernelWalletAllocator implements WalletAllocator {
             return result.signature
         }
 
-        const party = await this.partyAllocator.allocateParty(
-            authContext.userId,
-            existingWallet.hint,
-            existingWallet.publicKey,
-            signingCallback
-        )
+        const party =
+            options.grantRights === false
+                ? await this.partyAllocator.allocateParty(
+                      existingWallet.hint,
+                      existingWallet.publicKey,
+                      signingCallback
+                  )
+                : await this.partyAllocator.allocatePartyAndGrantRights(
+                      authContext.userId,
+                      existingWallet.hint,
+                      existingWallet.publicKey,
+                      signingCallback
+                  )
 
         const network = await this.store.getCurrentNetwork()
-        const updateWallet: UpdateWallet = {
+        const walletUpdate: UpdateWallet = {
             networkId: network.id,
             partyId: party.partyId,
             status: 'allocated',
         }
 
-        return await this.store.updateWallet(updateWallet)
+        return this.store.updateWallet(walletUpdate)
     }
 }

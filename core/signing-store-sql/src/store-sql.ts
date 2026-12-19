@@ -1,14 +1,7 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { Logger } from 'pino'
-import {
-    AuthContext,
-    UserId,
-    AuthAware,
-    assertConnected,
-} from '@canton-network/core-wallet-auth'
-import {
+import type {
     SigningDriverStore,
     SigningKey,
     SigningTransaction,
@@ -16,40 +9,45 @@ import {
     SigningDriverConfig,
 } from '@canton-network/core-signing-lib'
 import {
+    type AuthContext,
+    type UserId,
+    type AuthAware,
+    assertConnected,
+} from '@canton-network/core-wallet-auth'
+import Database from 'better-sqlite3'
+import {
     CamelCasePlugin,
     Kysely,
     SqliteDialect,
     sql,
     PostgresDialect,
 } from 'kysely'
-import pg from 'pg'
-import Database from 'better-sqlite3'
+import { Pool } from 'pg'
+
 import {
-    DB,
+    type DB,
     fromSigningKey,
     toSigningKey,
     fromSigningTransaction,
     toSigningTransaction,
     fromSigningDriverConfig,
     toSigningDriverConfig,
-    SigningKeyTable,
-    StoreConfig,
-} from './schema.js'
+    type SigningKeyTable,
+    type StoreConfig,
+} from './schema.ts'
 
 export class StoreSql implements SigningDriverStore, AuthAware<StoreSql> {
     authContext: AuthContext | undefined
 
     constructor(
         private db: Kysely<DB>,
-        private logger: Logger,
         authContext?: AuthContext
     ) {
-        this.logger = logger.child({ component: 'StoreSql' })
         this.authContext = authContext
     }
 
     withAuthContext(context?: AuthContext): StoreSql {
-        return new StoreSql(this.db, this.logger, context)
+        return new StoreSql(this.db, context)
     }
 
     private assertConnected(): UserId {
@@ -349,7 +347,7 @@ export const connection = (config: StoreConfig) => {
                 dialect: new PostgresDialect({
                     // Pass through all pg connection options (e.g. `ssl`)
                     // The schema intentionally allows extra postgres driver properties.
-                    pool: new pg.Pool(config.connection),
+                    pool: new Pool(config.connection),
                 }),
                 plugins: [new CamelCasePlugin()],
             })

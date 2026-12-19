@@ -1,21 +1,27 @@
+import { generateKeyPairSync, sign } from 'node:crypto'
+
 import {
     localNetStaticConfig,
     SDK,
     signTransactionHash,
 } from '@canton-network/wallet-sdk'
-import { pino } from 'pino'
+
+import { configureLogging } from './utils/configure-logging.ts'
 import {
     TOKEN_NAMESPACE_CONFIG,
     TOKEN_PROVIDER_CONFIG_DEFAULT,
     AMULET_NAMESPACE_CONFIG,
-} from './utils/index.js'
+    localNetGlobalSynchronizer,
+} from './utils/index.ts'
+const logger = await configureLogging()
 
-const onlineLogger = pino({ name: '14-online-localnet', level: 'info' })
-const offlineLogger = pino({ name: '14-oggline-localnet', level: 'info' })
+const onlineLogger = logger.child({ name: 'online' })
+const offlineLogger = logger.child({ name: 'offline' })
 
 const onlineSDK = await SDK.create({
     auth: TOKEN_PROVIDER_CONFIG_DEFAULT,
     ledgerClientUrl: localNetStaticConfig.LOCALNET_APP_USER_LEDGER_URL,
+    synchronizerId: localNetGlobalSynchronizer,
     amulet: AMULET_NAMESPACE_CONFIG,
     token: TOKEN_NAMESPACE_CONFIG,
 })
@@ -30,7 +36,7 @@ offlineLogger.info(
     '===================== OFFLINE CREATED KEYS SENDER ====================='
 )
 
-const keyPairSender = offlineSdk.keys.generate()
+const keyPairSender = await offlineSdk.keys.generate({ algorithm: 'ed25519' })
 
 onlineLogger.info(
     '===================== ONLINE CREATED TOPOLOGY TRANSACTIONS SENDER ====================='
@@ -76,22 +82,33 @@ onlineLogger.info(
 
 const senderParty = await senderPartyPrepared.execute(senderSignedTopologyTx)
 
-onlineLogger.info(`Created sender party: ${senderParty}`)
+onlineLogger.info(`Created sender party: ${senderParty.partyId}`)
 
 offlineLogger.info(
     '===================== OFFLINE GENERATE KEYS RECEIVER ====================='
 )
 
-const keyPairReceiver = offlineSdk.keys.generate()
+// The receiver's key is an ECDSA P-256 key held by a signing provider, such as a
+// KMS. Node's crypto stands in for it: it signs the hash as a message, hashing it
+// with SHA-256, and returns a DER signature.
+const receiverProviderKeys = generateKeyPairSync('ec', { namedCurve: 'P-256' })
+const receiverPublicKey = receiverProviderKeys.publicKey
+    .export({ type: 'spki', format: 'der' })
+    .toString('base64')
+const receiverProviderSign = (hash: string) =>
+    sign('sha256', Buffer.from(hash, 'base64'), {
+        key: receiverProviderKeys.privateKey,
+        dsaEncoding: 'der',
+    }).toString('base64')
 
-offlineLogger.info('Created sender keyPair')
+offlineLogger.info('Created receiver ECDSA P-256 key pair')
 
 onlineLogger.info(
     '===================== ONLINE CREATED TOPOLOGY TRANSACTIONS RECEIVER ====================='
 )
 
 const receiverPartyPrepared = onlineSDK.party.external.create(
-    keyPairReceiver.publicKey,
+    receiverPublicKey,
     {
         partyHint: 'v1-14-bob',
     }
@@ -117,9 +134,8 @@ if (receiverTopologyHashCalculated !== receiverPartyTopology.multiHash)
         'Recomputed receiver topology hash does not match received multihash'
     )
 
-const receiverSignedTopologyTx = signTransactionHash(
-    receiverPartyTopology.multiHash,
-    keyPairReceiver.privateKey
+const receiverSignedTopologyTx = receiverProviderSign(
+    receiverPartyTopology.multiHash
 )
 
 offlineLogger.info(`Receiver signed onboarding hash`)
@@ -132,7 +148,7 @@ const receiverParty = await receiverPartyPrepared.execute(
     receiverSignedTopologyTx
 )
 
-onlineLogger.info(`Created receiver party: ${receiverParty}`)
+onlineLogger.info(`Created receiver party: ${receiverParty.partyId}`)
 
 // Configure amulet namespace for online sdk
 
@@ -158,7 +174,7 @@ onlineLogger.info(
 offlineLogger.info(
     '===================== OFFLINE TAP SIGNING AND HASH RECOMPUTATION ====================='
 )
-const calculatedTxHash = await offlineSdk.utils.hash.preparedTransacation(
+const calculatedTxHash = await offlineSdk.utils.hash.preparedTransaction(
     preparedTapCommandResponse.preparedTransaction
 )
 
@@ -176,7 +192,8 @@ offlineLogger.info('Signed tap transaction hash')
 
 const signed = onlineSDK.ledger.fromSignature(
     preparedTapCommandResponse,
-    signatureTapCommand
+    signatureTapCommand,
+    keyPairSender.publicKey
 )
 
 onlineLogger.info(
@@ -193,7 +210,7 @@ onlineLogger.info(
 )
 
 const [transferCommand, transferDisclosedContracts] =
-    await onlineSDK.token.transfer.create({
+    await onlineSDK.token.v1.transfer.create({
         sender: senderParty.partyId,
         recipient: receiverParty.partyId,
         instrumentId: 'Amulet',
@@ -218,7 +235,7 @@ onlineLogger.info(
 )
 
 const calculatedCreateTransferHash =
-    await offlineSdk.utils.hash.preparedTransacation(
+    await offlineSdk.utils.hash.preparedTransaction(
         preparedTransferResponse.preparedTransaction
     )
 
@@ -238,7 +255,8 @@ offlineLogger.info('Signed create transfer transaction hash')
 
 const signedTransferHash = onlineSDK.ledger.fromSignature(
     preparedTransferResponse,
-    signatureTransferCommand
+    signatureTransferCommand,
+    keyPairSender.publicKey
 )
 
 onlineLogger.info(
@@ -257,7 +275,7 @@ onlineLogger.info(
     '===================== ONLINE ACCEPT TRANSFER (PREPARE) ====================='
 )
 
-const pendingOffers = await onlineSDK.token.transfer.pending(
+const pendingOffers = await onlineSDK.token.v1.transfer.pending(
     receiverParty.partyId
 )
 
@@ -272,7 +290,7 @@ onlineLogger.info(`Found pending offer: ${pendingOffers[0].contractId}`)
 const pendingOffer = pendingOffers[0]
 
 const [acceptTransferCommand, transferDisclosedContractsAccept] =
-    await onlineSDK.token.transfer.accept({
+    await onlineSDK.token.v1.transfer.accept({
         transferInstructionCid: pendingOffer.contractId,
         registryUrl: localNetStaticConfig.LOCALNET_REGISTRY_API_URL,
     })
@@ -294,7 +312,7 @@ offlineLogger.info(
 )
 
 const calculatedAcceptTransferHash =
-    await offlineSdk.utils.hash.preparedTransacation(
+    await offlineSdk.utils.hash.preparedTransaction(
         preparedTransferAcceptResponse.preparedTransaction
     )
 
@@ -306,15 +324,15 @@ if (
         'Recomputed accept transfer hash does not match prepared accept transfer hash'
     )
 
-const signatureAcceptTransfer = signTransactionHash(
-    preparedTransferAcceptResponse.preparedTransactionHash,
-    keyPairReceiver.privateKey
+const signatureAcceptTransfer = receiverProviderSign(
+    preparedTransferAcceptResponse.preparedTransactionHash
 )
 offlineLogger.info('Signed accept transfer transaction hash')
 
 const signedAcceptTransferHash = onlineSDK.ledger.fromSignature(
     preparedTransferAcceptResponse,
-    signatureAcceptTransfer
+    signatureAcceptTransfer,
+    receiverPublicKey
 )
 
 onlineLogger.info(
@@ -326,3 +344,6 @@ await onlineSDK.ledger.execute(signedAcceptTransferHash, {
 })
 
 onlineLogger.info('Accepted transfer instruction')
+
+// Forcefully exit to prevent floating ledger retries from crashing the event loop
+process.exit(0)

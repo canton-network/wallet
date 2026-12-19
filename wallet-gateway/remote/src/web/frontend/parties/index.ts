@@ -1,31 +1,40 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import { SigningProvider } from '@canton-network/core-signing-lib'
+import {
+    BaseElement,
+    type WalletSetPrimaryEvent,
+    type WalletAllocateEvent,
+    handleErrorToast,
+    toRelPath,
+    type WalletCardEditEvent,
+    toRelHref,
+} from '@canton-network/core-wallet-ui-components'
+import {
+    PARTY_STATUS_PARAM,
+    allocationResultToast,
+    isWalletSyncNeeded,
+    loadWallets,
+    partyStatusToast,
+    syncWallets,
+    walletSyncResultToast,
+} from '@canton-network/core-wallet-ui-components/logic'
+import type {
+    SigningProviders,
+    Wallet,
+} from '@canton-network/core-wallet-user-rpc-client'
+import type UserApiClient from '@canton-network/core-wallet-user-rpc-client'
 import { css, html } from 'lit'
 import { customElement, state } from 'lit/decorators.js'
 
-import { Wallet } from '@canton-network/core-wallet-user-rpc-client'
-import UserApiClient from '@canton-network/core-wallet-user-rpc-client'
-
-import {
-    BaseElement,
-    WalletSetPrimaryEvent,
-    WalletAllocateEvent,
-    handleErrorToast,
-    toRelPath,
-} from '@canton-network/core-wallet-ui-components'
-import { createUserClient } from '../rpc-client'
-import { setLocationHref } from '../navigation.js'
-
-import '../index'
-import { stateManager } from '../state-manager'
-import { showToast } from '../utils'
-
-export enum WALLET_CREATION_STATUS_CODE {
-    WALLET_ALLOCATED = '1',
-    WALLET_INITIALIZED = '2',
-    WALLET_REMOVED = '3',
-}
+import { detectCurrentOrigin } from '../listeners.ts'
+import { setLocationHref } from '../navigation.ts'
+import '../index.ts'
+import { PAGE_HELP } from '../page-help.ts'
+import { createUserClient } from '../rpc-client.ts'
+import { stateManager } from '../state-manager.ts'
+import { showToast } from '../utils.ts'
 
 @customElement('user-ui-parties')
 export class UserUiParties extends BaseElement {
@@ -38,6 +47,15 @@ export class UserUiParties extends BaseElement {
     @state()
     accessor client: UserApiClient | null = null
 
+    @state()
+    accessor signingProviders: SigningProviders = []
+
+    @state()
+    accessor syncNeeded = false
+
+    @state()
+    accessor syncing = false
+
     static styles = [
         BaseElement.styles,
         css`
@@ -45,24 +63,6 @@ export class UserUiParties extends BaseElement {
                 display: block;
                 max-width: 900px;
                 margin: 0 auto;
-            }
-
-            .page-header {
-                display: flex;
-                justify-content: space-between;
-                align-items: center;
-                gap: var(--wg-space-3);
-                margin-bottom: var(--wg-space-4);
-            }
-
-            .page-title-wrap {
-                display: inline-flex;
-                align-items: center;
-                gap: 0.15rem;
-            }
-
-            .page-title-wrap > h1 {
-                line-height: 1.2;
             }
 
             .btn-add {
@@ -89,29 +89,13 @@ export class UserUiParties extends BaseElement {
             return html``
         }
 
-        const shownWallets = {
-            verifiedWallets: [] as Wallet[],
-            unverifiedWallets: [] as Wallet[],
-        }
-
-        this.wallets?.forEach((wallet) => {
-            if (wallet.status === 'allocated') {
-                shownWallets.verifiedWallets.push(wallet)
-            } else {
-                shownWallets.unverifiedWallets.push(wallet)
-            }
-        })
-
         return html`
-            <div class="page-header">
-                <div class="page-title-wrap">
-                    <h1 class="h4 fw-semibold mb-0">Parties</h1>
-                    <wg-wallets-sync
-                        .client=${this.client}
-                        .wallets=${this.wallets}
-                        @sync-success=${this.updateWallets}
-                    ></wg-wallets-sync>
-                </div>
+            <wg-page-header heading="Parties" .help=${PAGE_HELP.parties}>
+                <wg-wallets-sync
+                    ?syncNeeded=${this.syncNeeded}
+                    ?syncing=${this.syncing}
+                    @wallets-sync=${this._onWalletsSync}
+                ></wg-wallets-sync>
 
                 <button
                     class="btn btn-primary btn-sm rounded-pill btn-add"
@@ -121,112 +105,105 @@ export class UserUiParties extends BaseElement {
                     <span class="btn-add-icon" aria-hidden="true">+</span>
                     <span>New</span>
                 </button>
-            </div>
+            </wg-page-header>
 
-            ${this.wallets === undefined
-                ? html`<p class="text-body-secondary mb-3">
-                      Loading parties...
-                  </p>`
-                : ''}
-
-            <div class="row g-3 my-1">
-                ${shownWallets.unverifiedWallets.map(
-                    (wallet) => html`
-                        <div class="col-md-6 col-lg-4">
-                            <wg-wallet-card
-                                .wallet=${wallet}
-                                ?loading=${this.loading}
-                                @wallet-allocate=${this._onAllocateParty}
-                            ></wg-wallet-card>
-                        </div>
-                    `
-                )}
-            </div>
-
-            <div class="row g-3 my-1">
-                ${shownWallets.verifiedWallets.map(
-                    (wallet) => html`
-                        <div class="col-md-6 col-lg-4">
-                            <wg-wallet-card
-                                .wallet=${wallet}
-                                verified
-                                ?loading=${this.loading}
-                                @wallet-set-primary=${this._onSetPrimary}
-                            ></wg-wallet-card>
-                        </div>
-                    `
-                )}
-            </div>
+            ${
+                this.wallets?.length === 0
+                    ? html`<p class="mb-0 text-body-secondary">
+                          No parties yet. Create one with New, or refresh the
+                          list if the party already exists on the ledger.
+                      </p>`
+                    : html`<wg-wallet-list
+                          .wallets=${this.wallets}
+                          .signingProviders=${this.signingProviders}
+                          ?loading=${this.loading}
+                          nonEditableSigningProviderId=${SigningProvider.PARTICIPANT}
+                          @wallet-allocate=${this._onAllocateParty}
+                          @wallet-edit=${this._onWalletEdit}
+                          @wallet-set-primary=${this._onSetPrimary}
+                      ></wg-wallet-list>`
+            }
         `
     }
 
     async connectedCallback(): Promise<void> {
         super.connectedCallback()
-        this.client = await createUserClient(stateManager.accessToken.get())
+        const currentOrigin = await detectCurrentOrigin()
+        this.client = await createUserClient(
+            await stateManager.accessToken.get(currentOrigin)
+        )
         this.showCreationToastIfNeeded()
-        this.updateWallets()
+        void this.refreshSyncNeeded()
+        void this.loadSigningProviders()
+        void this.updateWallets()
     }
 
     private showCreationToastIfNeeded() {
         const url = new URL(window.location.href)
-        const createdParam = url.searchParams.get('createPartyStatus')
-
-        if (createdParam === WALLET_CREATION_STATUS_CODE.WALLET_ALLOCATED) {
-            showToast(
-                'Party created',
-                'Your new party has been created successfully.',
-                'success'
-            )
-        } else if (
-            createdParam === WALLET_CREATION_STATUS_CODE.WALLET_INITIALIZED
-        ) {
-            showToast(
-                'Party creation pending',
-                'Complete the signing in your signing provider, then click Allocate to finish.',
-                'info'
-            )
-        } else if (
-            createdParam === WALLET_CREATION_STATUS_CODE.WALLET_REMOVED
-        ) {
-            showToast(
-                'Party creation rejected',
-                'Party creation failed because the signing transaction was unsuccessful.',
-                'error'
-            )
-        } else {
-            return
+        const toast = partyStatusToast(url.searchParams.get(PARTY_STATUS_PARAM))
+        if (toast) {
+            showToast(toast.title, toast.message, toast.type)
         }
 
-        url.searchParams.delete('createPartyStatus')
+        url.searchParams.delete(PARTY_STATUS_PARAM)
         window.history.replaceState({}, '', url.toString())
     }
 
+    /** The signing providers, to show their names instead of their ids */
+    private async loadSigningProviders() {
+        if (!this.client) return
+        try {
+            const { signingProviders } = await this.client.request({
+                method: 'listSigningProviders',
+            })
+            this.signingProviders = signingProviders
+        } catch {
+            // Without the names, the cards show the ids
+        }
+    }
+
+    private async refreshSyncNeeded() {
+        if (!this.client) return
+        this.syncNeeded = await isWalletSyncNeeded(this.client)
+    }
+
     private async updateWallets() {
+        const currentOrigin = await detectCurrentOrigin()
         const userClient = await createUserClient(
-            stateManager.accessToken.get()
+            await stateManager.accessToken.get(currentOrigin)
         )
 
-        const sessions = await userClient
-            .request({ method: 'listSessions' })
-            .catch(() => ({ sessions: [] }))
-        const currentSession = sessions?.sessions?.[0]
-        const networkId =
-            currentSession?.network?.id || stateManager.networkId.get()
+        this.wallets = await loadWallets(
+            userClient,
+            stateManager.networkId.get(currentOrigin)
+        )
+    }
 
-        const filter = networkId ? { networkIds: [networkId] } : undefined
-        userClient
-            .request({
-                method: 'listWallets',
-                params: filter ? { filter } : {},
-            })
-            .then((wallets) => {
-                this.wallets = wallets || []
-            })
+    private async _onWalletsSync() {
+        if (!this.client || this.syncing) return
+        this.syncing = true
+        try {
+            const toast = walletSyncResultToast(await syncWallets(this.client))
+            showToast(toast.title, toast.message, toast.type)
+            await this.refreshSyncNeeded()
+            await this.updateWallets()
+        } catch (error) {
+            handleErrorToast(error)
+        } finally {
+            this.syncing = false
+        }
+    }
+
+    private _onWalletEdit(e: WalletCardEditEvent) {
+        setLocationHref(
+            `${toRelHref('/parties/edit')}?partyId=${encodeURIComponent(e.wallet.partyId)}`
+        )
     }
 
     private async _onSetPrimary(e: WalletSetPrimaryEvent) {
+        const currentOrigin = await detectCurrentOrigin()
         const userClient = await createUserClient(
-            stateManager.accessToken.get()
+            await stateManager.accessToken.get(currentOrigin)
         )
         await userClient.request({
             method: 'setPrimaryWallet',
@@ -234,15 +211,16 @@ export class UserUiParties extends BaseElement {
                 partyId: e.wallet.partyId,
             },
         })
-        this.updateWallets()
+        void this.updateWallets()
     }
 
     private async _onAllocateParty(e: WalletAllocateEvent) {
         this.loading = true
         const wallet = e.wallet
         try {
+            const currentOrigin = await detectCurrentOrigin()
             const userClient = await createUserClient(
-                stateManager.accessToken.get()
+                await stateManager.accessToken.get(currentOrigin)
             )
             const result = await userClient.request({
                 method: 'allocatePartyForWallet',
@@ -250,32 +228,17 @@ export class UserUiParties extends BaseElement {
                     partyId: wallet.partyId,
                 },
             })
-            if (result?.wallet) {
-                if (result.wallet.status === 'removed') {
-                    showToast(
-                        'Party removed',
-                        'Party was removed because the signing transaction was unsuccessful.',
-                        'error'
-                    )
-                } else if (result.wallet.status === 'allocated') {
-                    showToast(
-                        'Party allocated',
-                        'Party has been successfully allocated.',
-                        'success'
-                    )
-                } else if (result.wallet.status === 'initialized') {
-                    showToast(
-                        'Transaction pending',
-                        'The signing transaction is still pending. Please approve it in selected signing provider, then try again.',
-                        'info'
-                    )
-                }
+            const toast = result?.wallet
+                ? allocationResultToast(result.wallet.status)
+                : undefined
+            if (toast) {
+                showToast(toast.title, toast.message, toast.type)
             }
         } catch (err) {
             handleErrorToast(err)
         }
 
         this.loading = false
-        this.updateWallets()
+        void this.updateWallets()
     }
 }

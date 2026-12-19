@@ -1,12 +1,12 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { SDKContext } from '../../sdk.js'
+import type { Ops } from '@canton-network/core-provider-ledger'
 
-import { SDKLogger } from '../../logger/logger.js'
-import { CreateUserParams, GrantOrRevokeRightsParams } from './types.js'
-import { Ops } from '@canton-network/core-provider-ledger'
-import { UserRights } from './types.js'
+import type { SDKContext } from '../../init/types/context.ts'
+import type { SDKLogger } from '../../logger/logger.ts'
+import type { CreateUserParams, GrantOrRevokeRightsParams } from './types.ts'
+import type { UserRights } from './types.ts'
 
 export class UserNamespace {
     private readonly logger: SDKLogger
@@ -81,7 +81,7 @@ export class UserNamespace {
             )
 
             this.ctx.error.throw({
-                message: `Failed to ensure user existence in Ledger for ${params.userId}: ${error} `,
+                message: `Failed to ensure user existence in Ledger for ${params.userId}: ${String(error)} `,
                 type: 'Unexpected',
             })
         }
@@ -93,7 +93,6 @@ export class UserNamespace {
             params: {
                 requestMethod: 'get',
                 resource: '/v2/users',
-                query: {},
             },
         })
     }

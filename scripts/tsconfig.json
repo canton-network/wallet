@@ -1,11 +1,7 @@
 {
     "extends": "../tsconfig.base.json",
     "compilerOptions": {
-        "rootDir": "./src",
-        "module": "nodenext",
-        "moduleResolution": "nodenext",
-        "noEmit": true,
         "types": ["node"]
     },
-    "include": ["src"]
+    "include": ["src", "../docs/docs-sync.json"]
 }

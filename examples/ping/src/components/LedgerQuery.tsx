@@ -1,46 +1,60 @@
-import { useState } from 'react'
+import {
+    useAccounts,
+    useConnection,
+    useLedgerApi,
+} from '@canton-network/dapp-sdk-react'
+import { useContext, useState } from 'react'
 
-import * as sdk from '@canton-network/dapp-sdk'
-import { prettyjson } from '../utils'
+import { ErrorContext } from '../ErrorContext.ts'
+import { prettyjson } from '../utils.ts'
 
-export function LedgerQuery(props: {
-    primaryParty?: string
-    ledgerApiVersion?: string
-    connectResult?: sdk.dappAPI.ConnectResult
-}) {
-    const [loading, setLoading] = useState(false)
+export function LedgerQuery() {
+    const { setErrorMsg } = useContext(ErrorContext)
+    const { isConnected: connected } = useConnection()
+    const { primaryAccount } = useAccounts()
+    const primaryParty = primaryAccount?.partyId
+    const { mutateAsync: ledgerApi, isPending: loading } = useLedgerApi()
     const [queryResponses, setQueryResponses] = useState<
         Array<{ timestamp: Date; data: object }>
     >([])
 
-    const connected = props.connectResult?.isConnected ?? false
+    function queryPreferredPackages(party: string) {
+        setErrorMsg('')
+        ledgerApi({
+            requestMethod: 'post',
+            resource: '/v2/interactive-submission/preferred-packages',
+            body: {
+                packageVettingRequirements: [
+                    {
+                        parties: [party],
+                        packageName: 'canton-builtin-admin-workflow-ping',
+                    },
+                ],
+            },
+        })
+            .then((response) => {
+                setQueryResponses((prev) => [
+                    ...prev,
+                    { timestamp: new Date(), data: response },
+                ])
+            })
+            .catch((err: unknown) => {
+                console.error('Error querying preferred packages:', err)
+                setErrorMsg(
+                    err instanceof Error ? err.message : JSON.stringify(err)
+                )
+            })
+    }
 
     return (
         connected && (
             <div className="card">
                 <h2>Ledger Querying</h2>
                 <button
-                    disabled={!props.primaryParty}
-                    onClick={() => {
-                        setLoading(true)
-                        const packageName = 'canton-builtin-admin-workflow-ping'
-                        sdk.ledgerApi({
-                            requestMethod: 'get',
-                            resource: `/v2/interactive-submission/preferred-package-version`,
-                            query: {
-                                'package-name': packageName,
-                                parties: props.primaryParty!,
-                            },
-                        }).then((response) => {
-                            setQueryResponses((prev) => [
-                                ...prev,
-                                { timestamp: new Date(), data: response },
-                            ])
-                            setLoading(false)
-                        })
-                    }}
+                    disabled={!primaryParty}
+                    onClick={() => queryPreferredPackages(primaryParty!)}
                 >
-                    query preferred package version
+                    query preferred packages
                 </button>
 
                 {loading && <p>Loading...</p>}

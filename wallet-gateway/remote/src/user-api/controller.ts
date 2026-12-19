@@ -1,11 +1,63 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import { randomBytes, createHash, timingSafeEqual } from 'crypto'
+
 // Disabled unused vars rule to allow for future implementations
-/* eslint-disable @typescript-eslint/no-unused-vars */
+/* oxlint-disable no-unused-vars */
 import { LedgerClient } from '@canton-network/core-ledger-client'
-import buildController from './rpc-gen/index.js'
 import {
+    errorCodes,
+    providerErrors,
+    rpcErrors,
+} from '@canton-network/core-rpc-errors'
+import type { SigningProvider } from '@canton-network/core-signing-lib'
+import {
+    fingerprint,
+    publicKeysEqual,
+} from '@canton-network/core-signing-scheme'
+import {
+    assertConnected,
+    type AuthContext,
+    type AuthAware,
+    authSchema,
+    type Auth,
+    AuthTokenProvider,
+    idpSchema,
+    resolveAuthIdentityProviderId,
+    assertIsConnected,
+} from '@canton-network/core-wallet-auth'
+import {
+    assertLoginAllowed,
+    SelfIssuedAuthService,
+    SignMessageService,
+    TransactionService,
+    logDynamically,
+    networkStatus,
+    toSelfIssuedLoginAuthContext,
+    type AccessTokenSignature,
+    type HASHING_SCHEME_VERSION,
+    type NotificationService,
+    type SelfIssuedLoginSession,
+    type SigningDrivers,
+} from '@canton-network/core-wallet-services'
+import {
+    referencedIdentityProviderIds,
+    type Network,
+    type Store,
+} from '@canton-network/core-wallet-store'
+import type { Logger } from 'pino'
+
+import type { KernelInfo } from '../config/Config.ts'
+import type { ConfigManagedIds } from '../config/ConfigUtils.ts'
+import type { StatusEvent } from '../dapp-api/rpc-gen/typings.ts'
+import type { TxChangedFailedEvent } from '../dapp-api/rpc-gen/typings.ts'
+import { PartyAllocationService } from '../ledger/party-allocation-service.ts'
+import { WalletAllocationService } from '../ledger/wallet-allocation/wallet-allocation-service.ts'
+import { WalletSyncService } from '../ledger/wallet-sync-service.ts'
+import type { ServerStatusService } from '../notices/server-status-service.ts'
+import buildController from './rpc-gen/index.ts'
+import type {
     AddNetworkParams,
     RemoveNetworkParams,
     ExecuteParams,
@@ -25,6 +77,14 @@ import {
     AddIdpParams,
     RemoveIdpParams,
     CreateWalletParams,
+    StartSelfIssuedLoginSessionParams,
+    GetSelfIssuedLoginModeParams,
+    CreateSelfIssuedWalletParams,
+    AllocateSelfIssuedWalletParams,
+    SignSelfIssuedAccessTokenParams,
+    GetSignSelfIssuedAccessTokenStatusParams,
+    SignSelfIssuedAccessTokenResult,
+    RemoveSelfIssuedLoginSessionParams,
     AllocatePartyForWalletParams,
     GetTransactionResult,
     GetTransactionParams,
@@ -32,46 +92,59 @@ import {
     Null,
     ListTransactionsResult,
     GetUserResult,
+    GetServerStatusResult,
     GetNetworkParams,
     GetNetworkResult,
     SelfSignedAccessTokenParams,
     SelfSignedAccessTokenResult,
     Network as ApiNetwork,
     PublicNetwork,
-} from './rpc-gen/typings.js'
-import { Store, Network } from '@canton-network/core-wallet-store'
-import { Logger } from 'pino'
-import { NotificationService } from '../notification/NotificationService.js'
-import {
-    assertConnected,
-    AuthContext,
-    authSchema,
-    Auth,
-    AuthTokenProvider,
-    idpSchema,
-} from '@canton-network/core-wallet-auth'
-import { KernelInfo } from '../config/Config.js'
-import { isRpcError, SigningProvider } from '@canton-network/core-signing-lib'
-import type { SigningDrivers } from '../signing/signing-drivers.js'
-import { PartyAllocationService } from '../ledger/party-allocation-service.js'
-import { WalletAllocationService } from '../ledger/wallet-allocation/wallet-allocation-service.js'
-import { WalletSyncService } from '../ledger/wallet-sync-service.js'
-import { networkStatus } from '../utils.js'
-import { v4 } from 'uuid'
-import { TransactionService } from '../ledger/transaction-service.js'
-import { StatusEvent } from '../dapp-api/rpc-gen/typings.js'
-import type { MessageSignatureEvent } from '../dapp-api/rpc-gen/typings.js'
+    GenerateApiKeyParams,
+    GeneratedApiKey,
+    ListApiKeysResult,
+    RemoveApiKeyParams,
+    ListTransactionsParams,
+    ListSigningProvidersResult,
+    ChangeSigningProviderParams,
+    GetWalletParams,
+    GetWalletResult,
+    ListSelfIssuedSigningProviderKeysParams,
+    ListSigningProviderKeysParams,
+    ListSigningProviderKeysResult,
+    GetTransactionStatusParams,
+    GetTransactionStatusResult,
+    GetSignMessageStatusParams,
+    GetSignMessageStatusResult,
+} from './rpc-gen/typings.ts'
+import { assertTokenClaimsMatchNetwork } from './token-network-matching.ts'
 
-export const userController = (
-    kernelInfo: KernelInfo,
-    userUrl: string,
-    store: Store,
-    notificationService: NotificationService,
-    authContext: AuthContext | undefined,
-    drivers: SigningDrivers,
-    _logger: Logger,
-    adminUserId?: string
-) => {
+export interface UserControllerOptions {
+    kernelInfo: KernelInfo
+    userUrl: string
+    store: Store
+    notificationService: NotificationService
+    authContext: AuthContext | undefined
+    drivers: SigningDrivers
+    logger: Logger
+    hashingSchemeVersion: HASHING_SCHEME_VERSION
+    adminUserId: string | undefined
+    serverStatus: ServerStatusService
+    configManaged: ConfigManagedIds
+}
+
+export const userController = ({
+    kernelInfo,
+    userUrl,
+    store,
+    notificationService,
+    authContext,
+    drivers,
+    logger: _logger,
+    hashingSchemeVersion,
+    adminUserId,
+    serverStatus,
+    configManaged,
+}: UserControllerOptions) => {
     const logger = _logger.child({ component: 'user-controller' })
     const provider = {
         id: kernelInfo.id,
@@ -80,26 +153,287 @@ export const userController = (
         userUrl: `${userUrl}/login/`,
     }
 
+    function isAdmin(): boolean {
+        const userId = authContext?.userId
+        return !!adminUserId && !!userId && userId === adminUserId
+    }
+
+    function assertNotConfigManaged(
+        kind: 'Network' | 'Identity provider',
+        id: string
+    ): void {
+        const ids =
+            kind === 'Network' ? configManaged.networkIds : configManaged.idpIds
+        if (ids.has(id)) {
+            throw new Error(
+                `${kind} ${id} is managed by the config file and cannot be changed at runtime`
+            )
+        }
+    }
+
     function assertAdmin(): void {
-        const userId = assertConnected(authContext).userId
-        if (!adminUserId || userId !== adminUserId) {
+        assertIsConnected(authContext)
+        if (!adminUserId || authContext.userId !== adminUserId) {
             throw new Error(
                 'Unauthorized: only the admin user can perform this operation'
             )
         }
     }
 
+    function requireSelfIssuedLoginSession(): SelfIssuedLoginSession {
+        if (!authContext || authContext.isApiKey || !authContext.sessionId) {
+            throw new Error('No self-issued login session found')
+        }
+        return {
+            userId: authContext.userId,
+            sessionId: authContext.sessionId,
+        }
+    }
+
+    async function selfIssuedAuthService(
+        session: SelfIssuedLoginSession = requireSelfIssuedLoginSession()
+    ): Promise<SelfIssuedAuthService> {
+        const selfIssuedAuthContext = toSelfIssuedLoginAuthContext(session)
+        const scopedStore = authAwareStore.withAuthContext(
+            selfIssuedAuthContext
+        )
+        const network = await scopedStore.getCurrentNetwork()
+        if (network.auth.method !== 'self_issued') {
+            throw new Error('Network does not use self_issued authentication')
+        }
+        const idp = await authAwareStore.getIdp(network.identityProviderId)
+        if (idp.type !== 'self_issued') {
+            throw new Error(
+                'Identity provider is not configured for self_issued authentication'
+            )
+        }
+        if (!network.adminAuth) {
+            throw new Error('No admin auth configured')
+        }
+
+        const adminIdp = await authAwareStore.getIdp(
+            resolveAuthIdentityProviderId(
+                network.adminAuth,
+                network.identityProviderId
+            )
+        )
+        const adminTokenProvider = AuthTokenProvider.fromGatewayConfig(
+            adminIdp,
+            network.adminAuth
+        )
+        const partyAllocator = new PartyAllocationService({
+            synchronizerId: network.synchronizerId,
+            accessTokenProvider: adminTokenProvider,
+            httpLedgerUrl: network.ledgerApi.baseUrl,
+        })
+        const walletAllocator = new WalletAllocationService(
+            scopedStore,
+            logger,
+            partyAllocator,
+            drivers
+        )
+        const ledgerClient = new LedgerClient({
+            baseUrl: new URL(network.ledgerApi.baseUrl),
+            accessTokenProvider: adminTokenProvider,
+        })
+        const walletSynchronizer = new WalletSyncService(
+            scopedStore,
+            ledgerClient,
+            selfIssuedAuthContext,
+            logger,
+            drivers,
+            partyAllocator
+        )
+
+        return new SelfIssuedAuthService(
+            session,
+            scopedStore,
+            logger,
+            walletAllocator,
+            ledgerClient,
+            walletSynchronizer,
+            new SignMessageService(
+                scopedStore,
+                drivers,
+                notificationService.getNotifier(session.sessionId)
+            )
+        )
+    }
+
+    async function connectIfAccessTokenSigned(
+        service: SelfIssuedAuthService,
+        selfIssuedLoginSession: SelfIssuedLoginSession,
+        signature: AccessTokenSignature
+    ): Promise<SignSelfIssuedAccessTokenResult> {
+        if (signature.status === 'awaiting-signature') {
+            return {
+                status: 'awaiting-signature',
+                messageId: signature.messageId,
+            }
+        }
+        if (signature.status === 'failed') {
+            return {
+                status: 'failed',
+                messageId: signature.messageId,
+                failureReason: signature.failureReason,
+            }
+        }
+
+        const connection = await service.connectWithSignedAccessToken(
+            signature.messageId
+        )
+        if (connection.status === 'failed') {
+            return {
+                status: 'failed',
+                messageId: signature.messageId,
+                failureReason: connection.failureReason,
+            }
+        }
+        const { wallet, accessToken, session } = connection
+        const connectedContext = {
+            userId: selfIssuedLoginSession.userId,
+            accessToken,
+        }
+        const scopedStore = authAwareStore.withAuthContext(connectedContext)
+        const network = await scopedStore.getCurrentNetwork()
+        const ledgerClient = new LedgerClient({
+            baseUrl: new URL(network.ledgerApi.baseUrl),
+            accessTokenProvider: AuthTokenProvider.fromToken(accessToken),
+        })
+        await emitSessionConnected(
+            session.id,
+            network,
+            connectedContext,
+            ledgerClient
+        )
+        return {
+            status: 'connected',
+            wallet,
+            accessToken,
+            sessionId: session.id,
+        }
+    }
+
+    async function emitSessionConnected(
+        sessionId: string,
+        network: Network,
+        { userId, accessToken }: { userId: string; accessToken: string },
+        ledgerClient: LedgerClient
+    ) {
+        const status = await networkStatus(ledgerClient)
+        const statusEvent: StatusEvent = {
+            provider: provider,
+            connection: {
+                isConnected: status.isConnected,
+                reason: status.reason ? status.reason : 'OK',
+                isNetworkConnected: status.isConnected,
+                networkReason: status.reason ? status.reason : 'OK',
+            },
+            network: {
+                networkId: network.id,
+                ledgerApi: network.ledgerApi.baseUrl,
+                accessToken: accessToken,
+            },
+            session: {
+                accessToken: accessToken,
+                userId: userId,
+            },
+        }
+        const notifier = notificationService.getNotifier(sessionId)
+        notifier.emit('statusChanged', statusEvent)
+        notifier.emit('connected', statusEvent)
+        return status
+    }
+
+    async function getIdpForAuth(network: Network, auth: Auth) {
+        return await store.getIdp(
+            resolveAuthIdentityProviderId(auth, network.identityProviderId)
+        )
+    }
+
+    /**
+     * Session responses always include user auth for the UI.
+     * Privileged credentials are included only for the admin user.
+     * Client secrets are never included, a self_signed secret lets the
+     * caller sign tokens for any user.
+     */
+    function toSessionNetwork(network: Network): ApiNetwork {
+        const dto = toNetworkDto(network, true)
+        if (isAdmin()) {
+            return dto
+        }
+        const { adminAuth: _adminAuth, serviceAccountAuth: _sa, ...rest } = dto
+        return rest
+    }
+
+    const authAwareStore = store as Store & AuthAware<Store>
+
+    const signMessageService = async () => {
+        assertIsConnected(authContext)
+        const session = await store.getSession(authContext.accessToken)
+        if (!session) {
+            throw new Error('No active session found')
+        }
+        return new SignMessageService(
+            store,
+            drivers,
+            notificationService.getNotifier(session.id)
+        )
+    }
+
+    const getSigningProviderKeys = async (
+        params: ListSigningProviderKeysParams
+    ) => {
+        const network = await store.getCurrentNetwork()
+        if (!network.adminAuth) {
+            throw new Error('No admin auth configured')
+        }
+        const idp = await getIdpForAuth(network, network.adminAuth)
+
+        const adminAccessTokenProvider = AuthTokenProvider.fromGatewayConfig(
+            idp,
+            network.adminAuth
+        )
+        const partyAllocator = new PartyAllocationService({
+            synchronizerId: network.synchronizerId,
+            accessTokenProvider: adminAccessTokenProvider,
+            httpLedgerUrl: network.ledgerApi.baseUrl,
+        })
+        const walletAllocationService = new WalletAllocationService(
+            store,
+            logger,
+            partyAllocator,
+            drivers
+        )
+        if (!drivers[params.signingProviderId as SigningProvider])
+            throw new Error(
+                `Signing provider ${params.signingProviderId} not supported`
+            )
+        const keys = await walletAllocationService.getKeys(
+            assertConnected(authContext),
+            params.signingProviderId as SigningProvider
+        )
+        if (!keys)
+            throw new Error(`No keys ofr ${params.signingProviderId} found`)
+        return keys
+    }
+
     return buildController({
         getUser: async (): Promise<GetUserResult> => {
-            const userId = assertConnected(authContext).userId
+            assertIsConnected(authContext)
             return {
-                userId,
-                isAdmin: !!adminUserId && userId === adminUserId,
+                userId: authContext.userId,
+                isAdmin: isAdmin(),
             }
+        },
+        getServerStatus: async (): Promise<GetServerStatusResult> => {
+            assertAdmin()
+            return serverStatus.getStatus()
         },
         addNetwork: async (params: AddNetworkParams) => {
             assertAdmin()
             const { network } = params
+            assertNotConfigManaged('Network', network.id)
 
             const ledgerApi = {
                 baseUrl: network.ledgerApi ?? '',
@@ -108,6 +442,9 @@ export const userController = (
             const auth = authSchema.parse(network.auth)
             const adminAuth = network.adminAuth
                 ? authSchema.parse(network.adminAuth)
+                : undefined
+            const serviceAccountAuth = network.serviceAccountAuth
+                ? authSchema.parse(network.serviceAccountAuth)
                 : undefined
 
             const newNetwork: Network = {
@@ -118,7 +455,21 @@ export const userController = (
                 identityProviderId: network.identityProviderId,
                 auth,
                 adminAuth,
+                serviceAccountAuth,
                 ledgerApi,
+            }
+
+            const referencedIdpIds = referencedIdentityProviderIds(newNetwork)
+            const configuredIdentityProviderIds = new Set(
+                (await store.listIdps()).map((idp) => idp.id)
+            )
+            const missingIdentityProviderId = [...referencedIdpIds].find(
+                (id) => !configuredIdentityProviderIds.has(id)
+            )
+            if (missingIdentityProviderId) {
+                throw new Error(
+                    `Identity provider "${missingIdentityProviderId}" not found`
+                )
             }
 
             // TODO: Add an explicit updateNetwork method to the User API spec and controller
@@ -135,6 +486,7 @@ export const userController = (
         },
         removeNetwork: async (params: RemoveNetworkParams) => {
             assertAdmin()
+            assertNotConfigManaged('Network', params.networkName)
             await store.removeNetwork(params.networkName)
             return null
         },
@@ -142,6 +494,9 @@ export const userController = (
             const networks = await store.listNetworks()
             return {
                 networks: networks.map(toPublicNetwork),
+                ...(isAdmin() && {
+                    configManagedIds: [...configManaged.networkIds],
+                }),
             }
         },
         getNetwork: async (
@@ -149,7 +504,12 @@ export const userController = (
         ): Promise<GetNetworkResult> => {
             assertAdmin()
             const network = await store.getNetwork(params.networkId)
-            return { network: toNetworkDto(network) }
+            return {
+                network: toNetworkDto(
+                    network,
+                    configManaged.networkIds.has(network.id)
+                ),
+            }
         },
         selfSignedAccessToken: async (
             params: SelfSignedAccessTokenParams
@@ -168,6 +528,18 @@ export const userController = (
                 )
             }
 
+            const clientSecretMatch = timingSafeEqual(
+                createHash('sha256')
+                    .update(params.clientSecret, 'utf8')
+                    .digest(),
+                createHash('sha256').update(auth.clientSecret, 'utf8').digest()
+            )
+            if (!clientSecretMatch) {
+                throw providerErrors.unauthorized({
+                    message: 'Invalid client secret',
+                })
+            }
+
             const idp = (await store.listIdps()).find(
                 (idp) => idp.id === network.identityProviderId
             )
@@ -182,25 +554,24 @@ export const userController = (
                 )
             }
 
-            const accessToken = await new AuthTokenProvider(
-                {
-                    method: 'self_signed',
-                    issuer: idp.issuer,
-                    credentials: {
-                        clientId: params.clientId,
-                        clientSecret: auth.clientSecret,
-                        scope: auth.scope,
-                        audience: auth.audience,
-                    },
+            const accessToken = await new AuthTokenProvider({
+                method: 'self_signed',
+                issuer: idp.issuer,
+                keyId: network.id,
+                credentials: {
+                    clientId: params.clientId,
+                    clientSecret: auth.clientSecret,
+                    scope: auth.scope,
+                    audience: auth.audience,
                 },
-                logger
-            ).getAccessToken()
+            }).getAccessToken()
 
             return { accessToken }
         },
         addIdp: async (params: AddIdpParams) => {
             assertAdmin()
             const validatedIdp = idpSchema.parse(params.idp)
+            assertNotConfigManaged('Identity provider', validatedIdp.id)
 
             // TODO: Add an explicit updateIdp method to the User API spec and controller
             const existingIdps = await store.listIdps()
@@ -216,43 +587,40 @@ export const userController = (
         },
         removeIdp: async (params: RemoveIdpParams) => {
             assertAdmin()
+            assertNotConfigManaged(
+                'Identity provider',
+                params.identityProviderId
+            )
             logger.info(`Removing IDP ${params.identityProviderId}`)
             await store.removeIdp(params.identityProviderId)
             return null
         },
-        listIdps: async () => Promise.resolve({ idps: await store.listIdps() }),
+        listIdps: async () => ({
+            idps: await store.listIdps(),
+            ...(isAdmin() && { configManagedIds: [...configManaged.idpIds] }),
+        }),
         createWallet: async (params: CreateWalletParams) => {
-            logger.info(
-                `Creating wallet with params: ${JSON.stringify(params)}`
-            )
-
             const { signingProviderId, primary, partyHint } = params
 
-            const connectedContext = assertConnected(authContext)
+            assertIsConnected(authContext)
             const network = await store.getCurrentNetwork()
             if (network === undefined) {
                 throw new Error('No network session found')
             }
-            const idp = await store.getIdp(network.identityProviderId)
             if (!network.adminAuth) {
                 throw new Error('No admin auth configured')
             }
-
-            const notifier = notificationService.getNotifier(
-                connectedContext.userId
-            )
+            const idp = await getIdpForAuth(network, network.adminAuth)
 
             const adminTokenProvider = AuthTokenProvider.fromGatewayConfig(
                 idp,
-                network.adminAuth,
-                logger
+                network.adminAuth
             )
 
             const partyAllocator = new PartyAllocationService({
                 synchronizerId: network.synchronizerId,
                 accessTokenProvider: adminTokenProvider,
                 httpLedgerUrl: network.ledgerApi.baseUrl,
-                logger,
             })
             const walletAllocationService = new WalletAllocationService(
                 store,
@@ -268,46 +636,157 @@ export const userController = (
             }
 
             const wallet = await walletAllocationService.createWallet(
-                connectedContext,
+                authContext,
                 partyHint,
                 primary ?? false,
-                signingProviderId as SigningProvider
+                signingProviderId as SigningProvider,
+                { ...(params.keyName && { keyName: params.keyName }) }
             )
 
-            // Sync wallets (TODO: separate rights sync from wallet sync as we only need rights sync here)
             const ledgerClient = new LedgerClient({
                 baseUrl: new URL(network.ledgerApi.baseUrl),
-                logger,
                 accessTokenProvider: AuthTokenProvider.fromToken(
-                    authContext!.accessToken,
-                    logger
+                    authContext!.accessToken
                 ),
             })
             const service = new WalletSyncService(
                 store,
                 ledgerClient,
                 authContext!,
-                logger,
-                drivers,
-                partyAllocator
+                logger
             )
-            await service.syncWallets()
+            await service.syncRights()
 
             // Notify about the change and return the new wallet
             const wallets = await store.getWallets()
-            notifier?.emit('accountsChanged', wallets)
+            notificationService
+                .getNotifier(authContext.userId)
+                .emit('accountsChanged', wallets)
 
+            const walletWithUpdatedRights = wallets.find(
+                (w) =>
+                    w.partyId === wallet.partyId && w.networkId === network.id
+            )
+            return { wallet: walletWithUpdatedRights ?? wallet }
+        },
+        startSelfIssuedLoginSession: async (
+            params: StartSelfIssuedLoginSessionParams
+        ) => {
+            const username = params.username.trim()
+            if (!username) {
+                throw new Error('username is required')
+            }
+
+            const network = await authAwareStore.getNetwork(params.networkId)
+            if (network.auth.method !== 'self_issued') {
+                throw new Error(
+                    'Network does not use self_issued authentication'
+                )
+            }
+
+            const onboardingStore = authAwareStore.withAuthContext({
+                userId: username,
+                accessToken: '',
+            })
+            await assertLoginAllowed(authAwareStore, network, username)
+            const sessionId = crypto.randomUUID()
+            await onboardingStore.setSession({
+                id: sessionId,
+                origin: params.origin,
+                network: network.id,
+            })
+
+            return { sessionId }
+        },
+        getSelfIssuedLoginMode: async (
+            _params: GetSelfIssuedLoginModeParams
+        ) => {
+            const service = await selfIssuedAuthService()
+            return service.getLoginMode()
+        },
+        createSelfIssuedWallet: async (
+            params: CreateSelfIssuedWalletParams
+        ) => {
+            const { signingProviderId } = params
+            if (!drivers[signingProviderId as SigningProvider]) {
+                throw new Error(
+                    `Signing provider ${signingProviderId} not supported`
+                )
+            }
+
+            const service = await selfIssuedAuthService()
+            const wallet = await service.createWallet({
+                partyHint: params.partyHint,
+                signingProviderId: signingProviderId as SigningProvider,
+                keyName: params.keyName,
+            })
             return { wallet }
+        },
+        listSelfIssuedSigningProviderKeys: async (
+            params: ListSelfIssuedSigningProviderKeysParams
+        ): Promise<ListSigningProviderKeysResult> => {
+            const { signingProviderId } = params
+            if (!drivers[signingProviderId as SigningProvider]) {
+                throw new Error(
+                    `Signing provider ${signingProviderId} not supported`
+                )
+            }
+
+            const service = await selfIssuedAuthService()
+            return service.listSigningProviderKeys(
+                signingProviderId as SigningProvider
+            )
+        },
+        allocateSelfIssuedWallet: async (
+            params: AllocateSelfIssuedWalletParams
+        ) => {
+            const service = await selfIssuedAuthService()
+            const allocated = await service.allocateParty(params.partyId)
+            return { wallet: allocated }
+        },
+        signSelfIssuedAccessToken: async (
+            params: SignSelfIssuedAccessTokenParams
+        ) => {
+            const selfIssuedLoginSession = requireSelfIssuedLoginSession()
+            const service = await selfIssuedAuthService(selfIssuedLoginSession)
+            const signature = await service.signAccessToken(params.partyId)
+            return connectIfAccessTokenSigned(
+                service,
+                selfIssuedLoginSession,
+                signature
+            )
+        },
+        getSignSelfIssuedAccessTokenStatus: async (
+            params: GetSignSelfIssuedAccessTokenStatusParams
+        ) => {
+            const selfIssuedLoginSession = requireSelfIssuedLoginSession()
+            const service = await selfIssuedAuthService(selfIssuedLoginSession)
+            const signature = await service.getAccessTokenSignatureStatus(
+                params.messageId
+            )
+            return connectIfAccessTokenSigned(
+                service,
+                selfIssuedLoginSession,
+                signature
+            )
+        },
+        removeSelfIssuedLoginSession: async (
+            _params: RemoveSelfIssuedLoginSessionParams
+        ): Promise<Null> => {
+            const session = requireSelfIssuedLoginSession()
+            await authAwareStore
+                .withAuthContext({
+                    userId: session.userId,
+                    accessToken: '',
+                    sessionId: session.sessionId,
+                })
+                .removeSelfIssuedLoginSession(session.sessionId)
+            return null
         },
         allocatePartyForWallet: async (
             params: AllocatePartyForWalletParams
         ) => {
-            logger.info(
-                `Allocating party for wallet: ${JSON.stringify(params)}`
-            )
-
-            const connectedContext = assertConnected(authContext)
-            const userId = connectedContext.userId
+            assertIsConnected(authContext)
 
             const network = await store.getCurrentNetwork()
             if (!network) {
@@ -326,17 +805,15 @@ export const userController = (
                 throw new Error(`Wallet not found for party ${params.partyId}`)
             }
 
-            const idp = await store.getIdp(network.identityProviderId)
+            const idp = await getIdpForAuth(network, network.adminAuth)
             const accessTokenProvider = AuthTokenProvider.fromGatewayConfig(
                 idp,
-                network.adminAuth,
-                logger
+                network.adminAuth
             )
             const partyAllocator = new PartyAllocationService({
                 synchronizerId: network.synchronizerId,
                 accessTokenProvider,
                 httpLedgerUrl: network.ledgerApi.baseUrl,
-                logger,
             })
             const walletAllocationService = new WalletAllocationService(
                 store,
@@ -354,29 +831,24 @@ export const userController = (
             }
 
             await walletAllocationService.allocateParty(
-                connectedContext,
+                authContext,
                 existingWallet,
                 signingProviderId
             )
 
-            // Sync wallets (TODO: separate rights sync from wallet sync as we only need rights sync here)
             const ledgerClient = new LedgerClient({
                 baseUrl: new URL(network.ledgerApi.baseUrl),
-                logger,
                 accessTokenProvider: AuthTokenProvider.fromToken(
-                    authContext!.accessToken,
-                    logger
+                    authContext!.accessToken
                 ),
             })
             const service = new WalletSyncService(
                 store,
                 ledgerClient,
                 authContext!,
-                logger,
-                drivers,
-                partyAllocator
+                logger
             )
-            await service.syncWallets()
+            await service.syncRights()
 
             // Notify about the change and return the updated wallet
             const wallets = await store.getWallets()
@@ -386,22 +858,25 @@ export const userController = (
                     w.networkId === network.id
             )!
 
-            const notifier = notificationService.getNotifier(userId)
-            notifier?.emit('accountsChanged', wallets)
+            notificationService
+                .getNotifier(authContext.userId)
+                .emit('accountsChanged', wallets)
+
             return { wallet }
         },
         setPrimaryWallet: async (params: SetPrimaryWalletParams) => {
             await store.setPrimaryWallet(params.partyId)
-            const notifier = authContext?.userId
-                ? notificationService.getNotifier(authContext.userId)
-                : undefined
-
             const wallets = await store.getWallets()
-            notifier?.emit('accountsChanged', wallets)
+
+            notificationService
+                .getNotifier(authContext!.userId)
+                .emit('accountsChanged', wallets)
+
             return null
         },
-        removeWallet: async (params: { partyId: string }) =>
-            Promise.resolve({}),
+        removeWallet: async (params: { partyId: string }) => {
+            throw rpcErrors.methodNotSupported()
+        },
         listWallets: async (params: {
             filter?: { signingProviderIds?: string[] }
         }) => {
@@ -417,201 +892,83 @@ export const userController = (
             const wallet = wallets.find((w) => w.partyId === signParams.partyId)
 
             if (wallet === undefined) {
-                throw new Error('No primary wallet found')
+                throw new Error(
+                    `No wallet found for partyId ${signParams.partyId}`
+                )
             }
 
-            const connectedContext = assertConnected(authContext)
-            const notifier = notificationService.getNotifier(
-                connectedContext.userId
-            )
+            assertIsConnected(authContext)
+
+            const session = await store.getSession(authContext.accessToken)
+            if (!session) {
+                throw new Error('No active session found')
+            }
+            const notifier = notificationService.getNotifier(session.id)
+
             const transactionService = new TransactionService(
                 store,
-                logger,
                 drivers,
-                notifier
+                notifier,
+                hashingSchemeVersion
             )
-            return transactionService.sign(connectedContext, wallet, signParams)
+
+            logDynamically(logger, 'signing transaction with params', {
+                info: { transactionId: signParams.transactionId },
+                debug: { signParams, wallet, authContext },
+            })
+
+            const response = await transactionService.sign(
+                authContext,
+                wallet,
+                signParams
+            )
+
+            logDynamically(logger, 'transaction signed with response', {
+                info: { transactionId: signParams.transactionId },
+                debug: { response },
+            })
+
+            return response
         },
         signMessage: async (
             params: SignMessageParams
         ): Promise<SignMessageResult> => {
-            const pending = await store.getMessageRaw(params.messageId)
-            if (!pending) {
-                throw new Error(
-                    `Message signing request not found with id: ${params.messageId}`
-                )
-            }
-            if (pending.status !== 'pending') {
-                throw new Error(
-                    `Cannot sign message with status '${pending.status}'. Only pending messages can be signed.`
-                )
-            }
-
-            const userId = assertConnected(authContext).userId
-            if (pending.userId !== userId) {
-                throw new Error(
-                    `Message signing request ${pending.id} is not owned by user ${userId}`
-                )
-            }
-
-            const notifier = notificationService.getNotifier(userId)
-
-            const emitFailedAndPersist = async (
-                details: string
-            ): Promise<never> => {
-                // Best-effort: make sure listeners see a terminal state.
-                try {
-                    await store.setMessageRawStatus(pending.id, 'failed')
-                } catch {
-                    // ignore (e.g. record removed concurrently)
-                }
-                notifier.emit('messageSignature', {
-                    status: 'failed',
-                    messageId: pending.id,
-                } satisfies MessageSignatureEvent)
-                // Preserve the original error message for the caller/UI.
-                throw new Error(details)
-            }
-
-            const wallet = (await store.getWallets()).find(
-                (w) => w.partyId === pending.partyId
+            const service = await signMessageService()
+            return service.sign(
+                assertConnected(authContext),
+                params.messageId,
+                'regular'
             )
-            if (!wallet) {
-                return await emitFailedAndPersist(
-                    `No wallet found for partyId ${pending.partyId} (from message request ${pending.id})`
-                )
-            }
-            if (wallet.publicKey !== pending.publicKey) {
-                return await emitFailedAndPersist(
-                    `Wallet public key changed for partyId ${pending.partyId}; refusing to sign message request ${pending.id}`
-                )
-            }
-
-            // TODO: support other signing providers
-            if (wallet.signingProviderId !== SigningProvider.WALLET_KERNEL) {
-                return await emitFailedAndPersist(
-                    `signMessage is only supported for ${SigningProvider.WALLET_KERNEL} wallets, got ${wallet.signingProviderId}`
-                )
-            }
-
-            const connectedContext = assertConnected(authContext)
-            const driver =
-                drivers[SigningProvider.WALLET_KERNEL]?.controller(
-                    connectedContext
-                )
-            if (!driver) {
-                return await emitFailedAndPersist(
-                    'Wallet Kernel signing driver not available'
-                )
-            }
-
-            const result = await driver.signMessage({
-                message: pending.message,
-                keyIdentifier: { publicKey: wallet.publicKey },
-            })
-
-            if (isRpcError(result)) {
-                await store.setMessageRawStatus(pending.id, 'failed')
-                notifier.emit('messageSignature', {
-                    status: 'failed',
-                    messageId: pending.id,
-                } satisfies MessageSignatureEvent)
-                throw new Error(result.error_description)
-            }
-
-            if (!result?.signature) {
-                await store.setMessageRawStatus(pending.id, 'failed')
-                notifier.emit('messageSignature', {
-                    status: 'failed',
-                    messageId: pending.id,
-                } satisfies MessageSignatureEvent)
-                throw new Error(`signMessage failed`)
-            }
-
-            await store.setMessageRawStatus(pending.id, 'signed', {
-                signedAt: new Date(),
-                signature: result.signature,
-            })
-
-            notifier.emit('messageSignature', {
-                status: 'signed',
-                messageId: pending.id,
-                signature: result.signature,
-            } satisfies MessageSignatureEvent)
-
-            return {
-                signature: result.signature,
-                publicKey: wallet.publicKey,
-            }
+        },
+        getSignMessageStatus: async (
+            params: GetSignMessageStatusParams
+        ): Promise<GetSignMessageStatusResult> => {
+            const service = await signMessageService()
+            return service.refreshMessage(
+                assertConnected(authContext),
+                params.messageId,
+                'regular'
+            )
         },
         getMessageToSign: async (
             params: GetMessageToSignParams
         ): Promise<GetMessageToSignResult> => {
-            const message = await store.getMessageRaw(params.messageId)
-            if (!message) {
-                throw new Error(
-                    `Message signing request not found with id: ${params.messageId}`
-                )
-            }
-            return {
-                message: {
-                    id: message.id,
-                    status: message.status,
-                    partyId: message.partyId,
-                    publicKey: message.publicKey,
-                    message: message.message,
-                    ...(message.origin !== null && { origin: message.origin }),
-                    ...(message.createdAt && {
-                        createdAt: message.createdAt.toISOString(),
-                    }),
-                    ...(message.signedAt && {
-                        signedAt: message.signedAt.toISOString(),
-                    }),
-                    ...(message.signature && { signature: message.signature }),
-                },
-            }
+            const service = await signMessageService()
+            return service.getMessage(params.messageId, 'regular')
         },
         listMessagesToSign: async (): Promise<ListMessagesToSignResult> => {
-            const messages = await store.listMessageRaws()
-            return {
-                messages: messages.map((message) => ({
-                    id: message.id,
-                    status: message.status,
-                    partyId: message.partyId,
-                    publicKey: message.publicKey,
-                    message: message.message,
-                    ...(message.origin !== null && { origin: message.origin }),
-                    ...(message.createdAt && {
-                        createdAt: message.createdAt.toISOString(),
-                    }),
-                    ...(message.signedAt && {
-                        signedAt: message.signedAt.toISOString(),
-                    }),
-                    ...(message.signature && { signature: message.signature }),
-                })),
-            }
+            const service = await signMessageService()
+            return service.listMessages('regular')
         },
         deleteMessageToSign: async (
             params: DeleteMessageToSignParams
         ): Promise<Null> => {
-            const message = await store.getMessageRaw(params.messageId)
-            if (!message) {
-                throw new Error(
-                    `Message signing request not found with id: ${params.messageId}`
-                )
-            }
-            if (message.status !== 'pending') {
-                throw new Error(
-                    `Cannot delete message with status '${message.status}'. Only pending messages can be deleted.`
-                )
-            }
-            const userId = assertConnected(authContext).userId
-            if (message.userId !== userId) {
-                throw new Error(
-                    `Message signing request ${message.id} is not owned by user ${userId}`
-                )
-            }
-            await store.removeMessageRaw(message.id)
+            const service = await signMessageService()
+            await service.deleteMessage(
+                assertConnected(authContext),
+                params.messageId,
+                'regular'
+            )
             return null
         },
         execute: async (executeParams: ExecuteParams) => {
@@ -625,157 +982,182 @@ export const userController = (
             )
 
             if (wallet === undefined) {
-                throw new Error('No primary wallet found')
+                throw new Error('Requested wallet not found for user')
             }
 
             if (transaction === undefined) {
                 throw new Error('No transaction found')
             }
 
-            const connectedContext = assertConnected(authContext)
+            assertIsConnected(authContext)
+            const accessTokenProvider: AuthTokenProvider =
+                AuthTokenProvider.fromToken(authContext.accessToken)
 
             if (network === undefined) {
                 throw new Error('No network session found')
             }
 
-            const notifier = notificationService.getNotifier(
-                connectedContext.userId
-            )
-
-            // Create AccessTokenProvider for user token
-            const userAccessTokenProvider = AuthTokenProvider.fromToken(
-                authContext!.accessToken,
-                logger
-            )
+            const session = await store.getSession(authContext.accessToken)
+            if (!session) {
+                throw new Error('No active session found')
+            }
+            const notifier = notificationService.getNotifier(session.id)
 
             const ledgerClient = new LedgerClient({
                 baseUrl: new URL(network.ledgerApi.baseUrl),
-                logger,
-                accessTokenProvider: userAccessTokenProvider,
+                accessTokenProvider,
             })
 
             const transactionService = new TransactionService(
                 store,
-                logger,
                 drivers,
-                notifier
+                notifier,
+                hashingSchemeVersion
             )
 
-            return transactionService.execute(
-                connectedContext,
+            logDynamically(logger, 'executing transaction with params', {
+                info: { transactionId: executeParams.transactionId },
+                debug: {
+                    executeParams,
+                    transaction,
+                    wallet,
+                    userId: authContext.userId,
+                },
+            })
+
+            const response = await transactionService.execute(
+                authContext.userId,
                 wallet,
                 transaction,
                 executeParams,
                 ledgerClient,
+                authContext,
                 network
             )
+
+            logDynamically(logger, 'transaction executed with response', {
+                info: { transactionId: executeParams.transactionId },
+                debug: { response },
+            })
+
+            return response
         },
         addSession: async function (
             params: AddSessionParams
         ): Promise<AddSessionResult> {
             try {
-                const newSessionId = v4()
+                assertIsConnected(authContext)
+                const { accessToken } = authContext
+
+                const newSessionId = crypto.randomUUID()
+
                 logger.info(
                     `Adding session with ID ${newSessionId} for network ${params.networkId}`
                 )
+                const network = await store.getNetwork(params.networkId)
+                const idp = await store.getIdp(network.identityProviderId)
+
+                assertTokenClaimsMatchNetwork(accessToken, network, idp)
 
                 await store.setSession({
                     id: newSessionId,
+                    origin: params.origin,
                     network: params.networkId,
-                    accessToken: authContext?.accessToken || '',
+                    accessToken: accessToken || '',
                 })
-                const network = await store.getCurrentNetwork()
-                const idp = await store.getIdp(network.identityProviderId)
-                // Assumption: `setSession` calls `assertConnected`, so its safe to declare that the authContext is defined.
-                const { userId, accessToken } = authContext!
-                const notifier = notificationService.getNotifier(userId)
 
                 const ledgerClient = new LedgerClient({
                     baseUrl: new URL(network.ledgerApi.baseUrl),
-                    logger,
-                    accessTokenProvider: AuthTokenProvider.fromToken(
-                        accessToken,
-                        logger
-                    ),
+                    accessTokenProvider:
+                        AuthTokenProvider.fromToken(accessToken),
                 })
-                const status = await networkStatus(ledgerClient)
-                const statusEvent: StatusEvent = {
-                    provider: provider,
-                    connection: {
-                        isConnected: status.isConnected,
-                        reason: status.reason ? status.reason : 'OK',
-                        isNetworkConnected: status.isConnected,
-                        networkReason: status.reason ? status.reason : 'OK',
-                    },
-                    network: {
-                        networkId: network.id,
-                        ledgerApi: network.ledgerApi.baseUrl,
-                        accessToken: accessToken,
-                    },
-                    session: {
-                        accessToken: accessToken,
-                        userId: userId,
-                    },
-                }
-                notifier.emit('statusChanged', statusEvent)
-                notifier.emit('connected', statusEvent)
+                const status = await emitSessionConnected(
+                    newSessionId,
+                    network,
+                    authContext,
+                    ledgerClient
+                )
 
-                //we only want to automatically perform a sync if it is the first time a session is created
+                // Only bootstrap wallets the first time a session is created.
+                // Session creation must remain successful when the ledger or
+                // wallet synchronization is unavailable.
                 const wallets = await store.getWallets()
-                if (wallets.length == 0) {
-                    if (!network.adminAuth) {
-                        throw new Error('No admin auth configured')
-                    }
-
-                    const adminAccessTokenProvider =
-                        AuthTokenProvider.fromGatewayConfig(
-                            idp,
-                            network.adminAuth,
-                            logger
+                if (wallets.length === 0) {
+                    if (!status.isConnected) {
+                        logger.warn(
+                            {
+                                networkId: network.id,
+                                reason: status.reason,
+                            },
+                            'Skipping initial wallet sync because the ledger status check failed'
                         )
-                    const partyAllocator = new PartyAllocationService({
-                        synchronizerId: network.synchronizerId,
-                        accessTokenProvider: adminAccessTokenProvider,
-                        httpLedgerUrl: network.ledgerApi.baseUrl,
-                        logger,
-                    })
+                    } else {
+                        try {
+                            if (!network.adminAuth) {
+                                throw new Error('No admin auth configured')
+                            }
 
-                    const service = new WalletSyncService(
-                        store,
-                        ledgerClient,
-                        authContext!,
-                        logger,
-                        drivers,
-                        partyAllocator
-                    )
-                    await service.syncWallets()
+                            const adminIdp = await getIdpForAuth(
+                                network,
+                                network.adminAuth
+                            )
+                            const adminAccessTokenProvider =
+                                AuthTokenProvider.fromGatewayConfig(
+                                    adminIdp,
+                                    network.adminAuth
+                                )
+                            const partyAllocator = new PartyAllocationService({
+                                synchronizerId: network.synchronizerId,
+                                accessTokenProvider: adminAccessTokenProvider,
+                                httpLedgerUrl: network.ledgerApi.baseUrl,
+                            })
+
+                            const service = new WalletSyncService(
+                                store,
+                                ledgerClient,
+                                authContext,
+                                logger,
+                                drivers,
+                                partyAllocator
+                            )
+                            await service.syncWallets()
+                        } catch (error) {
+                            logger.warn(
+                                { err: error, networkId: network.id },
+                                'Initial wallet sync failed; keeping session active'
+                            )
+                        }
+                    }
                 }
 
                 const rights = await store.getUserRights(network.id)
                 return {
                     id: newSessionId,
                     accessToken,
-                    network: {
-                        ...network,
-                        ledgerApi: network.ledgerApi.baseUrl,
-                    },
+                    network: toSessionNetwork(network),
                     idp,
                     status: status.isConnected ? 'connected' : 'disconnected',
                     reason: status.reason ? status.reason : 'OK',
                     rights: rights,
                 }
             } catch (error) {
-                logger.error({ error }, 'Failed to add session')
+                logger.error(error, 'Failed to add session')
                 throw new Error(`Failed to add session`, {
                     cause: error,
                 })
             }
         },
         removeSession: async (): Promise<Null> => {
-            logger.info(authContext, 'Removing session')
-            const userId = assertConnected(authContext).userId
-            const notifier = notificationService.getNotifier(userId)
-            await store.removeSession()
+            logger.info({ authContext }, 'Removing session')
+            const { accessToken } = assertConnected(authContext)
+
+            const session = await store.getSession(accessToken)
+            if (!session) {
+                return null
+            }
+            const notifier = notificationService.getNotifier(session.id)
+
+            await store.removeSession(accessToken)
 
             notifier.emit('statusChanged', {
                 provider: provider,
@@ -789,11 +1171,15 @@ export const userController = (
                 session: undefined,
                 userUrl: `${userUrl}/login/`,
             })
+            notifier.emit('logout')
 
             return null
         },
+        // TODO: follow up with store.listSessions to display all sessions in the UI
         listSessions: async (): Promise<ListSessionsResult> => {
-            const session = await store.getSession()
+            const token = authContext!.accessToken
+            const session = await store.getSession(token)
+
             if (!session) {
                 return { sessions: [] }
             }
@@ -801,23 +1187,20 @@ export const userController = (
             const network = await store.getNetwork(session.network)
             const ledgerClient = new LedgerClient({
                 baseUrl: new URL(network.ledgerApi.baseUrl),
-                logger,
                 accessTokenProvider: AuthTokenProvider.fromToken(
-                    authContext!.accessToken,
-                    logger
+                    authContext!.accessToken
                 ),
             })
             const idp = await store.getIdp(network.identityProviderId)
             const status = await networkStatus(ledgerClient)
             const rights = await store.getUserRights(network.id)
+
             return {
                 sessions: [
                     {
                         id: session.id,
-                        network: {
-                            ...network,
-                            ledgerApi: network.ledgerApi.baseUrl,
-                        },
+                        origin: session.origin,
+                        network: toSessionNetwork(network),
                         idp: idp,
                         accessToken: authContext!.accessToken,
                         status: status.isConnected
@@ -834,33 +1217,25 @@ export const userController = (
             const { userId } = assertConnected(authContext)
 
             const userAccessTokenProvider = AuthTokenProvider.fromToken(
-                authContext!.accessToken,
-                logger
+                authContext!.accessToken
             )
-
-            const idp = await store.getIdp(network.identityProviderId)
 
             if (!network.adminAuth) {
                 throw new Error('No admin auth configured')
             }
+            const idp = await getIdpForAuth(network, network.adminAuth)
 
             const adminAccessTokenProvider =
-                AuthTokenProvider.fromGatewayConfig(
-                    idp,
-                    network.adminAuth,
-                    logger
-                )
+                AuthTokenProvider.fromGatewayConfig(idp, network.adminAuth)
 
             const partyAllocator = new PartyAllocationService({
                 synchronizerId: network.synchronizerId,
                 accessTokenProvider: adminAccessTokenProvider,
                 httpLedgerUrl: network.ledgerApi.baseUrl,
-                logger,
             })
 
             const userLedger = new LedgerClient({
                 baseUrl: new URL(network.ledgerApi.baseUrl),
-                logger,
                 accessTokenProvider: userAccessTokenProvider,
             })
 
@@ -874,14 +1249,18 @@ export const userController = (
             )
             const result = await service.syncWallets()
             if (
-                (result.added.length === 0 && result.updated.length === 0) ||
+                result.added.length === 0 &&
+                result.updated.length === 0 &&
                 result.disabled.length === 0
             ) {
                 return result
             }
-            const notifier = notificationService.getNotifier(userId)
+
             const wallets = await store.getWallets()
-            notifier?.emit('accountsChanged', wallets)
+            notificationService
+                .getNotifier(userId)
+                .emit('accountsChanged', wallets)
+
             return result
         },
         isWalletSyncNeeded: async (): Promise<IsWalletSyncNeededResult> => {
@@ -889,33 +1268,25 @@ export const userController = (
             assertConnected(authContext)
 
             const userAccessTokenProvider = AuthTokenProvider.fromToken(
-                authContext!.accessToken,
-                logger
+                authContext!.accessToken
             )
-
-            const idp = await store.getIdp(network.identityProviderId)
 
             if (!network.adminAuth) {
                 throw new Error('No admin auth configured')
             }
+            const idp = await getIdpForAuth(network, network.adminAuth)
 
             const adminAccessTokenProvider =
-                AuthTokenProvider.fromGatewayConfig(
-                    idp,
-                    network.adminAuth,
-                    logger
-                )
+                AuthTokenProvider.fromGatewayConfig(idp, network.adminAuth)
 
             const partyAllocator = new PartyAllocationService({
                 synchronizerId: network.synchronizerId,
                 accessTokenProvider: adminAccessTokenProvider,
                 httpLedgerUrl: network.ledgerApi.baseUrl,
-                logger,
             })
 
             const userLedger = new LedgerClient({
                 baseUrl: new URL(network.ledgerApi.baseUrl),
-                logger,
                 accessTokenProvider: userAccessTokenProvider,
             })
 
@@ -960,10 +1331,17 @@ export const userController = (
                 ...(transaction.externalTxId && {
                     externalTxId: transaction.externalTxId,
                 }),
+                ...(transaction.failureReason && {
+                    failureReason: transaction.failureReason,
+                }),
             }
         },
-        listTransactions: async function (): Promise<ListTransactionsResult> {
-            const transactions = await store.listTransactions()
+        listTransactions: async function (
+            params?: ListTransactionsParams
+        ): Promise<ListTransactionsResult> {
+            const txCount = await store.transactionsCount()
+            const page = await store.listTransactions(params)
+            const transactions = page.transactions
             const txs = transactions.map((transaction) => ({
                 id: transaction.id,
                 commandId: transaction.commandId,
@@ -985,8 +1363,20 @@ export const userController = (
                 ...(transaction.externalTxId && {
                     externalTxId: transaction.externalTxId,
                 }),
+                ...(transaction.failureReason && {
+                    failureReason: transaction.failureReason,
+                }),
             }))
-            return { transactions: txs }
+
+            if (page.nextCursor === null) {
+                return { transactions: txs, count: txCount }
+            } else {
+                return {
+                    transactions: txs,
+                    nextCursor: page.nextCursor,
+                    count: txCount,
+                }
+            }
         },
         deleteTransaction: async (
             params: DeleteTransactionParams
@@ -997,44 +1387,249 @@ export const userController = (
                     `Transaction not found with id: ${params.transactionId}`
                 )
             }
-            if (transaction.status !== 'pending') {
+            if (
+                transaction.status !== 'pending' &&
+                transaction.status !== 'awaiting-signature'
+            ) {
                 throw new Error(
                     `Cannot delete transaction with status '${transaction.status}'. Only pending transactions can be deleted.`
                 )
             }
+            const session = await store.getSession(
+                assertConnected(authContext).accessToken
+            )
+            if (!session) {
+                throw new Error('No active session found')
+            }
+
             await store.removeTransaction(transaction.id)
+            notificationService.getNotifier(session.id).emit('txChanged', {
+                status: 'failed',
+                commandId: transaction.commandId,
+                error: {
+                    code: errorCodes.provider.userRejectedRequest,
+                    message: 'Rejected by the user',
+                },
+            } satisfies TxChangedFailedEvent)
             return null
+        },
+        generateApiKey: async (
+            params: GenerateApiKeyParams
+        ): Promise<GeneratedApiKey> => {
+            const userId = assertConnected(authContext).userId
+            const network = await store.getCurrentNetwork()
+            if (!supportsApiKeys(network)) {
+                throw rpcErrors.invalidRequest({
+                    message: `API keys can't be used on network '${network.id}' because it has no service account auth configured`,
+                })
+            }
+
+            const apiKeyId = crypto.randomUUID()
+            const generatedApiKey = randomBytes(32).toString('hex')
+            const hashedApiKey = createHash('sha256')
+                .update(generatedApiKey)
+                .digest('hex')
+
+            const storedApiKey = {
+                id: apiKeyId,
+                name: params.name,
+                digest: hashedApiKey,
+                userId,
+                networkId: network.id,
+                email: authContext?.email || null,
+                createdAt: new Date(),
+            }
+
+            await store.addApiKey(storedApiKey)
+
+            logDynamically(logger, 'Generated new API key', {
+                info: { apiKeyId: storedApiKey.id },
+                debug: {
+                    name: storedApiKey.name,
+                    userId: storedApiKey.userId,
+                    networkId: storedApiKey.networkId,
+                    createdAt: storedApiKey.createdAt,
+                },
+            })
+
+            return {
+                id: storedApiKey.id,
+                apiKey: generatedApiKey,
+            }
+        },
+        listApiKeys: async (): Promise<ListApiKeysResult> => {
+            const apiKeys = await store.listApiKeys().then((keys) =>
+                keys.map((key) => ({
+                    id: key.id,
+                    name: key.name,
+                    createdAt: key.createdAt.toISOString(),
+                }))
+            )
+            const network = await store.getCurrentNetwork()
+            return { apiKeys, apiKeysSupported: supportsApiKeys(network) }
+        },
+        removeApiKey: async (params: RemoveApiKeyParams): Promise<Null> => {
+            await store.removeApiKey(params.id)
+            return null
+        },
+        listSigningProviders:
+            async (): Promise<ListSigningProvidersResult> => ({
+                signingProviders: Object.entries(drivers).map(
+                    ([id, driver]) => ({ id, label: driver.label })
+                ),
+            }),
+        listSigningProviderKeys: async (
+            params: ListSigningProviderKeysParams
+        ): Promise<ListSigningProviderKeysResult> => {
+            return await getSigningProviderKeys(params)
+        },
+        changeSigningProvider: async (
+            params: ChangeSigningProviderParams
+        ): Promise<null> => {
+            const { signingProviderId, partyId, publicKey } = params
+            const signingProviderKeys = await getSigningProviderKeys(params)
+            const keyMatches = await Promise.all(
+                signingProviderKeys.keys.map((key) =>
+                    publicKeysEqual(key.publicKey, publicKey)
+                )
+            )
+            // The caller may pass the key in another format than the provider
+            // lists it. Keep the provider's value, which its driver looks up.
+            const providerKey =
+                signingProviderKeys.keys[keyMatches.indexOf(true)]
+            if (!providerKey)
+                throw new Error(
+                    `provided publicKey does not belong to ${signingProviderId}`
+                )
+            const namespace = await fingerprint(providerKey.publicKey)
+
+            await store.updateWallet({
+                partyId,
+                signingProviderId,
+                publicKey: providerKey.publicKey,
+                namespace,
+                reason: '',
+                disabled: false,
+            })
+            return null
+        },
+        getWallet: async (
+            params: GetWalletParams
+        ): Promise<GetWalletResult> => {
+            return await store.getWallet(params.partyId)
+        },
+        getTransactionStatus: async (
+            params: GetTransactionStatusParams
+        ): Promise<GetTransactionStatusResult> => {
+            const tx = await store.getTransaction(params.transactionId)
+            if (!tx)
+                throw new Error(
+                    `Transaction with txId: ${params.transactionId} not found in store`
+                )
+
+            //no externalTxId means nothing sent to signing provider, so no need to poll
+            if (!tx.externalTxId || tx.status !== 'awaiting-signature') {
+                return {
+                    status: tx.status,
+                    ...(tx.externalTxId && { externalTxId: tx.externalTxId }),
+                    ...(tx.failureReason && {
+                        failureReason: tx.failureReason,
+                    }),
+                }
+            }
+
+            const wallet = params.partyId
+                ? (await store.getWallets()).find(
+                      (x) => x.partyId === params.partyId
+                  )
+                : await store.getPrimaryWallet()
+
+            if (!wallet) {
+                throw new Error(
+                    params.partyId
+                        ? `No wallet found for partyId: ${params.partyId}`
+                        : `No primary wallet found`
+                )
+            }
+
+            assertIsConnected(authContext)
+            const session = await store.getSession(authContext.accessToken)
+            if (!session) {
+                throw new Error('No active session found')
+            }
+            const notifier = notificationService.getNotifier(session.id)
+
+            const transactionService = new TransactionService(
+                store,
+                drivers,
+                notifier,
+                hashingSchemeVersion
+            )
+
+            const result = await transactionService.refreshTransaction(
+                authContext,
+                wallet,
+                tx.id
+            )
+            logDynamically(logger, `refreshed transaction status`, {
+                info: { transactionId: tx.id, status: result.status },
+                debug: { result },
+            })
+            return result
         },
     })
 }
 
-function toAuthDto(auth: Auth): ApiNetwork['auth'] {
-    const base = {
-        method: auth.method,
-        audience: auth.audience,
-        scope: auth.scope,
-        clientId: auth.clientId,
-    }
-
-    if (auth.method === 'self_signed') {
-        return {
-            ...base,
-            issuer: auth.issuer,
-            clientSecret: auth.clientSecret,
-        }
-    }
-
-    if (auth.method === 'client_credentials') {
-        return {
-            ...base,
-            clientSecret: auth.clientSecret,
-        }
-    }
-
-    return base
+/** API keys get their ledger tokens through the network's service account auth */
+function supportsApiKeys(network: Network): boolean {
+    return network.serviceAccountAuth?.method === 'client_credentials'
 }
 
-function toNetworkDto(network: Network): ApiNetwork {
+function toAuthDto(auth: Auth, redactSecrets: boolean): ApiNetwork['auth'] {
+    const clientSecret = (secret: string) => (redactSecrets ? '' : secret)
+    switch (auth.method) {
+        case 'authorization_code':
+            return {
+                method: auth.method,
+                audience: auth.audience,
+                scope: auth.scope,
+                clientId: auth.clientId,
+            }
+        case 'client_credentials':
+            return {
+                method: auth.method,
+                ...(auth.identityProviderId
+                    ? { identityProviderId: auth.identityProviderId }
+                    : {}),
+                audience: auth.audience,
+                scope: auth.scope,
+                clientId: auth.clientId,
+                clientSecret: clientSecret(auth.clientSecret),
+            }
+        case 'self_signed':
+            return {
+                method: auth.method,
+                audience: auth.audience,
+                scope: auth.scope,
+                clientId: auth.clientId,
+                clientSecret: clientSecret(auth.clientSecret),
+                issuer: auth.issuer,
+            }
+        case 'self_issued':
+            return {
+                method: auth.method,
+                audience: auth.audience,
+                scope: auth.scope,
+            }
+    }
+}
+
+/**
+ * @param redactSecrets returns the client secrets empty. Secrets of
+ * config-managed networks usually come from environment variables of the
+ * Wallet Gateway.
+ */
+function toNetworkDto(network: Network, redactSecrets: boolean): ApiNetwork {
     return {
         id: network.id,
         name: network.name,
@@ -1042,9 +1637,17 @@ function toNetworkDto(network: Network): ApiNetwork {
         synchronizerId: network.synchronizerId,
         identityProviderId: network.identityProviderId,
         ledgerApi: network.ledgerApi.baseUrl,
-        auth: toAuthDto(network.auth),
+        auth: toAuthDto(network.auth, redactSecrets),
         ...(network.adminAuth
-            ? { adminAuth: toAuthDto(network.adminAuth) }
+            ? { adminAuth: toAuthDto(network.adminAuth, redactSecrets) }
+            : {}),
+        ...(network.serviceAccountAuth
+            ? {
+                  serviceAccountAuth: toAuthDto(
+                      network.serviceAccountAuth,
+                      redactSecrets
+                  ),
+              }
             : {}),
     }
 }
@@ -1061,7 +1664,7 @@ function toPublicNetwork(network: Network): PublicNetwork {
         ledgerApi: network.ledgerApi.baseUrl,
         authMethod: auth.method,
         ...(auth.method !== 'client_credentials' && {
-            clientId: auth.clientId,
+            ...('clientId' in auth ? { clientId: auth.clientId } : {}),
             scope: auth.scope,
             audience: auth.audience,
         }),

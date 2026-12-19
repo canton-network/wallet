@@ -1,28 +1,60 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { LedgerTypes, SDKContext } from '../../sdk.js'
-import { v4 } from 'uuid'
-import { PrepareOptions, ExecuteOptions, AcsRequestOptions } from './types.js'
-import { PreparedTransaction } from '../transactions/prepared.js'
-import { SignedTransaction } from '../transactions/signed.js'
-import { Ops } from '@canton-network/core-provider-ledger'
-import { DarNamespace } from './dar/client.js'
-import { InternalLedgerNamespace } from './internal/index.js'
-import { PreparedTransactionNamespace } from './hash/namespace.js'
-import { AcsOptions, ACSReader } from '@canton-network/core-acs-reader'
+import { ACSReader } from '@canton-network/core-acs-reader'
+import type { LedgerCommonSchemas } from '@canton-network/core-ledger-client-types'
+import type { Ops } from '@canton-network/core-provider-ledger'
+import {
+    cantonSigningSpecs,
+    fingerprint as fingerprintOf,
+    type PublicKey,
+} from '@canton-network/core-signing-scheme'
+
+import { SynchronizerResolver } from '../../init/synchronizer.ts'
+import type { SDKContext } from '../../init/types/context.ts'
+import { PreparedTransaction } from '../transactions/prepared.ts'
+import { SignedTransaction } from '../transactions/signed.ts'
+import {
+    signingAlgorithmOfSignature,
+    signingAlgorithmOfSignatureBy,
+} from '../utils/signing.ts'
+import { DarNamespace } from './dar/index.ts'
+import { InternalLedgerNamespace } from './internal/index.ts'
+import type {
+    PrepareOptions,
+    ExecuteOptions,
+    AcsRequestOptions,
+} from './types.ts'
 
 export class LedgerNamespace {
     public readonly dar: DarNamespace
     public readonly internal: InternalLedgerNamespace
-    public readonly preparedTransaction: PreparedTransactionNamespace
     public readonly acsReader: ACSReader
 
     constructor(private readonly sdkContext: SDKContext) {
         this.dar = new DarNamespace(sdkContext)
         this.internal = new InternalLedgerNamespace(sdkContext)
-        this.preparedTransaction = new PreparedTransactionNamespace(sdkContext)
         this.acsReader = new ACSReader(sdkContext.ledgerProvider)
+    }
+
+    /**
+     * Returns connected synchronizers visible to the caller, optionally filtered
+     * by party, participant, or identity provider.
+     *
+     * Uses the Ledger API endpoint GET /v2/state/connected-synchronizers.
+     */
+    public async connectedSynchronizers(
+        options?: Ops.GetV2StateConnectedSynchronizers['ledgerApi']['params']['query']
+    ) {
+        this.sdkContext.logger.debug(
+            { options },
+            'Fetching connected synchronizers'
+        )
+
+        return SynchronizerResolver.fetchConnectedSynchronizers(
+            this.sdkContext.ledgerProvider,
+            options
+        )
     }
 
     public async ledgerEnd() {
@@ -45,12 +77,15 @@ export class LedgerNamespace {
     public prepare(options: PrepareOptions): PreparedTransaction {
         const preparePromise = async () => {
             const synchronizerId =
-                options.synchronizerId || this.sdkContext.defaultSynchronizerId
+                await SynchronizerResolver.requireSynchronizerId(
+                    this.sdkContext,
+                    options.synchronizerId
+                )
 
             const {
                 partyId,
                 commands,
-                commandId = v4(),
+                commandId = crypto.randomUUID(),
                 disclosedContracts = [],
             } = options
 
@@ -85,7 +120,18 @@ export class LedgerNamespace {
         Ops.PostV2InteractiveSubmissionExecuteAndWait['ledgerApi']['result']
     > {
         const { submissionId, partyId } = options
+
         const signedResponse = await signed.response()
+        const signature = await signed.signature()
+
+        const signedPublicKey = await signed.publicKey()
+
+        const { signatureFormat, signingAlgorithmSpec } =
+            cantonSigningSpecs[
+                signedPublicKey === undefined
+                    ? signingAlgorithmOfSignature(signature)
+                    : signingAlgorithmOfSignatureBy(signature, signedPublicKey)
+            ]
         if (signedResponse.preparedTransaction === undefined) {
             this.sdkContext.error.throw({
                 message: 'preparedTransaction is undefined',
@@ -94,9 +140,12 @@ export class LedgerNamespace {
         }
 
         const transaction: string = signedResponse.preparedTransaction
-        const replaceableSubmissionId = submissionId ?? v4()
+        const replaceableSubmissionId = submissionId ?? crypto.randomUUID()
 
-        const fingerprint = partyId.split('::')[1]
+        const signedBy =
+            signedPublicKey === undefined
+                ? partyId.split('::')[1]
+                : await fingerprintOf(signedPublicKey)
 
         const request = {
             userId: this.sdkContext.userId,
@@ -113,11 +162,10 @@ export class LedgerNamespace {
                         party: partyId,
                         signatures: [
                             {
-                                signature: await signed.signature(),
-                                signedBy: fingerprint,
-                                format: 'SIGNATURE_FORMAT_CONCAT',
-                                signingAlgorithmSpec:
-                                    'SIGNING_ALGORITHM_SPEC_ED25519',
+                                signature,
+                                signedBy: signedBy,
+                                format: signatureFormat,
+                                signingAlgorithmSpec: signingAlgorithmSpec,
                             },
                         ],
                     },
@@ -145,17 +193,39 @@ export class LedgerNamespace {
     /**
      * For offline signing workflows, construct a SignedTransaction from an externally produced signature.
      * @param response The prepare response from a previous prepare call
-     * @param signature The externally produced signature
+     * @param signature The externally produced base64 signature
+     * @param publicKey The signer's public key, which gives the signing algorithm (Ed25519, ML-DSA-65 or ECDSA).
+     *   An ECDSA signature must be DER, hashed with SHA-256 for P-256 and secp256k1, and with SHA-384 for P-384
+     * @returns A SignedTransaction that can be passed to execute()
+     */
+    public fromSignature(
+        response: Ops.PostV2InteractiveSubmissionPrepare['ledgerApi']['result'],
+        signature: string,
+        publicKey: PublicKey
+    ): SignedTransaction
+    /**
+     * For offline signing workflows, construct a SignedTransaction from an externally produced signature.
+     * @deprecated Pass the signer's public key too: `fromSignature(response, signature, publicKey)`.
+     * Without it, the signing algorithm is inferred from the signature's length, which does not work for ECDSA.
+     * @param response The prepare response from a previous prepare call
+     * @param signature The externally produced base64 signature
      * @returns A SignedTransaction that can be passed to execute()
      */
     public fromSignature(
         response: Ops.PostV2InteractiveSubmissionPrepare['ledgerApi']['result'],
         signature: string
+    ): SignedTransaction
+    public fromSignature(
+        response: Ops.PostV2InteractiveSubmissionPrepare['ledgerApi']['result'],
+        signature: string,
+        publicKey?: PublicKey
     ): SignedTransaction {
         const signPromise = Promise.resolve({
             response,
             signature,
+            ...(publicKey && { publicKey }),
         })
+
         return new SignedTransaction(
             this.sdkContext,
             signPromise,
@@ -181,15 +251,12 @@ export class LedgerNamespace {
          */
         readRaw: async (
             options: AcsRequestOptions
-        ): Promise<Array<LedgerTypes['JsGetActiveContractsResponse']>> => {
-            const resolvedOptions = await this.resolveAcsOptions(options)
+        ): Promise<
+            Array<LedgerCommonSchemas['JsGetActiveContractsResponse']>
+        > => {
+            this.sdkContext.logger.debug(options, `Querying acs with options:`)
 
-            this.sdkContext.logger.debug(
-                resolvedOptions,
-                `Querying acs with options:`
-            )
-
-            return await this.acsReader.raw.read(resolvedOptions)
+            return await this.acsReader.raw.read(options)
         },
         /**
          * Queries the ACS and filters for JsActiveContracts
@@ -197,7 +264,7 @@ export class LedgerNamespace {
          * returns the createdEvent and synchronizerId
          */
         read: async (options: AcsRequestOptions) => {
-            return (await this.acs.readRaw(options))
+            return (await this.acsReader.raw.read(options))
 
                 .filter(
                     (acs) =>
@@ -207,7 +274,7 @@ export class LedgerNamespace {
                 .map((acs) => {
                     const jsActiveContract = (
                         acs.contractEntry as {
-                            JsActiveContract: LedgerTypes['JsActiveContract']
+                            JsActiveContract: LedgerCommonSchemas['JsActiveContract']
                         }
                     ).JsActiveContract
 
@@ -217,28 +284,5 @@ export class LedgerNamespace {
                     }
                 })
         },
-    }
-
-    /**
-     * @deprecated
-     */
-    private async resolveAcsOptions(
-        options: AcsRequestOptions
-    ): Promise<AcsOptions> {
-        const offset =
-            options.offset ??
-            (
-                await this.sdkContext.ledgerProvider.request<Ops.GetV2StateLedgerEnd>(
-                    {
-                        method: 'ledgerApi',
-                        params: {
-                            resource: '/v2/state/ledger-end',
-                            requestMethod: 'get',
-                        },
-                    }
-                )
-            ).offset!
-
-        return { ...options, offset }
     }
 }

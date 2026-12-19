@@ -1,8 +1,8 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { CC_COIN_TYPE } from '@canton-network/core-signing-lib'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const {
     mockGetPagedVaultAccounts,
@@ -37,9 +37,10 @@ vi.mock('@fireblocks/ts-sdk', () => ({
     },
 }))
 
-import { FireblocksHandler } from './fireblocks.js'
+import { FireblocksHandler } from './fireblocks.ts'
 
 const USER_ID = 'user-1'
+const NOTE = 'Signing transaction'
 const PUBLIC_KEY =
     '02fefbcc9aebc8a479f211167a9f564df53aefd603a8662d9449a98c1ead2eba'
 const DERIVATION_PATH = [44, CC_COIN_TYPE, 4, 0, 0]
@@ -78,7 +79,6 @@ function mockPublicKeyLookup(publicKey = PUBLIC_KEY) {
 
 describe('FireblocksHandler', () => {
     beforeEach(() => {
-        vi.clearAllMocks()
         mockGetPagedVaultAccounts.mockReset()
         mockGetPublicKeyInfo.mockReset()
         mockGetTransaction.mockReset()
@@ -142,6 +142,29 @@ describe('FireblocksHandler', () => {
         await expect(handler.getPublicKeys(USER_ID)).rejects.toThrow(
             'vault error'
         )
+    })
+
+    it('defaults to CC_COIN_TYPE in derivation path when coinType is not provided', async () => {
+        const handler = createHandler()
+        mockVaultPage([{ id: '4', name: 'vault-4' }])
+
+        const keys = await handler.getPublicKeys(USER_ID)
+
+        expect(keys[0].derivationPath[1]).toBe(CC_COIN_TYPE)
+    })
+
+    it('uses custom coinType in derivation path when provided', async () => {
+        const handler = new FireblocksHandler(
+            undefined,
+            new Map([[USER_ID, API_KEY_INFO]]),
+            'https://api.fireblocks.io/v1',
+            1234
+        )
+        mockVaultPage([{ id: '4', name: 'vault-4' }])
+
+        const keys = await handler.getPublicKeys(USER_ID)
+
+        expect(keys[0].derivationPath[1]).toBe(1234)
     })
 
     it('returns undefined for getTransaction when the API fails', async () => {
@@ -259,6 +282,49 @@ describe('FireblocksHandler', () => {
             const tx = await handler.getTransaction(USER_ID, 'tx-status')
 
             expect(tx?.status).toBe(expectedStatus)
+        }
+    )
+
+    it.each([
+        {
+            status: 'BLOCKED',
+            subStatus: 'BLOCKED_BY_POLICY',
+            failureReason:
+                'Fireblocks rejected the signing request (BLOCKED_BY_POLICY)',
+        },
+        {
+            status: 'FAILED',
+            subStatus: undefined,
+            failureReason: 'Fireblocks failed to sign the request',
+        },
+        { status: 'SUBMITTED', subStatus: undefined, failureReason: undefined },
+    ])(
+        'derives failure reason $failureReason from $status / $subStatus',
+        async ({ status, subStatus, failureReason }) => {
+            const handler = createHandler()
+            mockGetTransaction.mockResolvedValueOnce({
+                data: {
+                    id: 'tx-status',
+                    createdAt: 3000,
+                    status,
+                    subStatus,
+                    extraParameters: {
+                        rawMessageData: {
+                            messages: [
+                                {
+                                    content: TX_HASH,
+                                    derivationPath: DERIVATION_PATH,
+                                },
+                            ],
+                            algorithm: 'EDDSA_ED25519',
+                        },
+                    },
+                },
+            })
+
+            const tx = await handler.getTransaction(USER_ID, 'tx-status')
+
+            expect(tx?.failureReason).toBe(failureReason)
         }
     )
 
@@ -388,19 +454,24 @@ describe('FireblocksHandler', () => {
             data: { id: 'new-tx', status: 'COMPLETED' },
         })
 
-        const tx = await handler.signTransaction(USER_ID, TX_HASH, {
-            publicKey: PUBLIC_KEY,
-        })
+        const tx = await handler.signTransaction(
+            USER_ID,
+            TX_HASH,
+            { publicKey: PUBLIC_KEY },
+            NOTE
+        )
 
         expect(tx).toEqual({
             txId: 'new-tx',
-            status: 'signed',
+            status: 'pending',
             publicKey: PUBLIC_KEY,
             derivationPath: DERIVATION_PATH,
         })
         expect(mockCreateTransaction).toHaveBeenCalledWith(
             expect.objectContaining({
                 transactionRequest: expect.objectContaining({
+                    operation: 'RAW',
+                    note: NOTE,
                     externalTxId: undefined,
                     extraParameters: expect.objectContaining({
                         rawMessageData: expect.objectContaining({
@@ -417,7 +488,34 @@ describe('FireblocksHandler', () => {
         )
     })
 
+    it('passes the note and externalTxId to Fireblocks', async () => {
+        const handler = createHandler()
+        mockVaultPage([{ id: '4', name: 'vault-4' }])
+        mockCreateTransaction.mockResolvedValueOnce({
+            data: { id: 'msg-tx', status: 'SUBMITTED' },
+        })
+
+        await handler.signTransaction(
+            USER_ID,
+            TX_HASH,
+            { publicKey: PUBLIC_KEY },
+            'Signing message with public key abc',
+            'gateway-msg-1'
+        )
+
+        expect(mockCreateTransaction).toHaveBeenCalledWith(
+            expect.objectContaining({
+                transactionRequest: expect.objectContaining({
+                    note: 'Signing message with public key abc',
+                    externalTxId: 'gateway-msg-1',
+                }),
+            })
+        )
+    })
+
     it.each([
+        ['COMPLETED', 'pending'],
+        ['SUBMITTED', 'pending'],
         ['REJECTED', 'rejected'],
         ['CANCELLED', 'failed'],
         ['FAILED', 'failed'],
@@ -431,11 +529,39 @@ describe('FireblocksHandler', () => {
                 data: { id: 'status-tx', status: fireblocksStatus },
             })
 
-            const tx = await handler.signTransaction(USER_ID, TX_HASH, {
-                publicKey: PUBLIC_KEY,
-            })
+            const tx = await handler.signTransaction(
+                USER_ID,
+                TX_HASH,
+                { publicKey: PUBLIC_KEY },
+                NOTE
+            )
 
             expect(tx.status).toBe(expectedStatus)
+        }
+    )
+
+    it.each([
+        ['REJECTED', 'Fireblocks rejected the signing request'],
+        ['FAILED', 'Fireblocks failed to sign the request'],
+        ['BLOCKED', 'Fireblocks failed to sign the request (BLOCKED)'],
+        ['CANCELLED', 'Fireblocks failed to sign the request (CANCELLED)'],
+    ])(
+        'reports a failure reason when createTransaction returns %s',
+        async (status, expected) => {
+            const handler = createHandler()
+            mockVaultPage([{ id: '4', name: 'vault-4' }])
+            mockCreateTransaction.mockResolvedValueOnce({
+                data: { id: 'status-tx', status },
+            })
+
+            const tx = await handler.signTransaction(
+                USER_ID,
+                TX_HASH,
+                { publicKey: PUBLIC_KEY },
+                NOTE
+            )
+
+            expect(tx.failureReason).toBe(expected)
         }
     )
 
@@ -443,7 +569,7 @@ describe('FireblocksHandler', () => {
         const handler = createHandler()
 
         await expect(
-            handler.signTransaction(USER_ID, TX_HASH, { id: 'key-id' })
+            handler.signTransaction(USER_ID, TX_HASH, { id: 'key-id' }, NOTE)
         ).rejects.toThrow(
             'Public key is required for Fireblocks signing provider'
         )
@@ -454,9 +580,12 @@ describe('FireblocksHandler', () => {
         mockVaultPage([])
 
         await expect(
-            handler.signTransaction(USER_ID, TX_HASH, {
-                publicKey: 'unknown-key',
-            })
+            handler.signTransaction(
+                USER_ID,
+                TX_HASH,
+                { publicKey: 'unknown-key' },
+                NOTE
+            )
         ).rejects.toThrow('Public key unknown-key not found in vaults')
     })
 
@@ -466,9 +595,12 @@ describe('FireblocksHandler', () => {
         mockCreateTransaction.mockRejectedValueOnce(new Error('sign failed'))
 
         await expect(
-            handler.signTransaction(USER_ID, TX_HASH, {
-                publicKey: PUBLIC_KEY,
-            })
+            handler.signTransaction(
+                USER_ID,
+                TX_HASH,
+                { publicKey: PUBLIC_KEY },
+                NOTE
+            )
         ).rejects.toThrow('sign failed')
     })
 })

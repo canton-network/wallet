@@ -2,11 +2,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
 export const ALLOWED_ROUTES = [
+    '/api-keys/add',
+    '/api-keys',
     '/login',
+    '/self-issued-login',
+    '/parties/edit',
     '/parties/add',
     '/parties',
     '/wallets',
-    '/settings',
     '/networks/add',
     '/networks/review',
     '/networks',
@@ -14,6 +17,7 @@ export const ALLOWED_ROUTES = [
     '/identity-providers/review',
     '/identity-providers',
     '/activities',
+    '/admin',
     '/approve',
     '/sign-message',
     '/',
@@ -60,7 +64,7 @@ export function getCurrentRoute(pathname: string): AllowedRoute | null {
     }
 
     for (const route of NON_ROOT_ROUTES) {
-        if (normalizedPath === route || normalizedPath.endsWith(`${route}`)) {
+        if (normalizedPath === route || normalizedPath.endsWith(route)) {
             return route
         }
     }

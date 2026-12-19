@@ -1,10 +1,16 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
+/* oxlint-disable typescript/no-explicit-any */
 
-import { Metadata } from '@canton-network/core-token-standard'
-import { type LedgerCommonSchemas } from '@canton-network/core-ledger-client-types'
+import type { LedgerCommonSchemas } from '@canton-network/core-ledger-client-types'
+import type { Metadata, HoldingView } from '@canton-network/core-token-standard'
+import type {
+    Account,
+    InstrumentId,
+} from '@canton-network/core-token-standard-v2'
+
+import type { V2LabelDetails } from './v2-events.ts'
 
 export type ViewValue = LedgerCommonSchemas['JsInterfaceView']['viewValue'] // unknown | undefined
 export type JsActiveContract = LedgerCommonSchemas['JsActiveContract']
@@ -46,22 +52,8 @@ export interface TokenStandardEvent {
     transferInstruction: TransferInstructionView | null
 }
 
-// Same definition as HoldingView in Daml
-export interface Holding {
-    contractId: string
-    owner: string
-    instrumentId: { admin: string; id: string }
-    amount: string
-    lock: HoldingLock | null
-    meta: any
-}
-
-export interface HoldingLock {
-    holders: string[]
-    expiresAt?: string
-    expiresAfter?: string
-    context?: string
-}
+//only set account for holdings resolved through EventLog_HoldingsChange. owner is always set, to `account.owner` for V2 holdings
+export type Holding = HoldingView & { contractId: string; account?: Account }
 
 export interface HoldingsChange {
     creates: Holding[]
@@ -113,16 +105,18 @@ export type Label =
     | Lock
     | ExpireDust
     | UnknownAction
+    | SettlementLabel
 type UnknownAction = RawArchive | RawCreate
 interface BaseLabel {
     type: string
-    meta: any
+    meta: Metadata | undefined
 }
 interface KnownLabel extends BaseLabel {
     mintAmount: string
     burnAmount: string
     reason: string | null
     tokenStandardChoice: TokenStandardChoice | null
+    v2?: V2LabelDetails
 }
 export interface TokenStandardChoice {
     name: string
@@ -132,12 +126,21 @@ export interface TokenStandardChoice {
 
 export interface TransferOut extends KnownLabel {
     type: 'TransferOut'
-    receiverAmounts: Array<{ receiver: string; amount: string }>
+    receiverAmounts: Array<{
+        receiver: string
+        amount: string
+        instrumentId?: InstrumentId
+    }>
 }
 
 export interface TransferIn extends KnownLabel {
     type: 'TransferIn'
     sender: string
+    senderAmounts?: Array<{
+        sender: string
+        amount: string
+        instrumentId?: InstrumentId
+    }>
 }
 
 export interface MergeSplit extends KnownLabel {
@@ -175,7 +178,7 @@ export interface RawArchive extends BaseLabel {
     packageName: string
     actingParties: string[]
     payload: any
-    meta: any
+    meta: Metadata | undefined
 }
 export interface RawCreate extends BaseLabel {
     type: 'Create' | 'Lock'
@@ -185,7 +188,7 @@ export interface RawCreate extends BaseLabel {
     templateId: string
     payload: any
     packageName: string
-    meta: any
+    meta: Metadata | undefined
 }
 
 export const renderTransaction = (t: Transaction): any => {
@@ -212,11 +215,13 @@ const renderTransactionEvent = (e: TokenStandardEvent): any => {
         lockedHoldingsChangeSummaries,
         // Deprecated
         lockedHoldingsChangeSummary: renderHoldingsChangeSummary(
+            // oxlint-disable-next-line typescript/no-deprecated -- keeps the deprecated field populated
             e.lockedHoldingsChangeSummary
         ),
         unlockedHoldingsChangeSummaries,
         // Deprecated
         unlockedHoldingsChangeSummary: renderHoldingsChangeSummary(
+            // oxlint-disable-next-line typescript/no-deprecated -- keeps the deprecated field populated
             e.unlockedHoldingsChangeSummary
         ),
     }
@@ -268,4 +273,15 @@ export interface PrettyContract<T = ViewValue> {
     interfaceViewValue: T
     activeContract: JsActiveContract
     fetchedAtOffset?: number | undefined
+}
+
+export interface NetTransfer {
+    counterparty: string
+    instrumentId: { admin: string; id: string }
+    amount: string // positive = sent, negative = received
+}
+
+export interface SettlementLabel extends KnownLabel {
+    type: 'Settlement'
+    netTransfers: NetTransfer[]
 }

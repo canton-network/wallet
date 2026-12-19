@@ -2,17 +2,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {
+    type SigningStatus,
+    CC_COIN_TYPE,
+    type KeyIdentifier,
+} from '@canton-network/core-signing-lib'
+import {
     Fireblocks,
     PublicKeyInformationAlgorithmEnum,
-    TransactionResponse,
-    VaultAccount,
+    type TransactionResponse,
+    type VaultAccount,
 } from '@fireblocks/ts-sdk'
-import { pino } from 'pino'
-import {
-    SigningStatus,
-    CC_COIN_TYPE,
-    KeyIdentifier,
-} from '@canton-network/core-signing-lib'
+import { getLogger } from '@logtape/logtape'
 import { z } from 'zod'
 
 const RawMessageSchema = z.object({
@@ -43,6 +43,26 @@ export interface FireblocksTransaction {
     signature?: string | undefined
     publicKey?: string | undefined
     derivationPath: number[]
+    failureReason?: string
+}
+
+/**
+ * Fireblocks explains a terminal status with a documented `subStatus` code,
+ * e.g. `BLOCKED_BY_POLICY` or `REJECTED_BY_USER`.
+ */
+function failureReason(
+    status: SigningStatus,
+    detail?: string
+): string | undefined {
+    if (status !== 'rejected' && status !== 'failed') {
+        return undefined
+    }
+
+    const reason =
+        status === 'rejected'
+            ? 'Fireblocks rejected the signing request'
+            : 'Fireblocks failed to sign the request'
+    return detail ? `${reason} (${detail})` : reason
 }
 
 export interface FireblocksApiKeyInfo {
@@ -50,11 +70,16 @@ export interface FireblocksApiKeyInfo {
     apiSecret: string
 }
 
-const logger = pino({ name: 'main', level: 'debug' })
-
 export class FireblocksHandler {
+    private logger = getLogger([
+        'core',
+        'signing-fireblocks',
+        'FireblocksHandler',
+    ])
+
     private defaultClient: Fireblocks | undefined = undefined
     private clients: Map<string, Fireblocks> = new Map()
+    private coinType: number
 
     private keyInfoByPublicKey: Map<string, FireblocksKey> = new Map()
     private publicKeyByDerivationPath: Map<string, string> = new Map()
@@ -72,8 +97,10 @@ export class FireblocksHandler {
     constructor(
         defaultKey: FireblocksApiKeyInfo | undefined,
         userKeys: Map<string, FireblocksApiKeyInfo>,
-        apiPath: string = 'https://api.fireblocks.io/v1'
+        apiPath: string = 'https://api.fireblocks.io/v1',
+        coinType?: number
     ) {
+        this.coinType = coinType ?? CC_COIN_TYPE
         if (defaultKey) {
             this.defaultClient = new Fireblocks({
                 apiKey: defaultKey.apiKey,
@@ -117,7 +144,7 @@ export class FireblocksHandler {
                 if (vault.id) {
                     const derivationPath = [
                         44,
-                        CC_COIN_TYPE,
+                        this.coinType,
                         Number(vault.id) || 0,
                         0,
                         0,
@@ -139,7 +166,7 @@ export class FireblocksHandler {
                 }
             }
         } catch (error) {
-            logger.error(error, 'Error fetching vault accounts:')
+            this.logger.error('Error fetching vault accounts', { error })
             throw error
         }
         return keys
@@ -194,12 +221,14 @@ export class FireblocksHandler {
                     : tx.status === 'FAILED'
                       ? 'failed'
                       : 'pending'
+            const reason = failureReason(status, tx.subStatus)
             return {
                 txId: tx.id!,
                 status: status,
                 createdAt: tx.createdAt!,
                 publicKey: publicKey,
                 derivationPath: message.derivationPath,
+                ...(reason && { failureReason: reason }),
             }
         }
     }
@@ -234,9 +263,12 @@ export class FireblocksHandler {
                     )
                 }
             } catch (error) {
-                throw new Error(`Error looking up public key: ${error}`, {
-                    cause: error,
-                })
+                throw new Error(
+                    `Error looking up public key: ${String(error)}`,
+                    {
+                        cause: error,
+                    }
+                )
             }
         }
     }
@@ -307,15 +339,16 @@ export class FireblocksHandler {
                 // there will be no transactions to fetch
             } while (fetchedLength > 0)
         } catch (error) {
-            logger.error(error, 'Error fetching signatures')
+            this.logger.error('Error fetching signatures', { error })
             throw error
         }
     }
     /**
-     * Sign a transaction using a public key
+     * Sign a transaction hash or message using a public key
      * @param userId - id of a user to get respective client and keys
-     * @param txHash - Hash of the transaction to sign
+     * @param txHash - Hex-encoded bytes to sign (transaction hash or message)
      * @param keyIdentifier - The key identifier (must include publicKey)
+     * @param note - Note shown to approvers in Fireblocks
      * @param externalTxId - The transaction ID assigned by the Wallet Gateway
      * @return The transaction object from Fireblocks
      */
@@ -323,6 +356,7 @@ export class FireblocksHandler {
         userId: string | undefined,
         txHash: string,
         keyIdentifier: KeyIdentifier,
+        note: string,
         externalTxId?: string
     ): Promise<FireblocksTransaction> {
         try {
@@ -345,7 +379,7 @@ export class FireblocksHandler {
             const transaction = await client.transactions.createTransaction({
                 transactionRequest: {
                     operation: 'RAW',
-                    note: `Signing transaction with public key ${publicKey}`,
+                    note,
                     externalTxId,
                     extraParameters: {
                         rawMessageData: {
@@ -360,13 +394,15 @@ export class FireblocksHandler {
                     },
                 },
             })
+
+            // If response has status COMPLETED return it as pending.
+            // By the specs create endpoint doesn't return a signature, but doesn't rule out any specific status.
+            // So it's safer to use regular createTransaction and getTransaction flow,
+            // even if it was possible for create to return status COMPLETED.
             let status: SigningStatus = 'pending'
             switch (transaction.data.status) {
                 case 'REJECTED':
                     status = 'rejected'
-                    break
-                case 'COMPLETED':
-                    status = 'signed'
                     break
                 case 'CANCELLED':
                 case 'FAILED':
@@ -375,14 +411,24 @@ export class FireblocksHandler {
                     break
             }
 
+            // The create response carries no subStatus, so explain a block or
+            // cancellation with the status itself
+            const reason = failureReason(
+                status,
+                transaction.data.status === 'BLOCKED' ||
+                    transaction.data.status === 'CANCELLED'
+                    ? transaction.data.status
+                    : undefined
+            )
             return {
                 txId: transaction.data.id!,
                 status,
                 publicKey: key.publicKey,
                 derivationPath: key.derivationPath,
+                ...(reason && { failureReason: reason }),
             }
         } catch (error) {
-            logger.error(error, 'Error signing transaction:')
+            this.logger.error('Error signing transaction', { error })
             throw error
         }
     }

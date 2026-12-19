@@ -1,50 +1,81 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { PreparedTransaction } from '@canton-network/core-ledger-proto'
-import { OfflineSDKContext } from '../../../sdk.js'
-import { PreparedTransactionEncoder } from './util/encoder/preparedTransactionEncoder.js'
 import {
-    computeMultiHashForTopology,
-    computeSha256CantonHash,
-} from '@canton-network/core-tx-visualizer'
+    HashingSchemeVersion,
+    type PreparedTransaction,
+} from '@canton-network/core-ledger-proto'
+import {
+    computeTopologyMultiHash,
+    type Converter,
+    type HashingScheme,
+    hashPreparedTransaction,
+    type HashOptions,
+    TxHashingError,
+} from '@canton-network/core-tx-hashing'
+
+import type { OfflineSDKContext } from '../../../sdk.ts'
 
 export class HashNamespace {
-    private readonly encodePreparedTransaction: PreparedTransactionEncoder
-    constructor(private readonly ctx: OfflineSDKContext) {
-        this.encodePreparedTransaction = new PreparedTransactionEncoder(ctx)
-    }
+    constructor(private readonly ctx: OfflineSDKContext) {}
 
-    public async preparedTransacation(value: PreparedTransaction | string) {
-        return await this.encodePreparedTransaction.hash(value)
+    /**
+     * @deprecated use preparedTransaction
+     */
+    public async preparedTransacation(
+        value: PreparedTransaction | string
+    ): Promise<Converter> {
+        return await this.preparedTransaction(value)
     }
 
     /**
+     * Computes the hash of a prepared transaction with `hashPreparedTransaction` of `@canton-network/core-tx-hashing`.
      *
-     * @param preparedTransactions list of prepared topology transactions
-     * @returns a multihash combining all of the topology txs
+     * @param value - The prepared transaction, or its bytes in base64 as the JSON API returns them
+     * @param scheme - The hashing scheme the participant used, V2 by default
+     * @param options - `limits` overrides core-tx-hashing's `DEFAULT_LIMITS`
+     * @throws {SDKError} `BadRequest`, with the `TxHashingError` as `context.originalError`, when the input is refused
+     */
+    public async preparedTransaction(
+        value: PreparedTransaction | string,
+        scheme: HashingScheme = HashingSchemeVersion.V2,
+        options?: HashOptions
+    ): Promise<Converter> {
+        try {
+            return await hashPreparedTransaction(value, {
+                hashingScheme: scheme,
+                limits: options?.limits,
+            })
+        } catch (error) {
+            if (!(error instanceof TxHashingError)) throw error
+            const at = error.path === undefined ? '' : ` at ${error.path}`
+            this.ctx.error.throw({
+                type: 'BadRequest',
+                message: `prepared transaction refused: ${error.code}${at}: ${error.message}`,
+                originalError: error,
+            })
+        }
+    }
+
+    /**
+     * Computes the multi-hash that one signature over a set of topology transactions is made on.
+     *
+     * @param preparedTransactions - The topology transactions, in base64 as the Ledger API returns them or as bytes
+     * @returns The multi-hash in base64
+     * @throws {SDKError} `BadRequest`, with the `TxHashingError` as `context.originalError`, when the set is empty or a transaction is not canonical base64
      */
     public async topologyTransaction(
-        preparedTransactions: Uint8Array<ArrayBufferLike>[] | string[]
+        preparedTransactions: Uint8Array[] | string[]
     ) {
-        let normalized: Uint8Array<ArrayBufferLike>[]
-        if (typeof preparedTransactions[0] === 'string') {
-            normalized = (preparedTransactions as string[]).map((tx) =>
-                Buffer.from(tx, 'base64')
-            )
-        } else {
-            normalized = preparedTransactions as Uint8Array<ArrayBufferLike>[]
+        try {
+            return await computeTopologyMultiHash(preparedTransactions)
+        } catch (error) {
+            if (!(error instanceof TxHashingError)) throw error
+            this.ctx.error.throw({
+                type: 'BadRequest',
+                message: `topology transactions refused: ${error.code}: ${error.message}`,
+                originalError: error,
+            })
         }
-
-        // Prepending the hash purpose for TopologyTransactionSignature and MultiTopologyTransaction
-        // https://github.com/hyperledger-labs/splice/blob/53738545af6d0714bddff54c3309ecf2fe6d1881/canton/community/base/src/main/scala/com/digitalasset/canton/crypto/HashPurpose.scala#L47
-        const rawHashes = await Promise.all(
-            normalized.map((tx) => computeSha256CantonHash(11, tx))
-        )
-        const combinedHashes = await computeMultiHashForTopology(rawHashes)
-
-        const computedHash = await computeSha256CantonHash(55, combinedHashes)
-
-        return Buffer.from(computedHash).toString('base64')
     }
 }

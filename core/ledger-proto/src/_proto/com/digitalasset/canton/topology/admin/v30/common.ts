@@ -2,7 +2,7 @@
 // @generated from protobuf file "com/digitalasset/canton/topology/admin/v30/common.proto" (package "com.digitalasset.canton.topology.admin.v30", syntax proto3)
 // tslint:disable
 //
-// Copyright (c) 2025 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
+// Copyright (c) 2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 //
 import type { BinaryWriteOptions } from '@protobuf-ts/runtime'
@@ -14,7 +14,8 @@ import { UnknownFieldHandler } from '@protobuf-ts/runtime'
 import type { PartialMessage } from '@protobuf-ts/runtime'
 import { reflectionMergePartial } from '@protobuf-ts/runtime'
 import { MessageType } from '@protobuf-ts/runtime'
-import { Timestamp } from '../../../../../../google/protobuf/timestamp.js'
+
+import { Timestamp } from '../../../../../../google/protobuf/timestamp.ts'
 /**
  * * Topology transaction collection used during bootstrapping of synchronizer nodes and on the admin API
  *
@@ -61,6 +62,32 @@ export interface TopologyTransactions_Item {
     rejectionReason?: string
 }
 /**
+ * @generated from protobuf message com.digitalasset.canton.topology.admin.v30.Synchronizer
+ */
+export interface Synchronizer {
+    /**
+     * @generated from protobuf oneof: kind
+     */
+    kind:
+        | {
+              oneofKind: 'id'
+              /**
+               * @generated from protobuf field: string id = 1
+               */
+              id: string
+          }
+        | {
+              oneofKind: 'physicalId'
+              /**
+               * @generated from protobuf field: string physical_id = 2
+               */
+              physicalId: string
+          }
+        | {
+              oneofKind: undefined
+          }
+}
+/**
  * @generated from protobuf message com.digitalasset.canton.topology.admin.v30.StoreId
  */
 export interface StoreId {
@@ -78,9 +105,9 @@ export interface StoreId {
         | {
               oneofKind: 'synchronizer'
               /**
-               * @generated from protobuf field: com.digitalasset.canton.topology.admin.v30.StoreId.Synchronizer synchronizer = 2
+               * @generated from protobuf field: com.digitalasset.canton.topology.admin.v30.Synchronizer synchronizer = 2
                */
-              synchronizer: StoreId_Synchronizer
+              synchronizer: Synchronizer
           }
         | {
               oneofKind: 'temporary'
@@ -97,15 +124,6 @@ export interface StoreId {
  * @generated from protobuf message com.digitalasset.canton.topology.admin.v30.StoreId.Authorized
  */
 export interface StoreId_Authorized {}
-/**
- * @generated from protobuf message com.digitalasset.canton.topology.admin.v30.StoreId.Synchronizer
- */
-export interface StoreId_Synchronizer {
-    /**
-     * @generated from protobuf field: string id = 1
-     */
-    id: string
-}
 /**
  * @generated from protobuf message com.digitalasset.canton.topology.admin.v30.StoreId.Temporary
  */
@@ -365,6 +383,102 @@ class TopologyTransactions_Item$Type extends MessageType<TopologyTransactions_It
  */
 export const TopologyTransactions_Item = new TopologyTransactions_Item$Type()
 // @generated message type with reflection information, may provide speed optimized methods
+class Synchronizer$Type extends MessageType<Synchronizer> {
+    constructor() {
+        super('com.digitalasset.canton.topology.admin.v30.Synchronizer', [
+            {
+                no: 1,
+                name: 'id',
+                kind: 'scalar',
+                oneof: 'kind',
+                T: 9 /*ScalarType.STRING*/,
+            },
+            {
+                no: 2,
+                name: 'physical_id',
+                kind: 'scalar',
+                oneof: 'kind',
+                T: 9 /*ScalarType.STRING*/,
+            },
+        ])
+    }
+    create(value?: PartialMessage<Synchronizer>): Synchronizer {
+        const message = globalThis.Object.create(this.messagePrototype!)
+        message.kind = { oneofKind: undefined }
+        if (value !== undefined)
+            reflectionMergePartial<Synchronizer>(this, message, value)
+        return message
+    }
+    internalBinaryRead(
+        reader: IBinaryReader,
+        length: number,
+        options: BinaryReadOptions,
+        target?: Synchronizer
+    ): Synchronizer {
+        let message = target ?? this.create(),
+            end = reader.pos + length
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag()
+            switch (fieldNo) {
+                case /* string id */ 1:
+                    message.kind = {
+                        oneofKind: 'id',
+                        id: reader.string(),
+                    }
+                    break
+                case /* string physical_id */ 2:
+                    message.kind = {
+                        oneofKind: 'physicalId',
+                        physicalId: reader.string(),
+                    }
+                    break
+                default:
+                    let u = options.readUnknownField
+                    if (u === 'throw')
+                        throw new globalThis.Error(
+                            `Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`
+                        )
+                    let d = reader.skip(wireType)
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(
+                            this.typeName,
+                            message,
+                            fieldNo,
+                            wireType,
+                            d
+                        )
+            }
+        }
+        return message
+    }
+    internalBinaryWrite(
+        message: Synchronizer,
+        writer: IBinaryWriter,
+        options: BinaryWriteOptions
+    ): IBinaryWriter {
+        /* string id = 1; */
+        if (message.kind.oneofKind === 'id')
+            writer.tag(1, WireType.LengthDelimited).string(message.kind.id)
+        /* string physical_id = 2; */
+        if (message.kind.oneofKind === 'physicalId')
+            writer
+                .tag(2, WireType.LengthDelimited)
+                .string(message.kind.physicalId)
+        let u = options.writeUnknownFields
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(
+                this.typeName,
+                message,
+                writer
+            )
+        return writer
+    }
+}
+/**
+ * @generated MessageType for protobuf message com.digitalasset.canton.topology.admin.v30.Synchronizer
+ */
+export const Synchronizer = new Synchronizer$Type()
+// @generated message type with reflection information, may provide speed optimized methods
 class StoreId$Type extends MessageType<StoreId> {
     constructor() {
         super('com.digitalasset.canton.topology.admin.v30.StoreId', [
@@ -380,7 +494,7 @@ class StoreId$Type extends MessageType<StoreId> {
                 name: 'synchronizer',
                 kind: 'message',
                 oneof: 'store',
-                T: () => StoreId_Synchronizer,
+                T: () => Synchronizer,
             },
             {
                 no: 3,
@@ -420,10 +534,10 @@ class StoreId$Type extends MessageType<StoreId> {
                         ),
                     }
                     break
-                case /* com.digitalasset.canton.topology.admin.v30.StoreId.Synchronizer synchronizer */ 2:
+                case /* com.digitalasset.canton.topology.admin.v30.Synchronizer synchronizer */ 2:
                     message.store = {
                         oneofKind: 'synchronizer',
-                        synchronizer: StoreId_Synchronizer.internalBinaryRead(
+                        synchronizer: Synchronizer.internalBinaryRead(
                             reader,
                             reader.uint32(),
                             options,
@@ -473,9 +587,9 @@ class StoreId$Type extends MessageType<StoreId> {
                 writer.tag(1, WireType.LengthDelimited).fork(),
                 options
             ).join()
-        /* com.digitalasset.canton.topology.admin.v30.StoreId.Synchronizer synchronizer = 2; */
+        /* com.digitalasset.canton.topology.admin.v30.Synchronizer synchronizer = 2; */
         if (message.store.oneofKind === 'synchronizer')
-            StoreId_Synchronizer.internalBinaryWrite(
+            Synchronizer.internalBinaryWrite(
                 message.store.synchronizer,
                 writer.tag(2, WireType.LengthDelimited).fork(),
                 options
@@ -564,76 +678,6 @@ class StoreId_Authorized$Type extends MessageType<StoreId_Authorized> {
  * @generated MessageType for protobuf message com.digitalasset.canton.topology.admin.v30.StoreId.Authorized
  */
 export const StoreId_Authorized = new StoreId_Authorized$Type()
-// @generated message type with reflection information, may provide speed optimized methods
-class StoreId_Synchronizer$Type extends MessageType<StoreId_Synchronizer> {
-    constructor() {
-        super(
-            'com.digitalasset.canton.topology.admin.v30.StoreId.Synchronizer',
-            [{ no: 1, name: 'id', kind: 'scalar', T: 9 /*ScalarType.STRING*/ }]
-        )
-    }
-    create(value?: PartialMessage<StoreId_Synchronizer>): StoreId_Synchronizer {
-        const message = globalThis.Object.create(this.messagePrototype!)
-        message.id = ''
-        if (value !== undefined)
-            reflectionMergePartial<StoreId_Synchronizer>(this, message, value)
-        return message
-    }
-    internalBinaryRead(
-        reader: IBinaryReader,
-        length: number,
-        options: BinaryReadOptions,
-        target?: StoreId_Synchronizer
-    ): StoreId_Synchronizer {
-        let message = target ?? this.create(),
-            end = reader.pos + length
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag()
-            switch (fieldNo) {
-                case /* string id */ 1:
-                    message.id = reader.string()
-                    break
-                default:
-                    let u = options.readUnknownField
-                    if (u === 'throw')
-                        throw new globalThis.Error(
-                            `Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`
-                        )
-                    let d = reader.skip(wireType)
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(
-                            this.typeName,
-                            message,
-                            fieldNo,
-                            wireType,
-                            d
-                        )
-            }
-        }
-        return message
-    }
-    internalBinaryWrite(
-        message: StoreId_Synchronizer,
-        writer: IBinaryWriter,
-        options: BinaryWriteOptions
-    ): IBinaryWriter {
-        /* string id = 1; */
-        if (message.id !== '')
-            writer.tag(1, WireType.LengthDelimited).string(message.id)
-        let u = options.writeUnknownFields
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(
-                this.typeName,
-                message,
-                writer
-            )
-        return writer
-    }
-}
-/**
- * @generated MessageType for protobuf message com.digitalasset.canton.topology.admin.v30.StoreId.Synchronizer
- */
-export const StoreId_Synchronizer = new StoreId_Synchronizer$Type()
 // @generated message type with reflection information, may provide speed optimized methods
 class StoreId_Temporary$Type extends MessageType<StoreId_Temporary> {
     constructor() {

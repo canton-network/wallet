@@ -1,28 +1,38 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { vi, describe, it, expect, beforeEach, afterEach, Mock } from 'vitest'
-import { WebSocketClient } from './websocket-client.js'
-/* eslint-disable @typescript-eslint/no-explicit-any */
+import {
+    vi,
+    describe,
+    it,
+    expect,
+    beforeEach,
+    afterEach,
+    type Mock,
+} from 'vitest'
+
+import { WebSocketClient } from './websocket-client.ts'
+/* oxlint-disable typescript/no-explicit-any */
 
 const MOCK_CHANNELS = vi.hoisted(() => ({
     v2_updates: '/v2/updates',
     v2_commands_completions: '/v2/commands/completions',
 }))
 
-const mockTransactionFilterBySetup = vi.hoisted(() =>
-    vi.fn((opts) => ({ filter: opts }))
+const mockEventFilterBySetup = vi.hoisted(() =>
+    vi.fn((opts) => ({ filtersByParty: {}, verbose: opts.verbose }))
 )
 vi.mock('@canton-network/core-ledger-client-types', () => ({
     asyncApiByVersion: {
-        '3.4': { CHANNELS: MOCK_CHANNELS },
+        '3.7': { CHANNELS: MOCK_CHANNELS },
     },
-    supportedAsyncApiVersions: ['3.4'],
-    TransactionFilterBySetup: mockTransactionFilterBySetup,
+    supportedAsyncApiVersions: ['3.7'],
+    EventFilterBySetup: mockEventFilterBySetup,
 }))
 
 class MockWebSocket {
     static OPEN = 1
+    static CLOSED = 3
     readyState = MockWebSocket.OPEN
 
     onopen: (() => void) | null = null
@@ -43,13 +53,14 @@ class MockWebSocket {
         this.onerror?.()
     }
     triggerClose(code = 1000, reason = '') {
+        this.readyState = MockWebSocket.CLOSED
         this.onclose?.({ code, reason })
     }
 }
 
 let lastWsInstance: MockWebSocket
 
-const makeClient = (version?: '3.4') => {
+const makeClient = (version?: '3.7') => {
     const accessTokenProvider = {
         getAccessToken: vi.fn().mockResolvedValue('test-token'),
         getAuthContext: vi.fn().mockResolvedValue(''),
@@ -73,10 +84,13 @@ let wsMock: Mock
 
 describe('Async api service', () => {
     beforeEach(() => {
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
         wsMock = vi.fn(function (_url: string, _protocols: string[]) {
             lastWsInstance = new MockWebSocket()
             return lastWsInstance
+        })
+        Object.assign(wsMock, {
+            OPEN: MockWebSocket.OPEN,
+            CLOSED: MockWebSocket.CLOSED,
         })
         vi.stubGlobal('WebSocket', wsMock)
     })
@@ -99,11 +113,10 @@ describe('Async api service', () => {
     })
     it('should initiailize the client properly for updates', async () => {
         const { client } = makeClient()
-        const gen = client.generate(`wss://ledger/v2/updates`, {
+
+        const gen = client['generate'](`wss://ledger/v2/updates`, {
             beginExclusive: 0,
-            filter: {},
             updateFormat: {},
-            verbose: true,
         } as any)
 
         const collectPromise = collectAll(gen)
@@ -125,11 +138,12 @@ describe('Async api service', () => {
         const { client } = makeClient()
         const request = {
             beginExclusive: 10,
-            filter: {},
             updateFormat: {},
-            verbose: false,
         }
-        const gen = client.generate(`wss://ledger/v2/updates`, request as any)
+        const gen = client['generate'](
+            `wss://ledger/v2/updates`,
+            request as any
+        )
 
         const collectPromise = collectAll(gen)
 
@@ -183,13 +197,18 @@ describe('Async api service', () => {
         lastWsInstance.triggerOpen()
         await vi.waitFor(() => expect(lastWsInstance.send).toHaveBeenCalled())
         const sent = JSON.parse(lastWsInstance.send.mock.calls[0][0])
-        expect(mockTransactionFilterBySetup).toHaveBeenCalledWith({
+        expect(mockEventFilterBySetup).toHaveBeenCalledWith({
             templateIds: ['ping'],
             partyId: 'alice:123',
+            verbose: false,
         })
 
         expect(sent.beginExclusive).toBe(10)
-        expect(sent.verbose).toBe(false)
+        expect(sent.updateFormat.includeTransactions.eventFormat.verbose).toBe(
+            false
+        )
+        expect(sent).not.toHaveProperty('filter')
+        expect(sent).not.toHaveProperty('verbose')
         lastWsInstance.triggerClose()
         await collectPromise
     })
@@ -210,13 +229,16 @@ describe('Async api service', () => {
         lastWsInstance.triggerOpen()
         await vi.waitFor(() => expect(lastWsInstance.send).toHaveBeenCalled())
         const sent = JSON.parse(lastWsInstance.send.mock.calls[0][0])
-        expect(mockTransactionFilterBySetup).toHaveBeenCalledWith({
+        expect(mockEventFilterBySetup).toHaveBeenCalledWith({
             interfaceIds: ['ping'],
             partyId: 'alice:123',
+            verbose: false,
         })
 
         expect(sent.beginExclusive).toBe(10)
-        expect(sent.verbose).toBe(false)
+        expect(sent.updateFormat.includeTransactions.eventFormat.verbose).toBe(
+            false
+        )
         expect(sent).not.toHaveProperty('endInclusive')
         lastWsInstance.triggerClose()
         await collectPromise
@@ -239,14 +261,17 @@ describe('Async api service', () => {
         lastWsInstance.triggerOpen()
         await vi.waitFor(() => expect(lastWsInstance.send).toHaveBeenCalled())
         const sent = JSON.parse(lastWsInstance.send.mock.calls[0][0])
-        expect(mockTransactionFilterBySetup).toHaveBeenCalledWith({
+        expect(mockEventFilterBySetup).toHaveBeenCalledWith({
             interfaceIds: ['ping'],
             partyId: 'alice:123',
+            verbose: false,
         })
 
         expect(sent.beginExclusive).toBe(10)
         expect(sent.endInclusive).toBe(99)
-        expect(sent.verbose).toBe(false)
+        expect(sent.updateFormat.includeTransactions.eventFormat.verbose).toBe(
+            false
+        )
         lastWsInstance.triggerClose()
         await collectPromise
     })
@@ -282,7 +307,7 @@ describe('Async api service', () => {
     it('preserves order of messages', async () => {
         const { client } = makeClient()
 
-        const gen = client.generate(`wss://ledger/v2/updates`, {} as any)
+        const gen = client['generate'](`wss://ledger/v2/updates`, {} as any)
 
         const collectPromise = collectAll(gen)
 
@@ -302,10 +327,36 @@ describe('Async api service', () => {
         ])
     })
 
+    it('closes the WebSocket when the consumer stops the stream early', async () => {
+        const { client } = makeClient()
+        const stream = client.streamCompletions({
+            beginExclusive: 0,
+            userId: 'ledger-api-user',
+            parties: ['alice:123'],
+        })
+
+        const completion = { completion: { commandId: 'command-1' } }
+        const consumeFirst = async () => {
+            for await (const message of stream) {
+                expect(message).toEqual(completion)
+                break
+            }
+        }
+        const consumed = consumeFirst()
+        await vi.waitFor(() => expect(wsMock).toHaveBeenCalledOnce())
+        lastWsInstance.triggerOpen()
+        expect(lastWsInstance.close).not.toHaveBeenCalled()
+        lastWsInstance.triggerMessage(completion)
+
+        await consumed
+
+        expect(lastWsInstance.close).toHaveBeenCalledOnce()
+    })
+
     it('throws an error properly on triggerError', async () => {
         const { client } = makeClient()
 
-        const gen = client.generate(`wss://ledger/v2/updates`, {} as any)
+        const gen = client['generate'](`wss://ledger/v2/updates`, {} as any)
 
         const collectPromise = collectAll(gen)
 
@@ -321,7 +372,7 @@ describe('Async api service', () => {
     it('flushes buffered messages before close', async () => {
         const { client } = makeClient()
 
-        const gen = client.generate(`wss://ledger/v2/updates`, {} as any)
+        const gen = client['generate'](`wss://ledger/v2/updates`, {} as any)
 
         const collectPromise = collectAll(gen)
 
