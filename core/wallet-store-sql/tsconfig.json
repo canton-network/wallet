@@ -16,6 +16,9 @@
         },
         {
             "path": "../rpc-errors"
+        },
+        {
+            "path": "../signing-scheme"
         }
     ]
 }

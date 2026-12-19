@@ -3,6 +3,8 @@
     "migrations": {
         "001-init": "70083036198dbb91ff2e176bc6c25d40583266288cc63f0a246d19d445b4d554",
         "002-add-signed-at": "a062287ea114115262da1a6776c26ceaa1dd1c28062fb42300411dbeb1e063cf",
-        "003-alter-date-fields": "b5a34854f9b6f6488b236ee17feb421a91ce0c9476524a4ff230e06ebb8923d3"
+        "003-alter-date-fields": "b5a34854f9b6f6488b236ee17feb421a91ce0c9476524a4ff230e06ebb8923d3",
+        "004-keys-to-spki-and-pkcs8": "f4c21ab80ac9e88abd7056635656c3e2618409ea10d7482ffaa966188623574d",
+        "005-hash-index-signing-key-public-keys": "47a9b84050de90fc6d67bbe4c70819804a811b0a85eef190c1aa3471e2418e3c"
     }
 }

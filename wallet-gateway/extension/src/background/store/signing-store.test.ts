@@ -5,7 +5,11 @@ import type {
     SigningKey,
     SigningTransaction,
 } from '@canton-network/core-signing-lib'
-import { createKeyPair } from '@canton-network/core-signing-scheme'
+import {
+    createKeyPair,
+    toPkcs8PrivateKey,
+    toSpkiPublicKey,
+} from '@canton-network/core-signing-scheme'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { fakeBrowser } from 'wxt/testing/fake-browser'
 
@@ -40,6 +44,25 @@ async function createdVault(): Promise<Vault> {
     await vault.ready
     await vault.create(PASSWORD)
     return vault
+}
+
+/** Saves a key and its transaction as version 1 data; returns the vault item. */
+async function saveVersion1(vault: Vault, key: SigningKey) {
+    const { signedAt, ...tx } = signingTransaction(key.publicKey)
+    const item = vault.defineItem<unknown>('signingStore', { fallback: null })
+    const timestamps = {
+        createdAt: key.createdAt.toISOString(),
+        updatedAt: key.updatedAt.toISOString(),
+    }
+    await item.setValue({
+        version: 1,
+        keys: [{ ...key, ...timestamps }],
+        transactions: [
+            { ...tx, ...timestamps, signedAt: signedAt?.toISOString() },
+        ],
+        configs: {},
+    })
+    return { item, tx }
 }
 
 describe('createVaultSigningStore', () => {
@@ -81,6 +104,55 @@ describe('createVaultSigningStore', () => {
 
         const keys = await store.listSigningKeys(USER_ID)
         expect(keys.map((key) => key.id).sort()).toEqual(ids)
+    })
+
+    it('upgrades version 1 data to SPKI public keys and PKCS#8 private keys on the first read', async () => {
+        const vault = await createdVault()
+        const store = createVaultSigningStore(vault)
+        const key = signingKey()
+        const { item, tx } = await saveVersion1(vault, key)
+        const spkiPublicKey = toSpkiPublicKey(key.publicKey)
+
+        expect(await store.listSigningKeys(USER_ID)).toEqual([
+            {
+                ...key,
+                publicKey: spkiPublicKey,
+                privateKey: toPkcs8PrivateKey(key.privateKey!, 'ed25519'),
+            },
+        ])
+        expect(
+            await store.listSigningTransactionsByTxIdsAndPublicKeys(
+                [],
+                [spkiPublicKey]
+            )
+        ).toEqual([
+            expect.objectContaining({ id: tx.id, publicKey: spkiPublicKey }),
+        ])
+
+        expect(await item.getValue()).toMatchObject({
+            version: 2,
+            keys: [{ publicKey: spkiPublicKey }],
+        })
+    })
+
+    it('keeps version 1 data and names the key when a private key does not belong to its public key', async () => {
+        const vault = await createdVault()
+        const store = createVaultSigningStore(vault)
+        const key = {
+            ...signingKey(),
+            privateKey: createKeyPair().privateKey,
+        }
+        const { item } = await saveVersion1(vault, key)
+        const stored = await item.getValue()
+
+        const error = await store
+            .listSigningKeys(USER_ID)
+            .catch((e: Error) => e)
+
+        expect(error).toBeInstanceOf(Error)
+        expect((error as Error).message).toContain('signing key key-1')
+        expect((error as Error).message).not.toContain(key.privateKey)
+        expect(await item.getValue()).toEqual(stored)
     })
 
     it('rejects while locked and loses its data on reset', async () => {

@@ -17,6 +17,7 @@ import {
     publicKeysEqual,
     signingAlgorithmOf,
     signingScheme,
+    toPkcs8PrivateKey,
     toSpkiPublicKey,
     type LocalSigningAlgorithm,
     type SigningScheme,
@@ -196,6 +197,12 @@ describe.each(ALGORITHMS)(
                     )
                 ).rejects.toThrow('Invalid Base64 value')
             })
+        })
+
+        it('converts its own private keys to themselves as PKCS#8', async () => {
+            const { privateKey } = await scheme.createKeyPair()
+
+            expect(toPkcs8PrivateKey(privateKey, algorithm)).toBe(privateKey)
         })
 
         describe('implementation selection', () => {
@@ -423,6 +430,37 @@ describe('signingAlgorithmOf', () => {
         expect(() =>
             signingAlgorithmOf(bytesToBase64(new Uint8Array(33)))
         ).toThrow()
+    })
+})
+
+describe('toPkcs8PrivateKey', () => {
+    it('converts every Ed25519 private key format to the same PKCS#8 key', () => {
+        const legacy = createKeyPair()
+        const seed = bytesToBase64(
+            base64ToBytes(legacy.privateKey).subarray(0, 32)
+        )
+        const pkcs8 = toPkcs8PrivateKey(legacy.privateKey, 'ed25519')
+
+        expect(toPkcs8PrivateKey(seed, 'ed25519')).toBe(pkcs8)
+        expect(toPkcs8PrivateKey(pkcs8, 'ed25519')).toBe(pkcs8)
+        expect(getPublicKeyFromPrivate(pkcs8)).toBe(legacy.publicKey)
+    })
+
+    it('rejects a bare ML-DSA-65 seed', () => {
+        expect(() =>
+            toPkcs8PrivateKey(
+                bytesToBase64(new Uint8Array(32).fill(1)),
+                'ml-dsa-65'
+            )
+        ).toThrow('Not a supported ML-DSA-65 private key')
+    })
+
+    it('rejects a PKCS#8 private key of another algorithm', async () => {
+        const { privateKey } = await signingScheme('ml-dsa-65').createKeyPair()
+
+        expect(() => toPkcs8PrivateKey(privateKey, 'ed25519')).toThrow(
+            'Not a supported Ed25519 private key'
+        )
     })
 })
 

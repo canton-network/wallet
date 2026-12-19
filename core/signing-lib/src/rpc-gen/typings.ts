@@ -19,10 +19,10 @@ export type Tx = string
 export type TxHash = string
 /**
  *
- * Public key used to sign the transaction.
+ * Public key, base64-encoded DER SPKI. A raw Ed25519 key is also accepted.
  *
  */
-export type PublicKey = string
+export type PublicKeyInput = string
 /**
  *
  * Unique identifier for the key
@@ -36,7 +36,7 @@ type AlwaysFalse = any
  *
  */
 export interface KeyIdentifierWithPublicKey {
-    publicKey: PublicKey
+    publicKey: PublicKeyInput
     id?: Id
 }
 /**
@@ -45,7 +45,7 @@ export interface KeyIdentifierWithPublicKey {
  *
  */
 export interface KeyIdentifierWithId {
-    publicKey?: PublicKey
+    publicKey?: PublicKeyInput
     id: Id
 }
 /**
@@ -89,10 +89,10 @@ export type TxId = string
 export type TxIds = TxId[]
 /**
  *
- * List of public keys to filter transactions by
+ * List of public keys to filter transactions by.
  *
  */
-export type PublicKeys = PublicKey[]
+export type PublicKeys = PublicKeyInput[]
 /**
  *
  * A human readable name for the key
@@ -127,6 +127,12 @@ export type SigningStatus = 'pending' | 'signed' | 'rejected' | 'failed'
  *
  */
 export type Signature = string
+/**
+ *
+ * Public key, base64-encoded DER SPKI.
+ *
+ */
+export type PublicKey = string
 /**
  *
  * Additional metadata about the transaction.

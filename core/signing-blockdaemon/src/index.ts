@@ -24,7 +24,10 @@ import {
     type Transaction,
     type ClaimsFor,
 } from '@canton-network/core-signing-lib'
-import { ed25519RawPublicKey } from '@canton-network/core-signing-scheme'
+import {
+    ed25519RawPublicKey,
+    toSpkiPublicKey,
+} from '@canton-network/core-signing-scheme'
 
 import { SigningAPIClient, type CantonCaip2 } from './signing-api-sdk.ts'
 
@@ -67,7 +70,9 @@ function toTransaction(tx: Transaction): Transaction {
         txId: tx.txId,
         status: tx.status,
         ...(tx.signature !== undefined && { signature: tx.signature }),
-        ...(tx.publicKey !== undefined && { publicKey: tx.publicKey }),
+        ...(tx.publicKey !== undefined && {
+            publicKey: toSpkiPublicKey(tx.publicKey),
+        }),
         ...(tx.metadata !== undefined && { metadata: tx.metadata }),
         ...(reason !== undefined && { failureReason: reason }),
     }
@@ -186,7 +191,7 @@ export default class BlockdaemonSigningDriver implements SigningDriverInterface<
                         keys: keys.map((k) => ({
                             id: k.id,
                             name: k.name,
-                            publicKey: k.publicKey,
+                            publicKey: toSpkiPublicKey(k.publicKey),
                             userIdentifier: email,
                         })),
                     }
@@ -209,7 +214,7 @@ export default class BlockdaemonSigningDriver implements SigningDriverInterface<
                     return {
                         id: key.id,
                         name: key.name,
-                        publicKey: key.publicKey,
+                        publicKey: toSpkiPublicKey(key.publicKey),
                     }
                 } catch (error) {
                     return {

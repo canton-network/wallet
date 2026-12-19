@@ -1,6 +1,7 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import { toSpkiPublicKey } from '@canton-network/core-signing-scheme'
 import type { Idp, UserId } from '@canton-network/core-wallet-auth'
 import type {
     MessageRaw,
@@ -15,6 +16,8 @@ import type {
     StoreInternalConfig,
     UserStorage,
 } from '@canton-network/core-wallet-store-inmemory'
+
+import { logger } from '@/shared/logger.ts'
 
 // As stored: Dates become ISO strings.
 type TransactionJson = Omit<Transaction, 'createdAt' | 'signedAt'> & {
@@ -40,9 +43,13 @@ type MessageRawJson = Omit<MessageRaw, 'createdAt' | 'signedAt'> & {
  * Version 2: sessions hold the SHA-256 digest of the access token in
  * `accessTokenHash`. A version 1 snapshot is upgraded by dropping its
  * sessions; wallets and config are kept.
+ *
+ * Version 3: the public keys of wallets and messages are SPKI. A version 2
+ * snapshot is upgraded by converting its raw Ed25519 keys. Other values, like
+ * the namespace the wallet of a participant-hosted party holds, are kept.
  */
-export interface SnapshotV2 {
-    version: 2
+export interface SnapshotV3 {
+    version: 3
     config: { idps: Idp[]; networks: Network[] }
     users: Record<
         UserId,
@@ -73,24 +80,81 @@ export function upgradeSnapshot(raw: unknown): {
     snapshot: unknown
     upgraded: boolean
 } {
-    if (!isRecord(raw) || raw.version !== 1 || !isRecord(raw.users)) {
-        return { snapshot: raw, upgraded: false }
+    let snapshot = raw
+    let upgraded = false
+    if (isSnapshotOfVersion(snapshot, 1)) {
+        snapshot = {
+            ...snapshot,
+            version: 2,
+            users: mapUsers(snapshot.users, (user) => ({
+                ...user,
+                sessions: [],
+            })),
+        }
+        upgraded = true
     }
+    if (isSnapshotOfVersion(snapshot, 2)) {
+        snapshot = {
+            ...snapshot,
+            version: 3,
+            users: mapUsers(snapshot.users, (user) => ({
+                ...user,
+                wallets: withSpkiPublicKeys(user.wallets),
+                messageRaws: withSpkiPublicKeys(user.messageRaws),
+            })),
+        }
+        upgraded = true
+    }
+    return { snapshot, upgraded }
+}
+
+function isSnapshotOfVersion(
+    value: unknown,
+    version: number
+): value is Record<string, unknown> & { users: Record<string, unknown> } {
+    return isRecord(value) && value.version === version && isRecord(value.users)
+}
+
+function mapUsers(
+    users: Record<string, unknown>,
+    upgrade: (user: Record<string, unknown>) => unknown
+): Record<string, unknown> {
     // Null prototype so a user id like "__proto__" is stored as a
     // real entry instead of changing Object.prototype.
-    const users: Record<string, unknown> = Object.create(null)
-    for (const [userId, user] of Object.entries(raw.users)) {
-        users[userId] = isRecord(user) ? { ...user, sessions: [] } : user
+    const upgraded: Record<string, unknown> = Object.create(null)
+    for (const [userId, user] of Object.entries(users)) {
+        upgraded[userId] = isRecord(user) ? upgrade(user) : user
     }
-    return { snapshot: { ...raw, version: 2, users }, upgraded: true }
+    return upgraded
+}
+
+// Wallets of participant-hosted parties hold the party's namespace instead of a key.
+const NAMESPACE = /^1220[0-9a-f]{64}$/i
+
+function withSpkiPublicKeys(items: unknown): unknown {
+    if (!Array.isArray(items)) return items
+    return items.map((item: unknown) => {
+        if (!isRecord(item) || typeof item.publicKey !== 'string') return item
+        try {
+            return { ...item, publicKey: toSpkiPublicKey(item.publicKey) }
+        } catch {
+            if (!NAMESPACE.test(item.publicKey)) {
+                logger.warn(
+                    'Leaving public key {publicKey} unchanged: it is not a raw or SPKI public key',
+                    { publicKey: item.publicKey }
+                )
+            }
+            return item
+        }
+    })
 }
 
 export function encodeSnapshot(
     config: StoreInternalConfig,
     memory: Memory
-): SnapshotV2 {
+): SnapshotV3 {
     return {
-        version: 2,
+        version: 3,
         config: { idps: config.idps, networks: config.networks },
         users: Object.fromEntries(
             Array.from(memory, ([userId, storage]) => [
@@ -127,7 +191,7 @@ export function decodeSnapshot(raw: unknown): {
     config: StoreInternalConfig
     memory: Memory
 } {
-    if (!isRecord(raw) || raw.version !== 2) {
+    if (!isRecord(raw) || raw.version !== 3) {
         throw new CorruptSnapshotError(
             'The wallet store snapshot has an unknown version.'
         )
