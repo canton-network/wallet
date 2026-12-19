@@ -61,7 +61,6 @@ export class PingPage {
 
         if ((await requestedAccount.count()) > 0) {
             await expect(requestedAccount.first()).toBeVisible()
-            return
         }
 
         await expect(async () => {

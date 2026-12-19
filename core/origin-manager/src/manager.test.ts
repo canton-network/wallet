@@ -209,6 +209,64 @@ describe('manager', () => {
 
             expect(postMessageSpy).not.toHaveBeenCalled()
         })
+
+        it('should reach a trusted opaque origin on its own window', () => {
+            // `location.origin` is 'null' on file: pages and in sandboxed
+            // frames, and 'null' can't be named as a postMessage target.
+            const opaqueManager = new ParentWindowOriginManager({
+                trustedOrigins: ['null'],
+            })
+
+            opaqueManager.postMessage('some message', 'null')
+
+            expect(postMessageSpy).toHaveBeenCalledExactlyOnceWith(
+                'some message',
+                '*'
+            )
+            opaqueManager.removeListener()
+        })
+
+        it('should not poll an opaque origin it was not told to trust', () => {
+            // A handshake can't name 'null', so polling could never succeed.
+            // Drop polls earlier tests left running, so only this one counts.
+            vi.clearAllTimers()
+            parentWindowManager.postMessage('some message', 'null')
+            vi.advanceTimersByTime(5_000)
+
+            expect(eventListenerSpy).toHaveBeenCalledTimes(1)
+            expect(postMessageSpy).not.toHaveBeenCalled()
+        })
+
+        it('should start without saved origins when session storage holds malformed data', () => {
+            sessionStorage.getItem.mockReturnValueOnce('{not json')
+
+            const manager = new ParentWindowOriginManager()
+
+            expect(manager.assert(exampleOrigin)).toBe(false)
+            manager.removeListener()
+        })
+
+        it('should keep working when session storage is blocked', () => {
+            sessionStorage.getItem.mockImplementationOnce(() => {
+                throw new DOMException('Access is denied', 'SecurityError')
+            })
+            sessionStorage.setItem.mockImplementation(() => {
+                throw new DOMException('Access is denied', 'SecurityError')
+            })
+
+            const manager = new ParentWindowOriginManager({
+                trustedOrigins: [exampleOrigin],
+            })
+            window.dispatchEvent(ackFrom(falseOrigin))
+            manager.postMessage('some message', exampleOrigin)
+
+            expect(manager.assert(falseOrigin)).toBe(true)
+            expect(postMessageSpy).toHaveBeenCalledExactlyOnceWith(
+                'some message',
+                exampleOrigin
+            )
+            manager.removeListener()
+        })
     })
 
     describe('ChildWindowOriginManager', () => {
@@ -432,6 +490,19 @@ describe('manager', () => {
                 WalletEvent.SPLICE_WALLET_BROADCAST_ORIGIN,
                 JSON.stringify([exampleOrigin])
             )
+        })
+
+        it('should not send to an opaque origin in another window', () => {
+            const opaqueManager = new ChildWindowOriginManager({
+                logger,
+                trustedOrigins: ['null'],
+            })
+
+            opaqueManager.postMessage(authSuccessMessage, 'null')
+
+            expect(postMessage).not.toHaveBeenCalled()
+            expect(postMessageSpy).not.toHaveBeenCalled()
+            opaqueManager.removeListener()
         })
     })
 })

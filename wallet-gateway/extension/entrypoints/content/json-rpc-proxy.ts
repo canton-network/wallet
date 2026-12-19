@@ -21,7 +21,9 @@ import type { NotificationRelay } from './notification-relay.ts'
 export function jsonRpcProxy(notificationRelay: NotificationRelay) {
     const runtimeId = browser.runtime?.id
     // The dApp lives in this same window, so its origin is trusted up front:
-    // no handshake partner exists here, and messages stay scoped to it.
+    // no handshake partner exists here, and messages stay scoped to it. This
+    // includes opaque origins ('null' on file: pages), which the manager can
+    // only reach on this same window.
     const pageOriginManager = new ParentWindowOriginManager({
         trustedOrigins: [location.origin],
     })

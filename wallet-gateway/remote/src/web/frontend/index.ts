@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { errorCodes, JsonRpcError } from '@canton-network/core-rpc-errors'
-import { WalletEvent } from '@canton-network/core-types'
+import { type SpliceMessage, WalletEvent } from '@canton-network/core-types'
 import {
     type AllowedRoute,
     getCurrentRoute,
@@ -148,7 +148,7 @@ export class UserApp extends LitElement {
         if (window.opener && !window.opener.closed) {
             originManager.postMessage({
                 type: WalletEvent.SPLICE_WALLET_LOGOUT,
-            })
+            } satisfies SpliceMessage)
             // close the gateway UI automatically if we are within a popup
             window.close()
         } else {

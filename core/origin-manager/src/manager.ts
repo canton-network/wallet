@@ -6,6 +6,9 @@ import { z } from 'zod'
 
 const HANDSHAKE_TIMEOUT_MS = 10_000
 
+/** What `location.origin` reads on pages with an opaque origin. */
+const OPAQUE_ORIGIN = 'null'
+
 type OriginManagerConstructor = {
     readonly userHandshakeCallback?: (event: MessageEvent) => void
     /**
@@ -127,7 +130,7 @@ abstract class OriginManager {
             if (!options?.origin) {
                 this._logger.info('Sending message to all trusted origins')
                 this.trustedOrigins.forEach((origin) => {
-                    establishedWindow.postMessage(message, origin)
+                    this.send(establishedWindow, message, origin)
                 })
                 return true
             }
@@ -142,9 +145,33 @@ abstract class OriginManager {
                 return false
             }
 
-            establishedWindow.postMessage(message, options.origin)
+            return this.send(establishedWindow, message, options.origin)
+        }
+
+    /**
+     * Posts to a trusted origin. An opaque origin (`'null'`: `file:` pages,
+     * sandboxed frames) can't be named as a `postMessage` target, so it is only
+     * reachable on this same window, where `'*'` can't leave the document.
+     * @returns Boolean which indicates if message was sent or not
+     */
+    private send(
+        targetWindow: Window,
+        message: unknown,
+        origin: Location['origin']
+    ) {
+        if (origin !== OPAQUE_ORIGIN) {
+            targetWindow.postMessage(message, origin)
             return true
         }
+        if (targetWindow !== window) {
+            this._logger.warn(
+                "Can't send the message as an opaque origin is only reachable on this window."
+            )
+            return false
+        }
+        window.postMessage(message, '*')
+        return true
+    }
 
     /**
      * Sends an arbitrary message to a previously trusted origin.
@@ -162,16 +189,25 @@ abstract class OriginManager {
      * Uses Session Storage to get previously saved origins. Relies on `this.messageToReceive` to work properly, hence it must be called after invoking child `super` call. Does nothing if the value can't be found or properly parsed.
      */
     protected loadOrigins() {
-        const storageValue = sessionStorage.getItem(this.sessionStorageKey)
-        if (!storageValue) {
-            this._logger.info(
-                'Skipping loading origins from session storage as no entries were found.'
+        let storedValue: unknown
+        try {
+            const storageValue = sessionStorage.getItem(this.sessionStorageKey)
+            if (!storageValue) {
+                this._logger.info(
+                    'Skipping loading origins from session storage as no entries were found.'
+                )
+                return
+            }
+            storedValue = JSON.parse(storageValue)
+        } catch {
+            // Storage may be blocked (sandboxed pages) or hold a malformed value
+            // written by the page itself; either way, start without saved origins.
+            this._logger.warn(
+                'Skipping loading origins as session storage is unavailable or malformed.'
             )
             return
         }
-        const persistedOrigins = z
-            .array(z.url())
-            .safeParse(JSON.parse(storageValue))
+        const persistedOrigins = z.array(z.url()).safeParse(storedValue)
 
         if (persistedOrigins.success)
             persistedOrigins.data.forEach((origin) =>
@@ -180,14 +216,21 @@ abstract class OriginManager {
     }
 
     /**
-     * Users Session Storage to save current state of origin set.
+     * Users Session Storage to save current state of origin set. Saving only
+     * spares a new handshake after a reload, so a failure is not fatal.
      */
     private saveOrigins() {
         const storageValue = [...this.trustedOrigins.values()]
-        sessionStorage.setItem(
-            this.sessionStorageKey,
-            JSON.stringify(storageValue)
-        )
+        try {
+            sessionStorage.setItem(
+                this.sessionStorageKey,
+                JSON.stringify(storageValue)
+            )
+        } catch {
+            this._logger.warn(
+                'Could not save origins as session storage is unavailable.'
+            )
+        }
     }
 }
 
@@ -254,6 +297,15 @@ export class ParentWindowOriginManager extends OriginManager {
         if (!origin) {
             this._logger.warn(
                 'No origin given and no origin trusted to post the message, skipping...',
+                { message }
+            )
+            return
+        }
+        if (origin === OPAQUE_ORIGIN) {
+            // A handshake can't name an opaque origin, so it can only be
+            // trusted up front, through the `trustedOrigins` option.
+            this._logger.warn(
+                "Can't send the message as an opaque origin can't complete a handshake.",
                 { message }
             )
             return
