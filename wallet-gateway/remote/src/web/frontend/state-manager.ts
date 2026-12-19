@@ -8,6 +8,7 @@ import {
     destroyTokenKey,
     decryptString,
 } from './access-token-utils.ts'
+import { ORIGIN_HANDSHAKE_TIMEOUT_MS } from './constants.ts'
 
 const NAMESPACE = 'com.splice.wallet'
 const VERSION_PREFIX = `${NAMESPACE}.v1`
@@ -138,20 +139,40 @@ export class StateManager {
     }
 
     currentOrigin = {
-        poll: async (intervalMs = 100): Promise<string> => {
+        /**
+         * Resolves with the dApp origin the opener's handshake verified. Without
+         * an opener, or if the handshake doesn't arrive in time (dApp SDK
+         * < 1.11.0 doesn't send one), resolves with this window's own origin.
+         * The fallback isn't saved, so a late handshake still takes effect.
+         */
+        poll: async (
+            intervalMs = 100,
+            timeoutMs = ORIGIN_HANDSHAKE_TIMEOUT_MS
+        ): Promise<string> => {
             if (!window.opener) {
                 this.currentOrigin.set(window.origin)
                 return window.origin
             }
 
+            const storedOrigin = this.currentOrigin.get()
+            if (storedOrigin) return storedOrigin
+
             return new Promise((resolve) => {
+                const finish = (origin: string) => {
+                    clearInterval(interval)
+                    clearTimeout(timeout)
+                    resolve(origin)
+                }
                 const interval = setInterval(() => {
                     const currentOrigin = this.currentOrigin.get()
-                    if (currentOrigin) {
-                        clearInterval(interval)
-                        resolve(currentOrigin)
-                    }
+                    if (currentOrigin) finish(currentOrigin)
                 }, intervalMs)
+                const timeout = setTimeout(() => {
+                    console.warn(
+                        'The opener did not complete the origin handshake; using this window origin instead.'
+                    )
+                    finish(window.origin)
+                }, timeoutMs)
             })
         },
         get: () => this.getWithStorage('origin', 'current', sessionStorage),
