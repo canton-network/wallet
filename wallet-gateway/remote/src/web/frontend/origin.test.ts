@@ -35,12 +35,17 @@ describe('origin', () => {
     it('should initialize the origin manager', async () => {
         const addEventListenerSpy = vi.spyOn(window, 'addEventListener')
 
-        await import('./origin')
+        const { originManager } = await import('./origin')
 
-        expect(addEventListenerSpy).toHaveBeenCalledWith(
-            'message',
-            expect.any(Function)
-        )
+        try {
+            expect(addEventListenerSpy).toHaveBeenCalledWith(
+                'message',
+                expect.any(Function)
+            )
+        } finally {
+            originManager.removeListener()
+            addEventListenerSpy.mockRestore()
+        }
     })
 
     it('should set proper origin after successful handshake', async () => {
