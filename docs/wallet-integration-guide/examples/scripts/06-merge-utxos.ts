@@ -40,7 +40,7 @@ const tapPromises = tapIndices.map(async () => {
             commands: amuletTapCommand,
             disclosedContracts: amuletTapDisclosedContracts,
         })
-        .sign(aliceKeys.privateKey)
+        .sign(aliceKeys)
         .execute({ partyId: alice.partyId })
 })
 
@@ -64,7 +64,7 @@ const mergePromises = mergeUtxoCommands.map((mergeCommand) => {
             commands: mergeCommand,
             disclosedContracts: mergedDisclosedContracts,
         })
-        .sign(aliceKeys.privateKey)
+        .sign(aliceKeys)
         .execute({ partyId: alice.partyId })
 })
 

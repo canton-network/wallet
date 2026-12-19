@@ -22,9 +22,11 @@
     },
     "devDependencies": {
         "@types/node": "catalog:",
+        "@types/semver": "catalog:",
         "@types/tar-fs": "catalog:",
         "js-yaml": "catalog:",
         "openapi-typescript": "catalog:",
+        "semver": "catalog:",
         "tar-fs": "catalog:",
         "tsx": "catalog:",
         "typescript": "catalog:"

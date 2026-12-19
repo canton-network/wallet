@@ -192,7 +192,7 @@ async function beforeEachSetup() {
                 partyId: global.EXISTING_PARTY_WITH_PREAPPROVAL,
                 commands: createPreapprovalCommand,
             })
-            .sign(global.EXISTING_PARTY_WITH_PREAPPROVAL_KEYS.privateKey)
+            .sign(global.EXISTING_PARTY_WITH_PREAPPROVAL_KEYS)
             .execute({
                 partyId: global.EXISTING_PARTY_WITH_PREAPPROVAL,
             })
@@ -209,7 +209,7 @@ async function beforeEachSetup() {
                 commands: amuletTapCommand,
                 disclosedContracts: amuletTapDisclosedContracts,
             })
-            .sign(global.EXISTING_PARTY_1_KEYS.privateKey)
+            .sign(global.EXISTING_PARTY_1_KEYS)
             .execute({ partyId: global.EXISTING_PARTY_1 })
 
         const [transferCommand, transferDisclosedContracts] =
@@ -227,7 +227,7 @@ async function beforeEachSetup() {
                 commands: transferCommand,
                 disclosedContracts: transferDisclosedContracts,
             })
-            .sign(global.EXISTING_PARTY_1_KEYS.privateKey)
+            .sign(global.EXISTING_PARTY_1_KEYS)
             .execute({ partyId: global.EXISTING_PARTY_1 })
     }
     console.log('Setup complete')

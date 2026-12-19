@@ -4,7 +4,7 @@
 import { beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest'
 
 import * as mock from '../../__tests__/mocks.ts'
-import { SDK } from '../../index.ts'
+import { SDK, type SDKInterface } from '../../index.ts'
 import {
     EXTENDED_SDK_OPTION_KEYS,
     SDKPlugin,
@@ -41,6 +41,26 @@ describe('plugin', () => {
                 () => new (testPluginFactory(key))(mock.ctx as never)
             ).toThrow()
         })
+    })
+
+    it('registers a plugin only on an SDK extended with the namespaces it uses', () => {
+        class TokenPlugin extends SDKPlugin<'tokenPlugin', 'token'> {
+            constructor(ctx: SDKPluginContext<'token'>) {
+                super('tokenPlugin', ctx)
+            }
+        }
+
+        // Only type-checked, never called.
+        const register = (
+            plain: SDKInterface,
+            withToken: SDKInterface<'token' | 'asset'>
+        ) => {
+            // @ts-expect-error TokenPlugin needs the token namespace
+            plain.registerPlugins([TokenPlugin])
+            return withToken.registerPlugins([TokenPlugin]).tokenPlugin
+        }
+
+        expectTypeOf(register).returns.toEqualTypeOf<TokenPlugin>()
     })
 
     it('should ensure type safety', async () => {

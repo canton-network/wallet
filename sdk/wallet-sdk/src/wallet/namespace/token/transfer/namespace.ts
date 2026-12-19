@@ -3,9 +3,15 @@
 
 import {
     TRANSFER_INSTRUCTION_INTERFACE_ID,
+    type Transfer,
     type TransferInstructionView,
 } from '@canton-network/core-token-standard'
+import {
+    REQUESTED_AT_SKEW_MS,
+    TokenStandardService,
+} from '@canton-network/core-token-standard-service'
 import type { PartyId } from '@canton-network/core-types'
+import { Decimal } from 'decimal.js'
 
 import { findAsset } from '../../asset/index.ts'
 import type { PreparedCommand } from '../../transactions/types.ts'
@@ -14,8 +20,11 @@ import type { TokenNamespaceConfig } from '../namespace.ts'
 import { ProxyDelegationNamespace } from './proxyDelegation.ts'
 import type {
     TransferAllocationChoiceParams,
+    TransferFactoryV1,
     TransferParamsV1,
 } from './types.ts'
+
+const DEFAULT_EXPIRATION_MS = 24 * 60 * 60 * 1000
 
 export class TransferNamespace {
     public readonly delegatedProxy: ProxyDelegationNamespace
@@ -132,5 +141,82 @@ export class TransferNamespace {
             )
 
         return [{ ExerciseCommand: transferCommand }, disclosedContracts]
+    }
+
+    /**
+     * Prices a transfer with the registry's transfer factory, for a contract of
+     * your own that exercises `TransferFactory_Transfer` as one of its steps.
+     * Selects input holdings like `create` does. Unlike `create`, the transfer's
+     * metadata only carries a memo when one is given, so it can match a transfer
+     * your contract builds.
+     */
+    async factory(params: TransferParamsV1): Promise<TransferFactoryV1> {
+        const { tokenStandardService, commonCtx } = this.sdkContext
+        const assets = parseAssets(
+            commonCtx,
+            await tokenStandardService.registriesToAssets(
+                this.sdkContext.registryUrls
+            )
+        )
+
+        const asset = findAsset(
+            assets,
+            params.instrumentId,
+            commonCtx.error,
+            new ParsedURL(commonCtx, params.registryUrl)
+        )
+
+        const inputHoldingCids =
+            await tokenStandardService.core.getInputHoldingsCids({
+                sender: params.sender,
+                instrumentAdmin: asset.admin,
+                instrumentId: asset.id,
+                inputUtxos: params.inputUtxos ?? [],
+                amount: new Decimal(params.amount),
+            })
+
+        const transfer: Transfer = {
+            sender: params.sender,
+            receiver: params.recipient,
+            amount: params.amount,
+            instrumentId: { admin: asset.admin, id: asset.id },
+            requestedAt: new Date(
+                Date.now() - REQUESTED_AT_SKEW_MS
+            ).toISOString(),
+            executeBefore: (
+                params.expirationDate ??
+                new Date(Date.now() + DEFAULT_EXPIRATION_MS)
+            ).toISOString(),
+            inputHoldingCids: inputHoldingCids as Transfer['inputHoldingCids'],
+            meta: {
+                values: {
+                    ...(params.memo !== undefined && {
+                        [TokenStandardService.MEMO_KEY]: params.memo,
+                    }),
+                    ...params.meta?.values,
+                },
+            },
+        }
+
+        const { factoryId, transferKind, choiceContext } =
+            await tokenStandardService.transfer.fetchTransferFactoryChoiceContext(
+                asset.registryUrl,
+                {
+                    expectedAdmin: asset.admin,
+                    transfer,
+                    extraArgs: {
+                        context: { values: {} },
+                        meta: { values: {} },
+                    },
+                }
+            )
+
+        return {
+            factoryId,
+            transferKind,
+            transfer,
+            context: { values: choiceContext.choiceContextData.values ?? {} },
+            disclosedContracts: choiceContext.disclosedContracts,
+        }
     }
 }

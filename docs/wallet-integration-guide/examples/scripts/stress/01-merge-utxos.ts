@@ -38,7 +38,7 @@ const totalSum = await batchTap(
     BATCH_SIZE,
     sdk,
     alice.partyId,
-    aliceKeys.privateKey,
+    aliceKeys,
     logger
 )
 
@@ -60,7 +60,7 @@ const mergePromises = mergeUtxoCommands.map((mergeCommand) => {
             commands: mergeCommand,
             disclosedContracts: mergedDisclosedContracts,
         })
-        .sign(aliceKeys.privateKey)
+        .sign(aliceKeys)
         .execute({ partyId: alice.partyId })
 })
 

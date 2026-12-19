@@ -202,6 +202,18 @@ class IdpCard extends BaseElement {
                               `
                             : ''
                     }
+                    ${
+                        this.idp.type === 'oauth' && this.idp.prompt
+                            ? html`
+                                  <div class="meta-row">
+                                      <p class="meta-title">Login prompt</p>
+                                      <p class="meta-value">
+                                          ${this.idp.prompt}
+                                      </p>
+                                  </div>
+                              `
+                            : ''
+                    }
                 </div>
             </article>
         `

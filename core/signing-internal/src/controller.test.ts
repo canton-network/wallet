@@ -8,7 +8,10 @@ import {
     type Methods,
     type Transaction,
 } from '@canton-network/core-signing-lib'
-import { createKeyPair } from '@canton-network/core-signing-scheme'
+import {
+    createKeyPair,
+    toSpkiPublicKey,
+} from '@canton-network/core-signing-scheme'
 import {
     StoreSql,
     connection,
@@ -147,6 +150,53 @@ test('signMessage signs a message with a stored key', async () => {
             Buffer.from(key.publicKey, 'base64')
         )
     ).toBe(true)
+})
+
+test('signs and finds transactions with a stored public key in SPKI form', async () => {
+    const { controller, key } = await setupTest()
+    const keyIdentifier = { publicKey: toSpkiPublicKey(key.publicKey) }
+
+    const tx = await controller.signTransaction({
+        tx: TEST_TRANSACTION,
+        txHash: TEST_TRANSACTION_HASH,
+        keyIdentifier,
+    })
+    assertNotRpcError(tx)
+    expect(tx.status).toBe('signed')
+
+    const message = await controller.signMessage({
+        message: TEST_MESSAGE,
+        keyIdentifier,
+    })
+    assertNotRpcError(message)
+    expect(message.status).toBe('signed')
+
+    for (const publicKey of [key.publicKey, keyIdentifier.publicKey]) {
+        const transactions = await controller.getTransactions({
+            publicKeys: [publicKey],
+        })
+        assertNotRpcError(transactions)
+        expect(transactions.transactions?.map((t) => t.txId)).toContain(tx.txId)
+    }
+})
+
+test('returns bad_arguments for a value that is not a public key', async () => {
+    const { controller } = await setupTest()
+    const keyIdentifier = { publicKey: 'not-a-key' }
+
+    const results = [
+        await controller.signTransaction({
+            tx: TEST_TRANSACTION,
+            txHash: TEST_TRANSACTION_HASH,
+            keyIdentifier,
+        }),
+        await controller.signMessage({ message: TEST_MESSAGE, keyIdentifier }),
+        await controller.getTransactions({ publicKeys: ['not-a-key'] }),
+    ]
+
+    for (const result of results) {
+        expect(result).toMatchObject({ error: 'bad_arguments' })
+    }
 })
 
 test('signMessage returns bad_arguments when the message is empty', async () => {

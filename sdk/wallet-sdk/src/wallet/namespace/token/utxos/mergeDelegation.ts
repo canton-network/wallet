@@ -12,6 +12,10 @@ import type { PartyId } from '@canton-network/core-types'
 
 import type { TokenNamespaceConfig } from '../../../sdk.ts'
 import { LedgerNamespace } from '../../ledger/index.ts'
+import {
+    dedupeDisclosedContracts,
+    toDisclosedContract,
+} from '../../utils/disclosedContracts.ts'
 import { resolveProviderParty } from '../utils.ts'
 import type { UtxoNamespace } from './index.ts'
 
@@ -81,7 +85,10 @@ export class MergeDelegationNamespace {
         }
 
         const disclosedContracts = [
-            this.activeContractToDisclosedContract(mergeDelegationProposal),
+            toDisclosedContract(
+                mergeDelegationProposal,
+                this.ctx.commonCtx.error
+            ),
         ]
 
         const exercise = {
@@ -141,10 +148,11 @@ export class MergeDelegationNamespace {
                 filterByParty: true,
             })
 
-        const mergeDelegationDisclosedContract =
-            this.activeContractToDisclosedContract(
-                mergeDelegationContractsForUser[0]
-            )
+        const mergeDelegationContract = mergeDelegationContractsForUser[0]
+        const mergeDelegationDisclosedContract = toDisclosedContract(
+            mergeDelegationContract,
+            this.ctx.commonCtx.error
+        )
 
         const batchMergeUtilityContracts =
             await this.ledger.acsReader.readJsContracts({
@@ -155,19 +163,21 @@ export class MergeDelegationNamespace {
                 filterByParty: true,
             })
 
-        const batchMergeUtilityDisclosedContract =
-            this.activeContractToDisclosedContract(
-                batchMergeUtilityContracts[0]
-            )
+        const batchMergeUtilityContract = batchMergeUtilityContracts[0]
+        const batchMergeUtilityDisclosedContract = toDisclosedContract(
+            batchMergeUtilityContract,
+            this.ctx.commonCtx.error
+        )
 
-        const disclosedContractsFromInputUtxos: DisclosedContract[] = utxos.map(
-            (u): DisclosedContract => ({
-                templateId: u.activeContract.createdEvent!.templateId!,
-                contractId: u.activeContract.createdEvent!.contractId!,
-                createdEventBlob:
-                    u.activeContract.createdEvent!.createdEventBlob!,
-                synchronizerId: u.activeContract.synchronizerId!,
-            })
+        const disclosedContractsFromInputUtxos = utxos.map(
+            ({ activeContract }) =>
+                toDisclosedContract(
+                    {
+                        ...activeContract.createdEvent,
+                        synchronizerId: activeContract.synchronizerId,
+                    },
+                    this.ctx.commonCtx.error
+                )
         )
 
         const disclosedContracts: DisclosedContract[] = [
@@ -185,15 +195,14 @@ export class MergeDelegationNamespace {
 
         disclosedContracts.push(...transferCommandDisclosedContracts)
 
-        const uniqueDisclosedContracts = Array.from(
-            new Map(disclosedContracts.map((c) => [c.contractId, c])).values()
-        )
+        const uniqueDisclosedContracts =
+            dedupeDisclosedContracts(disclosedContracts)
 
         transferCommands.map((tc) => {
             const exercise: ExerciseCommand = {
                 templateId:
                     '#splice-util-token-standard-wallet:Splice.Util.Token.Wallet.MergeDelegation:MergeDelegation',
-                contractId: mergeDelegationDisclosedContract.contractId,
+                contractId: mergeDelegationContract.contractId,
                 choice: 'MergeDelegation_Merge',
                 choiceArgument: {
                     optMergeTransfer: {
@@ -218,7 +227,7 @@ export class MergeDelegationNamespace {
         const batchExerciseCommand: ExerciseCommand = {
             templateId:
                 '#splice-util-token-standard-wallet:Splice.Util.Token.Wallet.MergeDelegation:BatchMergeUtility',
-            contractId: batchMergeUtilityDisclosedContract.contractId,
+            contractId: batchMergeUtilityContract.contractId,
             choice: 'BatchMergeUtility_BatchMerge',
             choiceArgument: {
                 mergeCalls: mergeCallInput,
@@ -260,18 +269,5 @@ export class MergeDelegationNamespace {
                 },
             }
         },
-    }
-
-    private activeContractToDisclosedContract(
-        data: Awaited<
-            ReturnType<LedgerNamespace['acsReader']['readJsContracts']>
-        >[number]
-    ) {
-        return {
-            templateId: data.templateId,
-            contractId: data.contractId,
-            createdEventBlob: data.createdEventBlob!,
-            synchronizerId: data.synchronizerId,
-        }
     }
 }

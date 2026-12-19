@@ -3,6 +3,7 @@
 
 import {
     errorCodes,
+    isJsonRpcErrorLike,
     type StatusEvent,
     type Wallet,
 } from '@canton-network/dapp-sdk'
@@ -56,10 +57,7 @@ export const isConnected = (status: StatusEvent | undefined): boolean =>
 
 // status() rejects with this code when there is no session to restore
 const isNotConnected = (error: unknown): boolean =>
-    typeof error === 'object' &&
-    error !== null &&
-    'code' in error &&
-    error.code === errorCodes.provider.unauthorized
+    isJsonRpcErrorLike(error) && error.code === errorCodes.provider.unauthorized
 
 export function createDappStore(sdk: DappSdk): DappStore {
     let state = initialState

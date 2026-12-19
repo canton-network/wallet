@@ -453,12 +453,20 @@ export class WalletGateway {
                         'vaultName is required when signingProvider is fireblocks'
                     )
                 }
-                const vaultSelect = (await this.page()).getByLabel('Vault name')
+                const page = await this.page()
+                const vaultPicker = page.getByRole('combobox', {
+                    name: 'Vault name',
+                })
+                await vaultPicker.fill(args.vaultName)
+                const vaultOption = page.getByRole('option', {
+                    name: args.vaultName,
+                    exact: true,
+                })
                 await expect(
-                    vaultSelect.getByRole('option', { name: args.vaultName }),
+                    vaultOption,
                     `the form should offer the Fireblocks vault ${args.vaultName}`
-                ).toBeAttached()
-                await vaultSelect.selectOption({ label: args.vaultName })
+                ).toBeVisible()
+                await vaultOption.click()
             }
             if (args.primary) {
                 await (

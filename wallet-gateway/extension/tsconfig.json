@@ -1,45 +1,51 @@
 {
     "extends": "./.wxt/tsconfig.json",
     "compilerOptions": {
-        "noImplicitOverride": false,
+        "jsx": "react-jsx",
         "customConditions": ["@canton-network/source"]
     },
     "references": [
         {
-            "path": "../../core/rpc-transport"
-        },
-        {
-            "path": "../../core/types"
-        },
-        {
-            "path": "../../core/rpc-errors"
-        },
-        {
-            "path": "../../core/wallet-store-inmemory"
-        },
-        {
-            "path": "../../core/signing-store-wxt"
-        },
-        {
-            "path": "../../core/signing-internal"
-        },
-        {
-            "path": "../../core/wallet-services"
-        },
-        {
-            "path": "../../core/ledger-client"
-        },
-        {
-            "path": "../../core/wallet-auth"
+            "path": "../../sdk/wallet-sdk"
         },
         {
             "path": "../../core/wallet-user-rpc-client"
         },
         {
-            "path": "../../core/tx-visualizer"
+            "path": "../../core/wallet-ui-components"
+        },
+        {
+            "path": "../../core/wallet-store-inmemory"
         },
         {
             "path": "../../core/wallet-store"
+        },
+        {
+            "path": "../../core/wallet-services"
+        },
+        {
+            "path": "../../core/wallet-auth"
+        },
+        {
+            "path": "../../core/types"
+        },
+        {
+            "path": "../../core/tx-visualizer"
+        },
+        {
+            "path": "../../core/tx-parser"
+        },
+        {
+            "path": "../../core/tx-hashing"
+        },
+        {
+            "path": "../../core/token-standard-v2"
+        },
+        {
+            "path": "../../core/token-standard-service"
+        },
+        {
+            "path": "../../core/token-standard"
         },
         {
             "path": "../../core/signing-lib"
@@ -48,7 +54,16 @@
             "path": "../../core/signing-scheme"
         },
         {
-            "path": "../../core/wallet-ui-components"
+            "path": "../../core/signing-internal"
+        },
+        {
+            "path": "../../core/rpc-errors"
+        },
+        {
+            "path": "../../core/ledger-client-types"
+        },
+        {
+            "path": "../../core/ledger-client"
         }
     ]
 }

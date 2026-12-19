@@ -27,15 +27,11 @@
             "entry": ["scripts/**/*.ts", "snippets/**/*.ts"],
         },
         "wallet-gateway/extension": {
-            // WXT auto-imports
-            "entry": ["utils/**/*.ts"],
+            "entry": ["src/entrypoints/**/*.{ts,tsx}"],
         },
         "wallet-gateway/remote": {
             // pino transport target
             "ignoreDependencies": ["pino-pretty"],
-        },
-        "wallet-gateway/wallet-extension": {
-            "entry": ["src/entrypoints/**/*.{ts,tsx}"],
         },
     },
 }

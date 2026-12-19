@@ -3,3 +3,4 @@
 
 export { type DocsAnchor, type DocsPage, docsUrl } from '../docs.ts'
 export * from './parties.ts'
+export * from './keys.ts'

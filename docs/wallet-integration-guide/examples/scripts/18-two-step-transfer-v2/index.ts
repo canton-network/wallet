@@ -97,7 +97,7 @@ await sdk.ledger
         partyId: admin.partyId,
         commands: adminTestTokenCreateCommand,
     })
-    .sign(adminKeys.privateKey)
+    .sign(adminKeys)
     .execute({ partyId: admin.partyId })
 
 const [fundSenderCommand, fundSenderDisclosedContracts] =
@@ -115,7 +115,7 @@ await sdk.ledger
         commands: fundSenderCommand,
         disclosedContracts: fundSenderDisclosedContracts,
     })
-    .sign(adminKeys.privateKey)
+    .sign(adminKeys)
     .execute({ partyId: admin.partyId })
 
 const senderPendingTransfers = await sdk.token.v2.transfer.pending(
@@ -144,7 +144,7 @@ await sdk.ledger
         commands: acceptFundingCommand,
         disclosedContracts: acceptFundingDisclosedContracts,
     })
-    .sign(senderKeys.privateKey)
+    .sign(senderKeys)
     .execute({ partyId: sender.partyId })
 
 const senderUtxos = await sdk.token.v1.utxos.list({ partyId: sender.partyId })

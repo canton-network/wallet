@@ -8,6 +8,9 @@
     "references": [
         {
             "path": "../signing-lib"
+        },
+        {
+            "path": "../signing-scheme"
         }
     ]
 }

@@ -1,6 +1,7 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import { toSpkiPublicKey } from '@canton-network/core-signing-scheme'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { BitGoHandler } from './bitgo.ts'
@@ -21,6 +22,9 @@ const COMMON_KEYCHAIN =
 // Derived Ed25519 public key at m/0 (base64).
 // Hex: c730e4dca781f4751783b92dd603dd10987324ceef1729ea02dacbade5ad0df6
 const DERIVED_PUBLIC_KEY = 'xzDk3KeB9HUXg7kt1gPdEJhzJM7vFynqAtrLreWtDfY='
+// Ed25519 public keys of no wallet (base64)
+const UNKNOWN_PUBLIC_KEY = 'QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8='
+const OTHER_UNKNOWN_PUBLIC_KEY = 'YGFiY2RlZmdoaWprbG1ub3BxcnN0dXZ3eHl6e3x9fn8='
 
 // Real txHash from a wallet initialization (topology signing), hex-decoded to JSON.
 const TOPOLOGY_SIGNED_MSG = {
@@ -822,6 +826,29 @@ describe('BitGoHandler', () => {
             )
         })
 
+        it('resolves a publicKey in SPKI form to the walletId', async () => {
+            const handler = createHandler()
+            fetchMock
+                .mockResolvedValueOnce(
+                    mockOk({ id: WALLET_ID, label: 'key', keys: [KEYCHAIN_ID] })
+                )
+                .mockResolvedValueOnce(keychainMock())
+            await handler.createKey('key')
+            fetchMock.mockResolvedValueOnce(
+                mockOk({ txRequests: [BASE_TX_REQUEST] })
+            )
+            const spkiPublicKey = toSpkiPublicKey(DERIVED_PUBLIC_KEY)
+
+            expect(handler.getWalletId(spkiPublicKey)).toBe(WALLET_ID)
+            const txs: unknown[] = []
+            for await (const tx of handler.getTransactions({
+                publicKeys: [spkiPublicKey],
+            })) {
+                txs.push(tx)
+            }
+            expect(txs).toHaveLength(1)
+        })
+
         it('auto-refreshes keyMap via getKeys on publicKey cache miss', async () => {
             fetchMock
                 // getKeys: GET wallets
@@ -916,7 +943,7 @@ describe('BitGoHandler', () => {
 
             const txs: unknown[] = []
             for await (const tx of createHandler().getTransactions({
-                publicKeys: ['unknown-key-1', 'unknown-key-2'],
+                publicKeys: [UNKNOWN_PUBLIC_KEY, OTHER_UNKNOWN_PUBLIC_KEY],
             })) {
                 txs.push(tx)
             }
@@ -930,11 +957,19 @@ describe('BitGoHandler', () => {
 
             const txs: unknown[] = []
             for await (const tx of createHandler().getTransactions({
-                publicKeys: ['unknown-key'],
+                publicKeys: [UNKNOWN_PUBLIC_KEY],
             })) {
                 txs.push(tx)
             }
             expect(txs).toHaveLength(0)
+        })
+
+        it('throws for a value that is not a public key', async () => {
+            const transactions = createHandler().getTransactions({
+                publicKeys: ['not-a-key'],
+            })
+            await expect(transactions.next()).rejects.toThrow()
+            expect(fetchMock).not.toHaveBeenCalled()
         })
     })
 

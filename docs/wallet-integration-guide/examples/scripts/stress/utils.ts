@@ -1,5 +1,5 @@
 import type { PartyId } from '@canton-network/core-types'
-import type { PrivateKey } from '@canton-network/wallet-sdk'
+import type { KeyPair } from '@canton-network/wallet-sdk'
 import type { SDKInterface } from '@canton-network/wallet-sdk'
 import { Decimal } from 'decimal.js'
 import type { Logger } from 'pino'
@@ -9,7 +9,7 @@ export async function batchTap(
     batchSize: number,
     sdk: SDKInterface<'amulet'>,
     partyId: PartyId,
-    privateKey: PrivateKey,
+    keyPair: KeyPair,
     logger: Logger
 ) {
     const tapIndices = Array.from({ length: totalTaps })
@@ -36,7 +36,7 @@ export async function batchTap(
                         commands: amuletTapCommand,
                         disclosedContracts: amuletTapDisclosedContracts,
                     })
-                    .sign(privateKey)
+                    .sign(keyPair)
                     .execute({ partyId: partyId })
             })
         )

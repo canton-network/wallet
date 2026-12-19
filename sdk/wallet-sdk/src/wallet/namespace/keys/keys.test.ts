@@ -5,7 +5,7 @@ import {
     signingScheme,
     signTransactionHash,
     verifySignedTxHash,
-    type SigningAlgorithm,
+    type LocalSigningAlgorithm,
 } from '@canton-network/core-signing-scheme'
 import { base64ToBytes } from '@canton-network/core-types'
 import { describe, it, expect } from 'vitest'
@@ -68,7 +68,7 @@ describe('Keys namespace', () => {
         const keyPair = await keys.generate({ algorithm: 'ml-dsa-65' })
 
         expect(base64ToBytes(keyPair.publicKey)).toHaveLength(1974)
-        expect(base64ToBytes(keyPair.privateKey)).toHaveLength(32)
+        expect(base64ToBytes(keyPair.privateKey)).toHaveLength(54)
     })
 
     it('should generate Ed25519 keys that the synchronous signing API accepts', async () => {
@@ -76,7 +76,7 @@ describe('Keys namespace', () => {
         const keyPair = await keys.generate({ algorithm: 'ed25519' })
 
         expect(base64ToBytes(keyPair.publicKey)).toHaveLength(44)
-        expect(base64ToBytes(keyPair.privateKey)).toHaveLength(32)
+        expect(base64ToBytes(keyPair.privateKey)).toHaveLength(48)
         expect(
             verifySignedTxHash(
                 messageToSign,
@@ -90,7 +90,9 @@ describe('Keys namespace', () => {
         const keys = new KeysNamespace()
 
         await expect(
-            keys.generate({ algorithm: 'rsa' as unknown as SigningAlgorithm })
+            keys.generate({
+                algorithm: 'rsa' as unknown as LocalSigningAlgorithm,
+            })
         ).rejects.toThrow('Unsupported signing algorithm: rsa')
     })
 })

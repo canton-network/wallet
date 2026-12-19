@@ -18,6 +18,9 @@
             "path": "../signing-lib"
         },
         {
+            "path": "../signing-scheme"
+        },
+        {
             "path": "../rpc-errors"
         },
         {

@@ -16,6 +16,8 @@ exports[`testing doc snippets > config-template.ts 1`] = `undefined`;
 
 exports[`testing doc snippets > create-key-pair.ts 1`] = `undefined`;
 
+exports[`testing doc snippets > create-ml-dsa-65-key-pair.ts 1`] = `undefined`;
+
 exports[`testing doc snippets > create-new-user.ts 1`] = `undefined`;
 
 exports[`testing doc snippets > create-topology-transactions.ts 1`] = `undefined`;

@@ -9,13 +9,23 @@ export {
     verifySignedTxHash,
 } from './ed25519-sync.ts'
 export {
+    ed25519RawPublicKey,
     fingerprint,
+    publicKeysEqual,
+    isLocalSigningAlgorithm,
     signingAlgorithmOf,
     signingScheme,
     toSpkiPublicKey,
     type KeyPair,
+    type LocalSigningAlgorithm,
     type PrivateKey,
     type PublicKey,
     type SigningAlgorithm,
     type SigningScheme,
 } from './signing-scheme.ts'
+export {
+    cantonSigningSpecs,
+    type SignatureFormat,
+    type SigningAlgorithmSpec,
+    type SigningKeySpec,
+} from './canton-signing-specs.ts'

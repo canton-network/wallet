@@ -13,6 +13,10 @@ import {
 } from '@canton-network/core-rpc-errors'
 import type { SigningProvider } from '@canton-network/core-signing-lib'
 import {
+    fingerprint,
+    publicKeysEqual,
+} from '@canton-network/core-signing-scheme'
+import {
     assertConnected,
     type AuthContext,
     type AuthAware,
@@ -1484,45 +1488,25 @@ export const userController = ({
         ): Promise<null> => {
             const { signingProviderId, partyId, publicKey } = params
             const signingProviderKeys = await getSigningProviderKeys(params)
-            if (
-                !signingProviderKeys.keys
-                    .map((key) => key.publicKey)
-                    .includes(publicKey)
+            const keyMatches = await Promise.all(
+                signingProviderKeys.keys.map((key) =>
+                    publicKeysEqual(key.publicKey, publicKey)
+                )
             )
+            // The caller may pass the key in another format than the provider
+            // lists it. Keep the provider's value, which its driver looks up.
+            const providerKey =
+                signingProviderKeys.keys[keyMatches.indexOf(true)]
+            if (!providerKey)
                 throw new Error(
                     `provided publicKey does not belong to ${signingProviderId}`
                 )
-            const network = await store.getCurrentNetwork()
-            if (network === undefined) {
-                throw new Error('No network session found')
-            }
-            if (!network.adminAuth) {
-                throw new Error('No admin auth configured')
-            }
-            const idp = await getIdpForAuth(network, network.adminAuth)
-            const adminTokenProvider = AuthTokenProvider.fromGatewayConfig(
-                idp,
-                network.adminAuth
-            )
-            const partyAllocator = new PartyAllocationService({
-                synchronizerId: network.synchronizerId,
-                accessTokenProvider: adminTokenProvider,
-                httpLedgerUrl: network.ledgerApi.baseUrl,
-            })
-            const normalizedKey =
-                partyAllocator.normalizePublicKeyToBase64(publicKey)
-            if (!normalizedKey) {
-                throw new Error(
-                    'provided key cannot be converted to Base64 format'
-                )
-            }
-            const namespace =
-                await partyAllocator.createFingerprintFromKey(normalizedKey)
+            const namespace = await fingerprint(providerKey.publicKey)
 
             await store.updateWallet({
                 partyId,
                 signingProviderId,
-                publicKey,
+                publicKey: providerKey.publicKey,
                 namespace,
                 reason: '',
                 disabled: false,

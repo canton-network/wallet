@@ -36,11 +36,13 @@ export async function finalizeWallet(
             options.grantRights === false
                 ? await partyAllocator.allocatePartyWithExistingWallet(
                       namespace,
+                      walletBase.publicKey,
                       topologyTransactions,
                       signature
                   )
                 : await partyAllocator.allocatePartyWithExistingWalletAndGrantRights(
                       namespace,
+                      walletBase.publicKey,
                       topologyTransactions,
                       signature,
                       userId

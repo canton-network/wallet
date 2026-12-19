@@ -87,7 +87,7 @@ await sdk.ledger
         commands: pingCommand,
         disclosedContracts: [],
     })
-    .sign(senderKeys.privateKey)
+    .sign(senderKeys)
     .execute({ partyId: sender.partyId })
 
 logger.info('Ping command submitted with online signing')
@@ -113,7 +113,11 @@ const signature = signTransactionHash(
     senderKeys.privateKey
 )
 
-const signed = sdk.ledger.fromSignature(preparedPingCommand, signature)
+const signed = sdk.ledger.fromSignature(
+    preparedPingCommand,
+    signature,
+    senderKeys.publicKey
+)
 
 await sdk.ledger.execute(signed, { partyId: sender.partyId })
 
@@ -130,7 +134,7 @@ await sdk.ledger
         commands: amuletTapCommand,
         disclosedContracts: amuletTapDisclosedContracts,
     })
-    .sign(senderKeys.privateKey)
+    .sign(senderKeys)
     .execute({ partyId: sender.partyId })
 
 const senderUtxos = await sdk.token.v1.utxos.list({ partyId: sender.partyId })

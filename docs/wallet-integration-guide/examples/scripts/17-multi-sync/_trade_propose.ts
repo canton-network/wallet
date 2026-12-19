@@ -66,7 +66,7 @@ export async function createAndInitiateOtcTrade(
             disclosedContracts: [],
             synchronizerId: globalSynchronizerId,
         })
-        .sign(alice.keyPair.privateKey)
+        .sign(alice.keyPair)
         .execute({ partyId: alice.partyId })
     logger.info(
         `Alice: OTCTradeProposal created (leg-0: ${TRADE_AMULET_AMOUNT} Amulet → Bob, leg-1: ${TRADE_TOKEN_AMOUNT} TestToken → Alice)`
@@ -86,7 +86,7 @@ export async function createAndInitiateOtcTrade(
             disclosedContracts: [],
             synchronizerId: globalSynchronizerId,
         })
-        .sign(bob.keyPair.privateKey)
+        .sign(bob.keyPair)
         .execute({ partyId: bob.partyId })
     logger.info('Bob: OTCTradeProposal_Accept executed')
 
@@ -112,7 +112,7 @@ export async function createAndInitiateOtcTrade(
             disclosedContracts: [],
             synchronizerId: globalSynchronizerId,
         })
-        .sign(tradingApp.keyPair.privateKey)
+        .sign(tradingApp.keyPair)
         .execute({ partyId: tradingApp.partyId })
     logger.info(
         'TradingApp: OTCTradeProposal_InitiateSettlement executed → OTCTrade created'
