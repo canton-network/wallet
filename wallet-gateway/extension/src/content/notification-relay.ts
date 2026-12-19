@@ -1,6 +1,7 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import type { ParentWindowOriginManager } from '@canton-network/core-origin-manager'
 import {
     type JsonRpcRequest,
     type SpliceMessage,
@@ -20,7 +21,9 @@ export interface NotificationRelayOptions {
     /** Opens a notifications port to the background script. */
     connect: () => Port
     /** The dApp page window notifications are posted to. */
-    window: Pick<Window, 'postMessage'>
+    window: Pick<Window, 'origin'>
+    /** Posts notifications to the dApp page, see `createParentOriginManager`. */
+    parentOriginManager: Pick<ParentWindowOriginManager, 'postMessage'>
     /** Routing key stamped on notifications, see `WindowTransport`. */
     target: string | undefined
 }
@@ -123,15 +126,21 @@ export class NotificationRelay {
             },
             target: this.options.target,
         }
-        this.options.window.postMessage(message, '*')
+        this.options.parentOriginManager.postMessage(
+            message,
+            this.options.window.origin
+        )
     }
 }
 
-export function createNotificationRelay(): NotificationRelay {
+export function createNotificationRelay(
+    parentOriginManager: ParentWindowOriginManager
+): NotificationRelay {
     return new NotificationRelay({
         connect: () =>
             browser.runtime.connect({ name: NOTIFICATIONS_PORT_NAME }),
         window,
+        parentOriginManager,
         target: browser.runtime?.id,
     })
 }
