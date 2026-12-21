@@ -3447,6 +3447,9 @@ importers:
       '@canton-network/core-ledger-client-types':
         specifier: 'workspace:'
         version: link:../../core/ledger-client-types
+      '@canton-network/core-origin-manager':
+        specifier: 'workspace:'
+        version: link:../../core/origin-manager
       '@canton-network/core-rpc-errors':
         specifier: 'workspace:'
         version: link:../../core/rpc-errors
@@ -3586,6 +3589,9 @@ importers:
       '@canton-network/core-ledger-proto':
         specifier: 'workspace:'
         version: link:../../core/ledger-proto
+      '@canton-network/core-origin-manager':
+        specifier: 'workspace:'
+        version: link:../../core/origin-manager
       '@canton-network/core-rpc-errors':
         specifier: 'workspace:'
         version: link:../../core/rpc-errors

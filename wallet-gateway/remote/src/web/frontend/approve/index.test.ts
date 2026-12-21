@@ -24,19 +24,16 @@ const {
     handleErrorToast,
     setLocationHref,
     parsePreparedTransaction,
-    detectCurrentOrigin,
 } = vi.hoisted(() => ({
     mockCreateUserClient: vi.fn(),
     showToast: vi.fn(),
     handleErrorToast: vi.fn(),
     setLocationHref: vi.fn(),
     parsePreparedTransaction: vi.fn(() => ({ summary: 'parsed' })),
-    detectCurrentOrigin: vi.fn().mockResolvedValue('http://localhost'),
 }))
 
 vi.mock('../index.ts', () => ({}))
 vi.mock('../navigation.ts', () => ({ setLocationHref }))
-vi.mock('../listeners.ts', () => ({ detectCurrentOrigin }))
 vi.mock('../rpc-client.ts', () => ({
     createUserClient: mockCreateUserClient,
 }))
@@ -45,6 +42,7 @@ vi.mock('../state-manager.ts', () => ({
         accessToken: { get: () => 'test-token' },
         currentOrigin: {
             get: vi.fn().mockReturnValue('http://localhost'),
+            poll: vi.fn().mockResolvedValue('http://localhost'),
             set: vi.fn(),
             clear: vi.fn(),
         },
@@ -114,7 +112,6 @@ describe('UserUiApprove', () => {
         showToast.mockReset()
         handleErrorToast.mockReset()
         setLocationHref.mockReset()
-        detectCurrentOrigin.mockClear()
         parsePreparedTransaction.mockClear()
         mockCreateUserClient.mockResolvedValue(createMockUserClient())
         vi.stubGlobal(

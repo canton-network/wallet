@@ -43,6 +43,8 @@ test('creates and approves a Ping contract with the Wallet Extension', async ({
         await test.step('submit a Ping contract for approval', () =>
             ping.submitPingContract())
 
+    if (!commandId) throw new Error('no commandId found')
+
     await test.step('approve the Ping contract in the extension prompt', async () => {
         await extension.approvePendingPing(partyId, commandId)
         await ping.expectPingSubmitted()

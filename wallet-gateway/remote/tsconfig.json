@@ -70,6 +70,9 @@
             "path": "../../core/rpc-errors"
         },
         {
+            "path": "../../core/origin-manager"
+        },
+        {
             "path": "../../core/ledger-proto"
         },
         {

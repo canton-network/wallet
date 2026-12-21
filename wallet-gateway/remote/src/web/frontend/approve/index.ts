@@ -19,7 +19,6 @@ import { html } from 'lit'
 import { customElement, state } from 'lit/decorators.js'
 
 import { ACTIVITIES_PAGE_REDIRECT } from '../constants.ts'
-import { detectCurrentOrigin } from '../listeners.ts'
 import '../index.ts'
 import { setLocationHref } from '../navigation.ts'
 import { PAGE_HELP } from '../page-help.ts'
@@ -90,7 +89,7 @@ export class ApproveUi extends BaseElement {
     }
 
     private async updateState() {
-        const currentOrigin = await detectCurrentOrigin()
+        const currentOrigin = await stateManager.currentOrigin.poll()
         const userClient = await createUserClient(
             await stateManager.accessToken.get(currentOrigin)
         )
@@ -175,7 +174,7 @@ export class ApproveUi extends BaseElement {
         this.polling = true
 
         try {
-            const currentOrigin = await detectCurrentOrigin()
+            const currentOrigin = await stateManager.currentOrigin.poll()
             const userClient = await createUserClient(
                 await stateManager.accessToken.get(currentOrigin)
             )
@@ -245,7 +244,7 @@ export class ApproveUi extends BaseElement {
         this.isSigning = true
 
         try {
-            const currentOrigin = await detectCurrentOrigin()
+            const currentOrigin = await stateManager.currentOrigin.poll()
             const userClient = await createUserClient(
                 await stateManager.accessToken.get(currentOrigin)
             )
@@ -275,7 +274,7 @@ export class ApproveUi extends BaseElement {
         this.isApproving = true
 
         try {
-            const currentOrigin = await detectCurrentOrigin()
+            const currentOrigin = await stateManager.currentOrigin.poll()
             const userClient = await createUserClient(
                 await stateManager.accessToken.get(currentOrigin)
             )
@@ -306,7 +305,7 @@ export class ApproveUi extends BaseElement {
         this.isDeleting = true
 
         try {
-            const currentOrigin = await detectCurrentOrigin()
+            const currentOrigin = await stateManager.currentOrigin.poll()
             const userClient = await createUserClient(
                 await stateManager.accessToken.get(currentOrigin)
             )

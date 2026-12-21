@@ -26,7 +26,6 @@ import { customElement, state } from 'lit/decorators.js'
 
 import { LOGIN_PAGE_REDIRECT } from '../constants.ts'
 import { redirectToIntendedOrDefault, shareUserSession } from '../index.ts'
-import { detectCurrentOrigin } from '../listeners.ts'
 import { setLocationHref } from '../navigation.ts'
 import { PAGE_HELP } from '../page-help.ts'
 import { createUserClient } from '../rpc-client.ts'
@@ -99,7 +98,7 @@ export class UserUiSelfIssuedLogin extends BaseElement {
         super.connectedCallback()
         this.pollDelay = POLL_INTERVAL_MS
         document.addEventListener('visibilitychange', this.onVisibilityChange)
-        this.origin = await detectCurrentOrigin()
+        this.origin = await stateManager.currentOrigin.poll()
         this.sessionId = stateManager.selfIssuedLoginSessionId.get(this.origin)
         this.sessionLoaded = true
         if (!this.sessionId) {

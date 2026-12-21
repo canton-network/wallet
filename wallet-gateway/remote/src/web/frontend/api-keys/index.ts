@@ -12,7 +12,6 @@ import type { ApiKey } from '@canton-network/core-wallet-user-rpc-client'
 import { css, html } from 'lit'
 import { customElement, state } from 'lit/decorators.js'
 
-import { detectCurrentOrigin } from '../listeners.ts'
 import { setLocationHref } from '../navigation.ts'
 import { PAGE_HELP } from '../page-help.ts'
 import '../index.ts'
@@ -67,7 +66,7 @@ export class UserUiApiKeys extends BaseElement {
 
     private async loadData() {
         try {
-            const currentOrigin = await detectCurrentOrigin()
+            const currentOrigin = await stateManager.currentOrigin.poll()
             const userClient = await createUserClient(
                 await stateManager.accessToken.get(currentOrigin)
             )
@@ -95,7 +94,7 @@ export class UserUiApiKeys extends BaseElement {
         if (!confirm(`Revoke API key "${apiKeyEvent.apiKey.name}"?`)) return
 
         try {
-            const currentOrigin = await detectCurrentOrigin()
+            const currentOrigin = await stateManager.currentOrigin.poll()
             const userClient = await createUserClient(
                 await stateManager.accessToken.get(currentOrigin)
             )

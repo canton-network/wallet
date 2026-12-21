@@ -28,7 +28,6 @@ import {
     addUserSession,
     type AuthSettledEvent,
 } from '../index.ts'
-import { detectCurrentOrigin } from '../listeners.ts'
 import { setLocationHref } from '../navigation.ts'
 import '../index.ts'
 import { PAGE_HELP } from '../page-help.ts'
@@ -63,7 +62,7 @@ export class LoginUI extends BaseElement {
     }
 
     private async loadNetworks() {
-        const currentOrigin = await detectCurrentOrigin()
+        const currentOrigin = await stateManager.currentOrigin.poll()
         const userClient = await createUserClient(
             await stateManager.accessToken.get(currentOrigin)
         )
@@ -72,7 +71,7 @@ export class LoginUI extends BaseElement {
     }
 
     private async loadIdps() {
-        const currentOrigin = await detectCurrentOrigin()
+        const currentOrigin = await stateManager.currentOrigin.poll()
         const userClient = await createUserClient(
             await stateManager.accessToken.get(currentOrigin)
         )
@@ -130,7 +129,7 @@ export class LoginUI extends BaseElement {
 
         this.connecting = true
         this.connectingMessage = `Connecting to ${selectedNetwork.name}...`
-        const currentOrigin = await detectCurrentOrigin()
+        const currentOrigin = await stateManager.currentOrigin.poll()
         stateManager.networkId.set(selectedNetwork.id, currentOrigin)
 
         try {
@@ -253,7 +252,7 @@ export class LoginUI extends BaseElement {
         clientId: string,
         clientSecret: string
     ) {
-        const currentOrigin = await detectCurrentOrigin()
+        const currentOrigin = await stateManager.currentOrigin.poll()
         const userClient = await createUserClient(
             await stateManager.accessToken.get(currentOrigin)
         )

@@ -61,7 +61,8 @@ describe('NotificationRelay', () => {
         postMessage = vi.fn()
         relay = new NotificationRelay({
             connect,
-            window: { postMessage },
+            window: { origin: 'https://dapp.example' },
+            parentOriginManager: { postMessage },
             target: 'runtime-id',
         })
     })
@@ -103,7 +104,7 @@ describe('NotificationRelay', () => {
                     },
                     target: 'runtime-id',
                 },
-                '*',
+                'https://dapp.example',
             ],
             [
                 {
@@ -115,7 +116,7 @@ describe('NotificationRelay', () => {
                     },
                     target: 'runtime-id',
                 },
-                '*',
+                'https://dapp.example',
             ],
         ])
         // notifications carry no id, so the page never treats them as responses
