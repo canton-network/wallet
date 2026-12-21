@@ -30,6 +30,8 @@ const NAMESPACE =
     '1220aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
 const NOT_A_KEY = 'not-a-key'
 const ML_DSA_KEY = (await signingScheme('ml-dsa-65').createKeyPair()).publicKey
+const ECDSA_KEY =
+    'MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEJOnYLrCwiPzjnvprHp9yEszNvQlfcO+HyThdAQwNDepImVNBeWlp2d3mPVF1Z2rHVlObdmhOxku7fx0yKluXYw=='
 
 const WALLET_KEYS = {
     raw: RAW_KEY,
@@ -103,13 +105,14 @@ forEachDialect('migration 024 - public keys to SPKI', ({ getDb }) => {
         expect(await messageKeys(db)).toEqual([SPKI_KEY])
     })
 
-    test('keeps SPKI Ed25519 and ML-DSA keys', async () => {
+    test('keeps SPKI Ed25519, ML-DSA and ECDSA keys', async () => {
         const db = getDb()
         await migrateUpToBefore(db, TARGET)
         await seed(db)
         await insertWallets(db, {
             'spki-ed25519': SPKI_KEY,
             'ml-dsa': ML_DSA_KEY,
+            ecdsa: ECDSA_KEY,
         })
 
         await migrateUpThrough(db, TARGET)
@@ -117,6 +120,7 @@ forEachDialect('migration 024 - public keys to SPKI', ({ getDb }) => {
         expect(await walletKeys(db)).toMatchObject({
             'spki-ed25519': SPKI_KEY,
             'ml-dsa': ML_DSA_KEY,
+            ecdsa: ECDSA_KEY,
         })
     })
 
