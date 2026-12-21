@@ -23,6 +23,12 @@ export const SESSION_EXPIRED_TOAST: ToastDescriptor = {
     type: 'info',
 }
 
+/**
+ * How long a popup waits for its opener's origin handshake before falling back
+ * to its own origin. Matches how long the origin manager queues messages.
+ */
+export const ORIGIN_HANDSHAKE_TIMEOUT_MS = 10_000
+
 export const TOKEN_EXPIRED_SKEW_MS = 5000
 // UI sets timeout to trigger logout when token expires. It needs capping, because setTimeout stops delaying if timeout exceed ~24 days (unsigned 32bit in ms)
 export const TOKEN_EXPIRATION_TIMEOUT_LIMIT_MS = 24 * 60 * 60 * 1000

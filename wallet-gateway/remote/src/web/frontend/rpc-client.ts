@@ -10,7 +10,6 @@ import {
 import UserApiClient from '@canton-network/core-wallet-user-rpc-client'
 
 import { LOGIN_PAGE_REDIRECT, SESSION_EXPIRED_PARAM } from './constants.ts'
-import { detectCurrentOrigin } from './listeners.ts'
 import { setLocationHref } from './navigation.ts'
 import { stateManager } from './state-manager.ts'
 
@@ -83,7 +82,7 @@ const handleAutoLogout = async (): Promise<void> => {
     }
 
     isLoggingOut = true
-    const currentOrigin = await detectCurrentOrigin()
+    const currentOrigin = await stateManager.currentOrigin.poll()
 
     try {
         const accessToken = await stateManager.accessToken.get(currentOrigin)

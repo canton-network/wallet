@@ -16,7 +16,6 @@ import type { Transaction } from '@canton-network/core-wallet-user-rpc-client'
 import { css, html } from 'lit'
 import { customElement, state } from 'lit/decorators.js'
 
-import { detectCurrentOrigin } from '../listeners.ts'
 import { setLocationHref } from '../navigation.ts'
 import '../index.ts'
 import { PAGE_HELP } from '../page-help.ts'
@@ -103,11 +102,7 @@ export class UserUiActivities extends BaseElement {
                                                     ? (tx.failureReason ?? null)
                                                     : null
                                             }
-                                            .parsed=${
-                                                this.parsedTransactions.get(
-                                                    tx.id
-                                                ) || null
-                                            }
+                                            .parsed=${this.parsedTransactions.get(tx.id) || null}
                                             .createdAt=${tx.createdAt ?? null}
                                             .signedAt=${tx.signedAt ?? null}
                                             .origin=${tx.origin ?? null}
@@ -161,7 +156,7 @@ export class UserUiActivities extends BaseElement {
     private async updateTransactions(page: number) {
         this.loading = true
         try {
-            const currentOrigin = await detectCurrentOrigin()
+            const currentOrigin = await stateManager.currentOrigin.poll()
             const userClient = await createUserClient(
                 await stateManager.accessToken.get(currentOrigin)
             )

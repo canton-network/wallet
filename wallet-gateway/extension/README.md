@@ -6,7 +6,7 @@ The wallet extension runs in Chrome and Firefox. It uses [WXT](https://wxt.dev) 
 
 To install a packaged build of the extension, first download and unzip the archive for your browser, then follow the steps for your browser.
 
-We publish pre-release snapshots of the extension to GitHub. You can look for the latest release here: https://github.com/canton-network/wallet/releases?q=Extension+snapshot&expanded=true
+We publish pre-release snapshots of the extension to GitHub. You can look for the latest release here: <https://github.com/canton-network/wallet/releases?q=Extension+snapshot&expanded=true>
 
 Direct download links for the latest snapshot (`0.0.1-09283b0b`, published Dec 18th 2026) are below.
 

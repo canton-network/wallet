@@ -15,7 +15,6 @@ import { customElement, state } from 'lit/decorators.js'
 
 import { LOGIN_PAGE_REDIRECT } from '../constants.ts'
 import { addUserSession, redirectToIntendedOrDefault } from '../index.ts'
-import { detectCurrentOrigin } from '../listeners.ts'
 import { stateManager } from '../state-manager.ts'
 
 @customElement('login-callback')
@@ -78,7 +77,7 @@ export class LoginCallback extends LitElement {
                 }
             )
 
-            const currentOrigin = await detectCurrentOrigin()
+            const currentOrigin = await stateManager.currentOrigin.poll()
 
             stateManager.expirationDate.set(
                 jwtExpiresAt(accessToken).toISOString(),

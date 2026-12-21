@@ -12,7 +12,6 @@ import type { Idp, Network } from '@canton-network/core-wallet-user-rpc-client'
 import { css, html, nothing } from 'lit'
 import { customElement, state } from 'lit/decorators.js'
 
-import { detectCurrentOrigin } from '../../listeners.ts'
 import { setLocationHref } from '../../navigation.ts'
 import { NETWORK_FORM_DOCS_URLS, PAGE_HELP } from '../../page-help.ts'
 import { createUserClient } from '../../rpc-client.ts'
@@ -56,7 +55,7 @@ export class UserUiReviewNetwork extends BaseElement {
         }
 
         try {
-            const currentOrigin = await detectCurrentOrigin()
+            const currentOrigin = await stateManager.currentOrigin.poll()
             const userClient = await createUserClient(
                 await stateManager.accessToken.get(currentOrigin)
             )
@@ -85,7 +84,7 @@ export class UserUiReviewNetwork extends BaseElement {
         const { auth, adminAuth, serviceAccountAuth } = e.network
 
         try {
-            const currentOrigin = await detectCurrentOrigin()
+            const currentOrigin = await stateManager.currentOrigin.poll()
             const userClient = await createUserClient(
                 await stateManager.accessToken.get(currentOrigin)
             )
@@ -117,7 +116,7 @@ export class UserUiReviewNetwork extends BaseElement {
     private async onDelete(e: NetworkDeleteEvent) {
         // The form already made the user type the network ID to confirm
         try {
-            const currentOrigin = await detectCurrentOrigin()
+            const currentOrigin = await stateManager.currentOrigin.poll()
             const userClient = await createUserClient(
                 await stateManager.accessToken.get(currentOrigin)
             )

@@ -1,8 +1,9 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { ORIGIN_HANDSHAKE_TIMEOUT_MS } from './constants.ts'
 import { StateManager, stateManager } from './state-manager.ts'
 
 const origin = 'http://localhost'
@@ -124,5 +125,71 @@ describe('stateManager', async () => {
         for (const key of STORAGE_KEYS) {
             expect(localStorage.getItem(key)).toBeNull()
         }
+    })
+})
+
+describe('stateManager.currentOrigin.poll', () => {
+    const dappOrigin = 'https://app.example'
+    const originKey = StateManager.localStorageKey('origin', 'current')
+    const originalOpener = Object.getOwnPropertyDescriptor(window, 'opener')
+    // A fresh instance per test: StateManager caches what it reads in memory.
+    let manager: StateManager
+
+    beforeEach(() => {
+        vi.useFakeTimers()
+        sessionStorage.removeItem(originKey)
+        Object.defineProperty(window, 'opener', {
+            value: { postMessage: vi.fn() },
+            writable: true,
+            configurable: true,
+        })
+        manager = new StateManager()
+    })
+
+    afterEach(() => {
+        vi.useRealTimers()
+        vi.restoreAllMocks()
+        sessionStorage.removeItem(originKey)
+        if (originalOpener) {
+            Object.defineProperty(window, 'opener', originalOpener)
+        } else {
+            delete (window as { opener?: unknown }).opener
+        }
+    })
+
+    it('resolves with a stored origin without waiting', async () => {
+        manager.currentOrigin.set(dappOrigin)
+
+        await expect(manager.currentOrigin.poll()).resolves.toBe(dappOrigin)
+        expect(vi.getTimerCount()).toBe(0)
+    })
+
+    it('resolves once the handshake stores the origin, and stops polling', async () => {
+        const origin = manager.currentOrigin.poll()
+
+        manager.currentOrigin.set(dappOrigin)
+        await vi.advanceTimersByTimeAsync(100)
+
+        await expect(origin).resolves.toBe(dappOrigin)
+        expect(vi.getTimerCount()).toBe(0)
+    })
+
+    it('falls back to its own origin when the handshake never arrives', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+        const origin = manager.currentOrigin.poll()
+
+        await vi.advanceTimersByTimeAsync(ORIGIN_HANDSHAKE_TIMEOUT_MS)
+
+        await expect(origin).resolves.toBe(window.origin)
+        expect(warn).toHaveBeenCalledOnce()
+        expect(vi.getTimerCount()).toBe(0)
+        // Not saved, so a late handshake can still set the real origin.
+        expect(manager.currentOrigin.get()).toBeUndefined()
+    })
+
+    it('uses its own origin when there is no opener', async () => {
+        window.opener = null
+
+        await expect(manager.currentOrigin.poll()).resolves.toBe(window.origin)
     })
 })

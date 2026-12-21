@@ -15,7 +15,6 @@ import {
 import { html } from 'lit'
 import { customElement } from 'lit/decorators.js'
 
-import { detectCurrentOrigin } from '../../listeners.ts'
 import { setLocationHref } from '../../navigation.ts'
 import { PAGE_HELP } from '../../page-help.ts'
 import '../../index.ts'
@@ -35,7 +34,7 @@ export class UserUiAddParty extends UserUiAddOrEditParty {
         this.submitting = true
 
         try {
-            const currentOrigin = await detectCurrentOrigin()
+            const currentOrigin = await stateManager.currentOrigin.poll()
             const userClient = await createUserClient(
                 await stateManager.accessToken.get(currentOrigin)
             )

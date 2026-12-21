@@ -1,6 +1,7 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import type { ParentWindowOriginManager } from '@canton-network/core-origin-manager'
 import { toJsonRpcError } from '@canton-network/core-rpc-errors'
 import {
     type JsonRpcRequest,
@@ -27,7 +28,9 @@ export interface JsonRpcProxyOptions {
     /** Opened before a request is relayed, as `connect` may prompt. */
     presence: PagePresence
     /** The dApp page window requests come from and responses go to. */
-    window: Pick<Window, 'postMessage'>
+    window: Pick<Window, 'origin'>
+    /** Posts responses to the dApp page, see `createParentOriginManager`. */
+    parentOriginManager: Pick<ParentWindowOriginManager, 'postMessage'>
     /** Routing key of this extension, see `SpliceMessage.target`. */
     runtimeId: string | undefined
 }
@@ -41,8 +44,14 @@ export interface JsonRpcProxyOptions {
  * access token.
  */
 export function createJsonRpcProxyHandler(options: JsonRpcProxyOptions) {
-    const { dispatcher, notificationRelay, presence, runtimeId, window } =
-        options
+    const {
+        dispatcher,
+        notificationRelay,
+        parentOriginManager,
+        presence,
+        runtimeId,
+        window,
+    } = options
 
     const shouldHandle = (target: string | undefined): boolean => {
         if (!target) return true
@@ -81,12 +90,12 @@ export function createJsonRpcProxyHandler(options: JsonRpcProxyOptions) {
 
                 presence.open()
                 const response = await dispatch(msg.request)
-                window.postMessage(
+                parentOriginManager.postMessage(
                     {
                         type: WalletEvent.SPLICE_WALLET_RESPONSE,
                         response,
                     } satisfies SpliceMessage,
-                    '*'
+                    window.origin
                 )
 
                 if ('result' in response) {
@@ -109,12 +118,12 @@ export function createJsonRpcProxyHandler(options: JsonRpcProxyOptions) {
             case WalletEvent.SPLICE_WALLET_EXT_READY:
                 // Acknowledge the extension readiness request
                 if (!shouldHandle(msg.target)) return
-                window.postMessage(
+                parentOriginManager.postMessage(
                     {
                         type: WalletEvent.SPLICE_WALLET_EXT_ACK,
                         target: msg.target,
                     } satisfies SpliceMessage,
-                    '*'
+                    window.origin
                 )
                 return
         }
@@ -125,13 +134,17 @@ export function createJsonRpcProxyHandler(options: JsonRpcProxyOptions) {
  * Proxies JSON-RPC requests and responses between the dApp page (window
  * message events) and the background script (extension runtime messages).
  */
-export function jsonRpcProxy(notificationRelay: NotificationRelay): void {
+export function jsonRpcProxy(
+    notificationRelay: NotificationRelay,
+    parentOriginManager: ParentWindowOriginManager
+): void {
     const handle = createJsonRpcProxyHandler({
         dispatcher: createProxyService(DAPP_RPC_KEY),
         sendMessage: (message) => browser.runtime.sendMessage(message),
         notificationRelay,
         presence: createPagePresence(),
         window,
+        parentOriginManager,
         runtimeId: browser.runtime?.id,
     })
     window.addEventListener('message', (event: MessageEvent) => {
