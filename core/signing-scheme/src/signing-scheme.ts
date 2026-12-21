@@ -519,8 +519,11 @@ export const signingAlgorithmOf = (publicKey: PublicKey): SigningAlgorithm => {
  */
 export const toPkcs8PrivateKey = (
     privateKey: PrivateKey,
-    algorithm: SigningAlgorithm
+    algorithm: LocalSigningAlgorithm
 ): PrivateKey => {
+    if (!isLocalSigningAlgorithm(algorithm)) {
+        throw new Error(`Unsupported signing algorithm: ${String(algorithm)}`)
+    }
     const alg = ALGORITHMS[algorithm]
     return bytesToBase64(
         concat(

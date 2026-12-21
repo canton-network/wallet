@@ -33,9 +33,11 @@ import type {
     ClaimsFor,
 } from '@canton-network/core-signing-lib'
 import {
+    isLocalSigningAlgorithm,
     signingAlgorithmOf,
     signingScheme,
     toSpkiPublicKey,
+    type SigningAlgorithm,
 } from '@canton-network/core-signing-scheme'
 
 interface InternalKey {
@@ -60,6 +62,15 @@ const convertInternalTransaction = (tx: InternalTransaction): Transaction => {
         publicKey: tx.publicKey,
     }
 }
+
+/**
+ * The error for a stored key of an algorithm the signing scheme only
+ * recognises and cannot sign with, such as ECDSA.
+ */
+const unsupportedKeyError = (keyId: string, algorithm: SigningAlgorithm) => ({
+    error: 'unsupported_key',
+    error_description: `Key ${keyId} is an ${algorithm} key, which Wallet Kernel cannot sign with.`,
+})
 
 export class InternalSigningDriver implements SigningDriverInterface<'sub'> {
     private store: SigningDriverStore
@@ -102,9 +113,13 @@ export class InternalSigningDriver implements SigningDriverInterface<'sub'> {
                 const key = await this.store.getSigningKeyByPublicKey(publicKey)
 
                 if (key?.privateKey && userId) {
+                    const algorithm = signingAlgorithmOf(key.publicKey)
+                    if (!isLocalSigningAlgorithm(algorithm)) {
+                        return unsupportedKeyError(key.id, algorithm)
+                    }
                     const txId = globalThis.crypto.randomUUID()
                     const signature = await signingScheme(
-                        signingAlgorithmOf(key.publicKey)
+                        algorithm
                     ).signTransactionHash(params.txHash, key.privateKey)
 
                     const now = new Date()
@@ -181,11 +196,16 @@ export class InternalSigningDriver implements SigningDriverInterface<'sub'> {
                             'The provided key identifier must include a privateKey.',
                     })
                 }
+                const algorithm = signingAlgorithmOf(key.publicKey)
+                if (!isLocalSigningAlgorithm(algorithm)) {
+                    return unsupportedKeyError(key.id, algorithm)
+                }
                 return {
                     status: 'signed',
-                    signature: await signingScheme(
-                        signingAlgorithmOf(key.publicKey)
-                    ).signMessage(params.message, key.privateKey),
+                    signature: await signingScheme(algorithm).signMessage(
+                        params.message,
+                        key.privateKey
+                    ),
                 }
             },
 

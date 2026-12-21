@@ -31,6 +31,9 @@ const PUBLIC_ONLY = createKeyPair().publicKey
 // Keys of the signing scheme: SPKI public keys and PKCS#8 private keys
 const CURRENT = await signingScheme('ed25519').createKeyPair()
 const ML_DSA = await signingScheme('ml-dsa-65').createKeyPair()
+// A key the signing scheme recognises but has no private keys for
+const ECDSA_PUBLIC_KEY =
+    'MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEJOnYLrCwiPzjnvprHp9yEszNvQlfcO+HyThdAQwNDepImVNBeWlp2d3mPVF1Z2rHVlObdmhOxku7fx0yKluXYw=='
 
 async function seed(db: Kysely<DB>) {
     await insertSigningKey(db, {
@@ -199,6 +202,24 @@ forEachDialect(
                 expect(await transactionKeys(db)).toEqual([LEGACY.publicKey])
             }
         )
+
+        test('changes nothing and names the row for an ECDSA key', async () => {
+            const db = getDb()
+            await migrateUpToBefore(db, TARGET)
+            await seed(db)
+            await insertSigningKey(db, {
+                id: 'ecdsa',
+                userId: 'alice',
+                publicKey: ECDSA_PUBLIC_KEY,
+                privateKey: LEGACY.privateKey,
+            })
+            const before = await keys(db)
+
+            await expect(up(db)).rejects.toThrow(
+                'signing key ecdsa: its key is ecdsa-p256, whose private keys the signing scheme does not support'
+            )
+            expect(await keys(db)).toEqual(before)
+        })
 
         test('down converts keys back to raw public keys and 64-byte private keys', async () => {
             const db = getDb()

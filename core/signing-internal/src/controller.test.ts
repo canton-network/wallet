@@ -279,6 +279,40 @@ test('signs with a key stored before the SPKI migration, given its raw or SPKI p
     }
 })
 
+test('returns unsupported_key for a stored ECDSA key', async () => {
+    const { controller, store } = await setupTest()
+    // A key the signing scheme recognises but cannot sign with
+    const publicKey =
+        'MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEJOnYLrCwiPzjnvprHp9yEszNvQlfcO+HyThdAQwNDepImVNBeWlp2d3mPVF1Z2rHVlObdmhOxku7fx0yKluXYw=='
+    const now = new Date()
+    await store.setSigningKey(authContext.userId, {
+        id: 'ecdsa',
+        name: 'ecdsa',
+        publicKey,
+        privateKey: 'not-used',
+        createdAt: now,
+        updatedAt: now,
+    })
+    const keyIdentifier = { publicKey }
+
+    const results = [
+        await controller.signTransaction({
+            tx: TEST_TRANSACTION,
+            txHash: TEST_TRANSACTION_HASH,
+            keyIdentifier,
+        }),
+        await controller.signMessage({ message: TEST_MESSAGE, keyIdentifier }),
+    ]
+
+    for (const result of results) {
+        expect(result).toEqual({
+            error: 'unsupported_key',
+            error_description:
+                'Key ecdsa is an ecdsa-p256 key, which Wallet Kernel cannot sign with.',
+        })
+    }
+})
+
 test('returns bad_arguments for a value that is not a public key', async () => {
     const { controller } = await setupTest()
     const keyIdentifier = { publicKey: 'not-a-key' }

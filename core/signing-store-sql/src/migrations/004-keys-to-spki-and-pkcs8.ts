@@ -3,6 +3,7 @@
 
 import {
     ed25519RawPublicKey,
+    isLocalSigningAlgorithm,
     signingAlgorithmOf,
     signingScheme,
     toPkcs8PrivateKey,
@@ -101,6 +102,11 @@ export async function up(db: Kysely<DB>): Promise<void> {
                 return { publicKey: spkiPublicKey, privateKey }
             }
             const algorithm = signingAlgorithmOf(spkiPublicKey)
+            if (!isLocalSigningAlgorithm(algorithm)) {
+                throw new Error(
+                    `its key is ${algorithm}, whose private keys the signing scheme does not support`
+                )
+            }
             const pkcs8PrivateKey = toPkcs8PrivateKey(privateKey, algorithm)
             const derivedPublicKey =
                 await signingScheme(algorithm).getPublicKeyFromPrivate(
