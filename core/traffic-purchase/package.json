@@ -1,6 +1,6 @@
 {
     "name": "@canton-network/core-traffic-purchase",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "description": "daml codegen js for the traffic-purchase model",
     "homepage": "https://github.com/canton-network/wallet/tree/main/core/traffic-purchase#readme",
     "bugs": {
