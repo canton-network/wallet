@@ -13,6 +13,7 @@ import SpliceWalletJSONRPCDAppAPI, {
 
 export class DappSyncProvider extends AbstractProvider<DappRpcTypes> {
     private client: SpliceWalletJSONRPCDAppAPI
+    private unsubscribe: (() => void) | undefined
 
     constructor(transport?: RpcTransport) {
         super()
@@ -22,9 +23,15 @@ export class DappSyncProvider extends AbstractProvider<DappRpcTypes> {
         // connected) arrive as wallet-pushed notifications; bridge them into
         // the AbstractProvider listener map so provider.on(event, listener)
         // delivers them as the CIP requires.
-        rpcTransport.onNotification?.((method, params) => {
+        this.unsubscribe = rpcTransport.onNotification?.((method, params) => {
             this.emit(method, params)
         })
+    }
+
+    /** Stops delivering the transport's notifications, for a provider no longer used. */
+    close(): void {
+        this.unsubscribe?.()
+        this.unsubscribe = undefined
     }
 
     public async request<M extends keyof DappRpcTypes>(

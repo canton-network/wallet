@@ -133,6 +133,21 @@ describe('ExtensionAdapter', () => {
         await expect(adapter.restore()).resolves.toBeNull()
     })
 
+    it('hands out one provider until teardown, which removes its window listener', () => {
+        const removeEventListener = vi.spyOn(window, 'removeEventListener')
+        const adapter = new ExtensionAdapter()
+        const provider = adapter.provider()
+
+        expect(adapter.provider()).toBe(provider)
+        adapter.teardown()
+
+        expect(removeEventListener).toHaveBeenCalledWith(
+            'message',
+            expect.any(Function)
+        )
+        expect(adapter.provider()).not.toBe(provider)
+    })
+
     describe('with a transport', () => {
         const statusTransport = (isConnected: boolean) =>
             new CallbackTransport({
@@ -162,6 +177,21 @@ describe('ExtensionAdapter', () => {
             expect(adapter.provider()).toBe(adapter.provider())
             await expect(adapter.restore()).resolves.toBe(adapter.provider())
             expect(subscribe).toHaveBeenCalledOnce()
+        })
+
+        it('unsubscribes from the transport on teardown', () => {
+            const unsubscribe = vi.fn()
+            const transport = new CallbackTransport({
+                request: async () => undefined,
+                subscribe: () => unsubscribe,
+            })
+            const adapter = new ExtensionAdapter({ transport })
+            const provider = adapter.provider()
+
+            adapter.teardown()
+
+            expect(unsubscribe).toHaveBeenCalledOnce()
+            expect(adapter.provider()).not.toBe(provider)
         })
 
         it('restores nothing when the wallet is not connected', async () => {
