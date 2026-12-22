@@ -246,7 +246,7 @@ describe('ParentWindowOriginManager', () => {
         expect(postMessageSpy).not.toHaveBeenCalled()
         expect(logger.warn).toHaveBeenCalledExactlyOnceWith(
             "Can't send the message as opaque origins are not supported.",
-            { message: 'some message' }
+            { message: 'some message', origin: 'null' }
         )
         opaqueManager.removeListener()
     })
