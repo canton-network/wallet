@@ -6,11 +6,13 @@ Below are the release notes for the Wallet SDK versions, detailing new features,
 1.9.0
 -----
 
-**Released on December 20st, 2026**
+**Released on December 21st, 2026**
 
 * Allocate parties and sign transactions with ML-DSA-65 keys
 
-*the Wallet SDK now supports the post-quantum ML-DSA-65 signing algorithm for external party allocation and transaction signing, both online and offline. The signing algorithm is derived from the party's public key (base64 SPKI, or raw for Ed25519), so no extra configuration is needed. Generate keys with the new async `sdk.keys.generate({ algorithm })`, which takes `'ed25519'` or `'ml-dsa-65'`.*
+*the Wallet SDK now supports the post-quantum ML-DSA-65 signing algorithm for external party allocation and transaction signing, both online and offline.
+The signing algorithm is derived from the party's public key (base64 SPKI, or raw for Ed25519), so no extra configuration is needed.
+Generate keys with the new async `sdk.keys.generate({ algorithm })`, which takes `'ed25519'` or `'ml-dsa-65'`.*
 
 *Online signing: the SDK signs with the key pair you pass to `sign`, and the signing algorithm is derived from its public key.*
 
@@ -49,11 +51,19 @@ Below are the release notes for the Wallet SDK versions, detailing new features,
 
 * Keys generated with an algorithm use new formats
 
-*`sdk.keys.generate({ algorithm })` returns the public key as base64 DER SPKI and the private key as DER PKCS#8. This also applies to `'ed25519'`: a key generated this way is SPKI and PKCS#8, not raw. For backwards compatibility, the deprecated `generate()` without arguments keeps returning raw Ed25519 keys. If you compare or store public keys as strings, note that the same Ed25519 key looks different in raw and SPKI form. `sdk.keys.fingerprint` accepts both formats and gives the same fingerprint for both.*
+*`sdk.keys.generate({ algorithm })` returns the public key as base64 DER SPKI and the private key as DER PKCS#8.
+This also applies to `'ed25519'`: a key generated this way is SPKI and PKCS#8, not raw.
+For backwards compatibility, the deprecated `generate()` without arguments keeps returning raw Ed25519 keys.
+If you compare or store public keys as strings, note that the same Ed25519 key looks different in raw and SPKI form.
+`sdk.keys.fingerprint` accepts both formats and gives the same fingerprint for both.*
 
 * ECDSA public keys are supported with external signatures
 
-*ECDSA public keys (P-256, P-384 and secp256k1) are now supported when the signature is produced outside the SDK. This covers party allocation and transaction submission. For transactions, pass the signer's public key as the third argument of `fromSignature`. The ECDSA signature must be DER, hashed with SHA-256 for P-256 and secp256k1, and with SHA-384 for P-384. The SDK does not create ECDSA keys or sign with them.*
+*ECDSA public keys (P-256, P-384 and secp256k1) are now supported when the signature is produced outside the SDK.
+This covers party allocation and transaction submission.
+For transactions, pass the signer's public key as the third argument of `fromSignature`.
+The ECDSA signature must be DER, hashed with SHA-256 for P-256 and secp256k1, and with SHA-384 for P-384.
+The SDK does not create ECDSA keys or sign with them.*
 
 .. code-block:: javascript
 
@@ -78,9 +88,12 @@ Below are the release notes for the Wallet SDK versions, detailing new features,
 
 * Deprecated: signing APIs that take only a private key, or no key at all
 
-*`sdk.keys.generate()` without arguments, `.sign(privateKey)` on a prepared transaction and `sdk.ledger.fromSignature(response, signature)` without the public key are deprecated. The new forms work with Ed25519 and ML-DSA-65 keys, and `fromSignature` with the public key also works with ECDSA signatures. The old forms are kept for backwards compatibility.*
+*`sdk.keys.generate()` without arguments, `.sign(privateKey)` on a prepared transaction and `sdk.ledger.fromSignature(response, signature)` without the public key are deprecated.
+The new forms work with Ed25519 and ML-DSA-65 keys, and `fromSignature` with the public key also works with ECDSA signatures.
+The old forms are kept for backwards compatibility.*
 
-*`sdk.keys.generate()` without arguments is the old synchronous form and only creates Ed25519 keys. The new form is async and takes an algorithm, so remember to `await` it:*
+*`sdk.keys.generate()` without arguments is the old synchronous form and only creates Ed25519 keys.
+The new form is async and takes an algorithm, so remember to `await` it:*
 
 .. code-block:: javascript
 
@@ -90,7 +103,8 @@ Below are the release notes for the Wallet SDK versions, detailing new features,
     // After
     const keys = await sdk.keys.generate({ algorithm: 'ed25519' })
 
-*`.sign(privateKey)` on a prepared transaction only takes Ed25519 private keys and throws for other algorithms, such as ML-DSA-65. Pass the whole key pair, so the algorithm is derived from the public key:*
+*`.sign(privateKey)` on a prepared transaction only takes Ed25519 private keys and throws for other algorithms, such as ML-DSA-65.
+Pass the whole key pair, so the algorithm is derived from the public key:*
 
 .. code-block:: javascript
 
