@@ -208,8 +208,8 @@ catalogs:
       specifier: ^11.14.1
       version: 11.14.1
     '@fireblocks/ts-sdk':
-      specifier: ^37.1.0
-      version: 37.1.0
+      specifier: ^38.0.0
+      version: 38.1.0
     '@fontsource/inter':
       specifier: ^5.3.2
       version: 5.3.2
@@ -1340,7 +1340,7 @@ importers:
         version: link:../signing-scheme
       '@fireblocks/ts-sdk':
         specifier: 'catalog:'
-        version: 37.1.0(debug@4.4.3(supports-color@10.2.2))(supports-color@10.2.2)
+        version: 38.1.0(debug@4.4.3(supports-color@10.2.2))(supports-color@10.2.2)
       '@logtape/logtape':
         specifier: 'catalog:'
         version: 2.4.3
@@ -4819,8 +4819,8 @@ packages:
     resolution: {integrity: sha512-zQ0IqbdX8FZ9aw11vP+dZkKDkS+kgIvQPHnSAXzP9pLu+Rfu3D3XEeLbicvoXJTYnhZiPmsZUxgdzXwNKxRPbA==}
     engines: {node: '>=14'}
 
-  '@fireblocks/ts-sdk@37.1.0':
-    resolution: {integrity: sha512-2Rc3I4JUYKHI4Ue29vUwb5V+BoXecO+ZiTp+AdTDEJZ67fawzWqQ6QXaygoiBGnivuy1KDTJWswIF1da0WrSsA==}
+  '@fireblocks/ts-sdk@38.1.0':
+    resolution: {integrity: sha512-uTZYCf1lUbURW83uZW2wFrgoU65PFfBx9wPQPXvx4Y8KbMSW6n52/l5W0zsWKMBko80EiT6oS1ZOkiq/1LVqZQ==}
 
   '@floating-ui/core@1.8.0':
     resolution: {integrity: sha512-0CIZ5itps/8x7BG8dEIhs53BvCUH2PCoogtakwRTut+Arm58sJooJ0AuZhLw2HJYIR5cMLNPBSS728sPho2khQ==}
@@ -13986,7 +13986,7 @@ snapshots:
       ethereum-cryptography: 2.2.1
       micro-ftch: 0.3.1
 
-  '@fireblocks/ts-sdk@37.1.0(debug@4.4.3(supports-color@10.2.2))(supports-color@10.2.2)':
+  '@fireblocks/ts-sdk@38.1.0(debug@4.4.3(supports-color@10.2.2))(supports-color@10.2.2)':
     dependencies:
       axios: 1.22.0(debug@4.4.3(supports-color@10.2.2))(supports-color@10.2.2)
       jsonwebtoken: 9.0.3
