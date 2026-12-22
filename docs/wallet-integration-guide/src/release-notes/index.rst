@@ -3,6 +3,121 @@ Wallet SDK Release Notes
 
 Below are the release notes for the Wallet SDK versions, detailing new features, improvements, and bug fixes in each version.
 
+1.9.0
+-----
+
+**Released on December 20st, 2026**
+
+* Allocate parties and sign transactions with ML-DSA-65 keys
+
+*the Wallet SDK now supports the post-quantum ML-DSA-65 signing algorithm for external party allocation and transaction signing, both online and offline. The signing algorithm is derived from the party's public key (base64 SPKI, or raw for Ed25519), so no extra configuration is needed. Generate keys with the new async `sdk.keys.generate({ algorithm })`, which takes `'ed25519'` or `'ml-dsa-65'`.*
+
+*Online signing: the SDK signs with the key pair you pass to `sign`, and the signing algorithm is derived from its public key.*
+
+.. code-block:: javascript
+
+    const keys = await sdk.keys.generate({ algorithm: 'ml-dsa-65' })
+
+    const party = await sdk.party.external
+        .create(keys.publicKey, { partyHint: 'alice' })
+        .sign(keys.privateKey)
+        .execute()
+
+    // Sign and submit a transaction with the key pair
+    await sdk.ledger
+        .prepare({ partyId: party.partyId, commands, disclosedContracts: [] })
+        .sign(keys)
+        .execute({ partyId: party.partyId })
+
+*Offline signing: sign the prepared transaction hash yourself and pass the signer's public key to `fromSignature`, so `execute` knows the signing algorithm of the signature.*
+
+.. code-block:: javascript
+
+    import { signingScheme } from '@canton-network/wallet-sdk'
+
+    const { response } = await sdk.ledger
+        .prepare({ partyId: party.partyId, commands, disclosedContracts: [] })
+        .toJSON()
+
+    const signature = await signingScheme('ml-dsa-65').signTransactionHash(
+        response.preparedTransactionHash,
+        keys.privateKey
+    )
+
+    const signed = sdk.ledger.fromSignature(response, signature, keys.publicKey)
+    await sdk.ledger.execute(signed, { partyId: party.partyId })
+
+* Keys generated with an algorithm use new formats
+
+*`sdk.keys.generate({ algorithm })` returns the public key as base64 DER SPKI and the private key as DER PKCS#8. This also applies to `'ed25519'`: a key generated this way is SPKI and PKCS#8, not raw. For backwards compatibility, the deprecated `generate()` without arguments keeps returning raw Ed25519 keys. If you compare or store public keys as strings, note that the same Ed25519 key looks different in raw and SPKI form. `sdk.keys.fingerprint` accepts both formats and gives the same fingerprint for both.*
+
+* ECDSA public keys are supported with external signatures
+
+*ECDSA public keys (P-256, P-384 and secp256k1) are now supported when the signature is produced outside the SDK. This covers party allocation and transaction submission. For transactions, pass the signer's public key as the third argument of `fromSignature`. The ECDSA signature must be DER, hashed with SHA-256 for P-256 and secp256k1, and with SHA-384 for P-384. The SDK does not create ECDSA keys or sign with them.*
+
+.. code-block:: javascript
+
+    // 1. Prepare the transaction. The response contains the hash to sign
+    const { response } = await sdk.ledger
+        .prepare({ partyId, commands, disclosedContracts })
+        .toJSON()
+
+    // 2. Sign response.preparedTransactionHash outside the SDK.
+    //    The result is a base64 DER ECDSA signature
+    const signature = await signOutsideSdk(response.preparedTransactionHash)
+
+    // 3. Construct a SignedTransaction from the signature and the signer's public key
+    const signed = sdk.ledger.fromSignature(response, signature, publicKey)
+
+    // 4. Submit it
+    await sdk.ledger.execute(signed, { partyId })
+
+* The signing scheme is exported from the Wallet SDK
+
+*`signingScheme`, and the types `KeyPair`, `PublicKey`, `PrivateKey`, `SigningAlgorithm` and `LocalSigningAlgorithm` are now exported from `@canton-network/wallet-sdk`.*
+
+* Deprecated: signing APIs that take only a private key, or no key at all
+
+*`sdk.keys.generate()` without arguments, `.sign(privateKey)` on a prepared transaction and `sdk.ledger.fromSignature(response, signature)` without the public key are deprecated. The new forms work with Ed25519 and ML-DSA-65 keys, and `fromSignature` with the public key also works with ECDSA signatures. The old forms are kept for backwards compatibility.*
+
+*`sdk.keys.generate()` without arguments is the old synchronous form and only creates Ed25519 keys. The new form is async and takes an algorithm, so remember to `await` it:*
+
+.. code-block:: javascript
+
+    // Before (deprecated)
+    const keys = sdk.keys.generate()
+
+    // After
+    const keys = await sdk.keys.generate({ algorithm: 'ed25519' })
+
+*`.sign(privateKey)` on a prepared transaction only takes Ed25519 private keys and throws for other algorithms, such as ML-DSA-65. Pass the whole key pair, so the algorithm is derived from the public key:*
+
+.. code-block:: javascript
+
+    // Before (deprecated)
+    await sdk.ledger
+        .prepare({ partyId, commands, disclosedContracts })
+        .sign(keys.privateKey)
+        .execute({ partyId })
+
+    // After
+    await sdk.ledger
+        .prepare({ partyId, commands, disclosedContracts })
+        .sign(keys)
+        .execute({ partyId })
+
+*`sdk.ledger.fromSignature(response, signature)` infers the algorithm from the length of the signature, which does not work for ECDSA. Pass the signer's public key as the third argument:*
+
+.. code-block:: javascript
+
+    // Before (deprecated)
+    const signed = sdk.ledger.fromSignature(response, signature)
+
+    // After
+    const signed = sdk.ledger.fromSignature(response, signature, publicKey)
+
+*Signing a party creation with `.sign(privateKey)` is unchanged.*
+
 1.5.1
 -----
 
@@ -127,11 +242,11 @@ However, users can continue to provide the validatorUrl, if they want to expose 
         }
     )
 
-* Export custom logger types. 
+* Export custom logger types.
 
 *exports CustomLogAdapter and the logger adapter types from @canton-network/wallet-sdk, so SDK users can provide their own logging implementation without importing from internal paths.*
 
-* Bug fix: Filter holdings by instrument when creating a transfer. 
+* Bug fix: Filter holdings by instrument when creating a transfer.
 
 *When instrumentId/instrumentAdmin are passed to sdk.token.transfer.create, the sdk will filter holdings by instrument prior to creating a transfer.
 Previously, if there was more than one instrument in a party's holdings, the inputUtxos would have to be passed in as a workaround.*
@@ -244,7 +359,7 @@ heavy/batch merge scenarios.*
 * Added support for Canton 3.5.X & Splice 0.6.X
 * Backwards compatibility with Canton 3.4X and Splice 0.5.X
 * Allow offline SDK signing without ledger access
-* Few improvments to the amulet fetch status to handle easier expectations like (expect cancelled or expired) 
+* Few improvments to the amulet fetch status to handle easier expectations like (expect cancelled or expired)
 
 
 1.0.0
