@@ -23,11 +23,14 @@ While optional for wallet providers, the following features are strongly recomme
 - dApp support by conforming to [CIP-0103](https://github.com/canton-foundation/cips/blob/main/cip-0103/cip-0103.md), the standard for wallet and dApp integration.
 - The requirement to hold and transfer USDCx is included in the Necessary Features section above, however there are additional levels of support for USDCx for wallet providers to support such as supporting xReserves deposits and withdrawals and integrating the xReserve UI into the wallet directly. The options and instructions are laid out in the [USDCx Support for Wallets section of this guide](../usdcx-support/index.mdx).
 - Pre-approvals for DA Registry issued assets.
+- **Multi-host your parties, with multiple confirming validators.** Host each party on more than one validator and configure a confirmation threshold, so that a transaction needs approval from several independent validators rather than one. This removes a single validator as a point of failure or compromise, improving both security and availability. See [Multi-hosting a party](../party-management/index.mdx#multi-hosting-a-party) and the [multi-hosting deep dive](https://docs.canton.network/appdev/deep-dives/multi-hosting).
 
 
 ## Hosting a Validator
 
 As stated in the [Implications for Wallet Providers section](../canton-network-overview/index.mdx#implications-for-wallet-providers), it's important for wallet providers to have a validator to host their users' parties. It's also strongly advised to operate a node in all three network environments so that you can test and verify your applications and integration as the Canton Network evolves.
+
+Hosting all of your users' parties on a single validator makes that validator a single point of failure and a single point of compromise. We recommend that you [multi-host your parties](../party-management/index.mdx#multi-hosting-a-party) across multiple validators that act as confirming participant nodes. Ideally, each validator is managed by independent operators. A party's transactions are then confirmed by a threshold of those validators. Having a confirmation threshold of 2/3, for example, improves security because a single compromised validator can't approve a transaction on its own, and availability, because the party can keep transacting if one validator goes offline. See [Confirming participant node](https://docs.canton.network/overview/reference/external-party#confirming-participant-node) for the tradeoff between threshold, security and availability.
 
 Links to the node deployment docs are below depending on the deployment choice:
 
@@ -39,7 +42,7 @@ Links to the node deployment docs are below depending on the deployment choice:
 
 A wallet or dApp that reads and submits transactions on MainNet needs a handful of endpoints, identifiers and credentials. There is no single network-wide list of them, because almost all of them belong to the validator that hosts your users' parties. If you run that validator, you already have them. If a node provider runs it for you, ask the provider for the values in the first list below. The values in the second list you then read from the validator itself, so they don't need to be hardcoded.
 
-The same parameters apply to DevNet and TestNet, with each environment's own validator. The parameters for setting up the validator itself, such as the migration ID and onboarding secret, are in [Required Network Parameters](https://docs.canton.network/global-synchronizer/deployment/required-network-parameters).
+If you multi-host your parties, you need the values below for each validator that hosts them. The same parameters apply to DevNet and TestNet, with each environment's own validator. The parameters for setting up the validator itself, such as the migration ID and onboarding secret, are in [Required Network Parameters](https://docs.canton.network/global-synchronizer/deployment/required-network-parameters).
 
 ### From your validator or node provider
 

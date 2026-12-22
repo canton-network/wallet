@@ -37,6 +37,10 @@ Using the wallet SDK you can quickly allocate a party using the following code s
 
 </Tabs>
 
+<Note>
+The snippets above host the party on a single validator. For production, we recommend [multi-hosting the party](#multi-hosting-a-party) on multiple confirming validators, which improves security and availability.
+</Note>
+
 ## Create a key pair
 
 Creating a signing key pair works much as it does in other blockchains. The full details of the cryptographic algorithms Canton supports can be found [here](https://docs.canton.network/overview/learn/cryptographic-keys). The Wallet SDK can generate key pairs for two signing algorithms:
@@ -146,7 +150,9 @@ Once the signature is generated, the topology transactions can be submitted to t
 
 ## Multi-hosting a party
 
-Since only relevant data is shared between validator nodes, and nodes don't contain all data, backup and recovery are important. Another important aspect is to prevent having a validator being a single source of failure, this can be handled on a party basis by doing multi hosting. Multi hosting of a party means replication of all the information related to that party onto multiple validators, this can either be multiple validators run by the same entity (most common case for wallets) or even validators run by different entities in case of malicious actors.
+Only the validators that host a party hold its data, so a party hosted on a single validator depends entirely on that validator for availability, recovery and trust. We recommend that you multi-host your parties. A multi-hosted party is hosted on more than one validator, and every hosting validator holds a replica of the party's data. Ideally, the vadlidators should be operated by different entities, which reduces how much you need to trust any one operator.
+
+A multi-hosted party also has a **confirmation threshold**: the number of its confirming validators that must approve a transaction before the party is considered to have confirmed it. A higher threshold improves security, since more validators would have to be compromised to approve an invalid transaction. A lower threshold improves availability, since fewer validators need to be online. See [Confirming participant node](https://docs.canton.network/overview/reference/external-party#confirming-participant-node) and [Decentralized validation](https://docs.canton.network/overview/reference/decentralization#decentralized-validation).
 
 To facilitate multi-hosting we simply need to extend `partyToParticipant` and `ParticipantToParty` to include new validators. This requires sourcing signed transaction from the validators the client is interested in being hosted on.
 
