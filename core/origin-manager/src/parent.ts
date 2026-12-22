@@ -3,7 +3,7 @@
 
 import { WalletEvent } from '@canton-network/core-types'
 
-import { OPAQUE_ORIGIN } from './common.ts'
+import { HANDSHAKE_TIMEOUT_MS, OPAQUE_ORIGIN } from './common.ts'
 import { OriginManager } from './manager.ts'
 
 export class ParentWindowOriginManager extends OriginManager {
@@ -11,6 +11,15 @@ export class ParentWindowOriginManager extends OriginManager {
         WalletEvent.SPLICE_WALLET_BROADCAST_ORIGIN_ACK
     /** Origins this window sent a handshake to and awaits an ACK from. */
     private readonly originsExpectedToRespond = new Set<Location['origin']>()
+
+    /** Handshake polling interval and its timeout, per origin being polled. */
+    private pollingMap = new Map<
+        Location['origin'],
+        {
+            timeout: ReturnType<typeof setTimeout>
+            interval: ReturnType<typeof setInterval>
+        }
+    >()
 
     /**
      * Only an origin this window sent a handshake to may ACK it. An origin that
@@ -30,30 +39,18 @@ export class ParentWindowOriginManager extends OriginManager {
      */
     protected readonly classHandshakeCallback = (event: MessageEvent) => {
         this.originsExpectedToRespond.delete(event.origin)
-        const associatedIntervalID = this.intervalMap.get(event.origin)
-        if (associatedIntervalID) {
-            clearInterval(associatedIntervalID)
-            this.intervalMap.delete(event.origin)
-        }
+        this.stopPolling(event.origin)
     }
 
-    private intervalMap = new Map<
-        Location['origin'],
-        ReturnType<typeof setInterval>
-    >()
-
     /**
-     * Every 500 ms, posts a handshake to this window, addressed to the child
-     * origin, until that origin ACKs.
+     * Clears the polling interval and timeout of the origin, if it is polled.
      */
-    private poll(origin: Location['origin']) {
-        this.originsExpectedToRespond.add(origin)
-        const intervalID = setInterval(() => {
-            this.handshake({
-                origin,
-            })
-        }, 500)
-        this.intervalMap.set(origin, intervalID)
+    private stopPolling(origin: Location['origin']) {
+        const polling = this.pollingMap.get(origin)
+        if (!polling) return
+        clearInterval(polling.interval)
+        clearTimeout(polling.timeout)
+        this.pollingMap.delete(origin)
     }
 
     /**
@@ -78,20 +75,25 @@ export class ParentWindowOriginManager extends OriginManager {
             })(message)
             return
         }
-
-        if (!origin) {
-            this._logger.warn(
-                'No origin given and no origin trusted to post the message, skipping...',
-                { message }
-            )
-            return
-        }
         if (origin === OPAQUE_ORIGIN) {
             // A handshake can't name an opaque origin, so it can only be
             // trusted up front, through the `trustedOrigins` option.
             this._logger.warn(
                 "Can't send the message as an opaque origin can't complete a handshake."
             )
+            return
+        }
+        if (!origin) {
+            this._logger.warn(
+                'No origin given and no origin trusted to post the message, skipping...'
+            )
+            return
+        }
+
+        if (this.pollingMap.has(origin)) {
+            this._logger.warn('Already polling provided origin, skipping...', {
+                origin,
+            })
             return
         }
         // origin not registered as trusted
@@ -103,6 +105,23 @@ export class ParentWindowOriginManager extends OriginManager {
             if (sent) window.removeEventListener('message', eventListener)
         })
         window.addEventListener('message', eventListener)
-        this.poll(origin)
+
+        // Every 500 ms, posts a handshake to this window, addressed to the child origin, until that origin ACKs.
+        this.originsExpectedToRespond.add(origin)
+        const interval = setInterval(() => {
+            this.handshake({
+                origin,
+            })
+        }, 500)
+        const timeout = setTimeout(() => {
+            this.stopPolling(origin)
+            this._logger.warn('Polling timed out!', { origin })
+        }, HANDSHAKE_TIMEOUT_MS)
+        this.pollingMap.set(origin, { interval, timeout })
+    }
+
+    override removeListener() {
+        super.removeListener()
+        this.pollingMap.forEach((_, origin) => this.stopPolling(origin))
     }
 }

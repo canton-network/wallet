@@ -17,6 +17,8 @@ pnpm add @canton-network/core-origin-manager
 
 Because the parent posts to its own window, the child must receive messages on that window, e.g. a content script on the same page created with `parentWindow: window`. The parent holds no reference to a popup or iframe, so a child in another window never receives the handshake.
 
+The browser only delivers a `postMessage` whose target origin matches the receiving window's origin. The handshake is posted to the parent's own window, so `childOrigin` must be the parent page's own origin (`window.location.origin`). With any other origin the handshake is dropped and the parent polls forever. A content script already has the page's origin as its `location.origin`, so this is the origin it ACKs with.
+
 ```mermaid
 sequenceDiagram
     participant Parent as Parent<br/>(ParentWindowOriginManager)
@@ -87,9 +89,10 @@ import { ParentWindowOriginManager } from '@canton-network/core-origin-manager'
 
 const originManager = new ParentWindowOriginManager()
 
-// Starts the handshake if the origin isn't trusted yet and sends the
-// message once it completes.
-originManager.postMessage({ type: 'greeting' }, 'https://child.example.com')
+// The child runs on this page (e.g. a content script), so its origin is the
+// page's own. Starts the handshake if the origin isn't trusted yet and sends
+// the message once it completes.
+originManager.postMessage({ type: 'greeting' }, window.location.origin)
 ```
 
 ### Child
@@ -97,6 +100,8 @@ originManager.postMessage({ type: 'greeting' }, 'https://child.example.com')
 ```typescript
 import { ChildWindowOriginManager } from '@canton-network/core-origin-manager'
 
+// Pages allowed to complete the handshake, e.g. the dApps an extension
+// trusts. The parent's origin is the page's own origin.
 const allowedOrigins = ['https://dapp.example.com']
 
 const originManager = new ChildWindowOriginManager({
@@ -113,6 +118,7 @@ originManager.postMessage({ type: 'response' })
 ## Security considerations
 
 - **Set `isOriginAllowed` on the child.** The handshake only proves which origin the parent window has, not that it should be trusted.
+- **The handshake doesn't authenticate the child to the parent.** Parent and child share the page's origin, so any script on the page can send an ACK the parent accepts. What protects the child is `isOriginAllowed` and the check that the handshake comes from `parentWindow`, which stops other windows from completing it.
 - **Incoming messages are not checked for you.** The managers guard outgoing messages and handshakes only. In your own `message` listeners, check `assert(event.origin)`, and where possible `event.source`, before acting on a message.
 - **Don't trust `'null'`.** Every sandboxed frame, `data:` URL and `file:` page shares the opaque origin `'null'`, so trusting it trusts all of them. Messages can't be sent to it anyway.
 - Messages are only posted with a specific target origin, never `'*'`, so a window that navigates elsewhere doesn't receive them.
