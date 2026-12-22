@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { SpliceMessageHandshake, WalletEvent } from '@canton-network/core-types'
-import { z } from 'zod'
 
 import { OPAQUE_ORIGIN, type OriginManagerConstructor } from './common.ts'
 
@@ -15,10 +14,10 @@ export abstract class OriginManager {
     protected readonly _logger: Console
 
     /**
-     * IMPORTANT: each child constructor must call `this.loadOrigins()` AFTER calling `super()`.
+     * Trusted origins are kept in memory only, so a reload needs a new handshake.
      */
     constructor(private options?: OriginManagerConstructor) {
-        ;[...new Set(options?.trustedOrigins)].map((origin) => {
+        ;[...new Set(options?.trustedOrigins)].filter(Boolean).map((origin) => {
             this.trustedOrigins.add(origin)
         })
         this._logger = options?.logger ?? console
@@ -37,7 +36,8 @@ export abstract class OriginManager {
 
     /**
      * Returns whether the sender may complete the handshake. The child accepts
-     * messages only from its parent window. The parent accepts ACKs only from
+     * messages only from its parent window, and only from origins its
+     * `isOriginAllowed` option allows. The parent accepts ACKs only from
      * origins it expects to respond or already trusts.
      */
     protected abstract isTrustedSender(event: MessageEvent): boolean
@@ -72,13 +72,13 @@ export abstract class OriginManager {
      */
     private listener = this.listenerFactory((event) => {
         this.trustedOrigins.add(event.origin)
-        this.saveOrigins()
         this.classHandshakeCallback(event)
         this.options?.userHandshakeCallback?.(event)
     })
 
     /**
-     * Sends a handshake message to the target window and origin.
+     * Sends a handshake message to the target window (this window if none is
+     * given), addressed to the given origin.
      */
     protected handshake(options: {
         window?: Window
@@ -94,7 +94,8 @@ export abstract class OriginManager {
     }
 
     /**
-     * Returns true when the origin has completed handshake validation.
+     * Returns true when the origin is trusted: it was passed in the
+     * `trustedOrigins` option or has completed a handshake.
      */
     public assert(origin: Location['origin']) {
         return this.trustedOrigins.has(origin)
@@ -109,7 +110,8 @@ export abstract class OriginManager {
 
     /**
      * Posts a message only when the target origin is trusted. Sends message to all trusted origins if not specified.
-     * @returns Boolean which indicates if message was sent or not
+     * @returns Boolean which indicates if message was sent or not. When sending
+     * to all trusted origins it is always true, even if none could be sent to.
      */
     protected postMessageFactory =
         (options?: Partial<{ origin: Location['origin']; window: Window }>) =>
@@ -126,7 +128,6 @@ export abstract class OriginManager {
                 this._logger.warn(
                     "Can't send the message as the origin is not trusted.",
                     {
-                        message,
                         origin: options.origin,
                     }
                 )
@@ -159,62 +160,12 @@ export abstract class OriginManager {
     }
 
     /**
-     * Sends an arbitrary message to a previously trusted origin.
+     * Sends an arbitrary message to a trusted origin, or to all trusted origins
+     * when none is given. Each subclass decides what happens to a message sent
+     * before a handshake completes.
      */
     public abstract postMessage: (
         message: unknown,
         origin?: Location['origin']
     ) => void
-
-    private get sessionStorageKey() {
-        return this.messageToReceive
-    }
-
-    /**
-     * Uses Session Storage to get previously saved origins. Relies on `this.messageToReceive` to work properly, hence it must be called after invoking child `super` call. Does nothing if the value can't be found or properly parsed.
-     */
-    protected loadOrigins() {
-        let storedValue: unknown
-        try {
-            const storageValue = sessionStorage.getItem(this.sessionStorageKey)
-            if (!storageValue) {
-                this._logger.info(
-                    'Skipping loading origins from session storage as no entries were found.'
-                )
-                return
-            }
-            storedValue = JSON.parse(storageValue)
-        } catch {
-            // Storage may be blocked (sandboxed pages) or hold a malformed value
-            // written by the page itself; either way, start without saved origins.
-            this._logger.warn(
-                'Skipping loading origins as session storage is unavailable or malformed.'
-            )
-            return
-        }
-        const persistedOrigins = z.array(z.url()).safeParse(storedValue)
-
-        if (persistedOrigins.success)
-            persistedOrigins.data.forEach((origin) =>
-                this.trustedOrigins.add(origin)
-            )
-    }
-
-    /**
-     * Users Session Storage to save current state of origin set. Saving only
-     * spares a new handshake after a reload, so a failure is not fatal.
-     */
-    private saveOrigins() {
-        const storageValue = [...this.trustedOrigins.values()]
-        try {
-            sessionStorage.setItem(
-                this.sessionStorageKey,
-                JSON.stringify(storageValue)
-            )
-        } catch {
-            this._logger.warn(
-                'Could not save origins as session storage is unavailable.'
-            )
-        }
-    }
 }

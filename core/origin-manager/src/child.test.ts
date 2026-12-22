@@ -156,6 +156,42 @@ describe('ChildWindowOriginManager', () => {
         )
     })
 
+    it('should ignore a handshake from a parent whose origin is not allowed', () => {
+        childWindowManager.removeListener()
+        childWindowManager = new ChildWindowOriginManager({
+            logger,
+            isOriginAllowed: (origin) => origin === falseOrigin,
+        })
+        childWindowManager.postMessage(authSuccessMessage)
+
+        window.dispatchEvent(handshakeFrom(window.opener))
+
+        expect(childWindowManager.assert(exampleOrigin)).toBe(false)
+        expect(sessionStorage.setItem).not.toHaveBeenCalled()
+        expect(postMessage).not.toHaveBeenCalled()
+        expect(logger.warn).toHaveBeenCalledExactlyOnceWith(
+            'Ignoring a handshake sent by an untrusted window.',
+            { origin: exampleOrigin }
+        )
+    })
+
+    it('should complete a handshake from a parent whose origin is allowed', () => {
+        childWindowManager.removeListener()
+        childWindowManager = new ChildWindowOriginManager({
+            logger,
+            isOriginAllowed: (origin) => origin === exampleOrigin,
+        })
+        childWindowManager.postMessage(authSuccessMessage)
+
+        window.dispatchEvent(handshakeFrom(window.opener))
+
+        expect(childWindowManager.assert(exampleOrigin)).toBe(true)
+        expect(postMessage).toHaveBeenLastCalledWith(
+            authSuccessMessage,
+            exampleOrigin
+        )
+    })
+
     it('should not listen for a handshake when there is no parent window', () => {
         const removeEventSpy = vi.spyOn(window, 'removeEventListener')
         const orphanManager = new ChildWindowOriginManager({
@@ -168,6 +204,15 @@ describe('ChildWindowOriginManager', () => {
         window.dispatchEvent(handshakeFrom(null))
 
         expect(orphanManager.assert(exampleOrigin)).toBe(false)
+
+        orphanManager.postMessage(authSuccessMessage)
+
+        // The warning must not leak the message contents. The shared manager
+        // from `beforeEach` also warned about the sourceless handshake above.
+        expect(logger.warn).toHaveBeenLastCalledWith(
+            "Can't send a message since no window was specified.",
+            { parentWindow: null, origin: undefined }
+        )
     })
 
     it('should send postMessage when origin is allowed', () => {
@@ -253,18 +298,25 @@ describe('ChildWindowOriginManager', () => {
         expect(postMessage).toHaveBeenLastCalledWith(nextMessage, exampleOrigin)
     })
 
-    it('should send immediately to origins restored from session storage', () => {
+    it('should need a new handshake after a reload', () => {
+        window.dispatchEvent(handshakeFrom(window.opener))
         childWindowManager.removeListener()
-        sessionStorage.getItem.mockReturnValueOnce(
-            JSON.stringify([exampleOrigin])
-        )
-        childWindowManager = new ChildWindowOriginManager({ logger })
+        vi.clearAllMocks()
 
+        childWindowManager = new ChildWindowOriginManager({ logger })
         childWindowManager.postMessage(authSuccessMessage)
 
-        expect(postMessage).toHaveBeenCalledExactlyOnceWith(
-            authSuccessMessage,
-            exampleOrigin
+        expect(childWindowManager.assert(exampleOrigin)).toBe(false)
+        expect(postMessage).not.toHaveBeenCalled()
+    })
+
+    it('should not send to an untrusted origin or log the message', () => {
+        childWindowManager.postMessage(authSuccessMessage, falseOrigin)
+
+        expect(postMessage).not.toHaveBeenCalled()
+        expect(logger.warn).toHaveBeenCalledExactlyOnceWith(
+            "Can't send the message as the origin is not trusted.",
+            { origin: falseOrigin }
         )
     })
 
@@ -283,19 +335,11 @@ describe('ChildWindowOriginManager', () => {
         expect(parentWindow.postMessage).toHaveBeenCalled()
     })
 
-    it('should successfully load origins from session storage', () => {
-        expect(sessionStorage.getItem).toHaveBeenCalledExactlyOnceWith(
-            WalletEvent.SPLICE_WALLET_BROADCAST_ORIGIN
-        )
-    })
-
-    it('should successfully save new state of origins to session storage', () => {
+    it('should not read or write session storage', () => {
         window.dispatchEvent(handshakeFrom(window.opener))
 
-        expect(sessionStorage.setItem).toHaveBeenCalledExactlyOnceWith(
-            WalletEvent.SPLICE_WALLET_BROADCAST_ORIGIN,
-            JSON.stringify([exampleOrigin])
-        )
+        expect(sessionStorage.getItem).not.toHaveBeenCalled()
+        expect(sessionStorage.setItem).not.toHaveBeenCalled()
     })
 
     it('should not send to an opaque origin', () => {

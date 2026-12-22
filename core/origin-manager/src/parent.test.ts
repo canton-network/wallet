@@ -196,19 +196,35 @@ describe('ParentWindowOriginManager', () => {
         expect(parentWindowManager.assert(falseOrigin)).toBe(false)
     })
 
-    it('should successfully load origins from session storage', () => {
-        expect(sessionStorage.getItem).toHaveBeenCalledExactlyOnceWith(
-            WalletEvent.SPLICE_WALLET_BROADCAST_ORIGIN_ACK
-        )
-    })
-
-    it('should successfully save new state of origins to session storage', () => {
+    it('should not read or write session storage', () => {
         handshakeWith(parentWindowManager)
 
-        expect(sessionStorage.setItem).toHaveBeenCalledExactlyOnceWith(
-            WalletEvent.SPLICE_WALLET_BROADCAST_ORIGIN_ACK,
-            JSON.stringify([exampleOrigin])
+        expect(sessionStorage.getItem).not.toHaveBeenCalled()
+        expect(sessionStorage.setItem).not.toHaveBeenCalled()
+    })
+
+    it('should need a new handshake after a reload', () => {
+        handshakeWith(parentWindowManager)
+        parentWindowManager.removeListener()
+
+        parentWindowManager = new ParentWindowOriginManager()
+
+        expect(parentWindowManager.assert(exampleOrigin)).toBe(false)
+    })
+
+    it('should ignore empty pre-trusted origins', () => {
+        const manager = new ParentWindowOriginManager({
+            trustedOrigins: ['', exampleOrigin],
+        })
+
+        manager.postMessage('some message')
+
+        expect(manager.assert('')).toBe(false)
+        expect(postMessageSpy).toHaveBeenCalledExactlyOnceWith(
+            'some message',
+            exampleOrigin
         )
+        manager.removeListener()
     })
 
     it('should send postMessage when origin is allowed', () => {
@@ -255,40 +271,17 @@ describe('ParentWindowOriginManager', () => {
         // A handshake can't name 'null', so polling could never succeed.
         // Drop polls earlier tests left running, so only this one counts.
         vi.clearAllTimers()
-        parentWindowManager.postMessage('some message', 'null')
+        const logger = { ...console, info: vi.fn(), warn: vi.fn() }
+        const manager = new ParentWindowOriginManager({ logger })
+        manager.postMessage('some message', 'null')
         vi.advanceTimersByTime(5_000)
 
-        expect(eventListenerSpy).toHaveBeenCalledTimes(1)
+        // Only the two managers' own handshake listeners, no polling one.
+        expect(eventListenerSpy).toHaveBeenCalledTimes(2)
         expect(postMessageSpy).not.toHaveBeenCalled()
-    })
-
-    it('should start without saved origins when session storage holds malformed data', () => {
-        sessionStorage.getItem.mockReturnValueOnce('{not json')
-
-        const manager = new ParentWindowOriginManager()
-
-        expect(manager.assert(exampleOrigin)).toBe(false)
-        manager.removeListener()
-    })
-
-    it('should keep working when session storage is blocked', () => {
-        sessionStorage.getItem.mockImplementationOnce(() => {
-            throw new DOMException('Access is denied', 'SecurityError')
-        })
-        sessionStorage.setItem.mockImplementation(() => {
-            throw new DOMException('Access is denied', 'SecurityError')
-        })
-
-        const manager = new ParentWindowOriginManager({
-            trustedOrigins: [exampleOrigin],
-        })
-        handshakeWith(manager, falseOrigin)
-        manager.postMessage('some message', exampleOrigin)
-
-        expect(manager.assert(falseOrigin)).toBe(true)
-        expect(postMessageSpy).toHaveBeenCalledExactlyOnceWith(
-            'some message',
-            exampleOrigin
+        // The warning must not leak the message contents.
+        expect(logger.warn).toHaveBeenCalledExactlyOnceWith(
+            "Can't send the message as an opaque origin can't complete a handshake."
         )
         manager.removeListener()
     })

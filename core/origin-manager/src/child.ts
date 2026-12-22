@@ -14,6 +14,7 @@ export class ChildWindowOriginManager extends OriginManager {
         WalletEvent.SPLICE_WALLET_BROADCAST_ORIGIN
 
     private readonly parentWindow: Window | null
+    private readonly originPolicy: ((origin: string) => boolean) | undefined
     private readonly pendingMessages: unknown[] = []
     private pendingMessageTimeout: ReturnType<typeof setTimeout> | undefined
 
@@ -24,14 +25,21 @@ export class ChildWindowOriginManager extends OriginManager {
              * `window.opener`; `null` means there is no parent.
              */
             parentWindow?: Window | null
+            /**
+             * Decides which parent origins may complete the handshake, e.g.
+             * `(origin) => allowlist.includes(origin)`. Without it, any page
+             * that opens this window can complete the handshake and receive
+             * the messages it sends, queued ones included.
+             */
+            isOriginAllowed?: (origin: string) => boolean
         }
     ) {
         super(childOptions)
+        this.originPolicy = childOptions?.isOriginAllowed
         this.parentWindow =
             childOptions?.parentWindow === undefined
                 ? (window.opener ?? null)
                 : childOptions.parentWindow
-        this.loadOrigins()
         if (!this.parentWindow) {
             this._logger.info(
                 'No parent window, so no handshake can complete; not listening for one.'
@@ -45,9 +53,18 @@ export class ChildWindowOriginManager extends OriginManager {
      * a reference to this one could otherwise claim to be the parent, get its
      * origin trusted and consume the one-shot listener. With no parent, no
      * sender is trusted (a sourceless event must not match a `null` parent).
+     * The parent's origin must also pass the `isOriginAllowed` option.
      */
     protected override isTrustedSender(event: MessageEvent): boolean {
-        return this.parentWindow !== null && event.source === this.parentWindow
+        return (
+            this.parentWindow !== null &&
+            event.source === this.parentWindow &&
+            this.isOriginAllowed(event.origin)
+        )
+    }
+
+    private isOriginAllowed(origin: string): boolean {
+        return this.originPolicy?.(origin) ?? true
     }
 
     /**
@@ -87,7 +104,6 @@ export class ChildWindowOriginManager extends OriginManager {
                 {
                     parentWindow: this.parentWindow,
                     origin,
-                    message,
                 }
             )
             return

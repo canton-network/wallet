@@ -3,7 +3,7 @@
 
 import { WalletEvent } from '@canton-network/core-types'
 
-import { OPAQUE_ORIGIN, type OriginManagerConstructor } from './common.ts'
+import { OPAQUE_ORIGIN } from './common.ts'
 import { OriginManager } from './manager.ts'
 
 export class ParentWindowOriginManager extends OriginManager {
@@ -11,11 +11,6 @@ export class ParentWindowOriginManager extends OriginManager {
         WalletEvent.SPLICE_WALLET_BROADCAST_ORIGIN_ACK
     /** Origins this window sent a handshake to and awaits an ACK from. */
     private readonly originsExpectedToRespond = new Set<Location['origin']>()
-
-    constructor(options?: OriginManagerConstructor) {
-        super(options)
-        this.loadOrigins()
-    }
 
     /**
      * Only an origin this window sent a handshake to may ACK it. An origin that
@@ -48,7 +43,8 @@ export class ParentWindowOriginManager extends OriginManager {
     >()
 
     /**
-     * Starts periodically broadcasting handshake messages to the child origin.
+     * Every 500 ms, posts a handshake to this window, addressed to the child
+     * origin, until that origin ACKs.
      */
     private poll(origin: Location['origin']) {
         this.originsExpectedToRespond.add(origin)
@@ -74,7 +70,7 @@ export class ParentWindowOriginManager extends OriginManager {
         if (isOriginTrusted || isNoOriginGivenAndAnyOriginsTrusted) {
             if (isNoOriginGivenAndAnyOriginsTrusted) {
                 this._logger.info(
-                    'No given origin is trusted, looping over all trusted origins instead'
+                    'No origin given, sending to all trusted origins'
                 )
             }
             this.postMessageFactory({
@@ -94,8 +90,7 @@ export class ParentWindowOriginManager extends OriginManager {
             // A handshake can't name an opaque origin, so it can only be
             // trusted up front, through the `trustedOrigins` option.
             this._logger.warn(
-                "Can't send the message as an opaque origin can't complete a handshake.",
-                { message }
+                "Can't send the message as an opaque origin can't complete a handshake."
             )
             return
         }

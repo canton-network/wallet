@@ -1,6 +1,6 @@
 # @canton-network/core-origin-manager
 
-This package provides a secure cross-window communication mechanism for verifying the origin of messages in a browser environment. It implements a handshake protocol to validate and track allowed origins before permitting inter-window communication.
+Origin handshake and guarded `postMessage` helpers for cross-window communication in the browser. Two windows exchange a handshake to learn each other's origin, and afterwards only post messages addressed to origins they trust.
 
 ## Installation
 
@@ -8,128 +8,112 @@ This package provides a secure cross-window communication mechanism for verifyin
 pnpm add @canton-network/core-origin-manager
 ```
 
-## Overview
-
-The origin-check package provides origin validation for secure cross-window communication in browser applications. It uses a bidirectional handshake protocol to establish trust between parent and child windows before allowing message passing.
-
 ## Handshake flow
 
-1. Parent starts polling a known child origin with `SPLICE_WALLET_BROADCAST_ORIGIN`.
-2. Child validates the message, allowlists the parent, replies with `SPLICE_WALLET_BROADCAST_ORIGIN_ACK` via `window.opener`, then stops listening.
-3. Parent allowlists the child and stops polling.
-4. Both sides only send application messages to origins that completed the handshake.
+1. The parent calls `postMessage(message, childOrigin)` for an origin it doesn't trust yet. It then posts `SPLICE_WALLET_BROADCAST_ORIGIN` every 500 ms to **its own window**, addressed to `childOrigin`.
+2. The child accepts the handshake only if it comes from its parent window and, when `isOriginAllowed` is set, from an origin that passes it. It trusts the parent's origin, replies with `SPLICE_WALLET_BROADCAST_ORIGIN_ACK` through the parent window, stops listening and delivers any queued messages.
+3. The parent accepts the ACK only from an origin it sent a handshake to (or already trusts), trusts it, stops polling and sends the pending message.
+4. From then on both sides only post messages addressed to trusted origins.
+
+Because the parent posts to its own window, the child must receive messages on that window, e.g. a content script on the same page created with `parentWindow: window`. The parent holds no reference to a popup or iframe, so a child in another window never receives the handshake.
 
 ```mermaid
 sequenceDiagram
-    participant Parent as Parent window<br/>(ParentWindowOriginManager)
-    participant Child as Child popup<br/>(ChildWindowOriginManager)
+    participant Parent as Parent<br/>(ParentWindowOriginManager)
+    participant Win as Parent's window
+    participant Child as Child<br/>(ChildWindowOriginManager)
 
-    Note over Parent,Child: Setup
-    Parent->>Parent: addEventListener("message")
-    Child->>Child: addEventListener("message")
-    Parent->>Parent: poll(childOrigin) every 500ms
-
-    Note over Parent,Child: Handshake
-    loop Until ACK received
-        Parent->>Child: postMessage({ message: SPLICE_WALLET_BROADCAST_ORIGIN, origin: parentOrigin }, childOrigin)
+    Parent->>Parent: postMessage(message, childOrigin)<br/>childOrigin not trusted yet
+    loop Every 500 ms until ACK
+        Parent->>Win: postMessage({ type: BROADCAST_ORIGIN, origin: parentOrigin }, childOrigin)
     end
-
-    Child->>Child: Zod-parse + check event.origin matches payload.origin
-    Child->>Child: allowedOrigins.add(parentOrigin)
-    Child->>Parent: opener.postMessage({ message: SPLICE_WALLET_BROADCAST_ORIGIN_ACK, origin: childOrigin }, parentOrigin)
-    Child->>Child: removeListener()
-
-    Parent->>Parent: Zod-parse + check event.origin matches payload.origin
-    Parent->>Parent: allowedOrigins.add(childOrigin)
-    Parent->>Parent: clearInterval(poll)
-
-    Note over Parent,Child: After handshake
-    Parent->>Child: postMessage(appData, childOrigin)<br/>only if assert(childOrigin)
-    Child->>Parent: opener.postMessage(appData, parentOrigin)<br/>only if assert(parentOrigin)
+    Win-->>Child: message event
+    Child->>Child: check schema, event.origin === payload origin,<br/>event.source === parentWindow, isOriginAllowed(origin)
+    Child->>Child: trust parentOrigin
+    Child->>Win: parentWindow.postMessage({ type: BROADCAST_ORIGIN_ACK, origin: childOrigin }, parentOrigin)
+    Child->>Child: removeListener(), send queued messages
+    Win-->>Parent: message event
+    Parent->>Parent: check schema, event.origin === payload origin,<br/>origin expected or already trusted
+    Parent->>Parent: trust childOrigin, stop polling
+    Parent->>Win: postMessage(message, childOrigin)
 ```
 
-## Key Components
+## API
 
-### [OriginHandshake](./src/types.ts)
+### Shared options
 
-A Zod-validated schema defining the structure of origin handshake messages. Contains:
+Both managers accept:
 
-- `message`: The type of handshake message (`SPLICE_WALLET_BROADCAST_ORIGIN` or `SPLICE_WALLET_BROADCAST_ORIGIN_ACK`)
-- `origin`: The origin string being communicated
+- `trustedOrigins`: origins trusted up front without a handshake, e.g. the page's own origin. Empty strings are ignored.
+- `logger`: a `Console`-compatible logger. Defaults to `console`.
+- `userHandshakeCallback(event)`: called after each completed handshake.
 
-### [OriginManager](./src/manager.ts)
+Both managers provide:
 
-Abstract base class that manages origin validation through a message-based handshake protocol. Provides:
+- `assert(origin)`: whether the origin is trusted, either from `trustedOrigins` or from a completed handshake.
+- `postMessage(message, origin?)`: send a message (see below).
+- `removeListener()`: stop listening for handshakes.
 
-- Automatic listener registration for `window.message` events
-- Origin allowlist management
-- Message validation using Zod schemas
-- `assert(origin)`: Check if an origin is allowed
-- `postMessage(message, origin)`: Send a message to an allowed origin (safely validates origin first)
-- `removeListener()`: Clean up the message event listener
+Trust is kept in memory only, so a reload needs a new handshake.
 
-### [ParentWindowOriginManager](./src/manager.ts)
+### [ParentWindowOriginManager](./src/parent.ts)
 
-Extends `OriginManager` for use in parent windows. Features:
+`postMessage(message, origin?)`:
 
-- `postMessage(message, origin)`: Send a message to the child window (only succeeds if handshake completed). Initiates polling to establish connection with a child window for the first time.
-- Automatically clears polling intervals upon successful handshake
+- `origin` trusted: posts the message to this window, addressed to `origin`.
+- No `origin`: posts the message to every trusted origin, or skips it with a warning if none is trusted.
+- `origin` not trusted: starts the handshake and sends the message once the origin ACKs. Polling has no timeout.
+- `origin` is `'null'` (opaque): refused, since a handshake can't name an opaque origin.
 
-### [ChildWindowOriginManager](./src/manager.ts)
+### [ChildWindowOriginManager](./src/child.ts)
 
-Extends `OriginManager` for use in child windows. Features:
+Extra constructor options:
 
-- Constructor accepts an optional `parentWindow` parameter (defaults to `window.opener`)
-- `postMessage(message)`: Send a message to the parent window. If no origin is trusted yet, queue the message and deliver it after a valid handshake, following the acknowledgment.
-- Queued messages are cloned when sent and retain their order. The queue expires 10 seconds after the first queued message if no handshake completes, with a warning that does not include message contents. `removeListener()` also discards queued messages and clears their timeout.
-- `postMessage(message, origin)`: Send only if that specific origin is already trusted; explicitly untrusted targets are not queued.
-- Automatic handshake acknowledgment when receiving origin broadcasts
-- Cleans up listeners after successful handshake
+- `parentWindow`: the only window allowed to complete the handshake, and the one messages are sent to. Defaults to `window.opener`. With `null` there is no parent: the manager doesn't listen for a handshake and drops messages.
+- `isOriginAllowed(origin)`: decides which parent origins may complete the handshake. **Without it, any page that opens this window can complete the handshake and receive its messages.**
+
+`postMessage(message, origin?)`:
+
+- No `origin` and nothing trusted yet: the message is cloned and queued. Queued messages are sent in order after the handshake. The queue is discarded 10 seconds after the first message if no handshake completes, and when `removeListener()` is called.
+- No `origin` once an origin is trusted: sent to every trusted origin through the parent window.
+- `origin` given: sent only if that origin is trusted. Untrusted targets are rejected with a warning, not queued.
 
 ## Usage
 
-### Parent Window Example
+### Parent
 
 ```typescript
-import { ParentWindowOriginManager } from '@canton-network/core-origin-check'
+import { ParentWindowOriginManager } from '@canton-network/core-origin-manager'
 
-// Create a manager instance
 const originManager = new ParentWindowOriginManager()
 
-// Send a message using the safe postMessage method
-// This will initiate polling if connection is not established,
-// and send the message once the handshake is complete
-const childOrigin = 'https://child.example.com'
-originManager.postMessage({ type: 'greeting', data: 'hello' }, childOrigin)
-
-// Or manually check before sending
-if (originManager.assert(childOrigin)) {
-    window.postMessage(data, childOrigin)
-}
+// Starts the handshake if the origin isn't trusted yet and sends the
+// message once it completes.
+originManager.postMessage({ type: 'greeting' }, 'https://child.example.com')
 ```
 
-### Child Window Example
+### Child
 
 ```typescript
-import { ChildWindowOriginManager } from '@canton-network/core-origin-check'
+import { ChildWindowOriginManager } from '@canton-network/core-origin-manager'
 
-// Create a manager instance with optional parent window parameter
-const originManager = new ChildWindowOriginManager()
-// or specify a parent window explicitly:
-// const originManager = new ChildWindowOriginManager(parentWindow)
+const allowedOrigins = ['https://dapp.example.com']
 
-// The handshake is automatic; once complete, listener is removed
+const originManager = new ChildWindowOriginManager({
+    // Defaults to window.opener; a content script on the parent's page
+    // passes the page's window instead.
+    parentWindow: window,
+    isOriginAllowed: (origin) => allowedOrigins.includes(origin),
+})
 
-// Send a message using the safe postMessage method
-// If the parent window exists, this waits for a valid handshake when needed
-originManager.postMessage({ type: 'response', data: 'world' })
+// Queued until the handshake completes, then sent to the parent.
+originManager.postMessage({ type: 'response' })
 ```
 
-## Security Considerations
+## Security considerations
 
-- Always validate origins before posting messages across window boundaries
-- The handshake protocol ensures that both sides confirm the other's origin
-- Use `postMessage()` method to automatically validate origins before sending
-- The `assert()` method checks if an origin has completed the handshake
-- Messages are never sent to an unapproved origin; originless child messages wait for a valid handshake, while explicitly untrusted targets are rejected with a warning
-- Call `removeListener()` to clean up event listeners when done
+- **Set `isOriginAllowed` on the child.** The handshake only proves which origin the parent window has, not that it should be trusted.
+- **Incoming messages are not checked for you.** The managers guard outgoing messages and handshakes only. In your own `message` listeners, check `assert(event.origin)`, and where possible `event.source`, before acting on a message.
+- **Don't trust `'null'`.** Every sandboxed frame, `data:` URL and `file:` page shares the opaque origin `'null'`, so trusting it trusts all of them. Messages can't be sent to it anyway.
+- Messages are only posted with a specific target origin, never `'*'`, so a window that navigates elsewhere doesn't receive them.
+- Call `removeListener()` when a manager is no longer needed.
