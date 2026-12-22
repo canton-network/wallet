@@ -132,6 +132,61 @@ Pass the whole key pair, so the algorithm is derived from the public key:*
 
 *Signing a party creation with `.sign(privateKey)` is unchanged.*
 
+* Node.js 26 is recommended
+
+*Node.js 26 has native Web Crypto support for the signing algorithms of the SDK (Ed25519 and ML-DSA-65), which gives the best results when the Wallet SDK is used server-side.
+Where the platform does not support an algorithm, the SDK falls back to a JavaScript implementation.*
+
+*We recommend Node.js 26.15.1 or higher, because earlier Node.js 26 versions have a critical vulnerability, see the Node.js advisory:*
+
+https://nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability
+
+1.8.0
+-----
+
+**Released on December 9th, 2026**
+
+* Assets now include `decimals`, `paused` and an optional `pauseInfo` (reason and until)
+* `sdk.utils.hash.topologyTransaction` now rejects base64 that is not canonical (unpadded, base64url or with whitespace) and an empty set of transactions
+* Fixed registering a party on additional synchronizers failing when no party hint was given
+* Public types no longer reference the Node.js `Buffer`, so TypeScript projects that use the SDK in the browser no longer need `@types/node`
+
+1.7.0
+-----
+
+**Released on November 16th, 2026**
+
+* Added Token Standard v2 allocations (`sdk.token.v2.allocation`): creating, accepting and withdrawing allocation instructions, accepting, rejecting and withdrawing allocation requests, withdrawing and cancelling allocations, and fetching the settlement factory. Settling is not done by the SDK: your own Daml code exercises the `SettleBatch` choice of the settlement factory
+* Token Standard v2 transfers accept an account (owner, provider and id) as sender or recipient, not only a party. A plain party id still works and means the basic account of that party
+* `createV2` on the v1 transfer namespace is deprecated, use `sdk.token.v2.transfer.create`
+* `sdk.utils.hash.preparedTransaction` now supports hashing scheme V3 as well as V2 (the default)
+* Updated the Ledger API protobuf bindings to Canton 3.5
+* The SDK no longer picks a synchronizer by its name (such as `global`). If the participant is connected to several synchronizers, `synchronizerId` must be passed to the call or to `SDK.create`. With a single synchronizer nothing changes
+* Logging is configured at the application level with LogTape. Core packages no longer take a logger argument, and the `sdkLogger` argument of `getValidatorParty` is deprecated and ignored
+
+1.6.0
+-----
+
+**Released on October 12th, 2026**
+
+* Added Token Standard v2 two-step transfers with `sdk.token.v2.transfer`: creating, accepting, rejecting and withdrawing a transfer
+* Added `sdk.amulet.featuredApp.revoke()`, which cancels the `FeaturedAppRight` of the validator party
+* Assets now report the Token Standard API versions their registry supports (`capabilities`), and `resolveCapabilities` is exported
+
+1.5.3
+-----
+
+**Released on September 17th, 2026**
+
+* Active contracts are now queried with a POST request instead of GET
+
+1.5.2
+-----
+
+**Released on September 17th, 2026**
+
+* Fixed `registerPlugins` with an array registering each plugin under its array index instead of its name. It now also throws when a plugin has no name or its name collides with an existing SDK property
+
 1.5.1
 -----
 
