@@ -298,7 +298,7 @@ describe('ChildWindowOriginManager', () => {
         )
     })
 
-    it('should not send to an opaque origin in another window', () => {
+    it('should not send to an opaque origin', () => {
         const opaqueManager = new ChildWindowOriginManager({
             logger,
             trustedOrigins: ['null'],

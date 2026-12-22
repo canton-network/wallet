@@ -232,18 +232,21 @@ describe('ParentWindowOriginManager', () => {
         expect(postMessageSpy).not.toHaveBeenCalled()
     })
 
-    it('should reach a trusted opaque origin on its own window', () => {
+    it('should not send to an opaque origin even when trusted', () => {
         // `location.origin` is 'null' on file: pages and in sandboxed
         // frames, and 'null' can't be named as a postMessage target.
+        const logger = { ...console, info: vi.fn(), warn: vi.fn() }
         const opaqueManager = new ParentWindowOriginManager({
+            logger,
             trustedOrigins: ['null'],
         })
 
         opaqueManager.postMessage('some message', 'null')
 
-        expect(postMessageSpy).toHaveBeenCalledExactlyOnceWith(
-            'some message',
-            '*'
+        expect(postMessageSpy).not.toHaveBeenCalled()
+        expect(logger.warn).toHaveBeenCalledExactlyOnceWith(
+            "Can't send the message as opaque origins are not supported.",
+            { message: 'some message' }
         )
         opaqueManager.removeListener()
     })

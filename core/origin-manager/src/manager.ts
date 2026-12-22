@@ -18,11 +18,11 @@ export abstract class OriginManager {
      * IMPORTANT: each child constructor must call `this.loadOrigins()` AFTER calling `super()`.
      */
     constructor(private options?: OriginManagerConstructor) {
-        options?.trustedOrigins?.forEach((origin) =>
+        ;[...new Set(options?.trustedOrigins)].map((origin) => {
             this.trustedOrigins.add(origin)
-        )
+        })
         this._logger = options?.logger ?? console
-        this.addListener()
+        window.addEventListener('message', this.listener)
     }
 
     /**
@@ -35,6 +35,11 @@ export abstract class OriginManager {
             : WalletEvent.SPLICE_WALLET_BROADCAST_ORIGIN
     }
 
+    /**
+     * Returns whether the sender may complete the handshake. The child accepts
+     * messages only from its parent window. The parent accepts ACKs only from
+     * origins it expects to respond or already trusts.
+     */
     protected abstract isTrustedSender(event: MessageEvent): boolean
 
     /**
@@ -96,13 +101,6 @@ export abstract class OriginManager {
     }
 
     /**
-     * Registers the handshake message listener.
-     */
-    public addListener() {
-        window.addEventListener('message', this.listener)
-    }
-
-    /**
      * Unregisters the handshake message listener.
      */
     public removeListener() {
@@ -139,9 +137,9 @@ export abstract class OriginManager {
         }
 
     /**
-     * Posts to a trusted origin. An opaque origin (`'null'`: `file:` pages,
-     * sandboxed frames) can't be named as a `postMessage` target, so it is only
-     * reachable on this same window, where `'*'` can't leave the document.
+     * Posts to a trusted origin. Opaque origins (`'null'`: `file:` pages,
+     * sandboxed frames) are not supported: `'null'` can't be named as a
+     * `postMessage` target, so the message is dropped instead.
      * @returns Boolean which indicates if message was sent or not
      */
     private send(
@@ -153,17 +151,11 @@ export abstract class OriginManager {
             targetWindow.postMessage(message, origin)
             return true
         }
-        if (targetWindow !== window) {
-            this._logger.warn(
-                "Can't send the message as an opaque origin is only reachable on this window."
-            )
-            return false
-        }
         this._logger.warn(
-            'Detected an opaque origin, reachable on this window.'
+            "Can't send the message as opaque origins are not supported.",
+            { message, origin }
         )
-        window.postMessage(message, '*')
-        return true
+        return false
     }
 
     /**
