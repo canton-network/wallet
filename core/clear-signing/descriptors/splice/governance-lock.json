@@ -1,0 +1,70 @@
+{
+    "$schema": "https://raw.githubusercontent.com/canton-network/wallet/main/api-specs/clear-signing/0.1.0/canton-clear-signing.schema.json",
+    "context": {
+        "preparedTransaction": {
+            "template": {
+                "packageId": "c5203dee918350373a993328e345872113bd5f8c8f0f51967014d813e583ae66",
+                "moduleName": "Splice.GovernanceLock",
+                "entityName": "GovernanceLock"
+            }
+        }
+    },
+    "metadata": {
+        "version": "1.0.0",
+        "publisher": "Blockdaemon",
+        "name": "Governance lock"
+    },
+    "display": {
+        "formats": {
+            "create": {
+                "intent": "Create a governance lock",
+                "interpolatedIntent": "Lock {#.amount} for {#.owner} under {#.dso}",
+                "fields": [
+                    {
+                        "path": "#.amount",
+                        "label": "Amount",
+                        "format": "number"
+                    },
+                    {
+                        "path": "#.owner",
+                        "label": "Lock owner",
+                        "format": "party"
+                    },
+                    {
+                        "path": "#.dso",
+                        "label": "DSO",
+                        "format": "party"
+                    },
+                    {
+                        "path": "#.specification",
+                        "label": "Lock type",
+                        "format": "raw"
+                    },
+                    {
+                        "path": "#.lockedAmulet",
+                        "label": "Locked amulet",
+                        "format": "contractId"
+                    },
+                    {
+                        "path": "#.originalLockCid",
+                        "label": "Original lock",
+                        "format": "raw",
+                        "optional": true
+                    },
+                    {
+                        "path": "#.requestedAt",
+                        "label": "Requested at",
+                        "format": "dateTime"
+                    }
+                ]
+            }
+        }
+    },
+    "signatures": [
+        {
+            "scheme": "ed25519",
+            "signature": "5YH4s7D7itZWVfu2aM4Ws/W0hQZ+lQu4SEpXveFdImdC5GB7MhsSguDrC26dQ9NvFM73656dqFqT1tF4yClECA==",
+            "publicKey": "V/A31yyGvlKLPcxUQJC6r7kAiFzO8WKeYGO8CYteR1M="
+        }
+    ]
+}

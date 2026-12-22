@@ -438,6 +438,12 @@ catalogs:
     '@wxt-dev/storage':
       specifier: ^1.4.0
       version: 1.4.0
+    ajv:
+      specifier: ^8.17.1
+      version: 8.20.0
+    ajv-formats:
+      specifier: ^3.0.1
+      version: 3.0.1
     basic-auth:
       specifier: ^3.1.0
       version: 3.1.0
@@ -456,6 +462,9 @@ catalogs:
     camelcase-keys:
       specifier: ^10.0.3
       version: 10.0.3
+    canonicalize:
+      specifier: ^5.1.0
+      version: 5.1.0
     commander:
       specifier: ^15.1.0
       version: 15.1.0
@@ -513,6 +522,9 @@ catalogs:
     lodash:
       specifier: ^4.18.1
       version: 4.18.1
+    lossless-json:
+      specifier: ^4.3.4
+      version: 4.3.4
     nx:
       specifier: 24.1.0
       version: 24.1.0
@@ -868,6 +880,64 @@ importers:
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.11)(@vitest/browser-playwright@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(vite@8.4.2(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+
+  core/clear-signing:
+    dependencies:
+      '@canton-network/core-clear-signing-lib':
+        specifier: 'workspace:'
+        version: link:../clear-signing-lib
+      '@canton-network/core-ledger-proto':
+        specifier: 'workspace:'
+        version: link:../ledger-proto
+      '@canton-network/core-signing-scheme':
+        specifier: 'workspace:'
+        version: link:../signing-scheme
+      '@canton-network/core-tx-hashing':
+        specifier: 'workspace:'
+        version: link:../tx-hashing
+      '@canton-network/core-types':
+        specifier: 'workspace:'
+        version: link:../types
+      canonicalize:
+        specifier: 'catalog:'
+        version: 5.1.0
+      lossless-json:
+        specifier: 'catalog:'
+        version: 4.3.4
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.11
+      '@vitest/browser-playwright':
+        specifier: 'catalog:'
+        version: 5.1.2(playwright@1.66.0)(vite@8.4.2(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)
+      '@vitest/coverage-v8':
+        specifier: 'catalog:'
+        version: 5.1.2(@vitest/browser@5.1.2)(vitest@5.1.2)
+      ajv:
+        specifier: 'catalog:'
+        version: 8.20.0
+      ajv-formats:
+        specifier: 'catalog:'
+        version: 3.0.1(ajv@8.20.0)
+      playwright:
+        specifier: 'catalog:'
+        version: 1.66.0
+      tsdown:
+        specifier: 'catalog:'
+        version: 0.23.10(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.33(@typescript/typescript6@6.0.2))(tsx@4.23.16)
+      typescript:
+        specifier: 'catalog:'
+        version: '@typescript/typescript6@6.0.2'
+      vite:
+        specifier: 'catalog:'
+        version: 8.4.2(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1)
       vitest:
         specifier: 'catalog:'
         version: 5.1.2(@types/node@26.6.11)(@vitest/browser-playwright@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(vite@8.4.2(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
@@ -8731,6 +8801,11 @@ packages:
   caniuse-lite@1.0.30001832:
     resolution: {integrity: sha512-0KbDOsXFf/+Ix/qEevRwpAiXFlsOzDcLU0dJsM9uc8G4q+6lzuJ60mz0qZoRPmdXD4lrd6Vl5iC1fn1zw8Qgvw==}
 
+  canonicalize@5.1.0:
+    resolution: {integrity: sha512-bab9+WefZljqQ8jT0qRwVmTyzAUU63K97QIQD3agynIBrb6sa5M2eAy8Hv8K3p4V9+ONVYZKtGYl4Dg+/5Gumw==}
+    engines: {node: '>=22'}
+    hasBin: true
+
   cbor-extract@2.2.3:
     resolution: {integrity: sha512-zTOCEYwiQDChj5DV/sUqccv3jhdZqbhymztwcrW2LncIG2fPPkb1ceK5rmr0bdtxzJCXoWzZ95shA+uaSH8cKw==}
     hasBin: true
@@ -10406,6 +10481,9 @@ packages:
   loose-envify@1.4.0:
     resolution: {integrity: sha512-lyuxPGr/Wfhrlem2CL/UcnUc1zcqKAImBDzukY7Y5F/yQiNdko6+fRLevlw1HgMySw7f611UIY408EtxRSoK3Q==}
     hasBin: true
+
+  lossless-json@4.3.4:
+    resolution: {integrity: sha512-zfmBtt+IgL7aiem9qNhAmW8/kZOVzA0Y219UNj/FN7p21hQ4ZOghT4y9FzxQAm/64e4wi4jR7lBXUXy2IrjaMA==}
 
   loupe@3.2.1:
     resolution: {integrity: sha512-CdzqowRJCeLU72bHvWqwRBBlLcMEtIvGrlvef74kMnV2AolS9Y8xUv1I0U/MNAWMhBlKIoyuEgoJ0t/bbwHbLQ==}
@@ -15891,7 +15969,7 @@ snapshots:
       '@scalar/types': 0.36.0
       ajv: 8.20.0
       ajv-draft-04: 1.0.0(ajv@8.20.0)
-      ajv-formats: 3.0.1
+      ajv-formats: 3.0.1(ajv@8.20.0)
       yaml: 2.9.1
 
   '@scalar/openapi-parser@0.29.35':
@@ -17524,8 +17602,8 @@ snapshots:
     optionalDependencies:
       ajv: 8.20.0
 
-  ajv-formats@3.0.1:
-    dependencies:
+  ajv-formats@3.0.1(ajv@8.20.0):
+    optionalDependencies:
       ajv: 8.20.0
 
   ajv@6.15.0:
@@ -17985,6 +18063,8 @@ snapshots:
 
   caniuse-lite@1.0.30001832: {}
 
+  canonicalize@5.1.0: {}
+
   cbor-extract@2.2.3:
     dependencies:
       node-gyp-build-optional-packages: 5.1.1
@@ -18314,7 +18394,7 @@ snapshots:
   ctrf@0.6.0:
     dependencies:
       ajv: 8.20.0
-      ajv-formats: 3.0.1
+      ajv-formats: 3.0.1(ajv@8.20.0)
       glob: 14.0.6
       yargs: 18.2.0
 
@@ -19638,6 +19718,8 @@ snapshots:
   loose-envify@1.4.0:
     dependencies:
       js-tokens: 4.0.0
+
+  lossless-json@4.3.4: {}
 
   loupe@3.2.1: {}
 

@@ -180,6 +180,9 @@
             "path": "./core/signing-dsrv"
         },
         {
+            "path": "./core/clear-signing"
+        },
+        {
             "path": "./e2e/ping"
         },
         {
