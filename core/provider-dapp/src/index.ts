@@ -17,3 +17,8 @@ declare global {
 
 export * from './DappSyncProvider.ts'
 export * from './DappAsyncProvider.ts'
+export {
+    STREAM_STATUS_EVENT,
+    type ResolveStreamCredential,
+    type StreamStatusEvent,
+} from './gateway-sse.ts'
