@@ -171,7 +171,7 @@ describe('createDappDispatcher', () => {
             id: 7,
             result: {
                 provider: {
-                    id: 'browser:ext:canton-wallet',
+                    id: 'browser:ext:test-extension-id',
                     providerType: 'browser',
                     userUrl: 'chrome-extension://test-extension-id/popup.html',
                 },

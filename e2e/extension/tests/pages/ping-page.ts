@@ -6,11 +6,11 @@ import type { Page } from '@playwright/test'
 
 import { expect } from '../fixtures.ts'
 
-// The provider ID in the extension's `status`, not its runtime ID.
-const CANTON_WALLET_GATEWAY_ID = 'browser:ext:canton-wallet'
-
 export class PingPage {
-    constructor(private readonly page: Page) {}
+    constructor(
+        private readonly page: Page,
+        private readonly extensionId: string
+    ) {}
 
     async expectDisconnected(): Promise<void> {
         await expect(this.page).toHaveTitle(/Example dApp/)
@@ -56,7 +56,7 @@ export class PingPage {
             ).toBe(true)
             expect(
                 await this.page.getByTestId('connected-gateway').textContent()
-            ).toBe(CANTON_WALLET_GATEWAY_ID)
+            ).toBe(`browser:ext:${this.extensionId}`)
             expect(await this.page.locator('p.error').count()).toBe(0)
         }).toPass({ timeout: 10_000 })
     }
