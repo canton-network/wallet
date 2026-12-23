@@ -1,6 +1,7 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import { ParentWindowOriginManager } from '@canton-network/core-origin-manager'
 import { HttpTransport } from '@canton-network/core-rpc-transport'
 import { AbstractProvider } from '@canton-network/core-splice-provider'
 import {
@@ -41,6 +42,7 @@ export class DappAsyncProvider extends AbstractProvider<DappAsyncRpcTypes> {
     private readonly sseForwarder = (event: string, args: unknown[]) => {
         this.emit(event, ...args)
     }
+    private readonly parentOrigin = new ParentWindowOriginManager()
 
     private createClient(
         sessionToken?: string
@@ -130,34 +132,34 @@ export class DappAsyncProvider extends AbstractProvider<DappAsyncRpcTypes> {
             if (!isSpliceMessageEvent(event)) return
 
             if (
-                event.data.type === WalletEvent.SPLICE_WALLET_IDP_AUTH_SUCCESS
-            ) {
-                this.sessionToken = event.data.token
-                this.client = this.createClient(this.sessionToken)
-                this.openSSE(this.url, event.data.token)
+                event.data.type !==
+                    WalletEvent.SPLICE_WALLET_IDP_AUTH_SUCCESS ||
+                !this.parentOrigin.assert(event.origin)
+            )
+                return
 
-                // We requery the status explicitly here, as it's not guaranteed that the socket will be open & authenticated
-                // before the `statusChanged` event is fired from the `addSession` RPC call. The dappApi.StatusResult and
-                // dappApi.StatusEvent are mapped manually to avoid dependency.
-                this.request({ method: 'status' })
-                    .then((status) => {
-                        //for some reason comparing the objects directly dosent work as intended
-                        if (
-                            // TODO this is not ideal as it's possible for same object to have different keys order after stringify
-                            JSON.stringify(status.session) !==
-                            JSON.stringify(this.status)
-                        ) {
-                            this.emit('statusChanged', status)
-                            this.status = status.session
-                        }
-                    })
-                    .catch((err) => {
-                        console.error(
-                            'Error requesting status after auth:',
-                            err
-                        )
-                    })
-            }
+            this.sessionToken = event.data.token
+            this.client = this.createClient(this.sessionToken)
+            this.openSSE(this.url, event.data.token)
+
+            // We requery the status explicitly here, as it's not guaranteed that the socket will be open & authenticated
+            // before the `statusChanged` event is fired from the `addSession` RPC call. The dappApi.StatusResult and
+            // dappApi.StatusEvent are mapped manually to avoid dependency.
+            this.request({ method: 'status' })
+                .then((status) => {
+                    //for some reason comparing the objects directly dosent work as intended
+                    if (
+                        // TODO this is not ideal as it's possible for same object to have different keys order after stringify
+                        JSON.stringify(status.session) !==
+                        JSON.stringify(this.status)
+                    ) {
+                        this.emit('statusChanged', status)
+                        this.status = status.session
+                    }
+                })
+                .catch((err) => {
+                    console.error('Error requesting status after auth:', err)
+                })
         })
     }
 

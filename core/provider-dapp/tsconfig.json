@@ -18,6 +18,9 @@
             "path": "../rpc-transport"
         },
         {
+            "path": "../origin-manager"
+        },
+        {
             "path": "../ledger-client-types"
         }
     ]
