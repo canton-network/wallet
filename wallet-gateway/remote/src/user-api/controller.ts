@@ -609,7 +609,7 @@ export const userController = ({
             } = params
             if (keyName && signingAlgorithm) {
                 throw new Error(
-                    "signingAlgorithm applies only to new keys, so it can't be combined with keyName"
+                    'Pass either keyName or signingAlgorithm, not both.'
                 )
             }
 

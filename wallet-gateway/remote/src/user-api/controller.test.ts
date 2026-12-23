@@ -2679,7 +2679,7 @@ describe('userController', () => {
                     signingAlgorithm: 'ed25519',
                 })
             ).rejects.toThrow(
-                "signingAlgorithm applies only to new keys, so it can't be combined with keyName"
+                'Pass either keyName or signingAlgorithm, not both.'
             )
             expect(walletAllocationMocks.createWallet).not.toHaveBeenCalled()
         })
