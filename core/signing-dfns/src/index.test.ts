@@ -6,6 +6,7 @@ import {
     SigningProvider,
     PartyMode,
     type Key,
+    type KeyAlgorithm,
     type Error as RpcError,
 } from '@canton-network/core-signing-lib'
 import { toSpkiPublicKey } from '@canton-network/core-signing-scheme'
@@ -650,20 +651,22 @@ describe('DfnsSigningDriver', () => {
         }
     })
 
-    test('createKey returns bad_arguments for ML-DSA-65 without calling Dfns', async () => {
-        const controller = createTestDriver().controller()
-        const result = await controller.createKey({
-            name: TEST_KEY_NAME,
-            signingAlgorithm: 'ml-dsa-65',
-        })
+    test.each(['ml-dsa-65', 'ecdsa-p256', 'rsa'] as KeyAlgorithm[])(
+        'createKey returns bad_arguments for %s without calling DFNS',
+        async (signingAlgorithm) => {
+            const controller = createTestDriver().controller()
+            const result = await controller.createKey({
+                name: TEST_KEY_NAME,
+                signingAlgorithm,
+            })
 
-        expect(result).toEqual({
-            error: 'bad_arguments',
-            error_description:
-                'DFNS does not support the signing algorithm ml-dsa-65. Supported signing algorithms: ed25519.',
-        })
-        expect(dfnsHandlerMock.createKey).not.toHaveBeenCalled()
-    })
+            expect(result).toEqual({
+                error: 'bad_arguments',
+                error_description: `DFNS cannot create ${signingAlgorithm} keys. Supported signing algorithms: ed25519.`,
+            })
+            expect(dfnsHandlerMock.createKey).not.toHaveBeenCalled()
+        }
+    )
 
     test('getConfiguration roundtrips for setConfiguration', async () => {
         const controller = createTestDriver().controller()

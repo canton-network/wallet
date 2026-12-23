@@ -3,7 +3,7 @@
 
 import { SigningProvider } from './config/schema.ts'
 import type { Methods } from './rpc-gen/index.ts'
-import type { Error as RpcError, SigningAlgorithm } from './rpc-gen/typings.ts'
+import type { Error as RpcError, KeyAlgorithm } from './rpc-gen/typings.ts'
 
 // Re-export SigningProvider from config schema
 export { SigningProvider }
@@ -38,27 +38,19 @@ export interface SigningDriverInterface<C extends ClaimName = ClaimName> {
     /** Name of the provider to show to people, instead of its configuration id */
     label: string
     /** Signing algorithms of the keys the driver can create and sign with */
-    signingAlgorithms: ReadonlyArray<SigningAlgorithm>
+    signingAlgorithms: ReadonlyArray<KeyAlgorithm>
     requiredClaims: ReadonlyArray<C>
     controller: (claims: ClaimsFor<C>) => Methods
 }
 
 /**
- * Returns the error `createKey` returns when the driver does not support the
- * signing algorithm, or undefined when it does. Drivers check this before
- * creating a key, so a key never gets an algorithm other than the requested
- * one.
+ * Tells whether the driver can create keys of the signing algorithm. Drivers
+ * check this before creating a key, so a key never gets an algorithm other
+ * than the requested one.
  */
-export function unsupportedSigningAlgorithm(
-    driver: Pick<SigningDriverInterface, 'label' | 'signingAlgorithms'>,
-    signingAlgorithm: SigningAlgorithm
-): RpcError | undefined {
-    if (driver.signingAlgorithms.includes(signingAlgorithm)) {
-        return undefined
-    }
-    const supported = driver.signingAlgorithms.join(', ') || 'none'
-    return {
-        error: 'bad_arguments',
-        error_description: `${driver.label} does not support the signing algorithm ${signingAlgorithm}. Supported signing algorithms: ${supported}.`,
-    }
+export function supportsSigningAlgorithm(
+    driver: Pick<SigningDriverInterface, 'signingAlgorithms'>,
+    signingAlgorithm: KeyAlgorithm
+): boolean {
+    return driver.signingAlgorithms.includes(signingAlgorithm)
 }

@@ -1,7 +1,11 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import type { Transaction, Key } from '@canton-network/core-signing-lib'
+import type {
+    Transaction,
+    Key,
+    KeyAlgorithm,
+} from '@canton-network/core-signing-lib'
 import { toSpkiPublicKey } from '@canton-network/core-signing-scheme'
 import { vi, expect, describe, test, beforeEach, type Mocked } from 'vitest'
 
@@ -546,6 +550,21 @@ describe('BlockdaemonSigningDriver', () => {
             error_description: 'create failed',
         })
     })
+
+    test.each(['ml-dsa-65', 'ecdsa-p256', 'rsa'] as KeyAlgorithm[])(
+        'createKey returns bad_arguments for %s without calling Blockdaemon',
+        async (signingAlgorithm) => {
+            const result = await driver
+                .controller(claims)
+                .createKey({ name: 'new-key', signingAlgorithm })
+
+            expect(result).toEqual({
+                error: 'bad_arguments',
+                error_description: `Blockdaemon cannot create ${signingAlgorithm} keys. Supported signing algorithms: ed25519.`,
+            })
+            expect(mockClient.createKey).not.toHaveBeenCalled()
+        }
+    )
 
     test('getConfiguration masks sensitive fields', async () => {
         const result = await driver.controller(claims).getConfiguration()

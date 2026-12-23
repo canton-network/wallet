@@ -1,7 +1,11 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { PartyMode, SigningProvider } from '@canton-network/core-signing-lib'
+import {
+    PartyMode,
+    SigningProvider,
+    type KeyAlgorithm,
+} from '@canton-network/core-signing-lib'
 import { toSpkiPublicKey } from '@canton-network/core-signing-scheme'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
@@ -87,6 +91,21 @@ describe('DsrvSigningDriver', () => {
                 error_description: 'DSRV signing API createKey failed (503)',
             })
         })
+
+        test.each(['ml-dsa-65', 'ecdsa-p256', 'rsa'] as KeyAlgorithm[])(
+            'returns bad_arguments for %s without calling DSRV',
+            async (signingAlgorithm) => {
+                const result = await driver
+                    .controller(claims)
+                    .createKey({ name: 'alice', signingAlgorithm })
+
+                expect(result).toEqual({
+                    error: 'bad_arguments',
+                    error_description: `DSRV cannot create ${signingAlgorithm} keys. Supported signing algorithms: ed25519.`,
+                })
+                expect(fetchMock).not.toHaveBeenCalled()
+            }
+        )
     })
 
     describe('getKeys', () => {

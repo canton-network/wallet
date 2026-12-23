@@ -24,8 +24,8 @@ import {
     type SubscribeTransactionsResult,
     type Transaction,
     type ClaimsFor,
-    type SigningAlgorithm,
-    unsupportedSigningAlgorithm,
+    type KeyAlgorithm,
+    supportsSigningAlgorithm,
 } from '@canton-network/core-signing-lib'
 import {
     ed25519RawPublicKey,
@@ -127,7 +127,7 @@ export default class BlockdaemonSigningDriver implements SigningDriverInterface<
     public partyMode = PartyMode.EXTERNAL
     public signingProvider = SigningProvider.BLOCKDAEMON
     public label = 'Blockdaemon'
-    public signingAlgorithms: readonly SigningAlgorithm[] = ['ed25519']
+    public signingAlgorithms: readonly KeyAlgorithm[] = ['ed25519']
     public requiredClaims = ['email'] as const
 
     public controller = ({ email }: ClaimsFor<'email'>) =>
@@ -242,12 +242,11 @@ export default class BlockdaemonSigningDriver implements SigningDriverInterface<
             createKey: async (
                 params: CreateKeyParams
             ): Promise<CreateKeyResult> => {
-                const unsupported = unsupportedSigningAlgorithm(
-                    this,
-                    params.signingAlgorithm
-                )
-                if (unsupported) {
-                    return unsupported
+                if (!supportsSigningAlgorithm(this, params.signingAlgorithm)) {
+                    return {
+                        error: 'bad_arguments',
+                        error_description: `Blockdaemon cannot create ${params.signingAlgorithm} keys. Supported signing algorithms: ${this.signingAlgorithms.join(', ')}.`,
+                    }
                 }
 
                 try {

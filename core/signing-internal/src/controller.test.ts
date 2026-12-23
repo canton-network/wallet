@@ -6,7 +6,7 @@ import {
     isRpcError,
     type Key,
     type Methods,
-    type SigningAlgorithm,
+    type KeyAlgorithm,
     type Transaction,
 } from '@canton-network/core-signing-lib'
 import {
@@ -57,7 +57,7 @@ const nextTurn = () => new Promise<void>((resolve) => setImmediate(resolve))
 
 async function setupTest(
     keyName: string = TEST_KEY_NAME,
-    signingAlgorithm: SigningAlgorithm = 'ed25519'
+    signingAlgorithm: KeyAlgorithm = 'ed25519'
 ): Promise<TestValues> {
     const db = connection({
         connection: { type: 'memory' },
@@ -115,23 +115,25 @@ test('creates an ML-DSA-65 key and signs transactions with it', async () => {
     ).resolves.toBe(true)
 })
 
-test('createKey returns bad_arguments and creates no key for an unsupported algorithm', async () => {
-    const { controller } = await setupTest()
+test.each(['ml-dsa-87', 'ecdsa-p256', 'rsa'])(
+    'createKey returns bad_arguments and creates no key for %s',
+    async (signingAlgorithm) => {
+        const { controller } = await setupTest()
 
-    const result = await controller.createKey({
-        name: 'unsupported',
-        signingAlgorithm: 'rsa' as SigningAlgorithm,
-    })
+        const result = await controller.createKey({
+            name: 'unsupported',
+            signingAlgorithm: signingAlgorithm as KeyAlgorithm,
+        })
 
-    expect(result).toEqual({
-        error: 'bad_arguments',
-        error_description:
-            'Wallet Gateway (development only) does not support the signing algorithm rsa. Supported signing algorithms: ed25519, ml-dsa-65.',
-    })
-    const keys = await controller.getKeys()
-    assertNotRpcError(keys)
-    expect(keys.keys?.map((k) => k.name)).toEqual([TEST_KEY_NAME])
-})
+        expect(result).toEqual({
+            error: 'bad_arguments',
+            error_description: `Wallet Gateway cannot create ${signingAlgorithm} keys. Supported signing algorithms: ed25519, ml-dsa-65.`,
+        })
+        const keys = await controller.getKeys()
+        assertNotRpcError(keys)
+        expect(keys.keys?.map((k) => k.name)).toEqual([TEST_KEY_NAME])
+    }
+)
 
 test('transaction signature', async () => {
     const { controller, key } = await setupTest()

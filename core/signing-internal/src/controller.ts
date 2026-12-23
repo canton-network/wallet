@@ -11,7 +11,7 @@ import {
     type SigningDriverStore,
     type SigningTransaction,
     type SigningKey,
-    unsupportedSigningAlgorithm,
+    supportsSigningAlgorithm,
 } from '@canton-network/core-signing-lib'
 import type {
     SignTransactionParams,
@@ -32,13 +32,14 @@ import type {
     SignMessageParams,
     SignMessageResult,
     ClaimsFor,
-    SigningAlgorithm,
+    KeyAlgorithm,
 } from '@canton-network/core-signing-lib'
 import {
     isLocalSigningAlgorithm,
     signingAlgorithmOf,
     signingScheme,
     toSpkiPublicKey,
+    type SigningAlgorithm,
 } from '@canton-network/core-signing-scheme'
 
 interface InternalKey {
@@ -68,7 +69,7 @@ const convertInternalTransaction = (tx: InternalTransaction): Transaction => {
  * The error for a stored key of an algorithm the signing scheme only
  * recognises and cannot sign with, such as ECDSA.
  */
-const unsupportedKeyError = (keyId: string, algorithm: string) => ({
+const unsupportedKeyError = (keyId: string, algorithm: SigningAlgorithm) => ({
     error: 'unsupported_key',
     error_description: `Key ${keyId} is an ${algorithm} key, which Wallet Gateway cannot sign with.`,
 })
@@ -79,10 +80,7 @@ export class InternalSigningDriver implements SigningDriverInterface<'sub'> {
     public partyMode = PartyMode.EXTERNAL
     public signingProvider = SigningProvider.WALLET_KERNEL
     public label = 'Wallet Gateway (development only)'
-    public signingAlgorithms: readonly SigningAlgorithm[] = [
-        'ed25519',
-        'ml-dsa-65',
-    ]
+    public signingAlgorithms: readonly KeyAlgorithm[] = ['ed25519', 'ml-dsa-65']
     public requiredClaims = ['sub'] as const
 
     constructor(store: SigningDriverStore) {
@@ -328,12 +326,11 @@ export class InternalSigningDriver implements SigningDriverInterface<'sub'> {
                     })
                 }
 
-                const unsupported = unsupportedSigningAlgorithm(
-                    this,
-                    params.signingAlgorithm
-                )
-                if (unsupported) {
-                    return unsupported
+                if (!supportsSigningAlgorithm(this, params.signingAlgorithm)) {
+                    return {
+                        error: 'bad_arguments',
+                        error_description: `Wallet Gateway cannot create ${params.signingAlgorithm} keys. Supported signing algorithms: ${this.signingAlgorithms.join(', ')}.`,
+                    }
                 }
 
                 const { publicKey, privateKey } = await signingScheme(
