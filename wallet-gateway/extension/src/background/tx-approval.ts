@@ -107,7 +107,9 @@ export interface TxApprovals {
     /**
      * Starts the prompt for a dApp request, before the transaction is
      * prepared. Throws when the page that asked has gone, or a transaction
-     * with the same session and command ID is still in progress.
+     * with the same session and command ID is still in progress. The
+     * extension's own pages get no prompt: their transactions are signed
+     * as soon as they are stored, tab or not.
      */
     begin(request: TxApprovalRequest): TxApproval
     /**
@@ -393,7 +395,7 @@ export function createTxApprovals({
      * Deletes the pending transactions no prompt is in progress for: their
      * prompt ended while the vault was locked, or with a worker that has
      * since stopped. Signed ones are left, and so are the extension's own
-     * reviews, which have no prompt and expire in the token service.
+     * reviews, which never had a prompt and expire in the token service.
      * Reports those of the current session failed, as its dApps may still
      * wait for them.
      */
@@ -404,17 +406,16 @@ export function createTxApprovals({
             const store = (await getStore()).withAuthContext(context)
             const session = await store.getSession(context.accessToken)
             const orphans = (await store.listAllPendingTransactions()).filter(
-                ({ id, status, origin }) =>
-                    status === 'pending' &&
-                    origin !== EXTENSION_ORIGIN &&
-                    !prompts.has(id)
+                ({ id, status }) => status === 'pending' && !prompts.has(id)
             )
             // A later one may be signed while an earlier one is deleted.
             for (const transaction of orphans) {
                 const { id, commandId, origin } = transaction
                 if (prompts.has(id)) continue
-                if (!(await store.removePendingTransaction(id))) continue
                 const sessionId = await recordedSession(id)
+                // Only a prompt records a session.
+                if (origin === EXTENSION_ORIGIN && !sessionId) continue
+                if (!(await store.removePendingTransaction(id))) continue
                 await forgetSession(id)
                 if (session && sessionId === session.id) {
                     emitFailed(sessionId, commandId, { id, origin }, orphaned())
@@ -453,7 +454,7 @@ export function createTxApprovals({
         const id = txApprovalPortId(port.name)
         if (id === undefined) return
         // A content script could otherwise cancel a prompt.
-        if (port.sender === undefined || !isTrustedSender(port.sender)) {
+        if (!isTrustedSender(port.sender)) {
             port.disconnect()
             return
         }
@@ -509,6 +510,11 @@ export function createTxApprovals({
                 ...siteOf(prompt),
             } satisfies TxChangedPendingEvent & TxChangedSite
         )
+        if (prompt.origin === EXTENSION_ORIGIN) {
+            // Its outcome reports any failure.
+            void decide(prompt.transactionId, true).catch(() => {})
+            return
+        }
         const { tabId, windowId } = prompt.tab!
         byTab.set(tabId, [...(byTab.get(tabId) ?? []), prompt])
         void showTab(tabId).then(() => {
@@ -625,7 +631,9 @@ export function createTxApprovals({
                 })
             }
         }
-        if (!tab?.connection?.live) throw pageGone()
+        if (request.origin !== EXTENSION_ORIGIN && !tab?.connection?.live) {
+            throw pageGone()
+        }
 
         const {
             promise: outcome,
@@ -687,6 +695,36 @@ export function createTxApprovals({
         }
     }
 
+    async function decide(id: string, approved: boolean): Promise<void> {
+        const prompt = prompts.get(id)
+        if (prompt?.state !== 'waiting' || prompt.ended) {
+            throw notWaiting()
+        }
+        // Claimed: no timeout or second answer can end it from here
+        // on, and other endings only refuse it, see `cancel`.
+        prompt.state = 'deciding'
+        untrack(prompt)
+        try {
+            // oxlint-disable-next-line typescript/no-unnecessary-boolean-literal-compare -- only accept an explicit true across the RPC boundary
+            if (approved !== true) {
+                const refusal = await refusalOf(prompt)
+                const error = refusal ?? rejected('Rejected by the user')
+                await discard(prompt, error)
+                prompt.reject(error)
+                if (refusal) throw refusal
+                return
+            }
+            const result = await approve(prompt)
+            if (result instanceof Error) {
+                prompt.reject(result)
+                throw result
+            }
+            prompt.resolve(result)
+        } finally {
+            await release(prompt)
+        }
+    }
+
     return {
         begin,
         hasPrompt: (transactionId) => prompts.has(transactionId),
@@ -716,36 +754,7 @@ export function createTxApprovals({
                     }),
                 }
             },
-            async decide(id, approved) {
-                const prompt = prompts.get(id)
-                if (prompt?.state !== 'waiting' || prompt.ended) {
-                    throw notWaiting()
-                }
-                // Claimed: no timeout or second answer can end it from here
-                // on, and other endings only refuse it, see `cancel`.
-                prompt.state = 'deciding'
-                untrack(prompt)
-                try {
-                    // oxlint-disable-next-line typescript/no-unnecessary-boolean-literal-compare -- only accept an explicit true across the RPC boundary
-                    if (approved !== true) {
-                        const refusal = await refusalOf(prompt)
-                        const error =
-                            refusal ?? rejected('Rejected by the user')
-                        await discard(prompt, error)
-                        prompt.reject(error)
-                        if (refusal) throw refusal
-                        return
-                    }
-                    const result = await approve(prompt)
-                    if (result instanceof Error) {
-                        prompt.reject(result)
-                        throw result
-                    }
-                    prompt.resolve(result)
-                } finally {
-                    await release(prompt)
-                }
-            },
+            decide,
         },
     }
 }

@@ -4,6 +4,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeBrowser } from 'wxt/testing/fake-browser'
 
+import { EXTENSION_ORIGIN } from '@/shared/auth-protocol.ts'
+
 import { createVault, VaultLockedError } from '../vault/index.ts'
 import { createApprovedSiteStore, sitePrincipal } from './approved-sites.ts'
 
@@ -90,14 +92,27 @@ describe('createApprovedSiteStore', () => {
         expect(set).toHaveBeenCalled()
     })
 
-    it('rejects while the vault is locked', async () => {
-        const vault = await createdVault()
-        const sites = createApprovedSiteStore(vault)
-        await sites.approve('alice', 'https://a.example')
-        await vault.lock()
+    it("approves the wallet's own pages without a stored grant", async () => {
+        const sites = createApprovedSiteStore(await createdVault())
+        const set = vi.spyOn(fakeBrowser.storage.local, 'set')
 
-        await expect(
-            sites.isApproved('alice', 'https://a.example')
-        ).rejects.toBeInstanceOf(VaultLockedError)
+        expect(await sites.isApproved('alice', EXTENSION_ORIGIN)).toBe(true)
+        await sites.approve('alice', EXTENSION_ORIGIN)
+
+        expect(set).not.toHaveBeenCalled()
     })
+
+    it.each(['https://a.example', EXTENSION_ORIGIN])(
+        'rejects %s while the vault is locked',
+        async (origin) => {
+            const vault = await createdVault()
+            const sites = createApprovedSiteStore(vault)
+            await sites.approve('alice', 'https://a.example')
+            await vault.lock()
+
+            await expect(
+                sites.isApproved('alice', origin)
+            ).rejects.toBeInstanceOf(VaultLockedError)
+        }
+    )
 })

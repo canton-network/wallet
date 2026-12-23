@@ -13,9 +13,9 @@ import { browser } from 'wxt/browser'
 
 import type { DappService } from '@/background/controllers/dapp/dispatch.ts'
 import { logger } from '@/shared/logger.ts'
+import type { NotificationRelay } from '@/shared/notification-relay.ts'
 import { DAPP_RPC_KEY } from '@/shared/service-keys.ts'
 
-import type { NotificationRelay } from './notification-relay.ts'
 import { createPagePresence, type PagePresence } from './page-presence.ts'
 
 export interface JsonRpcProxyOptions {

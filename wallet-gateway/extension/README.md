@@ -78,17 +78,17 @@ The extension pages use `vaultMessenger` and `authMessenger` for the [vault prot
 
 The other background services use [proxy-service](https://webext-core.aklinker1.dev/proxy-service/installation) messages. [`service-keys.ts`](src/shared/service-keys.ts) defines their keys:
 
-| Key                     | Caller          | Service                                       |
-| ----------------------- | --------------- | --------------------------------------------- |
-| `USER_RPC_KEY`          | Extension pages | User API                                      |
-| `TOKEN_RPC_KEY`         | Extension pages | [Token service](#token-service)               |
-| `SITE_APPROVAL_RPC_KEY` | Extension pages | [Site approval](#site-approval)               |
-| `TX_APPROVAL_RPC_KEY`   | Extension pages | [Transaction approval](#transaction-approval) |
-| `DAPP_RPC_KEY`          | Content script  | dApp JSON-RPC dispatcher                      |
+| Key                     | Caller                          | Service                                       |
+| ----------------------- | ------------------------------- | --------------------------------------------- |
+| `USER_RPC_KEY`          | Extension pages                 | User API                                      |
+| `TOKEN_RPC_KEY`         | Extension pages                 | [Token service](#token-service)               |
+| `SITE_APPROVAL_RPC_KEY` | Extension pages                 | [Site approval](#site-approval)               |
+| `TX_APPROVAL_RPC_KEY`   | Extension pages                 | [Transaction approval](#transaction-approval) |
+| `DAPP_RPC_KEY`          | Content script, extension pages | dApp JSON-RPC dispatcher                      |
 
 The extension uses [`registerTrustedService`](src/background/trusted-service.ts) instead of `registerService` because `registerService` ignores the sender. `registerTrustedService` accepts only the two extension pages and verifies that each part of the method path is an own property. `requireUnlocked` guards every method, including nested methods, with `VaultLockedError`.
 
-[`registerDappService`](src/background/dapp-service.ts) takes the site origin from the browser sender, not the request. It falls back to the origin of `sender.url` when Firefox omits `sender.origin` and rejects origins other than HTTP or HTTPS. The content script skips pages with opaque origins because their URLs do not identify their actual origins.
+[`registerDappService`](src/background/dapp-service.ts) takes the site origin from the browser sender, not the request. It falls back to the origin of `sender.url` when Firefox omits `sender.origin`. It attributes the popup and app page to `EXTENSION_ORIGIN` (`dappSenderOrigin`), a content script always to its page, and rejects any other origin than HTTP or HTTPS, such as `file:` pages. The content script skips pages with opaque origins because their URLs do not identify their actual origins.
 
 The dApp dispatcher calls only the controller's own methods and converts exceptions to JSON-RPC errors. If the content script cannot reach the background, it returns a JSON-RPC error for requests with an ID.
 

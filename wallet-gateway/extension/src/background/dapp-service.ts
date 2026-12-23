@@ -8,11 +8,12 @@ import {
     type RemoveListenerCallback,
 } from '@webext-core/messaging'
 
+import { EXTENSION_ORIGIN } from '@/shared/auth-protocol.ts'
 import { DAPP_RPC_KEY } from '@/shared/service-keys.ts'
 
 import type { DappDispatcher } from './controllers/dapp/dispatch.ts'
 import type { PagePresence } from './page-presence.ts'
-import { senderOrigin, senderTab } from './sender.ts'
+import { dappSenderOrigin, senderTab } from './sender.ts'
 
 interface ProxyCall {
     path?: unknown
@@ -22,7 +23,8 @@ interface ProxyCall {
 type ProxyProtocol = Record<string, (call: ProxyCall) => unknown>
 
 /**
- * Answers the content script's `createProxyService(DAPP_RPC_KEY)` calls.
+ * Answers `createProxyService(DAPP_RPC_KEY)` calls from content scripts and
+ * the extension's own pages.
  * proxy-service's `registerService` drops the sender, so this listens on its
  * message type itself and attributes each request to the sender's origin.
  * Any origin argument the caller sends is ignored. Must be called
@@ -36,11 +38,11 @@ export function registerDappService(
     return messenger.onMessage(
         `proxy-service.${DAPP_RPC_KEY}`,
         async ({ sender, data }) => {
-            const origin = senderOrigin(sender)
+            const origin = dappSenderOrigin(sender)
             if (origin === undefined) {
                 throw providerErrors.unauthorized({
                     message:
-                        'dApp requests must come from an http or https page',
+                        'dApp requests must come from an http(s) page or the wallet itself',
                 })
             }
             const path = data?.path
@@ -58,7 +60,10 @@ export function registerDappService(
                     message: 'Invalid dApp request',
                 })
             }
-            const page = senderTab(sender)
+            // The wallet's own pages are signed for without a prompt, so
+            // nothing about their tab matters.
+            const page =
+                origin === EXTENSION_ORIGIN ? undefined : senderTab(sender)
             return await dispatcher.request(
                 parsed.data,
                 origin,
