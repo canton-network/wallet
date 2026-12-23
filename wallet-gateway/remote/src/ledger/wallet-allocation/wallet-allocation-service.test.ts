@@ -3,7 +3,6 @@
 
 import { PartyMode, SigningProvider } from '@canton-network/core-signing-lib'
 import type { SigningDriverInterface } from '@canton-network/core-signing-lib'
-import { signingScheme } from '@canton-network/core-signing-scheme'
 import { WALLET_DISABLED_REASON } from '@canton-network/core-types'
 import type { Store, Wallet } from '@canton-network/core-wallet-store'
 import { pino } from 'pino'
@@ -960,39 +959,6 @@ describe('WalletAllocationService', () => {
                 )
             ).rejects.toThrow(
                 'Creating a Fireblocks key through the Wallet Gateway is not allowed'
-            )
-        })
-
-        it('throws when the selected vault key has another signing algorithm than requested', async () => {
-            const { publicKey } =
-                await signingScheme('ml-dsa-65').createKeyPair()
-            const serviceWithFireblocks = createService({
-                [SigningProvider.FIREBLOCKS]: createFireblocksDriver({
-                    getKeysResult: {
-                        keys: [
-                            {
-                                id: 'key-1',
-                                name: FIREBLOCKS_VAULT_NAME,
-                                publicKey,
-                            },
-                        ],
-                    },
-                }),
-            })
-
-            await expect(
-                serviceWithFireblocks.createWallet(
-                    authContext,
-                    'alice',
-                    false,
-                    SigningProvider.FIREBLOCKS,
-                    {
-                        keyName: FIREBLOCKS_VAULT_NAME,
-                        signingAlgorithm: 'ed25519',
-                    }
-                )
-            ).rejects.toThrow(
-                `Key ${FIREBLOCKS_VAULT_NAME} is a ml-dsa-65 key, but ed25519 was requested`
             )
         })
 

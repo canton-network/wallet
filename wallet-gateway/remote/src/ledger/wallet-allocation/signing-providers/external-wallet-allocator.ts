@@ -5,7 +5,6 @@ import type {
     KeyAlgorithm,
     SigningDriverInterface,
 } from '@canton-network/core-signing-lib'
-import { signingAlgorithmOf } from '@canton-network/core-signing-scheme'
 import { WALLET_DISABLED_REASON } from '@canton-network/core-types'
 import type { AuthContext } from '@canton-network/core-wallet-auth'
 import { getSigningController } from '@canton-network/core-wallet-services'
@@ -66,14 +65,6 @@ export class ExternalWalletAllocator implements WalletAllocator {
 
                 this.logger.warn(message)
                 throw new Error(message)
-            }
-            if (opts.signingAlgorithm !== undefined) {
-                const keyAlgorithm = signingAlgorithmOf(key.publicKey)
-                if (keyAlgorithm !== opts.signingAlgorithm) {
-                    throw new Error(
-                        `Key ${opts.keyName} is a ${keyAlgorithm} key, but ${opts.signingAlgorithm} was requested`
-                    )
-                }
             }
             return key
         } else {

@@ -2661,6 +2661,29 @@ describe('userController', () => {
             )
         })
 
+        it('throws when both keyName and signingAlgorithm are given', async () => {
+            const store = await createStore(logger, auth)
+            const controller = createController(
+                store,
+                notificationService,
+                logger,
+                auth,
+                walletKernelDriver
+            )
+
+            await expect(
+                controller.createWallet({
+                    partyHint: 'bob',
+                    signingProviderId: SigningProvider.WALLET_KERNEL,
+                    keyName: 'key-1',
+                    signingAlgorithm: 'ed25519',
+                })
+            ).rejects.toThrow(
+                "signingAlgorithm applies only to new keys, so it can't be combined with keyName"
+            )
+            expect(walletAllocationMocks.createWallet).not.toHaveBeenCalled()
+        })
+
         it('throws when no current network is configured', async () => {
             const store = await createStore(logger, auth)
             // @ts-expect-error type doesn't allow empty return. override to validate guard clause

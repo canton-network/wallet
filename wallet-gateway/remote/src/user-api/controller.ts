@@ -600,7 +600,18 @@ export const userController = ({
             ...(isAdmin() && { configManagedIds: [...configManaged.idpIds] }),
         }),
         createWallet: async (params: CreateWalletParams) => {
-            const { signingProviderId, primary, partyHint } = params
+            const {
+                signingProviderId,
+                primary,
+                partyHint,
+                keyName,
+                signingAlgorithm,
+            } = params
+            if (keyName && signingAlgorithm) {
+                throw new Error(
+                    "signingAlgorithm applies only to new keys, so it can't be combined with keyName"
+                )
+            }
 
             assertIsConnected(authContext)
             const network = await store.getCurrentNetwork()
@@ -640,12 +651,7 @@ export const userController = ({
                 partyHint,
                 primary ?? false,
                 signingProviderId as SigningProvider,
-                {
-                    ...(params.keyName && { keyName: params.keyName }),
-                    ...(params.signingAlgorithm && {
-                        signingAlgorithm: params.signingAlgorithm,
-                    }),
-                }
+                keyName ? { keyName } : { signingAlgorithm }
             )
 
             const ledgerClient = new LedgerClient({
