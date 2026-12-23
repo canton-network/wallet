@@ -118,7 +118,7 @@ export class ParentWindowOriginManager extends OriginManager {
         }, 500)
         const timeout = setTimeout(() => {
             this.stopPolling(origin)
-            this._logger.warn('Polling timed out!', { origin })
+            this._logger.warn('Polling {origin} timed out!', { origin })
         }, this.handshakeTimeoutMs)
         this.pollingMap.set(origin, {
             interval,

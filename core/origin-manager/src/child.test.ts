@@ -144,7 +144,7 @@ describe('ChildWindowOriginManager', () => {
         expect(otherWindow.postMessage).not.toHaveBeenCalled()
         expect(removeEventSpy).not.toHaveBeenCalled()
         expect(logger.warn).toHaveBeenCalledExactlyOnceWith(
-            'Ignoring a handshake sent by an untrusted window.',
+            'Ignoring a handshake sent by an untrusted window from {origin}.',
             { origin: falseOrigin }
         )
 
@@ -171,7 +171,7 @@ describe('ChildWindowOriginManager', () => {
         expect(sessionStorage.setItem).not.toHaveBeenCalled()
         expect(postMessage).not.toHaveBeenCalled()
         expect(logger.warn).toHaveBeenCalledExactlyOnceWith(
-            'Ignoring a handshake sent by an untrusted window.',
+            'Ignoring a handshake sent by an untrusted window from {origin}.',
             { origin: exampleOrigin }
         )
     })
@@ -356,7 +356,7 @@ describe('ChildWindowOriginManager', () => {
 
         expect(postMessage).not.toHaveBeenCalled()
         expect(logger.warn).toHaveBeenCalledExactlyOnceWith(
-            "Can't send the message as the origin is not trusted.",
+            "Can't send the message as the origin {origin} is not trusted.",
             { origin: falseOrigin }
         )
     })

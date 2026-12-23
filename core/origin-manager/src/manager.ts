@@ -65,7 +65,7 @@ export abstract class OriginManager {
                 return
             if (!this.isTrustedSender(event)) {
                 this._logger.warn(
-                    'Ignoring a handshake sent by an untrusted window.',
+                    'Ignoring a handshake sent by an untrusted window from {origin}.',
                     {
                         origin: event.origin,
                     }
@@ -135,7 +135,7 @@ export abstract class OriginManager {
             }
             if (!this.assert(options.origin)) {
                 this._logger.warn(
-                    "Can't send the message as the origin is not trusted.",
+                    "Can't send the message as the origin {origin} is not trusted.",
                     {
                         origin: options.origin,
                     }
@@ -162,8 +162,8 @@ export abstract class OriginManager {
             return true
         }
         this._logger.warn(
-            "Can't send the message as opaque origins are not supported.",
-            { message, origin }
+            "Can't send the message to {origin} as opaque origins are not supported.",
+            { origin }
         )
         return false
     }

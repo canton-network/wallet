@@ -166,7 +166,7 @@ describe('ParentWindowOriginManager', () => {
         expect(manager.assert(exampleOrigin)).toBe(false)
         expect(sessionStorage.setItem).not.toHaveBeenCalled()
         expect(logger.warn).toHaveBeenCalledExactlyOnceWith(
-            'Ignoring a handshake sent by an untrusted window.',
+            'Ignoring a handshake sent by an untrusted window from {origin}.',
             { origin: exampleOrigin }
         )
         manager.removeListener()
@@ -311,9 +311,10 @@ describe('ParentWindowOriginManager', () => {
         opaqueManager.postMessage('some message', 'null')
 
         expect(postMessageSpy).not.toHaveBeenCalled()
+        // The warning must not leak the message contents.
         expect(logger.warn).toHaveBeenCalledExactlyOnceWith(
-            "Can't send the message as opaque origins are not supported.",
-            { message: 'some message', origin: 'null' }
+            "Can't send the message to {origin} as opaque origins are not supported.",
+            { origin: 'null' }
         )
         opaqueManager.removeListener()
     })
@@ -424,7 +425,7 @@ describe('ParentWindowOriginManager', () => {
             vi.advanceTimersByTime(1)
 
             expect(logger.warn).toHaveBeenCalledExactlyOnceWith(
-                'Polling timed out!',
+                'Polling {origin} timed out!',
                 { origin: exampleOrigin }
             )
             customManager.removeListener()
@@ -443,7 +444,7 @@ describe('ParentWindowOriginManager', () => {
 
             expect(postMessageSpy).toHaveBeenCalledTimes(handshakesSent)
             expect(logger.warn).toHaveBeenCalledExactlyOnceWith(
-                'Polling timed out!',
+                'Polling {origin} timed out!',
                 { origin: exampleOrigin }
             )
         })
@@ -522,7 +523,7 @@ describe('ParentWindowOriginManager', () => {
             expect(manager.assert(exampleOrigin)).toBe(false)
             expect(postMessageSpy).not.toHaveBeenCalled()
             expect(logger.warn).toHaveBeenCalledExactlyOnceWith(
-                'Ignoring a handshake sent by an untrusted window.',
+                'Ignoring a handshake sent by an untrusted window from {origin}.',
                 { origin: exampleOrigin }
             )
         })
