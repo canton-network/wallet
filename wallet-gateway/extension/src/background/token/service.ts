@@ -66,18 +66,6 @@ import type {
 } from './sdk.ts'
 import type { UtilityPreapprovals } from './utility-preapprovals.ts'
 
-/** The SDK's holdings parameters, without `continueUntilCompletion`. */
-export type ListHoldingsParams = {
-    partyId: PartyId
-    includeLocked?: boolean
-    limit?: number
-    offset?: number
-}
-
-type Holdings<V extends 'v1' | 'v2'> = Awaited<
-    ReturnType<TokenSdk['token'][V]['utxos']['list']>
->
-
 type PendingTransfers<V extends 'v1' | 'v2'> = Awaited<
     ReturnType<TokenSdk['token'][V]['transfer']['pending']>
 >
@@ -164,7 +152,8 @@ function pendingTogglesOn(networkId: string): PreapprovalPending {
 /**
  * The token API for the extension pages, with the SDK's nesting. The SDK
  * itself stays in the background: it also has the ledger, party and keys
- * APIs, and holds the user's token.
+ * APIs, and holds the user's token. The pages read holdings through their
+ * own wallet SDK.
  */
 export type TokenService = {
     token: {
@@ -238,9 +227,6 @@ export type TokenService = {
             ): Promise<TransactionHistoryPage>
         }
         v1: {
-            utxos: {
-                list(params: ListHoldingsParams): Promise<Holdings<'v1'>>
-            }
             transfer: {
                 pending(partyId: PartyId): Promise<PendingTransfers<'v1'>>
             }
@@ -256,9 +242,6 @@ export type TokenService = {
             }
         }
         v2: {
-            utxos: {
-                list(params: ListHoldingsParams): Promise<Holdings<'v2'>>
-            }
             transfer: {
                 pending(partyId: PartyId): Promise<PendingTransfers<'v2'>>
             }
@@ -771,20 +754,6 @@ export function createTokenService({
             },
         }
     }
-
-    // Spell out the fields, so that a caller can't pass options the
-    // service doesn't expose.
-    const holdingsParams = ({
-        partyId,
-        includeLocked,
-        limit,
-        offset,
-    }: ListHoldingsParams): ListHoldingsParams => ({
-        partyId,
-        includeLocked,
-        limit,
-        offset,
-    })
 
     const isExpired = ({ createdAt }: Transaction) =>
         !createdAt || Date.now() - createdAt.getTime() >= REVIEW_TIMEOUT_MS
@@ -1376,12 +1345,6 @@ export function createTokenService({
             },
             history: { page: historyPage },
             v1: {
-                utxos: {
-                    async list(params) {
-                        const sdk = await sdkForParty(params?.partyId)
-                        return sdk.token.v1.utxos.list(holdingsParams(params))
-                    },
-                },
                 transfer: {
                     async pending(partyId) {
                         const sdk = await sdkForParty(partyId)
@@ -1404,12 +1367,6 @@ export function createTokenService({
                 },
             },
             v2: {
-                utxos: {
-                    async list(params) {
-                        const sdk = await sdkForParty(params?.partyId)
-                        return sdk.token.v2.utxos.list(holdingsParams(params))
-                    },
-                },
                 transfer: {
                     async pending(partyId) {
                         const sdk = await sdkForParty(partyId)
