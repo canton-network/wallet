@@ -1015,9 +1015,9 @@ importers:
       '@canton-network/core-types':
         specifier: 'workspace:'
         version: link:../types
-      zod:
+      '@logtape/logtape':
         specifier: 'catalog:'
-        version: 4.6.7
+        version: 2.4.3
     devDependencies:
       '@vitest/browser-playwright':
         specifier: 'catalog:'

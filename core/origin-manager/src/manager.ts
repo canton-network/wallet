@@ -2,34 +2,33 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { SpliceMessageHandshake, WalletEvent } from '@canton-network/core-types'
-import { z } from 'zod'
+import { getLogger, type Logger } from '@logtape/logtape'
 
-type OriginManagerConstructor = {
-    readonly userHandshakeCallback?: (event: MessageEvent) => void
-    /**
-     * Origins trusted up front without a handshake, e.g. the page's own
-     * origin when messaging the same window from a content script.
-     */
-    readonly trustedOrigins?: readonly Location['origin'][]
-    readonly logger?: Console
-}
+import {
+    DEFAULT_HANDSHAKE_TIMEOUT_MS,
+    OPAQUE_ORIGIN,
+    type OriginManagerConstructor,
+} from './common.ts'
 
-abstract class OriginManager {
+export abstract class OriginManager {
     protected trustedOrigins: Set<Location['origin']> = new Set()
     protected abstract readonly messageToReceive: WalletEvent
     protected abstract readonly classHandshakeCallback: (
         event: MessageEvent
     ) => void
-    protected readonly _logger: Console
+    protected readonly _logger: Logger
+    protected readonly handshakeTimeoutMs: number
 
     /**
-     * IMPORTANT: each child constructor must call `this.loadOrigins()` AFTER calling `super()`.
+     * Trusted origins are kept in memory only, so a reload needs a new handshake.
      */
     constructor(private options?: OriginManagerConstructor) {
-        options?.trustedOrigins?.forEach((origin) =>
+        ;[...new Set(options?.trustedOrigins)].filter(Boolean).map((origin) => {
             this.trustedOrigins.add(origin)
-        )
-        this._logger = options?.logger ?? console
+        })
+        this._logger = options?.logger ?? getLogger(['core', 'origin-manager'])
+        this.handshakeTimeoutMs =
+            options?.handshakeTimeoutMs ?? DEFAULT_HANDSHAKE_TIMEOUT_MS
         window.addEventListener('message', this.listener)
     }
 
@@ -44,6 +43,14 @@ abstract class OriginManager {
     }
 
     /**
+     * Returns whether the sender may complete the handshake. The child accepts
+     * messages only from its parent window, and only from origins its
+     * `isOriginAllowed` option allows. The parent accepts ACKs only from
+     * origins it expects to respond or already trusts.
+     */
+    protected abstract isTrustedSender(event: MessageEvent): boolean
+
+    /**
      * Creates a listener function that validates incoming handshake messages before invoking the callback.
      */
     protected listenerFactory =
@@ -56,6 +63,15 @@ abstract class OriginManager {
                 parsedData.data.type !== this.messageToReceive
             )
                 return
+            if (!this.isTrustedSender(event)) {
+                this._logger.warn(
+                    'Ignoring a handshake sent by an untrusted window from {origin}.',
+                    {
+                        origin: event.origin,
+                    }
+                )
+                return
+            }
             callback(event)
         }
 
@@ -64,13 +80,13 @@ abstract class OriginManager {
      */
     private listener = this.listenerFactory((event) => {
         this.trustedOrigins.add(event.origin)
-        this.saveOrigins()
         this.classHandshakeCallback(event)
         this.options?.userHandshakeCallback?.(event)
     })
 
     /**
-     * Sends a handshake message to the target window and origin.
+     * Sends a handshake message to the target window (this window if none is
+     * given), addressed to the given origin.
      */
     protected handshake(options: {
         window?: Window
@@ -86,14 +102,16 @@ abstract class OriginManager {
     }
 
     /**
-     * Returns true when the origin has completed handshake validation.
+     * Returns true when the origin is trusted: it was passed in the
+     * `trustedOrigins` option or has completed a handshake.
      */
     public assert(origin: Location['origin']) {
         return this.trustedOrigins.has(origin)
     }
 
     /**
-     * Unregisters the handshake message listener.
+     * Unregisters the handshake message listener. Subclasses also discard
+     * what is waiting on a handshake.
      */
     public removeListener() {
         window.removeEventListener('message', this.listener)
@@ -101,7 +119,8 @@ abstract class OriginManager {
 
     /**
      * Posts a message only when the target origin is trusted. Sends message to all trusted origins if not specified.
-     * @returns Boolean which indicates if message was sent or not
+     * @returns Boolean which indicates if message was sent or not. When sending
+     * to all trusted origins it is always true, even if none could be sent to.
      */
     protected postMessageFactory =
         (options?: Partial<{ origin: Location['origin']; window: Window }>) =>
@@ -110,198 +129,52 @@ abstract class OriginManager {
             if (!options?.origin) {
                 this._logger.info('Sending message to all trusted origins')
                 this.trustedOrigins.forEach((origin) => {
-                    establishedWindow.postMessage(message, origin)
+                    this.send(establishedWindow, message, origin)
                 })
                 return true
             }
             if (!this.assert(options.origin)) {
                 this._logger.warn(
-                    "Can't send the message as the origin is not trusted.",
+                    "Can't send the message as the origin {origin} is not trusted.",
                     {
-                        message,
                         origin: options.origin,
                     }
                 )
                 return false
             }
 
-            establishedWindow.postMessage(message, options.origin)
-            return true
+            return this.send(establishedWindow, message, options.origin)
         }
 
     /**
-     * Sends an arbitrary message to a previously trusted origin.
+     * Posts to a trusted origin. Opaque origins (`'null'`: `file:` pages,
+     * sandboxed frames) are not supported: `'null'` can't be named as a
+     * `postMessage` target, so the message is dropped instead.
+     * @returns Boolean which indicates if message was sent or not
+     */
+    private send(
+        targetWindow: Window,
+        message: unknown,
+        origin: Location['origin']
+    ) {
+        if (origin !== OPAQUE_ORIGIN) {
+            targetWindow.postMessage(message, origin)
+            return true
+        }
+        this._logger.warn(
+            "Can't send the message to {origin} as opaque origins are not supported.",
+            { origin }
+        )
+        return false
+    }
+
+    /**
+     * Sends an arbitrary message to a trusted origin, or to all trusted origins
+     * when none is given. Each subclass decides what happens to a message sent
+     * before a handshake completes.
      */
     public abstract postMessage: (
         message: unknown,
         origin?: Location['origin']
     ) => void
-
-    private get sessionStorageKey() {
-        return this.messageToReceive
-    }
-
-    /**
-     * Uses Session Storage to get previously saved origins. Relies on `this.messageToReceive` to work properly, hence it must be called after invoking child `super` call. Does nothing if the value can't be found or properly parsed.
-     */
-    protected loadOrigins() {
-        const storageValue = sessionStorage.getItem(this.sessionStorageKey)
-        if (!storageValue) {
-            this._logger.info(
-                'Skipping loading origins from session storage as no entries were found.'
-            )
-            return
-        }
-        const persistedOrigins = z
-            .array(z.url())
-            .safeParse(JSON.parse(storageValue))
-
-        if (persistedOrigins.success)
-            persistedOrigins.data.forEach((origin) =>
-                this.trustedOrigins.add(origin)
-            )
-    }
-
-    /**
-     * Users Session Storage to save current state of origin set.
-     */
-    private saveOrigins() {
-        const storageValue = [...this.trustedOrigins.values()]
-        sessionStorage.setItem(
-            this.sessionStorageKey,
-            JSON.stringify(storageValue)
-        )
-    }
-}
-
-export class ParentWindowOriginManager extends OriginManager {
-    protected readonly messageToReceive =
-        WalletEvent.SPLICE_WALLET_BROADCAST_ORIGIN_ACK
-
-    constructor(options?: OriginManagerConstructor) {
-        super(options)
-        this.loadOrigins()
-    }
-
-    /**
-     * Stops polling once an ACK is received for a tracked origin.
-     */
-    protected readonly classHandshakeCallback = (event: MessageEvent) => {
-        const associatedIntervalID = this.intervalMap.get(event.origin)
-        if (associatedIntervalID) {
-            clearInterval(associatedIntervalID)
-            this.intervalMap.delete(event.origin)
-        }
-    }
-
-    private intervalMap = new Map<
-        Location['origin'],
-        ReturnType<typeof setInterval>
-    >()
-
-    /**
-     * Starts periodically broadcasting handshake messages to the child origin.
-     */
-    private poll(origin: Location['origin']) {
-        const intervalID = setInterval(() => {
-            this.handshake({
-                origin,
-            })
-        }, 500)
-        this.intervalMap.set(origin, intervalID)
-    }
-
-    /**
-     * Sends a message from the parent window to a trusted origin. If the connection hasn't been established yet, poll for handshake and postMessage upon success. Post message to all trusted origins if none were specified.
-     */
-    public readonly postMessage = (
-        message: unknown,
-        origin?: Location['origin']
-    ) => {
-        // origin is given and trusted or we're looping over all trusted origins
-        const isOriginTrusted = origin && this.assert(origin)
-        const isNoOriginGivenAndAnyOriginsTrusted =
-            !origin && this.trustedOrigins.size
-        if (isOriginTrusted || isNoOriginGivenAndAnyOriginsTrusted) {
-            if (isNoOriginGivenAndAnyOriginsTrusted) {
-                this._logger.info(
-                    'No given origin is trusted, looping over all trusted origins instead'
-                )
-            }
-            this.postMessageFactory({
-                origin: origin ?? '',
-            })(message)
-            return
-        }
-
-        if (!origin) {
-            this._logger.warn(
-                'No origin given and no origin trusted to post the message, skipping...',
-                { message }
-            )
-            return
-        }
-        // origin not registered as trusted
-        const eventListener = this.listenerFactory(() => {
-            const sent = this.postMessageFactory({
-                window,
-                origin,
-            })(message)
-            if (sent) window.removeEventListener('message', eventListener)
-        })
-        window.addEventListener('message', eventListener)
-        this.poll(origin)
-    }
-}
-
-export class ChildWindowOriginManager extends OriginManager {
-    protected readonly messageToReceive =
-        WalletEvent.SPLICE_WALLET_BROADCAST_ORIGIN
-
-    private parentWindow: Window
-
-    constructor(
-        childOptions?: {
-            parentWindow?: Window
-        } & OriginManagerConstructor
-    ) {
-        super(childOptions)
-        this.parentWindow = childOptions?.parentWindow ?? window.opener
-        this.loadOrigins()
-    }
-
-    /**
-     * Replies to parent handshake messages and then removes the listener.
-     */
-    protected readonly classHandshakeCallback = (event: MessageEvent) => {
-        this.handshake({
-            window: this.parentWindow,
-            origin: event.origin,
-        })
-        this.removeListener()
-    }
-
-    /**
-     * Sends a message to the parent window if it exists.
-     */
-    public readonly postMessage = (
-        message: unknown,
-        origin?: Window['origin']
-    ) => {
-        if (!this.parentWindow) {
-            this._logger.warn(
-                "Can't send a message since no window was specified.",
-                {
-                    parentWindow: this.parentWindow,
-                    origin,
-                    message,
-                }
-            )
-            return
-        }
-        this.postMessageFactory({
-            window: this.parentWindow,
-            ...(origin ? { origin } : {}),
-        })(message)
-    }
 }

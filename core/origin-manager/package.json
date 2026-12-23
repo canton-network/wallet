@@ -39,7 +39,7 @@
     },
     "dependencies": {
         "@canton-network/core-types": "workspace:",
-        "zod": "catalog:"
+        "@logtape/logtape": "catalog:"
     },
     "devDependencies": {
         "@vitest/browser-playwright": "catalog:",
