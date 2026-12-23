@@ -712,7 +712,7 @@ export type ApiKeysSupported = boolean
 export type Label = string
 /**
  *
- * Signing algorithms of the keys the signing provider can create and sign with. Empty when the provider's keys are not managed by the Wallet Gateway, for example participant-held keys.
+ * Signing algorithms of the keys the signing provider can create. Empty when it can't create keys, as with Fireblocks or the participant.
  *
  */
 export type SigningAlgorithms = SigningAlgorithm[]

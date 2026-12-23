@@ -37,7 +37,7 @@ export interface SigningDriverInterface<C extends ClaimName = ClaimName> {
     signingProvider: SigningProvider
     /** Name of the provider to show to people, instead of its configuration id */
     label: string
-    /** Signing algorithms of the keys the driver can create and sign with */
+    /** Signing algorithms of the keys the driver can create */
     signingAlgorithms: ReadonlyArray<KeyAlgorithm>
     requiredClaims: ReadonlyArray<C>
     controller: (claims: ClaimsFor<C>) => Methods

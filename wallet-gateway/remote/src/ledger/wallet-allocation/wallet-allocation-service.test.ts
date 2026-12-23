@@ -88,7 +88,7 @@ function createFireblocksDriver(options: {
         requiredClaims: ['sub'] as const,
         signingProvider: SigningProvider.FIREBLOCKS,
         partyMode: PartyMode.EXTERNAL,
-        signingAlgorithms: ['ed25519'],
+        signingAlgorithms: [],
         controller: vi.fn().mockReturnValue({
             createKey: vi.fn().mockResolvedValue({
                 error: 'not_allowed',
