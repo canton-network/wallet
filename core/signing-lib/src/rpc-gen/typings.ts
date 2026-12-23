@@ -101,6 +101,12 @@ export type PublicKeys = PublicKeyInput[]
 export type Name = string
 /**
  *
+ * Signing algorithm of a key. Drivers reject algorithms they do not support.
+ *
+ */
+export type KeyAlgorithm = 'ed25519' | 'ml-dsa-65'
+/**
+ *
  * error code
  *
  */
@@ -208,6 +214,7 @@ export interface GetTransactionsParams {
 }
 export interface CreateKeyParams {
     name: Name
+    signingAlgorithm: KeyAlgorithm
     extraParams?: ExtraParams
 }
 /**

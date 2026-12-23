@@ -16,12 +16,14 @@ import {
     type SignTransactionParams,
     type SignTransactionResult,
     type SubscribeTransactionsResult,
+    type KeyAlgorithm,
 } from '@canton-network/core-signing-lib'
 
 export class ParticipantSigningDriver implements SigningDriverInterface {
     public partyMode = PartyMode.INTERNAL
     public signingProvider = SigningProvider.PARTICIPANT
     public label = 'Participant Node'
+    public signingAlgorithms: readonly KeyAlgorithm[] = []
     public requiredClaims = []
 
     public controller = () =>

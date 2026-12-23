@@ -7,6 +7,7 @@ import {
     type SigningDriverInterface,
     SigningProvider,
     type SignMessageResult,
+    type KeyAlgorithm,
 } from '@canton-network/core-signing-lib'
 import type {
     SignMessageParams,
@@ -106,6 +107,7 @@ export default class FireblocksSigningDriver implements SigningDriverInterface<'
     public partyMode = PartyMode.EXTERNAL
     public signingProvider = SigningProvider.FIREBLOCKS
     public label = 'Fireblocks'
+    public signingAlgorithms: readonly KeyAlgorithm[] = ['ed25519']
     public requiredClaims = ['sub'] as const
 
     public controller = ({ sub }: ClaimsFor<'sub'>) =>

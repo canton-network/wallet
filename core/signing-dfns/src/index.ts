@@ -7,6 +7,8 @@ import {
     type SigningDriverInterface,
     SigningProvider,
     type SignMessageResult,
+    type KeyAlgorithm,
+    supportsSigningAlgorithm,
 } from '@canton-network/core-signing-lib'
 import type {
     SignTransactionParams,
@@ -86,6 +88,7 @@ export default class DfnsSigningDriver implements SigningDriverInterface {
     public partyMode = PartyMode.EXTERNAL
     public signingProvider = SigningProvider.DFNS
     public label = 'DFNS'
+    public signingAlgorithms: readonly KeyAlgorithm[] = ['ed25519']
     public requiredClaims = []
 
     /**
@@ -245,6 +248,13 @@ export default class DfnsSigningDriver implements SigningDriverInterface {
             createKey: async (
                 params: CreateKeyParams
             ): Promise<CreateKeyResult> => {
+                if (!supportsSigningAlgorithm(this, params.signingAlgorithm)) {
+                    return {
+                        error: 'bad_arguments',
+                        error_description: `DFNS cannot create ${params.signingAlgorithm} keys. Supported signing algorithms: ${this.signingAlgorithms.join(', ')}.`,
+                    }
+                }
+
                 try {
                     const key = await this.dfns.createKey(params.name)
                     return {

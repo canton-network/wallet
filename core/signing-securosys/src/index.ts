@@ -25,6 +25,8 @@ import {
     type SignTransactionResult,
     type SubscribeTransactionsParams,
     type SubscribeTransactionsResult,
+    type KeyAlgorithm,
+    supportsSigningAlgorithm,
 } from '@canton-network/core-signing-lib'
 import {
     signingAlgorithmOf,
@@ -95,6 +97,7 @@ export default class SecurosysSigningDriver implements SigningDriverInterface<'s
     public partyMode = PartyMode.EXTERNAL
     public signingProvider = SECUROSYS_SIGNING_PROVIDER
     public label = 'Securosys'
+    public signingAlgorithms: readonly KeyAlgorithm[] = ['ed25519']
     public requiredClaims = ['sub'] as const
 
     public controller = ({ sub }: ClaimsFor<'sub'>) =>
@@ -288,6 +291,13 @@ export default class SecurosysSigningDriver implements SigningDriverInterface<'s
             createKey: async (
                 params: CreateKeyParams
             ): Promise<CreateKeyResult> => {
+                if (!supportsSigningAlgorithm(this, params.signingAlgorithm)) {
+                    return {
+                        error: 'bad_arguments',
+                        error_description: `Securosys cannot create ${params.signingAlgorithm} keys. Supported signing algorithms: ${this.signingAlgorithms.join(', ')}.`,
+                    }
+                }
+
                 try {
                     const key = await this.client.createKey(params)
                     return {

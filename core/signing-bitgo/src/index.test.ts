@@ -4,6 +4,7 @@
 import {
     isRpcError,
     type Error as RpcError,
+    type KeyAlgorithm,
     type KeyIdentifier,
 } from '@canton-network/core-signing-lib'
 import { toSpkiPublicKey } from '@canton-network/core-signing-scheme'
@@ -128,7 +129,7 @@ describe('BitGoSigningDriver', () => {
         it('returns key with derived Ed25519 publicKey', async () => {
             const result = await createDriver()
                 .controller()
-                .createKey({ name: 'my-key' })
+                .createKey({ name: 'my-key', signingAlgorithm: 'ed25519' })
             throwWhenRpcError(result)
             expect(result).toEqual({
                 id: WALLET_ID,
@@ -148,7 +149,7 @@ describe('BitGoSigningDriver', () => {
                 coin: 'tcanton',
             })
                 .controller()
-                .createKey({ name: 'fail' })
+                .createKey({ name: 'fail', signingAlgorithm: 'ed25519' })
             expect(isRpcError(result)).toBe(true)
             if (isRpcError(result))
                 expect(result.error).toBe('create_key_error')
@@ -160,13 +161,27 @@ describe('BitGoSigningDriver', () => {
             )
             const result = await createDriver()
                 .controller()
-                .createKey({ name: 'fail' })
+                .createKey({ name: 'fail', signingAlgorithm: 'ed25519' })
             expect(isRpcError(result)).toBe(true)
             if (isRpcError(result)) {
                 expect(result.error).toBe('create_key_error')
                 expect(result.error_description).toContain('BitGo API 422')
             }
         })
+
+        it.each(['ml-dsa-65', 'ecdsa-p256', 'rsa'] as KeyAlgorithm[])(
+            'returns bad_arguments for %s without calling BitGo',
+            async (signingAlgorithm) => {
+                const result = await createDriver()
+                    .controller()
+                    .createKey({ name: 'my-key', signingAlgorithm })
+                expect(result).toEqual({
+                    error: 'bad_arguments',
+                    error_description: `BitGo cannot create ${signingAlgorithm} keys. Supported signing algorithms: ed25519.`,
+                })
+                expect(handlerMock.createKey).not.toHaveBeenCalled()
+            }
+        )
     })
 
     // ── signTransaction ────────────────────────────────────────────────────

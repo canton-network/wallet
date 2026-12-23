@@ -6,6 +6,7 @@ import {
     SigningProvider,
     PartyMode,
     type Key,
+    type KeyAlgorithm,
     type Error as RpcError,
 } from '@canton-network/core-signing-lib'
 import { toSpkiPublicKey } from '@canton-network/core-signing-scheme'
@@ -621,7 +622,10 @@ describe('DfnsSigningDriver', () => {
 
     test('createKey returns created key', async () => {
         const controller = createTestDriver().controller()
-        const result = await controller.createKey({ name: TEST_KEY_NAME })
+        const result = await controller.createKey({
+            name: TEST_KEY_NAME,
+            signingAlgorithm: 'ed25519',
+        })
 
         assertNotRpcError(result)
         expect(result).toMatchObject({
@@ -636,13 +640,33 @@ describe('DfnsSigningDriver', () => {
             new Error('Provided auth token is not scoped')
         )
         const controller = createTestDriver().controller()
-        const result = await controller.createKey({ name: 'test-wallet' })
+        const result = await controller.createKey({
+            name: 'test-wallet',
+            signingAlgorithm: 'ed25519',
+        })
 
         expect(isRpcError(result)).toBe(true)
         if (isRpcError(result)) {
             expect(result.error).toBe('creation_error')
         }
     })
+
+    test.each(['ml-dsa-65', 'ecdsa-p256', 'rsa'] as KeyAlgorithm[])(
+        'createKey returns bad_arguments for %s without calling DFNS',
+        async (signingAlgorithm) => {
+            const controller = createTestDriver().controller()
+            const result = await controller.createKey({
+                name: TEST_KEY_NAME,
+                signingAlgorithm,
+            })
+
+            expect(result).toEqual({
+                error: 'bad_arguments',
+                error_description: `DFNS cannot create ${signingAlgorithm} keys. Supported signing algorithms: ed25519.`,
+            })
+            expect(dfnsHandlerMock.createKey).not.toHaveBeenCalled()
+        }
+    )
 
     test('getConfiguration roundtrips for setConfiguration', async () => {
         const controller = createTestDriver().controller()

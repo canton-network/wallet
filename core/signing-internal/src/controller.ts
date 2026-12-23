@@ -11,6 +11,7 @@ import {
     type SigningDriverStore,
     type SigningTransaction,
     type SigningKey,
+    supportsSigningAlgorithm,
 } from '@canton-network/core-signing-lib'
 import type {
     SignTransactionParams,
@@ -31,12 +32,14 @@ import type {
     SignMessageParams,
     SignMessageResult,
     ClaimsFor,
+    KeyAlgorithm,
 } from '@canton-network/core-signing-lib'
 import {
     isLocalSigningAlgorithm,
     signingAlgorithmOf,
     signingScheme,
     toSpkiPublicKey,
+    type LocalSigningAlgorithm,
     type SigningAlgorithm,
 } from '@canton-network/core-signing-scheme'
 
@@ -78,6 +81,10 @@ export class InternalSigningDriver implements SigningDriverInterface<'sub'> {
     public partyMode = PartyMode.EXTERNAL
     public signingProvider = SigningProvider.WALLET_KERNEL
     public label = 'Wallet Gateway (development only)'
+    public signingAlgorithms: readonly KeyAlgorithm[] = [
+        'ed25519',
+        'ml-dsa-65',
+    ] satisfies readonly LocalSigningAlgorithm[]
     public requiredClaims = ['sub'] as const
 
     constructor(store: SigningDriverStore) {
@@ -323,8 +330,21 @@ export class InternalSigningDriver implements SigningDriverInterface<'sub'> {
                     })
                 }
 
+                const { signingAlgorithm } = params
+                // signingAlgorithms is a subset of LocalSigningAlgorithm, so
+                // isLocalSigningAlgorithm only narrows the type for signingScheme.
+                if (
+                    !supportsSigningAlgorithm(this, signingAlgorithm) ||
+                    !isLocalSigningAlgorithm(signingAlgorithm)
+                ) {
+                    return {
+                        error: 'bad_arguments',
+                        error_description: `Wallet Gateway cannot create ${signingAlgorithm} keys. Supported signing algorithms: ${this.signingAlgorithms.join(', ')}.`,
+                    }
+                }
+
                 const { publicKey, privateKey } =
-                    await signingScheme('ed25519').createKeyPair()
+                    await signingScheme(signingAlgorithm).createKeyPair()
                 const id = globalThis.crypto.randomUUID()
 
                 const now = new Date()

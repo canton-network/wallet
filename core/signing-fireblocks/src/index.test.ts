@@ -143,7 +143,10 @@ describe('FireblocksSigningDriver', () => {
 
     it('key creation returns not_allowed', async () => {
         const { controller } = await setupTest()
-        const result = await controller.createKey({ name: 'test' })
+        const result = await controller.createKey({
+            name: 'test',
+            signingAlgorithm: 'ed25519',
+        })
         const isError = isRpcError(result)
         expect(isError).toBe(true)
         if (isError) {

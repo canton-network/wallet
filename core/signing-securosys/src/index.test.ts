@@ -1,7 +1,11 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import type { Key, Transaction } from '@canton-network/core-signing-lib'
+import type {
+    Key,
+    KeyAlgorithm,
+    Transaction,
+} from '@canton-network/core-signing-lib'
 import {
     signingScheme,
     toSpkiPublicKey,
@@ -477,10 +481,11 @@ describe('SecurosysSigningDriver', () => {
 
         const result = await driver
             .controller(claims)
-            .createKey({ name: 'new-key' })
+            .createKey({ name: 'new-key', signingAlgorithm: 'ed25519' })
 
         expect(mockClient.createKey).toHaveBeenCalledWith({
             name: 'new-key',
+            signingAlgorithm: 'ed25519',
         })
         expect(result).toEqual({
             id: 'new-key',
@@ -494,13 +499,28 @@ describe('SecurosysSigningDriver', () => {
 
         const result = await driver
             .controller(claims)
-            .createKey({ name: 'new-key' })
+            .createKey({ name: 'new-key', signingAlgorithm: 'ed25519' })
 
         expect(result).toEqual({
             error: 'create_key_error',
             error_description: 'TSB down',
         })
     })
+
+    it.each(['ml-dsa-65', 'ecdsa-p256', 'rsa'] as KeyAlgorithm[])(
+        'createKey returns bad_arguments for %s without calling Securosys',
+        async (signingAlgorithm) => {
+            const result = await driver
+                .controller(claims)
+                .createKey({ name: 'new-key', signingAlgorithm })
+
+            expect(result).toEqual({
+                error: 'bad_arguments',
+                error_description: `Securosys cannot create ${signingAlgorithm} keys. Supported signing algorithms: ed25519.`,
+            })
+            expect(mockClient.createKey).not.toHaveBeenCalled()
+        }
+    )
 
     it('getConfiguration masks secrets', async () => {
         const result = await driver.controller(claims).getConfiguration()
