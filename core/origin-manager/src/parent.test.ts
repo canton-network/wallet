@@ -3,6 +3,13 @@
 
 import { WalletEvent } from '@canton-network/core-types'
 import {
+    configureSync,
+    getLogger,
+    resetSync,
+    type Logger,
+    type LogRecord,
+} from '@logtape/logtape'
+import {
     describe,
     it,
     expect,
@@ -119,7 +126,7 @@ describe('ParentWindowOriginManager', () => {
     it('should poll message when calling postMessage for the first time', () => {
         parentWindowManager.postMessage('some message', exampleOrigin)
 
-        expect(eventListenerSpy).toHaveBeenCalledTimes(2)
+        expect(eventListenerSpy).toHaveBeenCalledTimes(1)
 
         vi.advanceTimersToNextTimer()
 
@@ -151,7 +158,7 @@ describe('ParentWindowOriginManager', () => {
     })
 
     it('should ignore an ACK from an origin it sent no handshake to', () => {
-        const logger = { ...console, info: vi.fn(), warn: vi.fn() }
+        const logger = { ...getLogger('test'), info: vi.fn(), warn: vi.fn() }
         const manager = new ParentWindowOriginManager({ logger })
 
         window.dispatchEvent(ackFrom())
@@ -163,6 +170,32 @@ describe('ParentWindowOriginManager', () => {
             { origin: exampleOrigin }
         )
         manager.removeListener()
+    })
+
+    it('should log to the core origin-manager category by default', () => {
+        const records: LogRecord[] = []
+        configureSync({
+            sinks: { records: (record) => records.push(record) },
+            loggers: [
+                { category: ['core'], sinks: ['records'] },
+                { category: ['logtape', 'meta'], sinks: [] },
+            ],
+        })
+
+        try {
+            // `parentWindowManager` is created without a logger.
+            window.dispatchEvent(ackFrom())
+        } finally {
+            resetSync()
+        }
+
+        expect(records).toEqual([
+            expect.objectContaining({
+                category: ['core', 'origin-manager'],
+                level: 'warning',
+                properties: { origin: exampleOrigin },
+            }),
+        ])
     })
 
     it('should only accept an ACK from the origin it is waiting for', () => {
@@ -183,13 +216,31 @@ describe('ParentWindowOriginManager', () => {
     })
 
     it('should stop expecting an ACK once the handshake completes', () => {
-        // Drop polls earlier tests left running, so only this one counts.
-        vi.clearAllTimers()
         handshakeWith(parentWindowManager)
         vi.advanceTimersByTime(5_000)
 
         // Polling stopped, so no further handshake is sent.
         expect(postMessageSpy).not.toHaveBeenCalled()
+    })
+
+    it('should call the user handshake callback for every ACK it accepts', () => {
+        const userHandshakeCallback = vi.fn()
+        const manager = new ParentWindowOriginManager({
+            userHandshakeCallback,
+        })
+        window.dispatchEvent(ackFrom())
+
+        // An ACK it didn't ask for is ignored.
+        expect(userHandshakeCallback).not.toHaveBeenCalled()
+
+        handshakeWith(manager)
+        window.dispatchEvent(ackFrom())
+
+        expect(userHandshakeCallback).toHaveBeenCalledTimes(2)
+        expect(userHandshakeCallback).toHaveBeenLastCalledWith(
+            expect.objectContaining({ origin: exampleOrigin })
+        )
+        manager.removeListener()
     })
 
     it("should return false when asking for origin where a handshake wasn't established with", () => {
@@ -227,7 +278,7 @@ describe('ParentWindowOriginManager', () => {
         manager.removeListener()
     })
 
-    it('should send postMessage when origin is allowed', () => {
+    it('should send to an origin once it completed a handshake', () => {
         const testMessage = { test: 'data' }
 
         handshakeWith(parentWindowManager)
@@ -240,7 +291,7 @@ describe('ParentWindowOriginManager', () => {
         )
     })
 
-    it('should not send postMessage when origin is not allowed', () => {
+    it('should not send to an origin that has not completed a handshake', () => {
         const testMessage = { test: 'data' }
 
         parentWindowManager.postMessage(testMessage, falseOrigin)
@@ -251,7 +302,7 @@ describe('ParentWindowOriginManager', () => {
     it('should not send to an opaque origin even when trusted', () => {
         // `location.origin` is 'null' on file: pages and in sandboxed
         // frames, and 'null' can't be named as a postMessage target.
-        const logger = { ...console, info: vi.fn(), warn: vi.fn() }
+        const logger = { ...getLogger('test'), info: vi.fn(), warn: vi.fn() }
         const opaqueManager = new ParentWindowOriginManager({
             logger,
             trustedOrigins: ['null'],
@@ -267,11 +318,243 @@ describe('ParentWindowOriginManager', () => {
         opaqueManager.removeListener()
     })
 
+    it('should skip a message when no origin is given and none is trusted, without logging it', () => {
+        const logger = { ...getLogger('test'), info: vi.fn(), warn: vi.fn() }
+        const manager = new ParentWindowOriginManager({ logger })
+
+        manager.postMessage('some message')
+
+        expect(postMessageSpy).not.toHaveBeenCalled()
+        expect(logger.warn).toHaveBeenCalledExactlyOnceWith(
+            'No origin given and no origin trusted to post the message, skipping...'
+        )
+        manager.removeListener()
+    })
+
+    describe('polling', () => {
+        let logger: Logger & { warn: Mock; info: Mock }
+        let manager: ParentWindowOriginManager
+
+        const handshake = {
+            type: WalletEvent.SPLICE_WALLET_BROADCAST_ORIGIN,
+            origin: window.location.origin,
+        }
+
+        beforeEach(() => {
+            // A fresh logger, so each test counts only its own warnings.
+            logger = { ...getLogger('test'), info: vi.fn(), warn: vi.fn() }
+            manager = new ParentWindowOriginManager({ logger })
+        })
+
+        afterEach(() => {
+            manager.removeListener()
+        })
+
+        it('should send the handshake every 500 ms until the origin ACKs', () => {
+            manager.postMessage('some message', exampleOrigin)
+
+            vi.advanceTimersByTime(1_500)
+
+            expect(postMessageSpy).toHaveBeenCalledTimes(3)
+            expect(postMessageSpy).toHaveBeenCalledWith(
+                handshake,
+                exampleOrigin
+            )
+        })
+
+        it('should send queued messages before calling userHandshakeCallback', () => {
+            const customManager = new ParentWindowOriginManager({
+                logger,
+                userHandshakeCallback: () =>
+                    customManager.postMessage('from callback', exampleOrigin),
+            })
+            customManager.postMessage('first', exampleOrigin)
+            customManager.postMessage('second', exampleOrigin)
+
+            window.dispatchEvent(ackFrom())
+
+            expect(postMessageSpy.mock.calls).toEqual([
+                ['first', exampleOrigin],
+                ['second', exampleOrigin],
+                ['from callback', exampleOrigin],
+            ])
+            customManager.removeListener()
+        })
+
+        it('should keep the queue of an origin when another one ACKs', () => {
+            manager.postMessage('for example', exampleOrigin)
+            manager.postMessage('for other', falseOrigin)
+
+            window.dispatchEvent(ackFrom(falseOrigin))
+
+            expect(postMessageSpy.mock.calls).toEqual([
+                ['for other', falseOrigin],
+            ])
+            expect(logger.warn).not.toHaveBeenCalled()
+
+            window.dispatchEvent(ackFrom())
+
+            expect(postMessageSpy).toHaveBeenLastCalledWith(
+                'for example',
+                exampleOrigin
+            )
+            expect(postMessageSpy).toHaveBeenCalledTimes(2)
+        })
+
+        it('should not start polling when the message cannot be cloned', () => {
+            expect(() => manager.postMessage(() => {}, exampleOrigin)).toThrow()
+
+            vi.advanceTimersByTime(10_000)
+
+            expect(postMessageSpy).not.toHaveBeenCalled()
+            expect(logger.warn).not.toHaveBeenCalled()
+        })
+
+        it('should time out after the given handshakeTimeoutMs', () => {
+            const customManager = new ParentWindowOriginManager({
+                logger,
+                handshakeTimeoutMs: 2_000,
+            })
+            customManager.postMessage('some message', exampleOrigin)
+
+            vi.advanceTimersByTime(1_999)
+
+            expect(logger.warn).not.toHaveBeenCalled()
+
+            vi.advanceTimersByTime(1)
+
+            expect(logger.warn).toHaveBeenCalledExactlyOnceWith(
+                'Polling timed out!',
+                { origin: exampleOrigin }
+            )
+            customManager.removeListener()
+        })
+
+        it('should stop polling and warn once the handshake times out', () => {
+            manager.postMessage('some message', exampleOrigin)
+
+            vi.advanceTimersByTime(9_999)
+
+            expect(logger.warn).not.toHaveBeenCalled()
+
+            vi.advanceTimersByTime(1)
+            const handshakesSent = postMessageSpy.mock.calls.length
+            vi.advanceTimersByTime(5_000)
+
+            expect(postMessageSpy).toHaveBeenCalledTimes(handshakesSent)
+            expect(logger.warn).toHaveBeenCalledExactlyOnceWith(
+                'Polling timed out!',
+                { origin: exampleOrigin }
+            )
+        })
+
+        it('should poll an origin again after its handshake timed out', () => {
+            manager.postMessage('some message', exampleOrigin)
+            vi.advanceTimersByTime(10_000)
+            postMessageSpy.mockClear()
+
+            manager.postMessage('next message', exampleOrigin)
+            vi.advanceTimersByTime(500)
+
+            expect(postMessageSpy).toHaveBeenCalledExactlyOnceWith(
+                handshake,
+                exampleOrigin
+            )
+        })
+
+        it('should queue messages for an origin it is already polling and deliver them in order', () => {
+            const nextMessage = { test: 'next message' }
+            manager.postMessage('some message', exampleOrigin)
+            manager.postMessage(nextMessage, exampleOrigin)
+            nextMessage.test = 'changed after sending'
+
+            // One poll: a single handshake per interval.
+            vi.advanceTimersByTime(500)
+            expect(postMessageSpy).toHaveBeenCalledOnce()
+            postMessageSpy.mockClear()
+
+            window.dispatchEvent(ackFrom())
+
+            expect(postMessageSpy.mock.calls).toEqual([
+                ['some message', exampleOrigin],
+                [{ test: 'next message' }, exampleOrigin],
+            ])
+            expect(logger.warn).not.toHaveBeenCalled()
+
+            // The queue is delivered once: a repeated ACK sends nothing.
+            postMessageSpy.mockClear()
+            window.dispatchEvent(ackFrom())
+
+            expect(postMessageSpy).not.toHaveBeenCalled()
+        })
+
+        it('should drop every queued message when the handshake times out', () => {
+            manager.postMessage('some message', exampleOrigin)
+            manager.postMessage('next message', exampleOrigin)
+            vi.advanceTimersByTime(10_000)
+            postMessageSpy.mockClear()
+
+            window.dispatchEvent(ackFrom())
+
+            expect(postMessageSpy).not.toHaveBeenCalled()
+        })
+
+        it('should not time out once the origin has ACKed', () => {
+            manager.postMessage('some message', exampleOrigin)
+            vi.advanceTimersByTime(500)
+            window.dispatchEvent(ackFrom())
+            postMessageSpy.mockClear()
+
+            vi.advanceTimersByTime(10_000)
+
+            expect(postMessageSpy).not.toHaveBeenCalled()
+            expect(logger.warn).not.toHaveBeenCalled()
+        })
+
+        it('should ignore a late ACK once the handshake timed out', () => {
+            manager.postMessage('some message', exampleOrigin)
+            vi.advanceTimersByTime(10_000)
+            postMessageSpy.mockClear()
+            logger.warn.mockClear()
+
+            window.dispatchEvent(ackFrom())
+
+            expect(manager.assert(exampleOrigin)).toBe(false)
+            expect(postMessageSpy).not.toHaveBeenCalled()
+            expect(logger.warn).toHaveBeenCalledExactlyOnceWith(
+                'Ignoring a handshake sent by an untrusted window.',
+                { origin: exampleOrigin }
+            )
+        })
+
+        it('should drop pending messages when the listener is removed', () => {
+            const removeEventSpy = vi.spyOn(window, 'removeEventListener')
+            manager.postMessage('some message', exampleOrigin)
+
+            manager.removeListener()
+            window.dispatchEvent(ackFrom())
+
+            expect(removeEventSpy).toHaveBeenCalledTimes(1)
+            expect(manager.assert(exampleOrigin)).toBe(false)
+            expect(postMessageSpy).not.toHaveBeenCalled()
+            expect(logger.warn).not.toHaveBeenCalled()
+        })
+
+        it('should stop polling every origin when the listener is removed', () => {
+            manager.postMessage('some message', exampleOrigin)
+            manager.postMessage('some message', falseOrigin)
+
+            manager.removeListener()
+            vi.advanceTimersByTime(10_000)
+
+            expect(postMessageSpy).not.toHaveBeenCalled()
+            expect(logger.warn).not.toHaveBeenCalled()
+        })
+    })
+
     it('should not poll an opaque origin it was not told to trust', () => {
         // A handshake can't name 'null', so polling could never succeed.
-        // Drop polls earlier tests left running, so only this one counts.
-        vi.clearAllTimers()
-        const logger = { ...console, info: vi.fn(), warn: vi.fn() }
+        const logger = { ...getLogger('test'), info: vi.fn(), warn: vi.fn() }
         const manager = new ParentWindowOriginManager({ logger })
         manager.postMessage('some message', 'null')
         vi.advanceTimersByTime(5_000)

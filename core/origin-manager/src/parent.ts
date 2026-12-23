@@ -3,47 +3,50 @@
 
 import { WalletEvent } from '@canton-network/core-types'
 
-import { HANDSHAKE_TIMEOUT_MS, OPAQUE_ORIGIN } from './common.ts'
+import { OPAQUE_ORIGIN } from './common.ts'
 import { OriginManager } from './manager.ts'
 
 export class ParentWindowOriginManager extends OriginManager {
     protected readonly messageToReceive =
         WalletEvent.SPLICE_WALLET_BROADCAST_ORIGIN_ACK
-    /** Origins this window sent a handshake to and awaits an ACK from. */
-    private readonly originsExpectedToRespond = new Set<Location['origin']>()
 
-    /** Handshake polling interval and its timeout, per origin being polled. */
-    private pollingMap = new Map<
+    /**
+     * Per origin this window polls for an ACK: the handshake interval, its
+     * timeout and the messages queued for that origin.
+     */
+    private readonly pollingMap = new Map<
         Location['origin'],
         {
             timeout: ReturnType<typeof setTimeout>
             interval: ReturnType<typeof setInterval>
+            messages: unknown[]
         }
     >()
 
     /**
-     * Only an origin this window sent a handshake to may ACK it. An origin that
-     * is already trusted is let through too: the handshake listener removes the
-     * origin from the expected set before the listener waiting to deliver the
-     * queued message sees the same ACK.
+     * Only an origin this window is polling may ACK the handshake. Repeated
+     * ACKs from an origin that is already trusted are let through too.
      */
     protected isTrustedSender(event: MessageEvent): boolean {
         return (
-            this.originsExpectedToRespond.has(event.origin) ||
+            this.pollingMap.has(event.origin) ||
             this.trustedOrigins.has(event.origin)
         )
     }
 
     /**
-     * Stops polling once an ACK is received for a tracked origin.
+     * Stops polling the origin once it ACKs and sends it the queued messages
+     * in order. The origin is already trusted at this point.
      */
     protected readonly classHandshakeCallback = (event: MessageEvent) => {
-        this.originsExpectedToRespond.delete(event.origin)
+        const messages = this.pollingMap.get(event.origin)?.messages ?? []
         this.stopPolling(event.origin)
+        messages.forEach((message) => this.postMessage(message, event.origin))
     }
 
     /**
-     * Clears the polling interval and timeout of the origin, if it is polled.
+     * Stops polling the origin, if it is polled, and forgets its queued
+     * messages. Unless the origin is trusted, a late ACK is then ignored.
      */
     private stopPolling(origin: Location['origin']) {
         const polling = this.pollingMap.get(origin)
@@ -54,7 +57,14 @@ export class ParentWindowOriginManager extends OriginManager {
     }
 
     /**
-     * Sends a message from the parent window to a trusted origin. If the connection hasn't been established yet, poll for handshake and postMessage upon success. Post message to all trusted origins if none were specified.
+     * Posts a message to this window, addressed to a trusted origin, or to
+     * every trusted origin when none is given (skipped with a warning when
+     * none is trusted). For an origin not trusted yet, starts polling it for a
+     * handshake and queues the message; further messages to it while it is
+     * polled join the queue. Queued messages are cloned, and sent in order once
+     * the origin ACKs. If it doesn't ACK within `handshakeTimeoutMs`, the
+     * queue is discarded and a late ACK is ignored. Opaque origins (`'null'`)
+     * are refused.
      */
     public readonly postMessage = (
         message: unknown,
@@ -90,24 +100,17 @@ export class ParentWindowOriginManager extends OriginManager {
             return
         }
 
-        if (this.pollingMap.has(origin)) {
-            this._logger.warn('Already polling provided origin, skipping...', {
-                origin,
-            })
+        // Queued messages are snapshots, sent in order once the origin ACKs.
+        const polling = this.pollingMap.get(origin)
+        if (polling) {
+            polling.messages.push(structuredClone(message))
             return
         }
-        // origin not registered as trusted
-        const eventListener = this.listenerFactory(() => {
-            const sent = this.postMessageFactory({
-                window,
-                origin,
-            })(message)
-            if (sent) window.removeEventListener('message', eventListener)
-        })
-        window.addEventListener('message', eventListener)
+        // Cloned before the timers start, as cloning throws on e.g. functions.
+        const messages = [structuredClone(message)]
 
-        // Every 500 ms, posts a handshake to this window, addressed to the child origin, until that origin ACKs.
-        this.originsExpectedToRespond.add(origin)
+        // Every 500 ms, posts a handshake to this window, addressed to the
+        // child origin, until that origin ACKs or handshakeTimeoutMs passes.
         const interval = setInterval(() => {
             this.handshake({
                 origin,
@@ -116,10 +119,18 @@ export class ParentWindowOriginManager extends OriginManager {
         const timeout = setTimeout(() => {
             this.stopPolling(origin)
             this._logger.warn('Polling timed out!', { origin })
-        }, HANDSHAKE_TIMEOUT_MS)
-        this.pollingMap.set(origin, { interval, timeout })
+        }, this.handshakeTimeoutMs)
+        this.pollingMap.set(origin, {
+            interval,
+            timeout,
+            messages,
+        })
     }
 
+    /**
+     * Unregisters the handshake message listener and stops every poll:
+     * queued messages are discarded and late ACKs are ignored.
+     */
     override removeListener() {
         super.removeListener()
         this.pollingMap.forEach((_, origin) => this.stopPolling(origin))

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { WalletEvent } from '@canton-network/core-types'
+import { getLogger } from '@logtape/logtape'
 import {
     describe,
     it,
@@ -73,7 +74,7 @@ describe('ChildWindowOriginManager', () => {
     let eventListenerSpy: Mock<Window['addEventListener']>
     let postMessageSpy: Mock<Window['postMessage']>
     let childWindowManager: ChildWindowOriginManager
-    const logger = { ...console, info: vi.fn(), warn: vi.fn() }
+    const logger = { ...getLogger('test'), info: vi.fn(), warn: vi.fn() }
     const authSuccessMessage = {
         type: WalletEvent.SPLICE_WALLET_IDP_AUTH_SUCCESS,
         token: 'token-abc',
@@ -192,6 +193,27 @@ describe('ChildWindowOriginManager', () => {
         )
     })
 
+    it('should call the user handshake callback once, for the handshake it accepts', () => {
+        childWindowManager.removeListener()
+        const userHandshakeCallback = vi.fn()
+        childWindowManager = new ChildWindowOriginManager({
+            logger,
+            userHandshakeCallback,
+        })
+
+        window.dispatchEvent(handshakeFrom({ postMessage: vi.fn() }))
+
+        // A handshake from another window is ignored.
+        expect(userHandshakeCallback).not.toHaveBeenCalled()
+
+        window.dispatchEvent(handshakeFrom(window.opener))
+        window.dispatchEvent(handshakeFrom(window.opener))
+
+        expect(userHandshakeCallback).toHaveBeenCalledExactlyOnceWith(
+            expect.objectContaining({ origin: exampleOrigin })
+        )
+    })
+
     it('should not listen for a handshake when there is no parent window', () => {
         const removeEventSpy = vi.spyOn(window, 'removeEventListener')
         const orphanManager = new ChildWindowOriginManager({
@@ -215,7 +237,7 @@ describe('ChildWindowOriginManager', () => {
         )
     })
 
-    it('should send postMessage when origin is allowed', () => {
+    it('should send to the parent once the handshake completed', () => {
         const testMessage = { test: 'data' }
 
         window.dispatchEvent(handshakeFrom(window.opener))
@@ -276,6 +298,25 @@ describe('ChildWindowOriginManager', () => {
         )
 
         expect(postMessage).not.toHaveBeenCalled()
+    })
+
+    it('should expire queued messages after the given handshakeTimeoutMs', () => {
+        const customManager = new ChildWindowOriginManager({
+            logger,
+            handshakeTimeoutMs: 20_000,
+        })
+        customManager.postMessage(authSuccessMessage)
+
+        vi.advanceTimersByTime(19_999)
+
+        expect(logger.warn).not.toHaveBeenCalled()
+
+        vi.advanceTimersByTime(1)
+
+        expect(logger.warn).toHaveBeenCalledExactlyOnceWith(
+            'Timed out waiting for the parent handshake; discarding queued messages.'
+        )
+        customManager.removeListener()
     })
 
     it('should expire queued messages without replaying them on a late handshake', () => {

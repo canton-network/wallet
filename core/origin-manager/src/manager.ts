@@ -2,8 +2,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { SpliceMessageHandshake, WalletEvent } from '@canton-network/core-types'
+import { getLogger, type Logger } from '@logtape/logtape'
 
-import { OPAQUE_ORIGIN, type OriginManagerConstructor } from './common.ts'
+import {
+    DEFAULT_HANDSHAKE_TIMEOUT_MS,
+    OPAQUE_ORIGIN,
+    type OriginManagerConstructor,
+} from './common.ts'
 
 export abstract class OriginManager {
     protected trustedOrigins: Set<Location['origin']> = new Set()
@@ -11,7 +16,8 @@ export abstract class OriginManager {
     protected abstract readonly classHandshakeCallback: (
         event: MessageEvent
     ) => void
-    protected readonly _logger: Console
+    protected readonly _logger: Logger
+    protected readonly handshakeTimeoutMs: number
 
     /**
      * Trusted origins are kept in memory only, so a reload needs a new handshake.
@@ -20,7 +26,9 @@ export abstract class OriginManager {
         ;[...new Set(options?.trustedOrigins)].filter(Boolean).map((origin) => {
             this.trustedOrigins.add(origin)
         })
-        this._logger = options?.logger ?? console
+        this._logger = options?.logger ?? getLogger(['core', 'origin-manager'])
+        this.handshakeTimeoutMs =
+            options?.handshakeTimeoutMs ?? DEFAULT_HANDSHAKE_TIMEOUT_MS
         window.addEventListener('message', this.listener)
     }
 
@@ -102,7 +110,8 @@ export abstract class OriginManager {
     }
 
     /**
-     * Unregisters the handshake message listener.
+     * Unregisters the handshake message listener. Subclasses also discard
+     * what is waiting on a handshake.
      */
     public removeListener() {
         window.removeEventListener('message', this.listener)

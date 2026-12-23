@@ -3,10 +3,7 @@
 
 import { WalletEvent } from '@canton-network/core-types'
 
-import {
-    HANDSHAKE_TIMEOUT_MS,
-    type OriginManagerConstructor,
-} from './common.ts'
+import type { OriginManagerConstructor } from './common.ts'
 import { OriginManager } from './manager.ts'
 
 export class ChildWindowOriginManager extends OriginManager {
@@ -21,8 +18,9 @@ export class ChildWindowOriginManager extends OriginManager {
     constructor(
         childOptions?: OriginManagerConstructor & {
             /**
-             * The window allowed to complete the handshake. Defaults to
-             * `window.opener`; `null` means there is no parent.
+             * The window allowed to complete the handshake, and the one
+             * messages are sent to. Defaults to `window.opener`; `null` means
+             * there is no parent, so nothing is listened for or sent.
              */
             parentWindow?: Window | null
             /**
@@ -82,6 +80,10 @@ export class ChildWindowOriginManager extends OriginManager {
         messages.forEach((message) => this.postMessage(message, event.origin))
     }
 
+    /**
+     * Unregisters the handshake message listener and discards queued
+     * messages along with their timeout.
+     */
     override removeListener() {
         super.removeListener()
         this.pendingMessages.length = 0
@@ -92,7 +94,12 @@ export class ChildWindowOriginManager extends OriginManager {
     }
 
     /**
-     * Sends to the parent window, queuing originless messages until an origin is trusted.
+     * Sends to the parent window. With no origin and none trusted yet, the
+     * message is cloned and queued until the handshake, then sent in order;
+     * the queue is discarded `handshakeTimeoutMs` after its first message if
+     * no handshake completes. With no origin otherwise, sends to every trusted
+     * origin. With an origin, sends only if it is trusted. Without a parent
+     * window, nothing is sent.
      */
     public readonly postMessage = (
         message: unknown,
@@ -117,7 +124,7 @@ export class ChildWindowOriginManager extends OriginManager {
                     this._logger.warn(
                         'Timed out waiting for the parent handshake; discarding queued messages.'
                     )
-                }, HANDSHAKE_TIMEOUT_MS)
+                }, this.handshakeTimeoutMs)
             }
             return
         }
