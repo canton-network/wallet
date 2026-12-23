@@ -1553,6 +1553,34 @@ describe('WalletAllocationService', () => {
         })
 
         it.each([
+            [{}, 'ed25519'],
+            [{ signingAlgorithm: 'ml-dsa-65' }, 'ml-dsa-65'],
+        ] as const)(
+            'createWallet with options %o creates a key with signing algorithm %s',
+            async (options, signingAlgorithm) => {
+                const driver = createDfnsDriver({})
+                const serviceWithDfns = createService({
+                    [SigningProvider.DFNS]: driver,
+                })
+
+                await serviceWithDfns.createWallet(
+                    authContext,
+                    'alice',
+                    false,
+                    SigningProvider.DFNS,
+                    options
+                )
+
+                const controller = vi.mocked(driver.controller).mock.results[0]
+                    ?.value
+                expect(controller.createKey).toHaveBeenCalledWith({
+                    name: 'alice',
+                    signingAlgorithm,
+                })
+            }
+        )
+
+        it.each([
             ['failed', WALLET_DISABLED_REASON.TOPOLOGY_TRANSACTION_FAILED],
             ['rejected', WALLET_DISABLED_REASON.TOPOLOGY_TRANSACTION_REJECTED],
         ] as const)(
