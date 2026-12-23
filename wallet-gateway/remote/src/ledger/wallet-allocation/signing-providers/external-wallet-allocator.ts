@@ -30,12 +30,6 @@ import {
 } from '../wallet-allocation-service.ts'
 import { finalizeWallet } from './utils.ts'
 
-type GetOrCreateKeyOptions = {
-    keyName?: KeyName
-    partyHint: PartyHint
-    signingAlgorithm?: KeyAlgorithm
-}
-
 export class ExternalWalletAllocator implements WalletAllocator {
     constructor(
         private store: Store,
@@ -50,34 +44,32 @@ export class ExternalWalletAllocator implements WalletAllocator {
         return await driver.getKeys().then(handleSigningProviderError)
     }
 
-    async getOrCreateKey(
+    private async getKey(
         authContext: AuthContext,
-        opts: GetOrCreateKeyOptions
+        keyName: KeyName
     ): Promise<Key> {
         const driver = getSigningController(this.signingDriver, authContext)
+        const keys = await driver.getKeys().then(handleSigningProviderError)
+        const key = keys?.keys?.find((k) => k.name === keyName)
 
-        if (opts.keyName) {
-            const keys = await driver.getKeys().then(handleSigningProviderError)
-            const key = keys?.keys?.find((k) => k.name === opts.keyName)
+        if (!key) {
+            const message = `Driver did not return a key with name ${keyName}`
 
-            if (!key) {
-                const message = `Driver did not return a key with name ${opts.keyName}`
-
-                this.logger.warn(message)
-                throw new Error(message)
-            }
-            return key
-        } else {
-            const key = await driver
-                .createKey({
-                    name: opts.partyHint,
-                    signingAlgorithm:
-                        opts.signingAlgorithm ?? DEFAULT_SIGNING_ALGORITHM,
-                })
-                .then(handleSigningProviderError)
-
-            return key
+            this.logger.warn(message)
+            throw new Error(message)
         }
+        return key
+    }
+
+    private async createKey(
+        authContext: AuthContext,
+        name: PartyHint,
+        signingAlgorithm: KeyAlgorithm = DEFAULT_SIGNING_ALGORITHM
+    ): Promise<Key> {
+        const driver = getSigningController(this.signingDriver, authContext)
+        return await driver
+            .createKey({ name, signingAlgorithm })
+            .then(handleSigningProviderError)
     }
 
     async createWallet(
@@ -88,11 +80,13 @@ export class ExternalWalletAllocator implements WalletAllocator {
     ): Promise<Wallet> {
         const driver = getSigningController(this.signingDriver, authContext)
 
-        const key = await this.getOrCreateKey(authContext, {
-            keyName: options.keyName,
-            partyHint,
-            signingAlgorithm: options.signingAlgorithm,
-        })
+        const key = options.keyName
+            ? await this.getKey(authContext, options.keyName)
+            : await this.createKey(
+                  authContext,
+                  partyHint,
+                  options.signingAlgorithm
+              )
 
         const namespace = await this.partyAllocator.createFingerprintFromKey(
             key.publicKey
