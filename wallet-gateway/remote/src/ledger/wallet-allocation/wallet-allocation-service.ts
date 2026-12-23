@@ -123,17 +123,6 @@ export class WalletAllocationService {
         signingProviderId: SigningProvider,
         options: WalletAllocationOptions = {}
     ): Promise<Wallet> {
-        const { signingAlgorithm } = options
-        const supported =
-            this.signingDrivers[signingProviderId]?.signingAlgorithms ?? []
-        if (
-            signingAlgorithm !== undefined &&
-            !supported.includes(signingAlgorithm)
-        ) {
-            throw new Error(
-                `Signing provider ${signingProviderId} does not support the signing algorithm ${signingAlgorithm}. Supported signing algorithms: ${supported.join(', ') || 'none'}.`
-            )
-        }
         return this.getAllocator(signingProviderId).createWallet(
             authContext,
             partyHint,

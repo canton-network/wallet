@@ -446,7 +446,7 @@ describe('WalletAllocationService', () => {
                     { signingAlgorithm: 'ed25519' }
                 )
             ).rejects.toThrow(
-                'Signing provider participant does not support the signing algorithm ed25519. Supported signing algorithms: none.'
+                "The participant holds the keys of its parties, so a signing algorithm can't be chosen."
             )
             expect(mockPartyAllocator.allocateParty).not.toHaveBeenCalled()
         })
@@ -961,29 +961,6 @@ describe('WalletAllocationService', () => {
             ).rejects.toThrow(
                 'Creating a Fireblocks key through the Wallet Gateway is not allowed'
             )
-        })
-
-        it('throws for a signing algorithm Fireblocks does not support, before reading its keys', async () => {
-            const driver = createFireblocksDriver({})
-            const serviceWithFireblocks = createService({
-                [SigningProvider.FIREBLOCKS]: driver,
-            })
-
-            await expect(
-                serviceWithFireblocks.createWallet(
-                    authContext,
-                    'alice',
-                    false,
-                    SigningProvider.FIREBLOCKS,
-                    {
-                        keyName: FIREBLOCKS_VAULT_NAME,
-                        signingAlgorithm: 'ml-dsa-65',
-                    }
-                )
-            ).rejects.toThrow(
-                'Signing provider fireblocks does not support the signing algorithm ml-dsa-65. Supported signing algorithms: ed25519.'
-            )
-            expect(driver.controller).not.toHaveBeenCalled()
         })
 
         it('throws when the selected vault key has another signing algorithm than requested', async () => {
