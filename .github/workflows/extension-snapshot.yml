@@ -34,8 +34,7 @@ jobs:
 
             - uses: ./.github/actions/setup_pnpm/initial
 
-            - name: Generate
-              run: pnpm run generate:all
+            - uses: ./.github/actions/generate_all
 
             - name: Build
               run: pnpm exec nx build wallet-gateway/extension

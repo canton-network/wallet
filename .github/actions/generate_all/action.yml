@@ -1,0 +1,35 @@
+name: Generate code with cached localnet DARs
+description: Restore the matching Splice DARs before running generate:all
+runs:
+    using: composite
+    steps:
+        - name: Read devnet Splice version
+          id: splice
+          shell: bash
+          run: |
+              node <<'NODE' >> "$GITHUB_OUTPUT"
+              const { SUPPORTED_VERSIONS } = require('./scripts/src/lib/version-config.json')
+              const { version } = SUPPORTED_VERSIONS.devnet.splice
+              if (typeof version !== 'string' || !version.trim()) throw new Error('Missing devnet Splice version')
+              console.log('version=' + version)
+              NODE
+
+        # Daml codegen needs a few DARs from the localnet release. Without
+        # them, generate:all downloads the whole release (~900 MB).
+        - name: Restore localnet DARs
+          id: dars_cache
+          uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+          with:
+              path: .localnet/dars
+              key: ${{ runner.os }}-localnet-dars-${{ steps.splice.outputs.version }}
+
+        - name: Generate all
+          shell: bash
+          run: pnpm run generate:all
+
+        - name: Save localnet DARs
+          if: ${{ steps.dars_cache.outputs.cache-hit != 'true' }}
+          uses: ./.github/actions/save_cache_if_absent
+          with:
+              path: .localnet/dars
+              key: ${{ steps.dars_cache.outputs.cache-primary-key }}
