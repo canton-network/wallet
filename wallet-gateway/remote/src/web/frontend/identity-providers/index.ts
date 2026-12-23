@@ -12,7 +12,6 @@ import type { Idp } from '@canton-network/core-wallet-user-rpc-client'
 import { css, html } from 'lit'
 import { customElement, state } from 'lit/decorators.js'
 
-import { detectCurrentOrigin } from '../listeners.ts'
 import { setLocationHref } from '../navigation.ts'
 import { PAGE_HELP } from '../page-help.ts'
 import '../index.ts'
@@ -69,7 +68,7 @@ export class UserUiIdentityProviders extends BaseElement {
 
     private async loadData() {
         try {
-            const currentOrigin = await detectCurrentOrigin()
+            const currentOrigin = await stateManager.currentOrigin.poll()
             const userClient = await createUserClient(
                 await stateManager.accessToken.get(currentOrigin)
             )
@@ -148,9 +147,7 @@ export class UserUiIdentityProviders extends BaseElement {
                                                   idp.id
                                               )
                                           }
-                                          .configManaged=${this.configManagedIds.includes(
-                                              idp.id
-                                          )}
+                                          .configManaged=${this.configManagedIds.includes(idp.id)}
                                           @idp-review=${this._onReview}
                                       ></idp-card>
                                   `

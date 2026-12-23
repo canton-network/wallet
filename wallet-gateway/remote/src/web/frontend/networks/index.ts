@@ -15,7 +15,6 @@ import type {
 import { css, html } from 'lit'
 import { customElement, state } from 'lit/decorators.js'
 
-import { detectCurrentOrigin } from '../listeners.ts'
 import { setLocationHref } from '../navigation.ts'
 import { PAGE_HELP } from '../page-help.ts'
 import '../index.ts'
@@ -73,7 +72,7 @@ export class UserUiNetworks extends BaseElement {
 
     private async loadData() {
         try {
-            const currentOrigin = await detectCurrentOrigin()
+            const currentOrigin = await stateManager.currentOrigin.poll()
             const userClient = await createUserClient(
                 await stateManager.accessToken.get(currentOrigin)
             )
@@ -124,10 +123,7 @@ export class UserUiNetworks extends BaseElement {
                               <button
                                   class="btn btn-primary btn-sm rounded-pill btn-add"
                                   type="button"
-                                  @click=${() =>
-                                      setLocationHref(
-                                          toRelPath('/networks/add/')
-                                      )}
+                                  @click=${() => setLocationHref(toRelPath('/networks/add/'))}
                               >
                                   <span aria-hidden="true">+</span>
                                   New
@@ -151,9 +147,7 @@ export class UserUiNetworks extends BaseElement {
                                   return html`
                                       <network-card
                                           .network=${network}
-                                          .activeSession=${
-                                              session?.status === 'connected'
-                                          }
+                                          .activeSession=${session?.status === 'connected'}
                                           .accessToken=${session?.accessToken ?? ''}
                                           .readonly=${
                                               !this.isAdmin ||
@@ -161,9 +155,7 @@ export class UserUiNetworks extends BaseElement {
                                                   network.id
                                               )
                                           }
-                                          .configManaged=${this.configManagedIds.includes(
-                                              network.id
-                                          )}
+                                          .configManaged=${this.configManagedIds.includes(network.id)}
                                           @network-review=${this._onReview}
                                       ></network-card>
                                   `

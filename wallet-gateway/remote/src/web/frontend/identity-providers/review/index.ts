@@ -12,7 +12,6 @@ import type { Idp, Network } from '@canton-network/core-wallet-user-rpc-client'
 import { css, html, nothing } from 'lit'
 import { customElement, state } from 'lit/decorators.js'
 
-import { detectCurrentOrigin } from '../../listeners.ts'
 import { setLocationHref } from '../../navigation.ts'
 import { PAGE_HELP } from '../../page-help.ts'
 import { createUserClient } from '../../rpc-client.ts'
@@ -65,7 +64,7 @@ export class UserUiReviewIdp extends BaseElement {
         }
 
         try {
-            const currentOrigin = await detectCurrentOrigin()
+            const currentOrigin = await stateManager.currentOrigin.poll()
             const userClient = await createUserClient(
                 await stateManager.accessToken.get(currentOrigin)
             )
@@ -111,7 +110,7 @@ export class UserUiReviewIdp extends BaseElement {
 
     private async onSave(e: IdpFormSaveEvent) {
         try {
-            const currentOrigin = await detectCurrentOrigin()
+            const currentOrigin = await stateManager.currentOrigin.poll()
             const userClient = await createUserClient(
                 await stateManager.accessToken.get(currentOrigin)
             )
@@ -130,7 +129,7 @@ export class UserUiReviewIdp extends BaseElement {
         // The form already made the user type the IdP ID to confirm
 
         try {
-            const currentOrigin = await detectCurrentOrigin()
+            const currentOrigin = await stateManager.currentOrigin.poll()
             const userClient = await createUserClient(
                 await stateManager.accessToken.get(currentOrigin)
             )

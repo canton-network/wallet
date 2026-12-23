@@ -69,7 +69,12 @@ vi.mock('../state-manager.ts', () => ({
         expirationDate: { set: mockExpirationDateSet },
         networkId: { set: mockNetworkIdSet, get: mockNetworkIdGet },
         selfIssuedLoginSessionId: { set: mockOnboardingSessionIdSet },
-        currentOrigin: { get: vi.fn(), set: vi.fn(), clear: vi.fn() },
+        currentOrigin: {
+            get: vi.fn(),
+            poll: vi.fn().mockResolvedValue(window.origin),
+            set: vi.fn(),
+            clear: vi.fn(),
+        },
     },
 }))
 vi.mock('../utils.ts', () => ({ showToast }))
@@ -317,7 +322,7 @@ describe('LoginUI', () => {
         )
 
         await waitUntil(() => setLocationHref.mock.calls.length > 0)
-        expect(mockRequest).toHaveBeenCalledWith({
+        expect(mockRequest).toHaveBeenLastCalledWith({
             method: 'startSelfIssuedLoginSession',
             params: {
                 username: 'alice',

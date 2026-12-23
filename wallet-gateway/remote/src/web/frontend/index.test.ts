@@ -12,6 +12,7 @@ import { fixture, waitUntil } from '@open-wc/testing-helpers'
 import { html } from 'lit'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { handshakeFrom } from './__tests__/handshake.ts'
 import { createMockUserClient, mockRequest } from './__tests__/test-helpers.ts'
 import {
     DEFAULT_PAGE_REDIRECT,
@@ -26,6 +27,29 @@ const authState = vi.hoisted(() => ({
     expirationDate: undefined as string | undefined,
     intendedPage: undefined as string | undefined,
 }))
+
+const openerState = await vi.hoisted(async () => {
+    const { TEST_ORIGIN: openerOrigin } =
+        await import('./__tests__/handshake.ts')
+    const openerPostMessage = vi.fn()
+    const openerWindow = {
+        closed: false,
+        postMessage: openerPostMessage,
+        origin: openerOrigin,
+    }
+
+    Object.defineProperty(window, 'opener', {
+        value: openerWindow,
+        writable: true,
+        configurable: true,
+    })
+
+    return {
+        openerOrigin,
+        openerPostMessage,
+        openerWindow,
+    }
+})
 
 const {
     mockCreateUserClient,
@@ -120,6 +144,7 @@ vi.mock('./state-manager.ts', () => ({
         },
         currentOrigin: {
             get: vi.fn().mockReturnValue('http://localhost'),
+            poll: vi.fn().mockResolvedValue('http://localhost'),
             set: vi.fn(),
             clear: vi.fn(),
         },
@@ -201,34 +226,36 @@ describe('redirectToIntendedOrDefault', () => {
 })
 
 describe('shareConnection', () => {
-    const postMessage = vi.fn()
-
     beforeEach(() => {
-        postMessage.mockReset()
-        vi.stubGlobal('opener', { closed: false, postMessage })
-    })
-
-    afterEach(() => {
-        vi.unstubAllGlobals()
+        openerState.openerPostMessage.mockReset()
+        openerState.openerWindow.closed = false
+        Object.defineProperty(window, 'opener', {
+            value: openerState.openerWindow,
+            writable: true,
+            configurable: true,
+        })
     })
 
     it('posts auth success to the opener window', () => {
+        window.dispatchEvent(handshakeFrom(openerState.openerWindow))
+
+        openerState.openerPostMessage.mockClear()
         shareConnection('token-abc', 'session-xyz')
 
-        expect(postMessage).toHaveBeenCalledWith(
+        expect(openerState.openerPostMessage).toHaveBeenCalledWith(
             {
                 type: WalletEvent.SPLICE_WALLET_IDP_AUTH_SUCCESS,
                 token: 'token-abc',
                 sessionId: 'session-xyz',
             },
-            '*'
+            openerState.openerOrigin
         )
     })
 
     it('does nothing when there is no opener', () => {
         vi.stubGlobal('opener', null)
         shareConnection('token-abc', 'session-xyz')
-        expect(postMessage).not.toHaveBeenCalled()
+        expect(openerState.openerPostMessage).not.toHaveBeenCalled()
     })
 })
 

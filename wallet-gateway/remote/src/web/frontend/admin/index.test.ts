@@ -20,7 +20,12 @@ vi.mock('../rpc-client.ts', () => ({
 vi.mock('../state-manager.ts', () => ({
     stateManager: {
         accessToken: { get: () => 'test-token' },
-        currentOrigin: { get: vi.fn(), set: vi.fn(), clear: vi.fn() },
+        currentOrigin: {
+            get: vi.fn(),
+            set: vi.fn(),
+            poll: vi.fn(),
+            clear: vi.fn(),
+        },
     },
 }))
 vi.mock('@canton-network/core-wallet-ui-components', async (importOriginal) => {
