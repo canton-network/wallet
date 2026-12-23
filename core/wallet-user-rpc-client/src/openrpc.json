@@ -297,7 +297,7 @@
                                 "description": "Name of an existing signing provider key to use for the wallet. Can't be combined with signingAlgorithm."
                             },
                             "signingAlgorithm": {
-                                "$ref": "#/components/schemas/SigningAlgorithm",
+                                "$ref": "#/components/schemas/KeyAlgorithm",
                                 "description": "Signing algorithm of the key to create for the wallet. Can't be combined with keyName. Defaults to ed25519. Must be one of the signing provider's signingAlgorithms."
                             }
                         },
@@ -1593,7 +1593,7 @@
                                         "title": "signingAlgorithms",
                                         "type": "array",
                                         "items": {
-                                            "$ref": "#/components/schemas/SigningAlgorithm"
+                                            "$ref": "#/components/schemas/KeyAlgorithm"
                                         },
                                         "description": "Signing algorithms of the keys the signing provider can create. Empty when it can't create keys, as with Fireblocks or the participant."
                                     }
@@ -1720,8 +1720,8 @@
     ],
     "components": {
         "schemas": {
-            "SigningAlgorithm": {
-                "title": "SigningAlgorithm",
+            "KeyAlgorithm": {
+                "title": "KeyAlgorithm",
                 "type": "string",
                 "enum": ["ed25519", "ml-dsa-65"],
                 "description": "Signing algorithm of a key."

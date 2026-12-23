@@ -670,7 +670,7 @@ export const paramSchemas: Record<string, z.ZodType> = {
                     "Name of an existing signing provider key to use for the wallet. Can't be combined with signingAlgorithm.",
             },
             signingAlgorithm: {
-                title: 'SigningAlgorithm',
+                title: 'KeyAlgorithm',
                 type: 'string',
                 enum: ['ed25519', 'ml-dsa-65'],
                 description:
