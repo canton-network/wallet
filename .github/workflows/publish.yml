@@ -34,8 +34,7 @@ jobs:
                   node-version-file: .nvmrc
                   cache: true
 
-            - name: Generate
-              run: pnpm run generate:all
+            - uses: ./.github/actions/generate_all
 
             - name: Build
               run: pnpm run build:all
