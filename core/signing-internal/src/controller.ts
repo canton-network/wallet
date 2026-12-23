@@ -69,7 +69,7 @@ const convertInternalTransaction = (tx: InternalTransaction): Transaction => {
  */
 const unsupportedKeyError = (keyId: string, algorithm: SigningAlgorithm) => ({
     error: 'unsupported_key',
-    error_description: `Key ${keyId} is an ${algorithm} key, which Wallet Kernel cannot sign with.`,
+    error_description: `Key ${keyId} is an ${algorithm} key, which Wallet Gateway cannot sign with.`,
 })
 
 export class InternalSigningDriver implements SigningDriverInterface<'sub'> {
@@ -167,7 +167,7 @@ export class InternalSigningDriver implements SigningDriverInterface<'sub'> {
                     return {
                         error: 'bad_arguments',
                         error_description:
-                            'A non-empty message is required to sign with Wallet Kernel.',
+                            'A non-empty message is required to sign with Wallet Gateway.',
                     }
                 }
                 if (!params.keyIdentifier?.publicKey) {

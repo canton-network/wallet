@@ -308,7 +308,7 @@ test('returns unsupported_key for a stored ECDSA key', async () => {
         expect(result).toEqual({
             error: 'unsupported_key',
             error_description:
-                'Key ecdsa is an ecdsa-p256 key, which Wallet Kernel cannot sign with.',
+                'Key ecdsa is an ecdsa-p256 key, which Wallet Gateway cannot sign with.',
         })
     }
 })
