@@ -172,6 +172,9 @@ describe('FireblocksSigningDriver', () => {
             .getKeys()
         throwWhenRpcError(keys)
         expect(keys.keys).toHaveLength(1)
+        expect(keys.keys?.[0]?.publicKey).toBe(
+            toSpkiPublicKey(TEST_GATEWAY_PUBLIC_KEY)
+        )
     })
 
     it('signMessage sends the UTF-8 message as hex and returns pending until Fireblocks signs', async () => {
@@ -331,6 +334,42 @@ describe('FireblocksSigningDriver', () => {
         })
     })
 
+    it('getTransaction returns fetch_error when Fireblocks fails', async () => {
+        const { controller } = await setupTest()
+        fireblocksHandlerMock.getTransaction.mockRejectedValueOnce(
+            new Error('fetch failed')
+        )
+
+        const result = await controller.getTransaction({
+            txId: TEST_TRANSACTION_HASH,
+        })
+
+        expect(result).toEqual({
+            error: 'fetch_error',
+            error_description: 'fetch failed',
+        })
+    })
+
+    it('getTransaction returns unsupported_key when the public key is not a supported key', async () => {
+        const { controller } = await setupTest()
+        const publicKey = '02'.repeat(33)
+        fireblocksHandlerMock.getTransaction.mockResolvedValueOnce({
+            ...FAKE_TRANSACTION,
+            publicKey,
+        })
+
+        const result = await controller.getTransaction({
+            txId: TEST_TRANSACTION_HASH,
+        })
+
+        expect(result).toEqual({
+            error: 'unsupported_key',
+            error_description: expect.stringContaining(
+                `Fireblocks returned public key ${publicKey} for transaction ${TEST_TRANSACTION_HASH}, which is not a supported key`
+            ),
+        })
+    })
+
     it('getTransaction includes signature and publicKey when returned', async () => {
         const { controller } = await setupTest()
 
@@ -339,14 +378,12 @@ describe('FireblocksSigningDriver', () => {
         })
         throwWhenRpcError(result)
 
-        // the fireblocks driver should return the signature + publicKey in base64 format
+        // the fireblocks driver should return the signature in base64 and the publicKey as SPKI
         expect(result).toEqual({
             txId: TEST_TRANSACTION_HASH,
             status: 'signed',
             signature: Buffer.from('deadbeef', 'hex').toString('base64'),
-            publicKey: Buffer.from(TEST_FIREBLOCKS_PUBLIC_KEY, 'hex').toString(
-                'base64'
-            ),
+            publicKey: toSpkiPublicKey(TEST_GATEWAY_PUBLIC_KEY),
         })
     })
 

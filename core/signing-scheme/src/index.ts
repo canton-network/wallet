@@ -15,6 +15,7 @@ export {
     isLocalSigningAlgorithm,
     signingAlgorithmOf,
     signingScheme,
+    toPkcs8PrivateKey,
     toSpkiPublicKey,
     type KeyPair,
     type LocalSigningAlgorithm,

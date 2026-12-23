@@ -27,7 +27,10 @@ import type {
     Transaction,
     ClaimsFor,
 } from '@canton-network/core-signing-lib'
-import { ed25519RawPublicKey } from '@canton-network/core-signing-scheme'
+import {
+    ed25519RawPublicKey,
+    toSpkiPublicKey,
+} from '@canton-network/core-signing-scheme'
 import _ from 'lodash'
 import { z } from 'zod'
 
@@ -85,6 +88,13 @@ function toHex(base64String?: string): string | undefined {
 const toFireblocksPublicKey = (publicKey: string): string =>
     toHex(ed25519RawPublicKey(publicKey))
 
+/** The base64 SPKI form of a public key given in Fireblocks' hex form */
+function fromFireblocksPublicKey(publicKey: string): string
+function fromFireblocksPublicKey(publicKey?: string): string | undefined
+function fromFireblocksPublicKey(publicKey?: string): string | undefined {
+    return publicKey && toSpkiPublicKey(toBase64(publicKey))
+}
+
 export default class FireblocksSigningDriver implements SigningDriverInterface<'sub'> {
     private fireblocks: FireblocksHandler
     private config: FireblocksConfig
@@ -126,7 +136,7 @@ export default class FireblocksSigningDriver implements SigningDriverInterface<'
                         txId: tx.txId,
                         status: tx.status,
                         signature: toBase64(tx.signature),
-                        publicKey: toBase64(tx.publicKey),
+                        publicKey: fromFireblocksPublicKey(tx.publicKey),
                         ...(tx.failureReason && {
                             failureReason: tx.failureReason,
                         }),
@@ -194,25 +204,40 @@ export default class FireblocksSigningDriver implements SigningDriverInterface<'
             getTransaction: async (
                 params: GetTransactionParams
             ): Promise<GetTransactionResult> => {
-                const tx = await this.fireblocks.getTransaction(
-                    sub,
-                    params.txId
-                )
-                if (tx) {
+                try {
+                    const tx = await this.fireblocks.getTransaction(
+                        sub,
+                        params.txId
+                    )
+                    if (!tx) {
+                        return {
+                            error: 'transaction_not_found',
+                            error_description:
+                                'The requested transaction does not exist.',
+                        }
+                    }
+                    let publicKey: string | undefined
+                    try {
+                        publicKey = fromFireblocksPublicKey(tx.publicKey)
+                    } catch (error) {
+                        return {
+                            error: 'unsupported_key',
+                            error_description: `Fireblocks returned public key ${tx.publicKey} for transaction ${tx.txId}, which is not a supported key: ${(error as Error).message}`,
+                        }
+                    }
                     return {
                         txId: tx.txId,
                         status: tx.status,
                         signature: toBase64(tx.signature),
-                        publicKey: toBase64(tx.publicKey),
+                        publicKey,
                         ...(tx.failureReason && {
                             failureReason: tx.failureReason,
                         }),
                     } as GetTransactionResult
-                } else {
+                } catch (error) {
                     return {
-                        error: 'transaction_not_found',
-                        error_description:
-                            'The requested transaction does not exist.',
+                        error: 'fetch_error',
+                        error_description: (error as Error).message,
                     }
                 }
             },
@@ -245,7 +270,9 @@ export default class FireblocksSigningDriver implements SigningDriverInterface<'
                                 txId: tx.txId,
                                 status: tx.status,
                                 signature: toBase64(tx.signature),
-                                publicKey: toBase64(tx.publicKey),
+                                publicKey: fromFireblocksPublicKey(
+                                    tx.publicKey
+                                ),
                                 ...(tx.failureReason && {
                                     failureReason: tx.failureReason,
                                 }),
@@ -279,7 +306,7 @@ export default class FireblocksSigningDriver implements SigningDriverInterface<'
                         keys: keys.map((k) => ({
                             id: k.derivationPath.join('-'),
                             name: k.name,
-                            publicKey: toBase64(k.publicKey),
+                            publicKey: fromFireblocksPublicKey(k.publicKey),
                         })),
                     }
                 } catch (error) {

@@ -10,6 +10,9 @@ import {
 } from '@canton-network/core-signing-lib'
 import {
     createKeyPair,
+    signingAlgorithmOf,
+    signingScheme,
+    ed25519RawPublicKey,
     toSpkiPublicKey,
 } from '@canton-network/core-signing-scheme'
 import {
@@ -76,6 +79,8 @@ async function setupTest(keyName: string = TEST_KEY_NAME): Promise<TestValues> {
 
 test('key creation', async () => {
     const { controller, key } = await setupTest()
+    expect(key.publicKey).toBe(toSpkiPublicKey(key.publicKey))
+    expect(signingAlgorithmOf(key.publicKey)).toBe('ed25519')
     const keys = await controller.getKeys()
     assertNotRpcError(keys)
     expect(
@@ -103,7 +108,7 @@ test('transaction signature', async () => {
         nacl.sign.detached.verify(
             Buffer.from(TEST_TRANSACTION_HASH, 'base64'),
             Buffer.from(tx.signature || '', 'base64'),
-            Buffer.from(key.publicKey, 'base64')
+            Buffer.from(ed25519RawPublicKey(key.publicKey), 'base64')
         )
     ).toBe(true)
 
@@ -147,14 +152,60 @@ test('signMessage signs a message with a stored key', async () => {
         nacl.sign.detached.verify(
             new TextEncoder().encode(TEST_MESSAGE),
             Buffer.from(result.signature, 'base64'),
-            Buffer.from(key.publicKey, 'base64')
+            Buffer.from(ed25519RawPublicKey(key.publicKey), 'base64')
         )
     ).toBe(true)
 })
 
-test('signs and finds transactions with a stored public key in SPKI form', async () => {
-    const { controller, key } = await setupTest()
-    const keyIdentifier = { publicKey: toSpkiPublicKey(key.publicKey) }
+test.each([
+    ['SPKI', toSpkiPublicKey],
+    ['raw', ed25519RawPublicKey],
+])(
+    'signs and finds transactions given a public key in %s form',
+    async (_form, toForm) => {
+        const { controller, key } = await setupTest()
+        const keyIdentifier = { publicKey: toForm(key.publicKey) }
+
+        const tx = await controller.signTransaction({
+            tx: TEST_TRANSACTION,
+            txHash: TEST_TRANSACTION_HASH,
+            keyIdentifier,
+        })
+        assertNotRpcError(tx)
+        expect(tx.status).toBe('signed')
+
+        const message = await controller.signMessage({
+            message: TEST_MESSAGE,
+            keyIdentifier,
+        })
+        assertNotRpcError(message)
+        expect(message.status).toBe('signed')
+
+        for (const publicKey of [key.publicKey, keyIdentifier.publicKey]) {
+            const transactions = await controller.getTransactions({
+                publicKeys: [publicKey],
+            })
+            assertNotRpcError(transactions)
+            expect(transactions.transactions?.map((t) => t.txId)).toContain(
+                tx.txId
+            )
+        }
+    }
+)
+
+test('signs with a stored ML-DSA-65 key', async () => {
+    const { controller, store } = await setupTest()
+    const scheme = signingScheme('ml-dsa-65')
+    const mlDsa = await scheme.createKeyPair()
+    const now = new Date()
+    await store.setSigningKey(authContext.userId, {
+        id: 'ml-dsa',
+        name: 'ml-dsa',
+        ...mlDsa,
+        createdAt: now,
+        updatedAt: now,
+    })
+    const keyIdentifier = { publicKey: mlDsa.publicKey }
 
     const tx = await controller.signTransaction({
         tx: TEST_TRANSACTION,
@@ -163,20 +214,102 @@ test('signs and finds transactions with a stored public key in SPKI form', async
     })
     assertNotRpcError(tx)
     expect(tx.status).toBe('signed')
+    expect(
+        await scheme.verifySignedTxHash(
+            TEST_TRANSACTION_HASH,
+            mlDsa.publicKey,
+            tx.signature ?? ''
+        )
+    ).toBe(true)
 
     const message = await controller.signMessage({
         message: TEST_MESSAGE,
         keyIdentifier,
     })
     assertNotRpcError(message)
-    expect(message.status).toBe('signed')
+    // verifySignedTxHash checks a signature over the bytes it is given, so it
+    // also checks a message signature when given the message's UTF-8 bytes
+    expect(
+        await scheme.verifySignedTxHash(
+            Buffer.from(TEST_MESSAGE, 'utf8').toString('base64'),
+            mlDsa.publicKey,
+            message.signature ?? ''
+        )
+    ).toBe(true)
+})
 
-    for (const publicKey of [key.publicKey, keyIdentifier.publicKey]) {
-        const transactions = await controller.getTransactions({
-            publicKeys: [publicKey],
+test('signs with a key stored before the SPKI migration, given its raw or SPKI public key', async () => {
+    const db = connection({ connection: { type: 'memory' } })
+    const umzug = migrator(db)
+    await umzug.up({ to: '003-alter-date-fields.js' })
+    const store = new StoreSql(db, authContext)
+    // As stored before: a raw public key and tweetnacl's 64-byte private key
+    const legacy = createKeyPair()
+    const now = new Date()
+    await store.setSigningKey(authContext.userId, {
+        id: 'legacy',
+        name: 'legacy',
+        ...legacy,
+        createdAt: now,
+        updatedAt: now,
+    })
+
+    await umzug.up()
+
+    const controller = new InternalSigningDriver(store).controller({
+        sub: authContext.userId,
+    })
+    for (const publicKey of [
+        legacy.publicKey,
+        toSpkiPublicKey(legacy.publicKey),
+    ]) {
+        const tx = await controller.signTransaction({
+            tx: TEST_TRANSACTION,
+            txHash: TEST_TRANSACTION_HASH,
+            keyIdentifier: { publicKey },
         })
-        assertNotRpcError(transactions)
-        expect(transactions.transactions?.map((t) => t.txId)).toContain(tx.txId)
+        assertNotRpcError(tx)
+        expect(
+            nacl.sign.detached.verify(
+                Buffer.from(TEST_TRANSACTION_HASH, 'base64'),
+                Buffer.from(tx.signature ?? '', 'base64'),
+                Buffer.from(legacy.publicKey, 'base64')
+            )
+        ).toBe(true)
+    }
+})
+
+test('returns unsupported_key for a stored ECDSA key', async () => {
+    const { controller, store } = await setupTest()
+    // A key the signing scheme recognises but cannot sign with
+    const publicKey =
+        'MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEJOnYLrCwiPzjnvprHp9yEszNvQlfcO+HyThdAQwNDepImVNBeWlp2d3mPVF1Z2rHVlObdmhOxku7fx0yKluXYw=='
+    const now = new Date()
+    await store.setSigningKey(authContext.userId, {
+        id: 'ecdsa',
+        name: 'ecdsa',
+        publicKey,
+        privateKey: 'not-used',
+        createdAt: now,
+        updatedAt: now,
+    })
+    const keyIdentifier = { publicKey }
+
+    const results = [
+        await controller.signTransaction({
+            tx: TEST_TRANSACTION,
+            txHash: TEST_TRANSACTION_HASH,
+            keyIdentifier,
+        }),
+        await controller.signMessage({ message: TEST_MESSAGE, keyIdentifier }),
+    ]
+
+    for (const result of results) {
+        expect(result).toEqual({
+            error: 'unsupported_key',
+            error_description:
+                'Key ecdsa is an ecdsa-p256 key, which Wallet Gateway cannot sign with.',
+        })
     }
 })
 

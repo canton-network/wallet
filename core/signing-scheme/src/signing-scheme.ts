@@ -511,6 +511,29 @@ export const signingAlgorithmOf = (publicKey: PublicKey): SigningAlgorithm => {
 }
 
 /**
+ * Converts a private key of `algorithm`, given in any format the signing scheme
+ * accepts, to base64 DER PKCS#8 PrivateKeyInfo. That is the format the signing
+ * scheme creates and the one Canton expects for
+ * `CRYPTO_KEY_FORMAT_DER_PKCS8_PRIVATE_KEY_INFO`. Throws unless the key is a
+ * private key of `algorithm`.
+ */
+export const toPkcs8PrivateKey = (
+    privateKey: PrivateKey,
+    algorithm: LocalSigningAlgorithm
+): PrivateKey => {
+    if (!isLocalSigningAlgorithm(algorithm)) {
+        throw new Error(`Unsupported signing algorithm: ${String(algorithm)}`)
+    }
+    const alg = ALGORITHMS[algorithm]
+    return bytesToBase64(
+        concat(
+            alg.pkcs8Prefix,
+            alg.seedFromPrivateKey(base64ToBytes(privateKey))
+        )
+    )
+}
+
+/**
  * Returns the base64 DER X.509 SubjectPublicKeyInfo (SPKI) of a public key. This
  * is the format of the signing scheme and the one Canton expects for
  * `CRYPTO_KEY_FORMAT_DER_X509_SUBJECT_PUBLIC_KEY_INFO`. Throws unless the key is

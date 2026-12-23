@@ -10,6 +10,7 @@ import {
     isLocalSigningAlgorithm,
     signingAlgorithmOf,
     signingScheme,
+    toPkcs8PrivateKey,
     toSpkiPublicKey,
     type LocalSigningAlgorithm,
 } from './signing-scheme.ts'
@@ -52,6 +53,12 @@ describe.each([
         expect(isLocalSigningAlgorithm(key.algorithm)).toBe(false)
         expect(() =>
             signingScheme(key.algorithm as unknown as LocalSigningAlgorithm)
+        ).toThrow(`Unsupported signing algorithm: ${key.algorithm}`)
+        expect(() =>
+            toPkcs8PrivateKey(
+                '',
+                key.algorithm as unknown as LocalSigningAlgorithm
+            )
         ).toThrow(`Unsupported signing algorithm: ${key.algorithm}`)
     })
 

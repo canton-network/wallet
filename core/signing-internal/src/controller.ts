@@ -33,10 +33,11 @@ import type {
     ClaimsFor,
 } from '@canton-network/core-signing-lib'
 import {
-    signTransactionHash,
-    signMessage,
-    createKeyPair,
-    ed25519RawPublicKey,
+    isLocalSigningAlgorithm,
+    signingAlgorithmOf,
+    signingScheme,
+    toSpkiPublicKey,
+    type SigningAlgorithm,
 } from '@canton-network/core-signing-scheme'
 
 interface InternalKey {
@@ -61,6 +62,15 @@ const convertInternalTransaction = (tx: InternalTransaction): Transaction => {
         publicKey: tx.publicKey,
     }
 }
+
+/**
+ * The error for a stored key of an algorithm the signing scheme only
+ * recognises and cannot sign with, such as ECDSA.
+ */
+const unsupportedKeyError = (keyId: string, algorithm: SigningAlgorithm) => ({
+    error: 'unsupported_key',
+    error_description: `Key ${keyId} is an ${algorithm} key, which Wallet Gateway cannot sign with.`,
+})
 
 export class InternalSigningDriver implements SigningDriverInterface<'sub'> {
     private store: SigningDriverStore
@@ -88,14 +98,11 @@ export class InternalSigningDriver implements SigningDriverInterface<'sub'> {
                     })
                 }
 
-                // The store matches public keys exactly and holds them raw, while callers may pass
-                // raw or SPKI.
-                // TODO: convert with toSpkiPublicKey once stored keys are migrated to SPKI.
+                // The store matches public keys exactly and holds them as SPKI, while callers may
+                // pass raw or SPKI.
                 let publicKey: string
                 try {
-                    publicKey = ed25519RawPublicKey(
-                        params.keyIdentifier.publicKey
-                    )
+                    publicKey = toSpkiPublicKey(params.keyIdentifier.publicKey)
                 } catch (error) {
                     return {
                         error: 'bad_arguments',
@@ -106,11 +113,14 @@ export class InternalSigningDriver implements SigningDriverInterface<'sub'> {
                 const key = await this.store.getSigningKeyByPublicKey(publicKey)
 
                 if (key?.privateKey && userId) {
+                    const algorithm = signingAlgorithmOf(key.publicKey)
+                    if (!isLocalSigningAlgorithm(algorithm)) {
+                        return unsupportedKeyError(key.id, algorithm)
+                    }
                     const txId = globalThis.crypto.randomUUID()
-                    const signature = signTransactionHash(
-                        params.txHash,
-                        key.privateKey
-                    )
+                    const signature = await signingScheme(
+                        algorithm
+                    ).signTransactionHash(params.txHash, key.privateKey)
 
                     const now = new Date()
                     const internalTransaction: SigningTransaction = {
@@ -157,7 +167,7 @@ export class InternalSigningDriver implements SigningDriverInterface<'sub'> {
                     return {
                         error: 'bad_arguments',
                         error_description:
-                            'A non-empty message is required to sign with Wallet Kernel.',
+                            'A non-empty message is required to sign with Wallet Gateway.',
                     }
                 }
                 if (!params.keyIdentifier?.publicKey) {
@@ -170,9 +180,7 @@ export class InternalSigningDriver implements SigningDriverInterface<'sub'> {
 
                 let publicKey: string
                 try {
-                    publicKey = ed25519RawPublicKey(
-                        params.keyIdentifier.publicKey
-                    )
+                    publicKey = toSpkiPublicKey(params.keyIdentifier.publicKey)
                 } catch (error) {
                     return {
                         error: 'bad_arguments',
@@ -188,10 +196,17 @@ export class InternalSigningDriver implements SigningDriverInterface<'sub'> {
                             'The provided key identifier must include a privateKey.',
                     })
                 }
-                return Promise.resolve({
+                const algorithm = signingAlgorithmOf(key.publicKey)
+                if (!isLocalSigningAlgorithm(algorithm)) {
+                    return unsupportedKeyError(key.id, algorithm)
+                }
+                return {
                     status: 'signed',
-                    signature: signMessage(params.message, key.privateKey),
-                })
+                    signature: await signingScheme(algorithm).signMessage(
+                        params.message,
+                        key.privateKey
+                    ),
+                }
             },
 
             getTransaction: async (
@@ -239,7 +254,7 @@ export class InternalSigningDriver implements SigningDriverInterface<'sub'> {
                     let publicKeys: string[]
                     try {
                         publicKeys = (params.publicKeys ?? []).map(
-                            ed25519RawPublicKey
+                            toSpkiPublicKey
                         )
                     } catch (error) {
                         return {
@@ -308,7 +323,8 @@ export class InternalSigningDriver implements SigningDriverInterface<'sub'> {
                     })
                 }
 
-                const { publicKey, privateKey } = createKeyPair()
+                const { publicKey, privateKey } =
+                    await signingScheme('ed25519').createKeyPair()
                 const id = globalThis.crypto.randomUUID()
 
                 const now = new Date()

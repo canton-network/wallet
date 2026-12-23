@@ -895,7 +895,7 @@
                     "publicKey": {
                         "title": "publicKey",
                         "type": "string",
-                        "description": "The public key of the party."
+                        "description": "The public key of the party, as base64 DER X.509 SubjectPublicKeyInfo (SPKI). For a party hosted by the participant, which holds its keys, this is the party's namespace instead."
                     },
                     "namespace": {
                         "title": "namespace",

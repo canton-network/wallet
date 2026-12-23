@@ -26,7 +26,10 @@ import type {
     SetConfigurationResult,
     Transaction,
 } from '@canton-network/core-signing-lib'
-import { ed25519RawPublicKey } from '@canton-network/core-signing-scheme'
+import {
+    ed25519RawPublicKey,
+    toSpkiPublicKey,
+} from '@canton-network/core-signing-scheme'
 import _ from 'lodash'
 import { z } from 'zod'
 
@@ -66,7 +69,7 @@ function toTransaction(sig: DfnsSignature, publicKey?: string): Transaction {
         status: sig.status,
     }
     if (sig.signature) tx.signature = sig.signature
-    if (publicKey) tx.publicKey = publicKey
+    if (publicKey) tx.publicKey = toSpkiPublicKey(publicKey)
     if (sig.failureReason) tx.failureReason = sig.failureReason
     return tx
 }
@@ -228,7 +231,7 @@ export default class DfnsSigningDriver implements SigningDriverInterface {
                         keys: keys.map((k) => ({
                             id: k.id,
                             name: k.name,
-                            publicKey: k.publicKey,
+                            publicKey: toSpkiPublicKey(k.publicKey),
                         })),
                     }
                 } catch (error) {
@@ -247,7 +250,7 @@ export default class DfnsSigningDriver implements SigningDriverInterface {
                     return {
                         id: key.id,
                         name: key.name,
-                        publicKey: key.publicKey,
+                        publicKey: toSpkiPublicKey(key.publicKey),
                     }
                 } catch (error) {
                     return {

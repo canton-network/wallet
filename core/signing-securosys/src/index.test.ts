@@ -3,6 +3,10 @@
 
 import type { Key, Transaction } from '@canton-network/core-signing-lib'
 import {
+    signingScheme,
+    toSpkiPublicKey,
+} from '@canton-network/core-signing-scheme'
+import {
     afterEach,
     beforeEach,
     describe,
@@ -18,6 +22,7 @@ import { TsbApiError, type SigningAPIClient } from './signing-api-sdk.ts'
 // Raw Ed25519 public key whose base64 form contains '+', '/' and '=' padding,
 // so the derived TSB label differs from the public key.
 const walletPublicKey = Buffer.alloc(32, 0xfb).toString('base64')
+const walletSpkiPublicKey = toSpkiPublicKey(walletPublicKey)
 const walletKeyLabel = walletPublicKey
     .replace(/\+/g, '-')
     .replace(/\//g, '_')
@@ -88,7 +93,7 @@ describe('SecurosysSigningDriver', () => {
         mockClient.signTransaction.mockResolvedValue({
             txId: 'tsb-request-id',
             status: 'pending',
-            publicKey: 'public-key',
+            publicKey: walletPublicKey,
             metadata: { tsbStatus: 'PENDING' },
         } as Transaction)
 
@@ -109,7 +114,7 @@ describe('SecurosysSigningDriver', () => {
         expect(result).toEqual({
             txId: 'tsb-request-id',
             status: 'pending',
-            publicKey: 'public-key',
+            publicKey: walletSpkiPublicKey,
             metadata: { tsbStatus: 'PENDING' },
         })
     })
@@ -215,7 +220,7 @@ describe('SecurosysSigningDriver', () => {
         mockClient.signMessage.mockResolvedValue({
             txId: 'tsb-request-id',
             status: 'pending',
-            publicKey: 'public-key',
+            publicKey: walletPublicKey,
         } as Transaction)
 
         const result = await driver.controller(claims).signMessage({
@@ -302,7 +307,7 @@ describe('SecurosysSigningDriver', () => {
             txId: 'req-1',
             status: 'signed',
             signature: 'signature',
-            publicKey: 'public-key',
+            publicKey: walletPublicKey,
             metadata: { tsbStatus: 'EXECUTED' },
         } as Transaction)
 
@@ -314,7 +319,7 @@ describe('SecurosysSigningDriver', () => {
             txId: 'req-1',
             status: 'signed',
             signature: 'signature',
-            publicKey: 'public-key',
+            publicKey: walletSpkiPublicKey,
             metadata: { tsbStatus: 'EXECUTED' },
         })
     })
@@ -406,7 +411,7 @@ describe('SecurosysSigningDriver', () => {
             {
                 id: 'key-1',
                 name: 'key-1',
-                publicKey: 'public-key',
+                publicKey: walletPublicKey,
             },
         ] as Key[])
 
@@ -417,7 +422,35 @@ describe('SecurosysSigningDriver', () => {
                 {
                     id: 'key-1',
                     name: 'key-1',
-                    publicKey: 'public-key',
+                    publicKey: walletSpkiPublicKey,
+                    userIdentifier: userId,
+                },
+            ],
+        })
+    })
+
+    it('getKeys leaves out keys that are not Ed25519', async () => {
+        const { publicKey: mlDsaPublicKey } =
+            await signingScheme('ml-dsa-65').createKeyPair()
+        mockClient.getKeys.mockResolvedValue([
+            { id: 'key-1', name: 'key-1', publicKey: walletPublicKey },
+            { id: 'key-2', name: 'key-2', publicKey: mlDsaPublicKey },
+            // 33 bytes: not a key of an algorithm the signing scheme supports
+            {
+                id: 'key-3',
+                name: 'key-3',
+                publicKey: Buffer.alloc(33, 2).toString('base64'),
+            },
+        ] as Key[])
+
+        const result = await driver.controller(claims).getKeys()
+
+        expect(result).toEqual({
+            keys: [
+                {
+                    id: 'key-1',
+                    name: 'key-1',
+                    publicKey: walletSpkiPublicKey,
                     userIdentifier: userId,
                 },
             ],
@@ -439,7 +472,7 @@ describe('SecurosysSigningDriver', () => {
         mockClient.createKey.mockResolvedValue({
             id: 'new-key',
             name: 'new-key',
-            publicKey: 'public-key',
+            publicKey: walletPublicKey,
         } as Key)
 
         const result = await driver
@@ -452,7 +485,7 @@ describe('SecurosysSigningDriver', () => {
         expect(result).toEqual({
             id: 'new-key',
             name: 'new-key',
-            publicKey: 'public-key',
+            publicKey: walletSpkiPublicKey,
         })
     })
 
@@ -589,7 +622,7 @@ describe('SecurosysSigningDriver public-key signing against TSB', () => {
         expect(result).toMatchObject({
             txId: 'req-1',
             status: 'pending',
-            publicKey: walletPublicKey,
+            publicKey: walletSpkiPublicKey,
         })
         expect(requestsTo('/v1/key')).toHaveLength(0)
         const attributeRequests = requestsTo('/v1/key/attributes')

@@ -39,6 +39,8 @@ describe('BlockdaemonSigningDriver', () => {
     const userId = 'test-user-id'
     const claims = { email: userId }
     const publicKey = 'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8='
+    const spkiPublicKey = toSpkiPublicKey(publicKey)
+    const otherPublicKey = 'Hx4dHBsaGRgXFhUUExIREA8ODQwLCgkIBwYFBAMCAQA='
 
     let driver: BlockdaemonSigningDriver
     let mockClient: Mocked<SigningAPIClient>
@@ -107,7 +109,7 @@ describe('BlockdaemonSigningDriver', () => {
             txId: mockResponse.txId,
             status: mockResponse.status,
             signature: mockResponse.signature,
-            publicKey: mockResponse.publicKey,
+            publicKey: spkiPublicKey,
             metadata: mockResponse.metadata,
         })
     })
@@ -120,7 +122,7 @@ describe('BlockdaemonSigningDriver', () => {
         const mockResponse = {
             id: 'key-id',
             name: 'new-key',
-            publicKey: 'new-public-key',
+            publicKey,
         }
 
         mockClient.createKey.mockResolvedValue(mockResponse as Key)
@@ -137,7 +139,7 @@ describe('BlockdaemonSigningDriver', () => {
         expect(result).toEqual({
             id: mockResponse.id,
             name: mockResponse.name,
-            publicKey: mockResponse.publicKey,
+            publicKey: spkiPublicKey,
         })
     })
 
@@ -177,7 +179,7 @@ describe('BlockdaemonSigningDriver', () => {
             txId: 'tx-1',
             status: 'signed',
             signature: 'signature-bytes',
-            publicKey: 'some-public-key',
+            publicKey,
             metadata: { code: 'meta' },
         } as Transaction)
 
@@ -189,7 +191,7 @@ describe('BlockdaemonSigningDriver', () => {
             txId: 'tx-1',
             status: 'signed',
             signature: 'signature-bytes',
-            publicKey: 'some-public-key',
+            publicKey: spkiPublicKey,
             metadata: { code: 'meta' },
         })
     })
@@ -252,7 +254,6 @@ describe('BlockdaemonSigningDriver', () => {
     })
 
     test('forwards a public key in SPKI form as the raw key', async () => {
-        const spkiPublicKey = toSpkiPublicKey(publicKey)
         mockClient.signTransaction.mockResolvedValue({
             txId: 'tx-id',
             status: 'signed',
@@ -336,7 +337,7 @@ describe('BlockdaemonSigningDriver', () => {
                 txId: tx.txId,
                 status: tx.status,
                 signature: tx.signature,
-                publicKey: tx.publicKey,
+                publicKey: spkiPublicKey,
             })),
         })
     })
@@ -346,12 +347,12 @@ describe('BlockdaemonSigningDriver', () => {
             {
                 id: 'key-1',
                 name: 'Key 1',
-                publicKey: 'pk-1',
+                publicKey,
             },
             {
                 id: 'key-2',
                 name: 'Key 2',
-                publicKey: 'pk-2',
+                publicKey: otherPublicKey,
             },
         ]
 
@@ -365,7 +366,7 @@ describe('BlockdaemonSigningDriver', () => {
             keys: mockResponse.map((k) => ({
                 id: k.id,
                 name: k.name,
-                publicKey: k.publicKey,
+                publicKey: toSpkiPublicKey(k.publicKey),
                 userIdentifier: userId,
             })),
         })
@@ -493,6 +494,31 @@ describe('BlockdaemonSigningDriver', () => {
         expect(result).toEqual({
             error: 'fetch_error',
             error_description: 'fetch failed',
+        })
+    })
+
+    test('getKeys leaves out keys that are not Ed25519', async () => {
+        mockClient.getKeys.mockResolvedValue([
+            { id: 'key-1', name: 'Key 1', publicKey },
+            // 33 bytes: not a key of an algorithm the signing scheme supports
+            {
+                id: 'key-2',
+                name: 'Key 2',
+                publicKey: Buffer.alloc(33, 2).toString('base64'),
+            },
+        ] as Key[])
+
+        const result = await driver.controller(claims).getKeys()
+
+        expect(result).toEqual({
+            keys: [
+                {
+                    id: 'key-1',
+                    name: 'Key 1',
+                    publicKey: spkiPublicKey,
+                    userIdentifier: userId,
+                },
+            ],
         })
     })
 

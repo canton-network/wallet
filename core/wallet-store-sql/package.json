@@ -41,6 +41,7 @@
     },
     "dependencies": {
         "@canton-network/core-rpc-errors": "workspace:",
+        "@canton-network/core-signing-scheme": "workspace:",
         "@canton-network/core-types": "workspace:",
         "@canton-network/core-wallet-auth": "workspace:",
         "@canton-network/core-wallet-store": "workspace:",

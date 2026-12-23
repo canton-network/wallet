@@ -6,6 +6,7 @@ import {
     type Error as RpcError,
     type KeyIdentifier,
 } from '@canton-network/core-signing-lib'
+import { toSpkiPublicKey } from '@canton-network/core-signing-scheme'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { BitGoConfig, BitGoTransaction } from './bitgo.ts'
@@ -14,6 +15,9 @@ import BitGoSigningDriver from './index.ts'
 // ─── Fixtures ────────────────────────────────────────────────────────────────
 
 const WALLET_ID = 'test-wallet-aabbcc'
+// Ed25519 public key of the wallet, as the handler derives it (raw, base64)
+const PUBLIC_KEY = 'xzDk3KeB9HUXg7kt1gPdEJhzJM7vFynqAtrLreWtDfY='
+const SPKI_PUBLIC_KEY = toSpkiPublicKey(PUBLIC_KEY)
 const TX_REQUEST_ID = 'aaaabbbb-cccc-dddd-eeee-ffffffffffff'
 const FINGERPRINT =
     '12206::122066c3b0ed7e4879579d53a0f04cabf54895fc4b410877adf88e61b68999b6e38d'
@@ -23,7 +27,7 @@ const SIGNED_TX: BitGoTransaction = {
     status: 'signed',
     signature:
         'RCS+Qh5w9VHk6Ih14jYTBcTB30RG5arj3ZmUr8mSTO7N6+zNPrJdXHUL13zE3LGfVDqvLEI76PKOczC5EL3OAw==',
-    publicKey: WALLET_ID,
+    publicKey: PUBLIC_KEY,
     metadata: { signedBy: FINGERPRINT },
 }
 
@@ -129,7 +133,7 @@ describe('BitGoSigningDriver', () => {
             expect(result).toEqual({
                 id: WALLET_ID,
                 name: 'my-key',
-                publicKey: 'xzDk3KeB9HUXg7kt1gPdEJhzJM7vFynqAtrLreWtDfY=',
+                publicKey: SPKI_PUBLIC_KEY,
             })
             expect(handlerMock.createKey).toHaveBeenCalledWith('my-key')
         })
@@ -326,7 +330,7 @@ describe('BitGoSigningDriver', () => {
             expect(result.txId).toBe(TX_REQUEST_ID)
             expect(result.status).toBe('signed')
             expect(result.signature).toBe(SIGNED_TX.signature)
-            expect(result.publicKey).toBe(WALLET_ID)
+            expect(result.publicKey).toBe(SPKI_PUBLIC_KEY)
             expect(result.metadata?.signedBy).toBe(FINGERPRINT)
         })
 
@@ -334,7 +338,7 @@ describe('BitGoSigningDriver', () => {
             handlerMock.getTransaction.mockResolvedValueOnce({
                 txId: TX_REQUEST_ID,
                 status: 'pending',
-                publicKey: WALLET_ID,
+                publicKey: PUBLIC_KEY,
             })
             const result = await createDriver()
                 .controller()
@@ -393,7 +397,7 @@ describe('BitGoSigningDriver', () => {
         it('returns transactions by publicKey (walletId)', async () => {
             const result = await createDriver()
                 .controller()
-                .getTransactions({ publicKeys: [WALLET_ID] })
+                .getTransactions({ publicKeys: [PUBLIC_KEY] })
             throwWhenRpcError(result)
             expect(result.transactions).toHaveLength(1)
             const tx = result.transactions![0]
@@ -417,13 +421,13 @@ describe('BitGoSigningDriver', () => {
                 yield {
                     txId: TX_REQUEST_ID,
                     status: 'signed',
-                    publicKey: WALLET_ID,
+                    publicKey: PUBLIC_KEY,
                 }
                 reachedSecondYield = true
                 yield {
                     txId: 'extra-tx',
                     status: 'pending',
-                    publicKey: WALLET_ID,
+                    publicKey: PUBLIC_KEY,
                 }
             })
 
@@ -440,12 +444,12 @@ describe('BitGoSigningDriver', () => {
                 yield {
                     txId: TX_REQUEST_ID,
                     status: 'signed',
-                    publicKey: WALLET_ID,
+                    publicKey: PUBLIC_KEY,
                 }
                 yield {
                     txId: 'extra-tx',
                     status: 'pending',
-                    publicKey: WALLET_ID,
+                    publicKey: PUBLIC_KEY,
                 }
             })
 
@@ -453,7 +457,7 @@ describe('BitGoSigningDriver', () => {
                 .controller()
                 .getTransactions({
                     txIds: [TX_REQUEST_ID],
-                    publicKeys: [WALLET_ID],
+                    publicKeys: [PUBLIC_KEY],
                 })
             throwWhenRpcError(result)
             expect(result.transactions).toHaveLength(2)
@@ -464,13 +468,13 @@ describe('BitGoSigningDriver', () => {
                 yield {
                     txId: TX_REQUEST_ID,
                     status: 'signed',
-                    publicKey: WALLET_ID,
+                    publicKey: PUBLIC_KEY,
                 }
                 // Same txId again (simulating publicKeys scan returning same tx)
                 yield {
                     txId: TX_REQUEST_ID,
                     status: 'signed',
-                    publicKey: WALLET_ID,
+                    publicKey: PUBLIC_KEY,
                 }
             })
 
@@ -478,7 +482,7 @@ describe('BitGoSigningDriver', () => {
                 .controller()
                 .getTransactions({
                     txIds: [TX_REQUEST_ID],
-                    publicKeys: [WALLET_ID],
+                    publicKeys: [PUBLIC_KEY],
                 })
             throwWhenRpcError(result)
             expect(result.transactions).toHaveLength(1)
@@ -509,7 +513,7 @@ describe('BitGoSigningDriver', () => {
             expect(result.keys![0]).toEqual({
                 id: WALLET_ID,
                 name: 'my-key',
-                publicKey: 'xzDk3KeB9HUXg7kt1gPdEJhzJM7vFynqAtrLreWtDfY=',
+                publicKey: SPKI_PUBLIC_KEY,
             })
         })
 
