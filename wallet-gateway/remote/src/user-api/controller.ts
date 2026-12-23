@@ -600,7 +600,18 @@ export const userController = ({
             ...(isAdmin() && { configManagedIds: [...configManaged.idpIds] }),
         }),
         createWallet: async (params: CreateWalletParams) => {
-            const { signingProviderId, primary, partyHint } = params
+            const {
+                signingProviderId,
+                primary,
+                partyHint,
+                keyName,
+                signingAlgorithm,
+            } = params
+            if (keyName && signingAlgorithm) {
+                throw new Error(
+                    'Pass either keyName or signingAlgorithm, not both.'
+                )
+            }
 
             assertIsConnected(authContext)
             const network = await store.getCurrentNetwork()
@@ -640,7 +651,7 @@ export const userController = ({
                 partyHint,
                 primary ?? false,
                 signingProviderId as SigningProvider,
-                { ...(params.keyName && { keyName: params.keyName }) }
+                keyName ? { keyName } : { signingAlgorithm }
             )
 
             const ledgerClient = new LedgerClient({
@@ -1475,7 +1486,11 @@ export const userController = ({
         listSigningProviders:
             async (): Promise<ListSigningProvidersResult> => ({
                 signingProviders: Object.entries(drivers).map(
-                    ([id, driver]) => ({ id, label: driver.label })
+                    ([id, driver]) => ({
+                        id,
+                        label: driver.label,
+                        signingAlgorithms: [...driver.signingAlgorithms],
+                    })
                 ),
             }),
         listSigningProviderKeys: async (

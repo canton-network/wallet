@@ -221,6 +221,12 @@ export type SigningProviderId = string
 export type KeyName = string
 /**
  *
+ * Signing algorithm of a key.
+ *
+ */
+export type KeyAlgorithm = 'ed25519' | 'ml-dsa-65'
+/**
+ *
  * User id used while onboarding.
  *
  */
@@ -705,9 +711,16 @@ export type ApiKeysSupported = boolean
  *
  */
 export type Label = string
+/**
+ *
+ * Signing algorithms of the keys the signing provider can create. Empty when it can't create keys, as with Fireblocks or the participant.
+ *
+ */
+export type SigningAlgorithms = KeyAlgorithm[]
 export interface SigningProvider {
     id: Id
     label: Label
+    signingAlgorithms?: SigningAlgorithms
 }
 /**
  *
@@ -746,6 +759,7 @@ export interface CreateWalletParams {
     partyHint: PartyHint
     signingProviderId: SigningProviderId
     keyName?: KeyName
+    signingAlgorithm?: KeyAlgorithm
 }
 export interface StartSelfIssuedLoginSessionParams {
     username: Username

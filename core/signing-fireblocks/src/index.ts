@@ -107,7 +107,8 @@ export default class FireblocksSigningDriver implements SigningDriverInterface<'
     public partyMode = PartyMode.EXTERNAL
     public signingProvider = SigningProvider.FIREBLOCKS
     public label = 'Fireblocks'
-    public signingAlgorithms: readonly KeyAlgorithm[] = ['ed25519']
+    // Fireblocks keys are created in Fireblocks, not through the Wallet Gateway
+    public signingAlgorithms: readonly KeyAlgorithm[] = []
     public requiredClaims = ['sub'] as const
 
     public controller = ({ sub }: ClaimsFor<'sub'>) =>

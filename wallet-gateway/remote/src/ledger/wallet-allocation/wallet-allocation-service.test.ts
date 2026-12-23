@@ -88,6 +88,7 @@ function createFireblocksDriver(options: {
         requiredClaims: ['sub'] as const,
         signingProvider: SigningProvider.FIREBLOCKS,
         partyMode: PartyMode.EXTERNAL,
+        signingAlgorithms: [],
         controller: vi.fn().mockReturnValue({
             createKey: vi.fn().mockResolvedValue({
                 error: 'not_allowed',
@@ -381,12 +382,14 @@ describe('WalletAllocationService', () => {
             requiredClaims: ['sub'],
             partyMode: PartyMode.EXTERNAL,
             signingProvider: SigningProvider.WALLET_KERNEL,
+            signingAlgorithms: ['ed25519', 'ml-dsa-65'],
             controller: vi.fn(() => mockController),
         } as unknown as SigningDriverInterface
 
         mockParticipantDriver = {
             partyMode: PartyMode.INTERNAL,
             signingProvider: SigningProvider.PARTICIPANT,
+            signingAlgorithms: [],
             requiredClaims: [],
             controller: vi.fn(),
         } as unknown as SigningDriverInterface
@@ -430,6 +433,21 @@ describe('WalletAllocationService', () => {
             )
             expect(result.partyId).toBe('alice::participant1')
             expect(result.status).toBe('allocated')
+        })
+
+        it('createWallet rejects any signing algorithm, because the participant holds the keys', async () => {
+            await expect(
+                service.createWallet(
+                    authContext,
+                    'alice',
+                    false,
+                    SigningProvider.PARTICIPANT,
+                    { signingAlgorithm: 'ed25519' }
+                )
+            ).rejects.toThrow(
+                "The participant holds the keys of its parties, so a signing algorithm can't be chosen."
+            )
+            expect(mockPartyAllocator.allocateParty).not.toHaveBeenCalled()
         })
 
         it('createWallet can allocate without granting rights', async () => {
@@ -527,6 +545,25 @@ describe('WalletAllocationService', () => {
             expect(mockController.createKey).toHaveBeenCalledWith({
                 name: 'bob',
                 signingAlgorithm: 'ed25519',
+            })
+        })
+
+        it('createWallet creates a key of the requested signing algorithm', async () => {
+            mockPartyAllocator.allocateParty.mockResolvedValue(
+                createAllocatedParty('bob::fingerprint', 'bob', 'fingerprint')
+            )
+
+            await service.createWallet(
+                authContext,
+                'bob',
+                false,
+                SigningProvider.WALLET_KERNEL,
+                { signingAlgorithm: 'ml-dsa-65' }
+            )
+
+            expect(mockController.createKey).toHaveBeenCalledWith({
+                name: 'bob',
+                signingAlgorithm: 'ml-dsa-65',
             })
         })
 
@@ -1514,6 +1551,34 @@ describe('WalletAllocationService', () => {
             ).toHaveBeenCalled()
             expect(mockStore.addWallet).toHaveBeenCalled()
         })
+
+        it.each([
+            [{}, 'ed25519'],
+            [{ signingAlgorithm: 'ml-dsa-65' }, 'ml-dsa-65'],
+        ] as const)(
+            'createWallet with options %o creates a key with signing algorithm %s',
+            async (options, signingAlgorithm) => {
+                const driver = createDfnsDriver({})
+                const serviceWithDfns = createService({
+                    [SigningProvider.DFNS]: driver,
+                })
+
+                await serviceWithDfns.createWallet(
+                    authContext,
+                    'alice',
+                    false,
+                    SigningProvider.DFNS,
+                    options
+                )
+
+                const controller = vi.mocked(driver.controller).mock.results[0]
+                    ?.value
+                expect(controller.createKey).toHaveBeenCalledWith({
+                    name: 'alice',
+                    signingAlgorithm,
+                })
+            }
+        )
 
         it.each([
             ['failed', WALLET_DISABLED_REASON.TOPOLOGY_TRANSACTION_FAILED],

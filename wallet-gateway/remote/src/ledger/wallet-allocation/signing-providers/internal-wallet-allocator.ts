@@ -31,6 +31,11 @@ export class InternalWalletAllocator implements WalletAllocator {
         primary: Primary = false,
         options: WalletAllocationOptions = {}
     ): Promise<Wallet> {
+        if (options.signingAlgorithm !== undefined) {
+            throw new Error(
+                "The participant holds the keys of its parties, so a signing algorithm can't be chosen."
+            )
+        }
         const party =
             options.grantRights === false
                 ? await this.partyAllocator.allocateParty(partyHint)

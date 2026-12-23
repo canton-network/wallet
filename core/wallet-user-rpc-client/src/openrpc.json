@@ -294,7 +294,11 @@
                             "keyName": {
                                 "title": "keyName",
                                 "type": "string",
-                                "description": "Name of signing provider's key to use for the wallet."
+                                "description": "Name of an existing signing provider key to use for the wallet. Can't be combined with signingAlgorithm."
+                            },
+                            "signingAlgorithm": {
+                                "$ref": "#/components/schemas/KeyAlgorithm",
+                                "description": "Signing algorithm of the key to create for the wallet. Can't be combined with keyName. Defaults to ed25519. Must be one of the signing provider's signingAlgorithms."
                             }
                         },
                         "required": ["partyHint", "signingProviderId"]
@@ -1584,6 +1588,14 @@
                                         "title": "label",
                                         "type": "string",
                                         "description": "The name to show for the signing provider."
+                                    },
+                                    "signingAlgorithms": {
+                                        "title": "signingAlgorithms",
+                                        "type": "array",
+                                        "items": {
+                                            "$ref": "#/components/schemas/KeyAlgorithm"
+                                        },
+                                        "description": "Signing algorithms of the keys the signing provider can create. Empty when it can't create keys, as with Fireblocks or the participant."
                                     }
                                 },
                                 "required": ["id", "label"]
@@ -1708,6 +1720,12 @@
     ],
     "components": {
         "schemas": {
+            "KeyAlgorithm": {
+                "title": "KeyAlgorithm",
+                "type": "string",
+                "enum": ["ed25519", "ml-dsa-65"],
+                "description": "Signing algorithm of a key."
+            },
             "Null": {
                 "title": "Null",
                 "type": "null",

@@ -4,6 +4,7 @@
 import {
     type Error as SigningProviderError,
     type Keys,
+    type KeyAlgorithm,
     type SigningDriverInterface,
     SigningProvider,
     PartyMode,
@@ -24,8 +25,12 @@ import { KernelWalletAllocator } from './signing-providers/kernel-wallet-allocat
 
 export type WalletAllocationOptions = {
     grantRights?: boolean
-    keyName?: KeyName
-}
+} & (
+    | { keyName?: KeyName; signingAlgorithm?: never }
+    | { keyName?: never; signingAlgorithm?: KeyAlgorithm }
+)
+
+export const DEFAULT_SIGNING_ALGORITHM = 'ed25519' satisfies KeyAlgorithm
 
 export interface WalletAllocator {
     createWallet(

@@ -17,6 +17,7 @@ import type { Logger } from 'pino'
 import type { PartyHint, Primary } from '../../../user-api/rpc-gen/typings.ts'
 import type { PartyAllocationService } from '../../party-allocation-service.ts'
 import {
+    DEFAULT_SIGNING_ALGORITHM,
     handleSigningProviderError,
     type WalletAllocationOptions,
     type WalletAllocator,
@@ -46,7 +47,8 @@ export class KernelWalletAllocator implements WalletAllocator {
         const key = await driver
             .createKey({
                 name: partyHint,
-                signingAlgorithm: 'ed25519',
+                signingAlgorithm:
+                    options.signingAlgorithm ?? DEFAULT_SIGNING_ALGORITHM,
             })
             .then(handleSigningProviderError)
 
