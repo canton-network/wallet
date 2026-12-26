@@ -1,13 +1,27 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import type { Idp } from '@canton-network/core-wallet-user-rpc-client'
+import type {
+    Idp,
+    OauthPrompt,
+} from '@canton-network/core-wallet-user-rpc-client'
 import { css, html, nothing, type PropertyValues } from 'lit'
 import { customElement, property, query, state } from 'lit/decorators.js'
 
+import { docsUrl } from '../docs.ts'
 import { chevronDownIcon } from '../icons/index.ts'
 import { BaseElement } from '../internal/base-element.ts'
+import './delete-confirmation.ts'
+import './info-tip.ts'
 import { IDP_TYPE_LABELS } from './idp-type.ts'
+
+/** '' leaves the prompt out of the authorization request */
+type PromptChoice = OauthPrompt | ''
+
+const PROMPT_DOCS_URL = docsUrl(
+    'docs/wallet-gateway/operate/networks-and-identity.mdx',
+    'login-prompt'
+)
 
 /** Emitted when the user saves (add or update) an IDP */
 export class IdpFormSaveEvent extends Event {
@@ -53,6 +67,8 @@ class IdpFormComponent extends BaseElement {
     }
 
     @property({ type: Boolean }) accessor loading = false
+    /** Names of the networks that use this IdP, which block deleting it */
+    @property({ type: Array }) accessor usedByNetworks: string[] = []
 
     @state() private accessor _error = ''
     @state() private accessor selectedType: Idp['type'] = 'oauth'
@@ -60,12 +76,15 @@ class IdpFormComponent extends BaseElement {
     private _draftId = ''
     private _draftIssuer = ''
     private _draftConfigUrl = ''
+    private _draftPrompt: PromptChoice = ''
 
     @query('#idp-id') accessor idpIdInput: HTMLInputElement | null = null
     @query('#idp-issuer') accessor idpIssuerInput: HTMLInputElement | null =
         null
     @query('#idp-config-url')
     accessor idpConfigUrlInput: HTMLInputElement | null = null
+    @query('#idp-prompt')
+    accessor idpPromptInput: HTMLSelectElement | null = null
 
     static styles = [
         BaseElement.styles,
@@ -143,46 +162,6 @@ class IdpFormComponent extends BaseElement {
                 display: inline-flex;
             }
 
-            .delete-section {
-                margin-top: var(--wg-space-8);
-                padding-top: var(--wg-space-6);
-                border-top: 1px solid var(--wg-border);
-            }
-
-            .delete-title {
-                margin: 0 0 var(--wg-space-2);
-                font-size: var(--wg-font-size-base);
-                font-weight: var(--wg-font-weight-bold);
-                color: var(--wg-text);
-            }
-
-            .delete-desc {
-                margin: 0 0 var(--wg-space-4);
-                font-size: var(--wg-font-size-sm);
-                color: var(--wg-text-secondary);
-            }
-
-            .btn-delete {
-                display: inline-flex;
-                align-items: center;
-                gap: var(--wg-space-1);
-                border: 1px solid var(--wg-error);
-                border-radius: var(--wg-radius-full);
-                background: transparent;
-                color: var(--wg-error);
-                font-size: var(--wg-font-size-sm);
-                font-weight: var(--wg-font-weight-semibold);
-                padding: 0.4rem 1rem;
-                cursor: pointer;
-                transition:
-                    background 0.2s ease,
-                    color 0.2s ease;
-            }
-
-            .btn-delete:hover {
-                background: rgba(var(--wg-error-rgb), 0.08);
-            }
-
             .form-error {
                 color: var(--wg-error);
                 font-size: var(--wg-font-size-sm);
@@ -236,6 +215,8 @@ class IdpFormComponent extends BaseElement {
             this._draftIssuer = 'issuer' in this.idp ? this.idp.issuer : ''
             this._draftConfigUrl =
                 'configUrl' in this.idp ? this.idp.configUrl : ''
+            this._draftPrompt =
+                ('prompt' in this.idp ? this.idp.prompt : undefined) ?? ''
         }
     }
 
@@ -244,6 +225,9 @@ class IdpFormComponent extends BaseElement {
         this._draftIssuer = this.idpIssuerInput?.value ?? this._draftIssuer
         this._draftConfigUrl =
             this.idpConfigUrlInput?.value ?? this._draftConfigUrl
+        this._draftPrompt =
+            (this.idpPromptInput?.value as PromptChoice | undefined) ??
+            this._draftPrompt
         this.selectedType = (event.target as HTMLSelectElement).value as
             | 'oauth'
             | 'self_signed'
@@ -257,6 +241,9 @@ class IdpFormComponent extends BaseElement {
         const type = this.selectedType
         const issuer = this.idpIssuerInput?.value ?? this._draftIssuer
         const configUrl = this.idpConfigUrlInput?.value ?? this._draftConfigUrl
+        const prompt =
+            (this.idpPromptInput?.value as PromptChoice | undefined) ??
+            this._draftPrompt
 
         if (
             !id ||
@@ -272,7 +259,13 @@ class IdpFormComponent extends BaseElement {
         let result: Idp
         switch (type) {
             case 'oauth':
-                result = { id, type, issuer, configUrl: configUrl! }
+                result = {
+                    id,
+                    type,
+                    issuer,
+                    configUrl: configUrl!,
+                    ...(prompt && { prompt }),
+                }
                 break
             case 'self_signed':
                 result = { id, type, issuer }
@@ -332,6 +325,42 @@ class IdpFormComponent extends BaseElement {
         `
     }
 
+    private _renderPromptInput() {
+        return html`
+            <div class="field-group d-flex flex-column">
+                <div class="d-flex align-items-baseline">
+                    <label for="idp-prompt" class="form-label field-label mb-0">
+                        Login prompt
+                    </label>
+                    <wg-info-tip
+                        label="About the login prompt"
+                        text="The OpenID Connect prompt sent when a user logs in. Not set leaves it to the identity provider."
+                        .docsUrl=${PROMPT_DOCS_URL}
+                    ></wg-info-tip>
+                </div>
+                <div class="select-wrap">
+                    <select
+                        ?disabled=${this.loading}
+                        class="form-select field-control"
+                        id="idp-prompt"
+                        .value=${this._draftPrompt}
+                        @change=${(event: Event) => {
+                            this._draftPrompt = (
+                                event.target as HTMLSelectElement
+                            ).value as PromptChoice
+                        }}
+                    >
+                        <option value="">Not set</option>
+                        <option value="login">login</option>
+                        <option value="consent">consent</option>
+                        <option value="select_account">select_account</option>
+                    </select>
+                    <span class="select-chevron">${chevronDownIcon}</span>
+                </div>
+            </div>
+        `
+    }
+
     private _renderIdpFields() {
         const commonFields = html`
             <div class="field-group d-flex flex-column">
@@ -343,6 +372,7 @@ class IdpFormComponent extends BaseElement {
                     class="form-control field-control"
                     id="idp-id"
                     type="text"
+                    ?readonly=${this.mode === 'review'}
                     placeholder="Enter the identity provider ID"
                     .value=${this._draftId}
                     @input=${(event: Event) => {
@@ -351,7 +381,11 @@ class IdpFormComponent extends BaseElement {
                     required
                 />
                 <p class="field-help mb-0">
-                    A unique identifier for the identity provider
+                    ${
+                        this.mode === 'review'
+                            ? "A unique identifier for the identity provider. It can't be changed."
+                            : 'A unique identifier for the identity provider'
+                    }
                 </p>
             </div>
 
@@ -384,7 +418,7 @@ class IdpFormComponent extends BaseElement {
         switch (this.selectedType) {
             case 'oauth':
                 return html`${commonFields} ${this._renderIssuerInput()}
-                ${this._renderConfigUrlInput()}`
+                ${this._renderConfigUrlInput()} ${this._renderPromptInput()}`
             case 'self_signed':
                 return html`${commonFields} ${this._renderIssuerInput()}`
             case 'self_issued':
@@ -409,25 +443,23 @@ class IdpFormComponent extends BaseElement {
                 ${
                     isReview
                         ? html`
-                              <div class="delete-section">
-                                  <h4 class="delete-title">
-                                      Delete identity provider
-                                  </h4>
-                                  <p class="delete-desc">
-                                      You will not be able to undo the change
-                                      once you delete this Identity Provider.
-                                  </p>
-                                  <button
-                                      type="button"
-                                      class="btn-delete"
-                                      @click=${() =>
-                                          this.dispatchEvent(
-                                              new IdpFormDeleteEvent(this.idp)
-                                          )}
-                                  >
-                                      Delete identity provider
-                                  </button>
-                              </div>
+                              <wg-delete-confirmation
+                                  heading="Delete identity provider"
+                                  description="You can't undo this."
+                                  .confirmValue=${this.idp.id}
+                                  buttonLabel="Delete identity provider"
+                                  .blockedReason=${
+                                      this.usedByNetworks.length > 0
+                                          ? `Used by ${this.usedByNetworks.join(', ')}. Change or delete ${this.usedByNetworks.length === 1 ? 'that network' : 'those networks'} first.`
+                                          : ''
+                                  }
+                                  @delete-confirm=${(e: Event) => {
+                                      e.stopPropagation()
+                                      this.dispatchEvent(
+                                          new IdpFormDeleteEvent(this.idp)
+                                      )
+                                  }}
+                              ></wg-delete-confirmation>
 
                               <div class="form-actions">
                                   <button

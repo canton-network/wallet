@@ -10,7 +10,7 @@ export default async function () {
     })
 
     const myParty = global.EXISTING_PARTY_1
-    const myPrivateKey = global.EXISTING_PARTY_1_KEYS.privateKey
+    const myKeys = global.EXISTING_PARTY_1_KEYS
 
     const createPreapprovalCommand =
         await sdk.amulet.preapproval.command.create({
@@ -25,7 +25,7 @@ export default async function () {
             partyId: myParty,
             commands: createPreapprovalCommand,
         })
-        .sign(myPrivateKey)
+        .sign(myKeys)
         .execute({
             partyId: myParty,
         })

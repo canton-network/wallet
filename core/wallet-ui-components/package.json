@@ -1,13 +1,12 @@
 {
     "name": "@canton-network/core-wallet-ui-components",
-    "version": "1.22.0",
+    "version": "1.25.0",
     "description": "Reusable UI components for the Splice wallet",
     "homepage": "https://github.com/canton-network/wallet/tree/main/core/wallet-ui-components#readme",
     "bugs": {
         "url": "https://github.com/canton-network/wallet/issues"
     },
     "license": "Apache-2.0",
-    "author": "Marc Juchli <marc.juchli@digitalasset.com>",
     "repository": {
         "type": "git",
         "url": "git+https://github.com/canton-network/wallet.git",
@@ -61,6 +60,7 @@
     },
     "dependencies": {
         "@canton-network/core-rpc-errors": "workspace:",
+        "@canton-network/core-signing-scheme": "workspace:",
         "@canton-network/core-tx-visualizer": "workspace:",
         "@canton-network/core-types": "workspace:",
         "@canton-network/core-wallet-store": "workspace:",
@@ -144,7 +144,20 @@
         }
     },
     "nx": {
+        "namedInputs": {
+            "default": [
+                "{projectRoot}/**/*",
+                "sharedGlobals",
+                "{workspaceRoot}/docs/docs-sync.json"
+            ]
+        },
         "targets": {
+            "test": {
+                "inputs": [
+                    "...",
+                    "{workspaceRoot}/docs/**/*.mdx"
+                ]
+            },
             "typecheck": {
                 "dependsOn": [
                     "^typecheck",

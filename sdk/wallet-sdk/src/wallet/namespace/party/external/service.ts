@@ -2,12 +2,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { LedgerProvider, type Ops } from '@canton-network/core-provider-ledger'
-import type { PublicKey } from '@canton-network/core-signing-lib'
+import {
+    toSpkiPublicKey,
+    type PublicKey,
+} from '@canton-network/core-signing-scheme'
 import { AuthTokenProvider } from '@canton-network/core-wallet-auth'
 
 import { SynchronizerResolver } from '../../../init/synchronizer.ts'
 import type { SDKLogger } from '../../../logger/index.ts'
 import type { SDKContext } from '../../../sdk.ts'
+import { ledgerSigningSpecsOf } from '../../utils/signing.ts'
 import { PreparedPartyCreationService } from './prepared.ts'
 import type { ParticipantEndpointConfig } from './types.ts'
 import type { CreatePartyOptions } from './types.ts'
@@ -18,7 +22,6 @@ export class ExternalPartyNamespace {
     constructor(private readonly ctx: SDKContext) {
         this.logger = ctx.logger.child({ namespace: 'ExternalPartyClient' })
     }
-
     /**
      * Initiates party creation with the given public key.
      * @param publicKey - The public key for the party
@@ -53,9 +56,10 @@ export class ExternalPartyNamespace {
                                 partyHint:
                                     options?.partyHint ?? crypto.randomUUID(),
                                 publicKey: {
-                                    format: 'CRYPTO_KEY_FORMAT_RAW',
-                                    keyData: publicKey,
-                                    keySpec: 'SIGNING_KEY_SPEC_EC_CURVE25519',
+                                    format: 'CRYPTO_KEY_FORMAT_DER_X509_SUBJECT_PUBLIC_KEY_INFO',
+                                    keyData: toSpkiPublicKey(publicKey),
+                                    keySpec:
+                                        ledgerSigningSpecsOf(publicKey).keySpec,
                                 },
                                 localParticipantObservationOnly:
                                     options?.localParticipantObservationOnly ??

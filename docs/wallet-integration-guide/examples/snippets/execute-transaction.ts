@@ -43,7 +43,8 @@ export default async function () {
 
     const signed = sdk.ledger.fromSignature(
         preparedPingCommandResponse,
-        signature
+        signature,
+        keys.publicKey
     )
     await sdk.ledger.execute(signed, { partyId: myParty })
 }

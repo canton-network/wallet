@@ -1,7 +1,7 @@
+import { useConnection } from '@canton-network/dapp-sdk-react'
 import { PrimaryBadge } from '@components/dashboard/primary-badge'
 import { CountBadge } from '@components/ui/count-badge'
 import { PillButton } from '@components/ui/PillButton'
-import { useConnection } from '@contexts/ConnectionContext'
 import { PortfolioTokenProvider } from '@contexts/PortfolioTokenProvider'
 import { useAccounts } from '@hooks/useAccounts'
 import { useOffers } from '@hooks/useOffers'
@@ -38,8 +38,17 @@ export const Route = createFileRoute('/dashboard')({
 })
 
 function RouteComponent() {
+    // The sidebar's offer count reads the token context too.
+    return (
+        <PortfolioTokenProvider>
+            <DashboardLayout />
+        </PortfolioTokenProvider>
+    )
+}
+
+function DashboardLayout() {
     const accounts = useAccounts()
-    const { initialized, status, open, disconnect } = useConnection()
+    const { isInitialized, isConnected, open, disconnect } = useConnection()
     const pathname = useLocation({ select: (location) => location.pathname })
     const matchRoute = useMatchRoute()
     const offers = useOffers()
@@ -62,11 +71,11 @@ function RouteComponent() {
         [accounts]
     )
 
-    if (!initialized) {
+    if (!isInitialized) {
         return null
     }
 
-    if (!status?.connection?.isConnected) {
+    if (!isConnected) {
         return <Navigate to="/connect" replace />
     }
 
@@ -186,14 +195,18 @@ function RouteComponent() {
                     </Box>
 
                     <Box sx={{ display: 'grid', gap: 1.5 }}>
-                        <PillButton type="button" fullWidth onClick={open}>
+                        <PillButton
+                            type="button"
+                            fullWidth
+                            onClick={() => void open()}
+                        >
                             Wallet Gateway
                         </PillButton>
                         <PillButton
                             type="button"
                             tone="danger"
                             fullWidth
-                            onClick={disconnect}
+                            onClick={() => void disconnect()}
                         >
                             Disconnect
                         </PillButton>
@@ -223,9 +236,7 @@ function RouteComponent() {
                     bgcolor: 'background.default',
                 }}
             >
-                <PortfolioTokenProvider>
-                    <Outlet />
-                </PortfolioTokenProvider>
+                <Outlet />
             </Box>
         </Box>
     )

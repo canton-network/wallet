@@ -1,0 +1,632 @@
+---
+title: "Token Namespace (v2)"
+description: "Manage token transfers, UTXOs, and allocations with CIP-0112 Token Standard V2 using sdk.token.v2"
+---
+
+The `sdk.token.v2` namespace provides methods for token operations on the Canton Network that follow CIP-0112 Token Standard V2: transfers, UTXOs, and allocations.
+Token Standard v2 is supported with `wallet-sdk` >=1.6.0
+
+
+## Availability and extensibility
+
+The token namespace is an extended namespace and must be configured before use, either during SDK creation or later with `extend()`. Once enabled, `sdk.token.v1` and `sdk.token.v2` are both available.
+
+{/* include ../../examples/snippets/token.ts */}
+```typescript
+// content of the included file, see docs/README.md
+```
+
+For example, to add the namespace to an existing SDK instance and point it at the registries that serve your instruments:
+
+```typescript
+const sdk = await basicSdk.extend({
+    token: {
+        auth: tokenAuthConfig,
+        registries: [registryUrl],
+    },
+})
+```
+
+`registries` lists the registry URLs the SDK may use. Methods that take a `registryUrl` or an `asset` resolve instruments against this list.
+
+## Concepts
+
+Token Standard v2 changes a few ideas that show up throughout the `sdk.token.v2` API  that follow **CIP-0112 Token Standard V2** ([CIP-0112](https://github.com/canton-foundation/cips/blob/main/cip-0112/cip-0112.md))
+
+**Accounts instead of parties.** A holding's location is now an `Account` with an optional `owner`, an optional `provider`, and an `id`, rather than a single party. A plain party is equivalent to a *basic account*: the owner only, no provider, and the empty string as `id`. Special ownerless accounts represent the source of a mint (`cip-112/mint`) and the destination of a burn (`cip-112/burn`).
+
+**Actors.** Choices that the owner used to call alone now take `actors`: the party or parties that authorize the action. For a basic account this is the owner. For managed accounts, the registry decides whether the provider, or the owner and provider jointly, must act. That's why the v2 transfer and allocation methods take `actors`.
+
+**Available actions.** Transfer instructions, allocation instructions, and allocation requests report which groups of parties can take which action (for example accept, reject, or withdraw). The allocation-request helpers for accepting and rejecting requests check availability when `actors` are omitted. Transfer and allocation-instruction methods forward the supplied actors without this check; applications should inspect the available actions before preparing those choices.
+
+**Settlements, legs, and executors.** A *settlement* is a set of *transfer legs*, each with a sender, a receiver, an instrument, and an amount. The settlement's *executors* are the parties responsible for executing it, and they guarantee atomicity across instrument admins. At a minimum, executors see every leg. A `SettlementInfo` identifies the settlement.
+
+**Allocations.** An allocation is a trader's authorization for the executors to settle a set of transfer legs, and it locks the funds needed to do so. A trader normally creates one allocation per settlement and instrument admin, covering every leg on that admin's instruments where they are sender or receiver. Each leg appears on an allocation as a *leg side*, either `SenderSide` or `ReceiverSide`. Authorizing both sides of every leg is what makes a settlement possible: the sender's allocation holds the funds, and the receiver's allocation authorizes the receipt.
+
+**Settling.** Allocations are no longer executed through a choice on the allocation. Instead, the executors pass all matching allocations to the `SettlementFactory_SettleBatch` choice of each instrument admin's settlement factory, as a single batch. This is why `sdk.token.v2.allocation` has no `execute` method.
+
+**Typical flow.**
+
+1. An app that acts as executor creates an *allocation request* for each trading account.
+2. Each trader's wallet accepts the request, which creates their *allocations* (through *allocation instructions*, if the registry needs extra steps).
+3. The executors settle the allocations through the settlement factory.
+
+**Allocation options.** An allocation specification can be *committed*, meaning the authorizer can't withdraw it until the settlement deadline, the executors settle or cancel it, or the admin expires it. It can also enable *iterated settlement* through `nextIterationFunding`, which lets the executors settle repeatedly against one allocation. It can also set a `settlementDeadline`. Allocations may also carry an `expiresAt` set by the registry.
+
+## Choosing between v1 and v2
+
+| Namespace                                                     | Targets                    | Status                               |
+|---------------------------------------------------------------|----------------------------|--------------------------------------|
+| `sdk.token.v1.transfer`, `.utxos`, `.allocation`              | CIP-0056 Token Standard V1 | Supported for existing integrations  |
+| `sdk.token.v2.transfer`, `.utxos`, `.allocation`              | CIP-0112 Token Standard V2 | Recommended for new integrations     |
+| `sdk.token.transfer`, `.utxos`, `.allocation`                 | CIP-0056 Token Standard V1 | **Deprecated**, use `sdk.token.v1.*` |
+| `sdk.token.holdings`, `.transactionsById`, `.assets`, `.find` | Not versioned              | Current, unchanged                   |
+
+If you currently call `sdk.token.transfer`, `sdk.token.utxos`, or `sdk.token.allocation` directly, the minimum change to remove the deprecation warning is to add `.v1`:
+
+<div className="before-after">
+
+```typescript
+const utxos = await sdk.token.utxos.list({ partyId })
+```
+
+---
+
+```typescript
+const utxos = await sdk.token.v1.utxos.list({ partyId })
+```
+
+</div>
+
+To move to Token Standard v2, switch to `sdk.token.v2` and review the differences described in each section below.
+
+## Transfers
+
+**Creating transfers**
+
+```typescript
+const [command, disclosedContracts] = await sdk.token.v2.transfer.create({
+    sender: senderPartyId,
+    recipient: recipientPartyId,
+    amount: amount.toString(),
+    instrumentId: 'Amulet',
+    registryUrl,
+    memo: 'Payment for services',
+    expirationDate,
+})
+```
+
+`create` resolves the instrument against the configured registries and returns the prepared `ExerciseCommand` together with the disclosed contracts.
+
+| Parameter        | Type                         | Notes                                                              |
+|------------------|------------------------------|--------------------------------------------------------------------|
+| `sender`         | `AccountRef`                 | A party id or a full account                                       |
+| `recipient`      | `AccountRef`                 | A party id or a full account                                       |
+| `amount`         | `string`                     |                                                                    |
+| `instrumentId`   | `string`                     |                                                                    |
+| `registryUrl`    | `URLInput`                   |                                                                    |
+| `inputUtxos`     | `string[]` (optional)        | Specific holdings to spend. Defaults to `[]`, so the SDK picks them|
+| `expirationDate` | `Date` (optional)            |                                                                    |
+| `meta`           | `Metadata` (optional)        |                                                                    |
+| `memo`           | `string` (optional)          |                                                                    |
+| `actors`         | `PartyId[]` (optional)       | The parties authorizing the transfer. Defaults to `[]`             |
+
+**Input UTXOs**
+
+ If you don't pass `inputUtxos`, the SDK first looks for a holding matching the amount exactly. Otherwise, it starts with the largest holding and adds the remaining holdings from smallest to largest until the amount is covered. Pass `inputUtxos` (holding contract ids) when you want specific holdings to be used instead of the automatic selection.
+**Accounts**
+
+`sender` and `recipient` are an `AccountRef`, which is either a party id or a full `Account`:
+
+```typescript
+type AccountRef = PartyId | Account
+```
+
+A party id is shorthand for a *basic account*: that party as owner, no provider, and the empty string as id. Pass a full account when the asset uses managed accounts:
+
+```typescript
+// Basic account: just pass the party id
+await sdk.token.v2.transfer.create({
+    sender: alice.partyId,
+    recipient: bob.partyId,
+    // ...
+})
+
+// Managed account: pass owner, provider, and account id
+await sdk.token.v2.transfer.create({
+    sender: { owner: alice.partyId, provider: custodian.partyId, id: 'trading' },
+    recipient: bob.partyId,
+    // ...
+})
+```
+
+**Listing pending transfers**
+
+```typescript
+const pending = await sdk.token.v2.transfer.pending(myPartyId)
+```
+
+**Accepting, rejecting, or withdrawing transfers**
+
+`actors` are the parties authorizing the action. For a basic account this is the receiver (for accept and reject) or the sender (for withdraw). Registries with managed accounts may require the account provider instead, or as well.
+
+```typescript
+// Accept transfer
+const [acceptCommand, disclosed1] = await sdk.token.v2.transfer.accept(
+    transferInstructionCid,
+    [myPartyId],
+    registryUrl
+)
+
+// Reject transfer
+const [rejectCommand, disclosed2] = await sdk.token.v2.transfer.reject(
+    transferInstructionCid,
+    [myPartyId],
+    registryUrl
+)
+
+// Withdraw transfer
+const [withdrawCommand, disclosed3] = await sdk.token.v2.transfer.withdraw(
+    transferInstructionCid,
+    [myPartyId],
+    registryUrl
+)
+```
+
+**Example: two-step transfer**
+
+> See the full runnable script in [`18-two-step-transfer-v2/index.ts`](https://github.com/canton-network/wallet/blob/main/docs/wallet-integration-guide/examples/scripts/18-two-step-transfer-v2/index.ts).
+
+The sender creates a transfer, which becomes a pending transfer instruction. The receiver then accepts it.
+
+```typescript
+// Sender creates and submits the transfer
+const [transferCommand, transferDisclosed] = await sdk.token.v2.transfer.create({
+    sender: sender.partyId,
+    recipient: receiver.partyId,
+    instrumentId,
+    registryUrl,
+    amount: '2000',
+})
+
+await sdk.ledger
+    .prepare({
+        partyId: sender.partyId,
+        commands: transferCommand,
+        disclosedContracts: transferDisclosed,
+    })
+    .sign(senderKeys.privateKey)
+    .execute({ partyId: sender.partyId })
+
+// Receiver finds the pending instruction and accepts it
+const [pending] = await sdk.token.v2.transfer.pending(receiver.partyId)
+
+const [acceptCommand, acceptDisclosed] = await sdk.token.v2.transfer.accept(
+    pending.contractId,
+    [receiver.partyId],
+    registryUrl
+)
+
+await sdk.ledger
+    .prepare({
+        partyId: receiver.partyId,
+        commands: acceptCommand,
+        disclosedContracts: acceptDisclosed,
+    })
+    .sign(receiverKeys.privateKey)
+    .execute({ partyId: receiver.partyId })
+```
+
+The pending instruction can take a moment to become visible to the receiver, so retry `pending` until it appears. Each item's `interfaceViewValue.transfer` has the `sender` account (for example `.sender.owner`), the `instrumentId` (`.admin` and `.id`), and the amount, so you can pick out the instruction you want.
+
+### Differences from v1
+
+| Area                          | v1                                                        | v2                                                               |
+|------------------------------ |-----------------------------------------------------------|------------------------------------------------------------------|
+| `accept`/`reject`/`withdraw`  | One object: `{ transferInstructionCid, registryUrl }`     | Positional: `(cid, actors, registryUrl)`                         |
+| Actors                        | Not passed                                                | Required: the parties acting on the instruction                  |
+| `create` sender and recipient | `PartyId`                                                 | `AccountRef`: a party id or a full account                       |
+| `create` actors               | Not available                                             | Optional `actors`                                                |
+
+## UTXOs
+
+UTXOs are the holding contracts that represent token balances. v2 lists holdings using the v2 holding interface, whose view reports the holding's `account` instead of a single `owner`.
+
+**Listing UTXOs**
+
+```typescript
+// Unlocked UTXOs only (default)
+const usableUtxos = await sdk.token.v2.utxos.list({ partyId })
+
+// Including locked UTXOs
+const allUtxos = await sdk.token.v2.utxos.list({
+    partyId,
+    includeLocked: true,
+})
+```
+
+Each UTXO's `interfaceViewValue` has the holding's `instrumentId` (`admin` and `id`), its `amount` as a decimal string, its `account`, and its `lock`, which is `null` for an unlocked holding. For example, to total a party's unlocked balance of one instrument:
+
+```typescript
+import { Decimal } from 'decimal.js'
+
+const balance = (await sdk.token.v2.utxos.list({ partyId,  continueUntilCompletion: true, }))
+    .filter(
+        (u) =>
+            // Total this party's basic account; match the full tuple for a managed account.
+            u.interfaceViewValue.account.owner === partyId &&
+            u.interfaceViewValue.account.provider === null &&
+            u.interfaceViewValue.account.id === '' &&
+            u.interfaceViewValue.instrumentId.admin === admin &&
+            u.interfaceViewValue.instrumentId.id === instrumentId
+    )
+    .reduce((sum, u) => sum.plus(u.interfaceViewValue.amount), new Decimal(0))
+    .toString()
+```
+
+Newly created holdings take a moment to appear, so retry `list` before relying on a balance right after a transaction.
+
+Pagination parameters are also supported:
+
+```typescript
+const utxos = await sdk.token.v2.utxos.list({
+    partyId,
+    includeLocked: false,
+    limit: 100,
+    // Omit offset for the current snapshot; it is a ledger offset, not a page index.
+    continueUntilCompletion: false,
+})
+```
+
+### Differences from v1
+
+- `sdk.token.v2.utxos` has `list` only. There is no `merge` in v2, and none is currently planned.
+
+## Allocation
+
+Allocations authorize and fund the settlement of transfer legs (see [Concepts](#concepts)). The v2 allocation namespace has methods on `allocation` itself plus three sub-namespaces: `instruction`, `request`, and `settlement`.
+
+### Listing allocations
+
+```typescript
+// Allocations visible to the party (as authorizer, executor, or observer)
+const allocations = await sdk.token.v2.allocation.pending(myPartyId)
+```
+
+### Withdrawing or cancelling an allocation
+
+`withdraw` releases the funds back to the authorizer. A *committed* allocation can't be withdrawn until it's settled, cancelled, expired, or past its settlement deadline. `cancel` is how the executors abandon an allocation.
+
+```typescript
+const [withdrawCommand, disclosed1] = await sdk.token.v2.allocation.withdraw({
+    allocationCid,
+    actors: [myPartyId],
+    asset,
+})
+
+const [cancelCommand, disclosed2] = await sdk.token.v2.allocation.cancel({
+    allocationCid,
+    actors: [myPartyId],
+    asset,
+})
+```
+
+Both accept an optional `prefetchedRegistryChoiceContext`. To fetch the choice context ahead of time, use `allocation.context`:
+
+```typescript
+const withdrawContext = await sdk.token.v2.allocation.context.withdraw({
+    allocationCid,
+    registryUrl,
+})
+
+const cancelContext = await sdk.token.v2.allocation.context.cancel({
+    allocationCid,
+    registryUrl,
+})
+```
+
+### Waiting for allocations to become visible
+
+`scan` polls `allocation.pending` until every requested transfer leg of a settlement is covered by visible allocations, then returns them. It throws if any leg is still uncovered after the attempts are exhausted.
+
+```typescript
+const allocations = await sdk.token.v2.allocation.scan({
+    partyId,
+    settlement,
+    transferLegIds: ['leg-1', 'leg-2'],
+    requireBothSides: true, // default: true
+    maxAttempts: 30,        // default: 30
+    retryIntervalMs: 1000,  // default: 1000
+})
+```
+
+With `requireBothSides: true`, a leg counts as covered only when both its `SenderSide` and `ReceiverSide` allocations are visible. This is a visibility check, not a guarantee that settlement will succeed: validate the allocations' amounts and accounts against the intended transfer legs before settling. Set it to `false` to accept either side.
+Use `scan` as an executor before settling, because allocations created by other parties can take a moment to become visible.
+
+### Allocation instructions
+
+An allocation instruction is a registry's pending step toward creating an allocation. Registries that need extra authorization, such as from an account provider, return an instruction instead of creating the allocation right away.
+
+```typescript
+// List pending allocation instructions
+const instructions = await sdk.token.v2.allocation.instruction.pending(myPartyId)
+
+// Create an allocation instruction
+const [createCommand, disclosed1] = await sdk.token.v2.allocation.instruction.create({
+    settlement,
+    allocationSpecification,
+    asset,
+    actors: [myPartyId],
+    inputUtxos: ['utxo-1'], // optional
+    requestedAt,
+})
+
+// Accept an allocation instruction
+const [acceptCommand, disclosed2] = await sdk.token.v2.allocation.instruction.accept(
+    allocationInstructionCid,
+    [myPartyId],
+    registryUrl
+)
+
+// Withdraw an allocation instruction
+const [withdrawCommand, disclosed3] = await sdk.token.v2.allocation.instruction.withdraw(
+    allocationInstructionCid,
+    [myPartyId],
+    registryUrl
+)
+```
+
+`allocationSpecification` follows the CIP's allocation specification: the authorizing account, the transfer leg sides, and options such as `committed`, `nextIterationFunding`, and `settlementDeadline`. `create` throws if `allocationSpecification.admin` doesn't match the admin of `asset`.
+
+ `accept` and `withdraw` also take two optional trailing arguments: `excludeDebugFields` (default `true`) and a prefetched choice context.
+
+### Allocation requests
+
+An allocation request asks a trading account to authorize a settlement. It carries a list of allocation specifications, one per allocation the wallet should create, plus `requestedAt` and an optional `settleAt`. It's visible to the owner and provider of each authorizing account.
+
+```typescript
+const requests = await sdk.token.v2.allocation.request.pending(myPartyId)
+```
+
+**Accepting a request**
+
+Use `acceptForParty`. It returns the allocation commands and the accept command separately, so you can submit and track them yourself:
+
+```typescript
+const { allocate, accept, skipped } =
+    await sdk.token.v2.allocation.request.acceptForParty({
+        request,
+        partyId: myPartyId,
+    })
+```
+
+- `allocate` is an array of prepared commands that create the party's allocations.
+- `accept` is the prepared accept command, or `null` if any instrument admin was skipped.
+- `skipped` lists instrument admins that no configured registry serves. When it's not empty, the request can't be fully accepted, so `accept` is `null`.
+
+You can pass `skipSpec` to leave out specific allocation specifications. `acceptForParty` currently creates allocations only for specifications whose authorizer owner is `partyId`, and uses `[partyId]` as the actors for both allocation and acceptance. Passing `actors` bypasses the availability check but does not override the actors in the generated commands, so this helper does not support provider-only or joint-actor acceptance. Without `actors`, it throws if the party isn't allowed to accept the request.
+
+If the accept failed after the party's allocations were already created, use `prepareAccept` to retry. It prepares only the accept command and doesn't select input holdings:
+
+```typescript
+const [acceptCommand, disclosedContracts] =
+    await sdk.token.v2.allocation.request.prepareAccept({
+        request,
+        partyId: myPartyId,
+    })
+```
+
+<Warning>
+`allocation.request.accept` batches allocations and the accept into one tuple and can't report skipped instrument admins. It's deprecated in favor of `acceptForParty` and will be removed in the next major version.
+</Warning>
+
+**Rejecting or withdrawing a request**
+
+```typescript
+// Reject a request
+const [rejectCommand, disclosed1] = await sdk.token.v2.allocation.request.reject({
+    request,
+    partyId: myPartyId,
+})
+
+// Withdraw a request (no partyId needed)
+const [withdrawCommand, disclosed2] = await sdk.token.v2.allocation.request.withdraw({
+    request,
+})
+```
+
+Without `actors`, `reject` throws unless the request's available actions let `partyId` reject. `withdraw` is meant for the executors that created the request, so it defaults `actors` to the settlement's executors.
+
+### Settlement factory
+
+Settling is done by the executors through the `SettlementFactory_SettleBatch` choice of an instrument admin's settlement factory. `settlement.factory` fetches that factory and its choice context from the registry:
+
+```typescript
+const { factoryId, choiceContext } =
+    await sdk.token.v2.allocation.settlement.factory({
+        registryUrl,
+        args: {
+            settlement,
+            transferLegs,
+            allocations: finalizedAllocations,
+            actors: [venuePartyId],
+            extraArgs: { context: { values: {} }, meta: { values: {} } },
+        },
+    })
+```
+
+`args` mirrors the arguments of `SettlementFactory_SettleBatch`:
+
+- `settlement` identifies the settlement being settled.
+- `transferLegs` are the legs to execute, all for instruments of this registry's admin.
+- `allocations` is a list of `FinalizedAllocation` values, each with an `allocationCid`, `extraTransferLegSides` (empty unless iterated settlement is used), and `nextIterationFunding` (`null` unless iterated settlement is used). Import the type from `@canton-network/core-token-standard-v2`.
+- `actors` are the parties executing the settlement, normally `settlement.executors`.
+
+The result has the `factoryId` and a `choiceContext`, which holds `choiceContextData` and the `disclosedContracts` needed to exercise the choice.
+
+One batch settles the allocations for instruments of a single admin. For a settlement across several admins, the executors call the choice once per admin in the same transaction, which keeps the settlement atomic. They should call it from a context only they can see, otherwise traders see the whole settlement.
+
+The SDK doesn't exercise `SettleBatch` for you. Your app's Daml code does, and you pass it the `factoryId` and the choice context. See the example below.
+
+### Example: settling a trade with a venue
+
+In this flow a venue, acting as executor, writes a trade and requests allocations. Two traders accept, and the venue settles. The trade contract and its choices (`OTCTrade_RequestAllocations`, `OTCTrade_Settle`) come from the example trading app in the Wallet SDK examples. Your own app will have its own.
+
+**1. Each trader accepts the allocation request**
+
+```typescript
+const [request] = await sdk.token.v2.allocation.request.pending(trader.partyId)
+
+const { allocate, accept, skipped } =
+    await sdk.token.v2.allocation.request.acceptForParty({
+        request,
+        partyId: trader.partyId,
+    })
+
+if (skipped.length > 0 || accept === null) {
+    throw new Error(`No configured registry for admins: ${skipped.join(', ')}`)
+}
+
+// Create the allocations first, then accept the request
+for (const [command, disclosedContracts] of [...allocate, accept]) {
+    await sdk.ledger
+        .prepare({ partyId: trader.partyId, commands: command, disclosedContracts })
+        .sign(trader.keys.privateKey)
+        .execute({ partyId: trader.partyId })
+}
+
+const settlement = request.interfaceViewValue.settlement
+```
+
+The request can take a moment to appear, so retry `request.pending` until it does.
+
+**2. The venue waits for the allocations**
+
+```typescript
+const allocations = await sdk.token.v2.allocation.scan({
+    partyId: venue.partyId,
+    settlement,
+    transferLegIds: ['leg0', 'leg1'],
+})
+```
+
+Each returned allocation's `interfaceViewValue.allocation.transferLegSides` lists the legs it covers, so you can check amounts before settling.
+
+**3. The venue settles**
+
+```typescript
+const finalizedAllocations = allocations.map((a) => ({
+    allocationCid: a.contractId,
+    extraTransferLegSides: [],
+    nextIterationFunding: null,
+}))
+
+const { factoryId, choiceContext } =
+    await sdk.token.v2.allocation.settlement.factory({
+        registryUrl,
+        args: {
+            settlement,
+            transferLegs,
+            allocations: finalizedAllocations,
+            actors: [venue.partyId],
+            extraArgs: { context: { values: {} }, meta: { values: {} } },
+        },
+    })
+
+// The app's own choice calls SettlementFactory_SettleBatch. It receives the
+// factory id and the context from the registry.
+const settleCommand = [
+    {
+        ExerciseCommand: {
+            templateId: OTC_TRADE_TEMPLATE_ID,
+            contractId: tradeCid,
+            choice: 'OTCTrade_Settle',
+            choiceArgument: {
+                batchesByAdmin: [
+                    [
+                        admin,
+                        {
+                            tag: 'SettlementBatchV2',
+                            value: {
+                                allocationCids: allocations.map((a) => a.contractId),
+                                missingAllocations: [],
+                                factoryCid: factoryId,
+                                extraArgs: {
+                                    context: {
+                                        ...choiceContext.choiceContextData,
+                                        values: choiceContext.choiceContextData?.values ?? {},
+                                    },
+                                    meta: { values: {} },
+                                },
+                            },
+                        },
+                    ],
+                ],
+                allocationRequests: [],
+            },
+        },
+    },
+]
+
+await sdk.ledger
+    .prepare({
+        partyId: venue.partyId,
+        commands: settleCommand,
+        disclosedContracts: choiceContext.disclosedContracts,
+    })
+    .sign(venue.keys.privateKey)
+    .execute({ partyId: venue.partyId })
+```
+
+### Differences from v1
+
+- v2 has no `allocation.execute`. Settlement moved from a choice on each allocation, which needed sender, receiver, and executor authority, to the settlement factory's batch choice, which the executors call. See [Settlement factory](#settlement-factory).
+- Allocations authorize legs by account and leg side instead of one party and one leg.
+- `withdraw` and `cancel` take `actors`.
+- `scan` changed. In v1 you pass `partyId` and `transferLegIds`, and it returns the allocations keyed by transfer leg id. In v2 you also pass the `settlement`, it only returns allocations for that settlement, and it returns a list.
+
+## Holdings, transactions, assets, and find
+
+`sdk.token.holdings`, `sdk.token.transactionsById`, `sdk.token.assets`, and `sdk.token.find` aren't versioned. They're called the same way whether you use `sdk.token.v1` or `sdk.token.v2`. See [Token namespace (Wallet SDK v0 to v1 migration)](../wallet-sdk-v1-migration-guide/token.mdx).
+
+`transactionsById` works for v2 transactions. For example, after the receiver accepts a transfer:
+
+```typescript
+const tx = await sdk.token.transactionsById({
+    updateId: acceptedTxResult.updateId,
+    partyId: receiver.partyId,
+})
+
+const incoming = tx.events.find((e) => e.label.type === 'TransferIn')
+// incoming.unlockedHoldingsChangeSummaries: [{ instrumentId, amountChange }]
+// incoming.unlockedHoldingsChange?.creates: the holdings created for the party
+```
+
+Assets that support both standards implement the v1 and v2 interfaces on the same holdings, so one holding can be read through either version. Canton Coin does this. Assets that only support v1 won't have v2 holdings, and instruments advertise which standards they support in their metadata.
+
+`sdk.token.assets` returns more than the instrument list. It also reports the supported token standard APIs, whether an instrument is paused (`paused`), and why and until when (`pauseInfo`). Check these before you build a transfer or allocation, because a paused instrument can't be transferred or allocated.
+
+## Method reference
+
+| `sdk.token.v1`                                             | `sdk.token.v2`                                                                      |
+| ---------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `transfer.create`                                          | `transfer.create`                                                                   |
+| `transfer.accept` / `reject` / `withdraw` (object args)    | `transfer.accept` / `reject` / `withdraw` (positional args)                         |
+| `transfer.pending`                                         | `transfer.pending`                                                                  |
+| `utxos.list`                                               | `utxos.list`                                                                        |
+| `utxos.merge`                                              | Not available                                                                       |
+| `allocation.pending`                                       | `allocation.pending`                                                                |
+| `allocation.withdraw` / `cancel`                           | `allocation.withdraw` / `cancel`                                                    |
+| `allocation.execute`                                       | Not available                                                                       |
+| `allocation.scan` (by `partyId` and leg ids)               | `allocation.scan` (adds `settlement`; returns a list)                               |
+| `allocation.context.*`                                     | `allocation.context.withdraw` / `cancel`                                            |
+| `allocation.instruction.*`, `allocation.request.*`         | `allocation.instruction.*`, `allocation.request.*` (updated signatures and methods) |
+| (not in v1)                                                | `allocation.settlement.factory`                                                     |
+| `sdk.token.holdings`, `transactionsById`, `assets`, `find` | Same, not versioned                                                                 |
+
+## See also
+
+- [Token namespace (Wallet SDK v0 to v1 migration)](../wallet-sdk-v1-migration-guide/token.mdx)
+- CIP-0112: Token Standard V2
+- [Configuration](../wallet-sdk-configuration/index.mdx)
+- [Preparing and signing a transaction](../preparing-and-signing-transactions/index.mdx)

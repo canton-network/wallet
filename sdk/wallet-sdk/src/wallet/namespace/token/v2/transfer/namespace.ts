@@ -81,19 +81,28 @@ export class TransferNamespace {
             new ParsedURL(this.sdkContext.commonCtx, params.registryUrl)
         )
 
+        const args = {
+            sender: toAccount(params.sender),
+            receiver: toAccount(params.recipient),
+            amount: params.amount,
+            instrumentAdmin: asset.admin,
+            instrumentId: asset.id,
+            ...(params.memo !== undefined ? { memo: params.memo } : {}),
+            ...(params.expirationDate !== undefined
+                ? { expiryDate: params.expirationDate }
+                : {}),
+            ...(params.inputUtxos?.length
+                ? { inputUtxos: params.inputUtxos }
+                : {}),
+            ...(params.meta !== undefined ? { meta: params.meta } : {}),
+            ...(params.actors?.length ? { actors: params.actors } : {}),
+        } satisfies Parameters<
+            TokenNamespaceConfig['tokenStandardService']['v2']['transfer']['createTransfer']
+        >[0]
+
         const [transferCommand, disclosedContracts] =
             await this.sdkContext.tokenStandardService.v2.transfer.createTransfer(
-                {
-                    sender: toAccount(params.sender),
-                    receiver: toAccount(params.recipient),
-                    amount: params.amount,
-                    instrumentAdmin: asset.admin,
-                    instrumentId: asset.id,
-                    ...(params.memo !== undefined ? { memo: params.memo } : {}),
-                    ...(params.expirationDate !== undefined
-                        ? { expirationDate: params.expirationDate }
-                        : {}),
-                },
+                args,
                 asset.registryUrl
             )
         return [{ ExerciseCommand: transferCommand }, disclosedContracts]

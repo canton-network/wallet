@@ -334,7 +334,7 @@ describe('WalletAllocationService', () => {
             allocatePartyWithExistingWallet:
                 allocatePartyWithExistingWalletAndGrantRights,
             allocatePartyWithExistingWalletAndGrantRights,
-            createFingerprintFromKey: vi.fn().mockReturnValue('fingerprint'),
+            createFingerprintFromKey: vi.fn().mockResolvedValue('fingerprint'),
             generateTopologyTransactions: vi
                 .fn<
                     () => Promise<{
@@ -496,7 +496,7 @@ describe('WalletAllocationService', () => {
                 'bob',
                 'fingerprint'
             )
-            mockPartyAllocator.createFingerprintFromKey.mockReturnValue(
+            mockPartyAllocator.createFingerprintFromKey.mockResolvedValue(
                 'fingerprint'
             )
             mockPartyAllocator.allocateParty.mockResolvedValue(expectedParty)
@@ -799,7 +799,7 @@ describe('WalletAllocationService', () => {
 
             expect(
                 mockPartyAllocator.allocatePartyWithExistingWallet
-            ).toHaveBeenCalledWith('fingerprint', ['tx1'], 'deadbeef')
+            ).toHaveBeenCalledWith('fingerprint', 'fb-pk', ['tx1'], 'deadbeef')
             expect(
                 mockPartyAllocator.allocatePartyWithExistingWalletAndGrantRights
             ).not.toHaveBeenCalled()
@@ -1087,6 +1087,7 @@ describe('WalletAllocationService', () => {
                 mockPartyAllocator.allocatePartyWithExistingWallet
             ).toHaveBeenCalledWith(
                 'fingerprint',
+                'test-public-key',
                 ['tx1'],
                 Buffer.from(hexSignature, 'hex').toString('base64'),
                 'user-1'
@@ -1127,7 +1128,12 @@ describe('WalletAllocationService', () => {
 
             expect(
                 mockPartyAllocator.allocatePartyWithExistingWallet
-            ).toHaveBeenCalledWith('fingerprint', ['tx1'], 'deadbeef')
+            ).toHaveBeenCalledWith(
+                'fingerprint',
+                'test-public-key',
+                ['tx1'],
+                'deadbeef'
+            )
             expect(
                 mockPartyAllocator.allocatePartyWithExistingWalletAndGrantRights
             ).not.toHaveBeenCalled()
@@ -1653,6 +1659,7 @@ describe('WalletAllocationService', () => {
                 mockPartyAllocator.allocatePartyWithExistingWallet
             ).toHaveBeenCalledWith(
                 'fingerprint',
+                'test-public-key',
                 ['tx1'],
                 'sig-base64',
                 authContext.userId
@@ -1820,6 +1827,7 @@ describe('WalletAllocationService', () => {
                 mockPartyAllocator.allocatePartyWithExistingWallet
             ).toHaveBeenCalledWith(
                 'fingerprint',
+                'test-public-key',
                 ['tx1'],
                 'sig-base64',
                 authContext.userId
@@ -1936,6 +1944,7 @@ describe('WalletAllocationService', () => {
                 mockPartyAllocator.allocatePartyWithExistingWallet
             ).toHaveBeenCalledWith(
                 'fingerprint',
+                'test-public-key',
                 ['tx1'],
                 'sig-base64',
                 authContext.userId
@@ -2078,6 +2087,7 @@ describe('WalletAllocationService', () => {
                 mockPartyAllocator.allocatePartyWithExistingWallet
             ).toHaveBeenCalledWith(
                 'fingerprint',
+                'test-public-key',
                 ['tx1'],
                 'sig-base64',
                 authContext.userId

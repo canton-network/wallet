@@ -46,7 +46,7 @@ export const getTokenRulesFactory = async () => {
                   }
                 : {}),
         })
-        .sign(RegistryState.instance.operator.keys.privateKey)
+        .sign(RegistryState.instance.operator.keys)
         .execute({
             partyId: RegistryState.instance.operator.party,
         })

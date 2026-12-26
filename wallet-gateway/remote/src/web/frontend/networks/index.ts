@@ -17,9 +17,11 @@ import { customElement, state } from 'lit/decorators.js'
 
 import { detectCurrentOrigin } from '../listeners.ts'
 import { setLocationHref } from '../navigation.ts'
+import { PAGE_HELP } from '../page-help.ts'
 import '../index.ts'
 import { createUserClient } from '../rpc-client.ts'
 import { stateManager } from '../state-manager.ts'
+import { showChangeToast } from '../utils.ts'
 
 @customElement('user-ui-networks')
 export class UserUiNetworks extends BaseElement {
@@ -38,14 +40,6 @@ export class UserUiNetworks extends BaseElement {
                 display: block;
                 max-width: 900px;
                 margin: 0 auto;
-            }
-
-            .page-header {
-                display: flex;
-                justify-content: space-between;
-                align-items: center;
-                gap: var(--wg-space-3);
-                margin-bottom: var(--wg-space-4);
             }
 
             .network-list {
@@ -73,6 +67,7 @@ export class UserUiNetworks extends BaseElement {
 
     async connectedCallback(): Promise<void> {
         super.connectedCallback()
+        showChangeToast('Network')
         await this.loadData()
     }
 
@@ -122,9 +117,7 @@ export class UserUiNetworks extends BaseElement {
 
     protected render() {
         return html`
-            <div class="page-header">
-                <h1 class="h4 fw-semibold mb-0">Networks</h1>
-
+            <wg-page-header heading="Networks" .help=${PAGE_HELP.networks}>
                 ${
                     this.isAdmin
                         ? html`
@@ -142,16 +135,8 @@ export class UserUiNetworks extends BaseElement {
                           `
                         : ''
                 }
-            </div>
+            </wg-page-header>
 
-            ${
-                this.configManagedIds.length > 0
-                    ? html`<p class="text-body-secondary">
-                          Entries marked CONFIG FILE are managed by the Wallet
-                          Gateway config file and are read-only.
-                      </p>`
-                    : ''
-            }
             ${
                 this.networks.length === 0
                     ? html`<p class="mb-0 text-body-secondary">

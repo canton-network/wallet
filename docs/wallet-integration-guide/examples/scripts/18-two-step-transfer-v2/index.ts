@@ -32,7 +32,7 @@ await basicSdk.ledger.dar.upload(
     true
 )
 
-const adminKeys = basicSdk.keys.generate()
+const adminKeys = await basicSdk.keys.generate({ algorithm: 'ed25519' })
 const admin = await basicSdk.party.external
     .create(adminKeys.publicKey, {
         partyHint: 'admin',
@@ -60,7 +60,7 @@ const sdk = await basicSdk.extend({
     },
 })
 
-const senderKeys = sdk.keys.generate()
+const senderKeys = await sdk.keys.generate({ algorithm: 'ed25519' })
 
 const sender = await sdk.party.external
     .create(senderKeys.publicKey, {
@@ -69,7 +69,7 @@ const sender = await sdk.party.external
     .sign(senderKeys.privateKey)
     .execute()
 
-const receiverKeys = sdk.keys.generate()
+const receiverKeys = await sdk.keys.generate({ algorithm: 'ed25519' })
 
 const receiver = await sdk.party.external
     .create(receiverKeys.publicKey, {
@@ -97,7 +97,7 @@ await sdk.ledger
         partyId: admin.partyId,
         commands: adminTestTokenCreateCommand,
     })
-    .sign(adminKeys.privateKey)
+    .sign(adminKeys)
     .execute({ partyId: admin.partyId })
 
 const [fundSenderCommand, fundSenderDisclosedContracts] =
@@ -115,7 +115,7 @@ await sdk.ledger
         commands: fundSenderCommand,
         disclosedContracts: fundSenderDisclosedContracts,
     })
-    .sign(adminKeys.privateKey)
+    .sign(adminKeys)
     .execute({ partyId: admin.partyId })
 
 const senderPendingTransfers = await sdk.token.v2.transfer.pending(
@@ -144,7 +144,7 @@ await sdk.ledger
         commands: acceptFundingCommand,
         disclosedContracts: acceptFundingDisclosedContracts,
     })
-    .sign(senderKeys.privateKey)
+    .sign(senderKeys)
     .execute({ partyId: sender.partyId })
 
 const senderUtxos = await sdk.token.v1.utxos.list({ partyId: sender.partyId })

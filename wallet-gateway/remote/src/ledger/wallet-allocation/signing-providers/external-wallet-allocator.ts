@@ -81,7 +81,7 @@ export class ExternalWalletAllocator implements WalletAllocator {
             partyHint,
         })
 
-        const namespace = this.partyAllocator.createFingerprintFromKey(
+        const namespace = await this.partyAllocator.createFingerprintFromKey(
             key.publicKey
         )
         const transactions =
@@ -178,11 +178,13 @@ export class ExternalWalletAllocator implements WalletAllocator {
                 options.grantRights === false
                     ? await this.partyAllocator.allocatePartyWithExistingWallet(
                           existingWallet.namespace,
+                          existingWallet.publicKey,
                           existingWallet.topologyTransactions.split(', '),
                           signature
                       )
                     : await this.partyAllocator.allocatePartyWithExistingWalletAndGrantRights(
                           existingWallet.namespace,
+                          existingWallet.publicKey,
                           existingWallet.topologyTransactions.split(', '),
                           signature,
                           authContext.userId

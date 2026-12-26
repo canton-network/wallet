@@ -3,43 +3,63 @@
 
 import {
     createKeyPair,
+    fingerprint,
+    signingScheme,
     type KeyPair,
     type PublicKey,
-} from '@canton-network/core-signing-lib'
+    type LocalSigningAlgorithm,
+} from '@canton-network/core-signing-scheme'
 
-import { base64ToBytes, bytesToHex } from '../utils/encoding.ts'
+const generateKeyPair = async (
+    algorithm: LocalSigningAlgorithm
+): Promise<KeyPair> => signingScheme(algorithm).createKeyPair()
 
 export class KeysNamespace {
     /**
+     * Generates a key pair asynchronously using the specified signing algorithm.
      *
-     * @returns A base64 encoded public/private key pair
+     * @param options.algorithm `ed25519` or `ml-dsa-65`, signing algorithm for key pair.
+     * @returns A Promise resolving to a base64 SPKI public key and PKCS#8 private
+     *   key. `PublicKey` and `PrivateKey` describe their formats.
      */
-    public generate(): KeyPair {
-        return createKeyPair()
+    public generate(options: {
+        algorithm: LocalSigningAlgorithm
+    }): Promise<KeyPair>
+    /**
+     * Generates an Ed25519 key pair synchronously.
+     *
+     * @deprecated Use `await generate({ algorithm: 'ed25519' })` instead.
+     * This form only supports Ed25519 and will be removed in a future release.
+     * @returns A base64-encoded public/private key pair.
+     */
+    public generate(): KeyPair
+
+    public generate(options?: {
+        algorithm: LocalSigningAlgorithm
+    }): KeyPair | Promise<KeyPair> {
+        if (options === undefined) {
+            return createKeyPair()
+        }
+        return generateKeyPair(options.algorithm)
     }
 
     /**
+     * Computes Canton's fingerprint of a public key.
      *
-     * @param publicKey base64 encoded public key
-     * @returns hex encoded fingerprint
+     * Canton hashes the key in a format that depends on the algorithm, which this
+     * method handles:
+     * - **Ed25519**: the raw 32-byte key is hashed. A DER X.509
+     *   SubjectPublicKeyInfo (SPKI) key, as created by
+     *   `generate({ algorithm: 'ed25519' })`, is unwrapped to the raw key first, so
+     *   both formats give the same fingerprint, which is the one Canton computes.
+     * - **ML-DSA-65 and ECDSA**: the DER X.509 SPKI key is hashed as given.
+     *
+     *
+     * @param publicKey base64-encoded public key, as returned by `generate()`.
+     *   Ed25519 keys may be raw or SPKI. Keys of other algorithms must be SPKI.
+     * @returns hex-encoded fingerprint, for example `1220…` for SHA-256
      */
     public async fingerprint(publicKey: PublicKey) {
-        const hashPurpose = 12 // For `PublicKeyFingerprint`
-        const keyBytes = base64ToBytes(publicKey)
-        const hashInput = new Uint8Array(4 + keyBytes.length)
-        hashInput[0] = (hashPurpose >>> 24) & 0xff
-        hashInput[1] = (hashPurpose >>> 16) & 0xff
-        hashInput[2] = (hashPurpose >>> 8) & 0xff
-        hashInput[3] = hashPurpose & 0xff
-        hashInput.set(keyBytes, 4)
-
-        const hash = new Uint8Array(
-            await crypto.subtle.digest('SHA-256', hashInput)
-        )
-        const multiprefix = new Uint8Array([0x12, 0x20])
-        const result = new Uint8Array(multiprefix.length + hash.length)
-        result.set(multiprefix, 0)
-        result.set(hash, multiprefix.length)
-        return bytesToHex(result)
+        return fingerprint(publicKey)
     }
 }

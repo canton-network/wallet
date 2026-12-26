@@ -1,5 +1,5 @@
 import type { GenerateTransactionResponse } from '@canton-network/core-ledger-client'
-import type { KeyPair } from '@canton-network/core-signing-lib'
+import type { KeyPair } from '@canton-network/wallet-sdk'
 import type { TokenNamespace, SDKInterface } from '@canton-network/wallet-sdk'
 import type pino from 'pino'
 

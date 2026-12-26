@@ -1,0 +1,89 @@
+# Manually triggered. Builds the wallet extension for Chrome and Firefox from a
+# given ref and attaches the zips to a GitHub prerelease, so testers have a
+# stable download link tied to a commit. Not part of the NX release flow and
+# nothing is published to npm.
+#
+# Files are named canton-wallet-extension-<browser>-<version>-<commit>.zip and
+# tagged extension-snapshot/<version>-<commit>.
+
+name: Extension snapshot
+run-name: Extension snapshot (${{ github.ref_name }})
+
+on:
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+concurrency:
+    group: extension-snapshot
+    cancel-in-progress: false
+
+jobs:
+    snapshot:
+        # Snapshots are only built from main. Dispatching from another branch skips the job.
+        if: github.ref == 'refs/heads/main'
+        runs-on: ubuntu-26.04
+        permissions:
+            contents: write
+        steps:
+            - name: Checkout
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+
+            - uses: ./.github/actions/setup_pnpm/initial
+
+            - name: Generate
+              run: pnpm run generate:all
+
+            - name: Build
+              run: pnpm exec nx build wallet-gateway/extension
+
+            - name: Zip (Chrome and Firefox)
+              working-directory: wallet-gateway/extension
+              run: |
+                  pnpm run zip
+                  pnpm run zip:firefox
+
+            - name: Name the snapshots
+              id: meta
+              run: |
+                  sha=${GITHUB_SHA::8}
+                  version=$(node -p "require('./wallet-gateway/extension/package.json').version")
+                  mkdir -p snapshot
+                  for browser in chrome firefox; do
+                    # WXT names these <name>-<version>-<browser>.zip. The Firefox
+                    # *-sources.zip is for store review and is left out.
+                    src=$(ls wallet-gateway/extension/.output/*-"$browser".zip)
+                    cp "$src" "snapshot/canton-wallet-extension-$browser-$version-$sha.zip"
+                  done
+                  ls -l snapshot
+                  echo "tag=extension-snapshot/$version-$sha" >> "$GITHUB_OUTPUT"
+
+            - name: Publish prerelease
+              env:
+                  COMMIT: ${{ github.sha }}
+                  GH_TOKEN: ${{ github.token }}
+                  TAG: ${{ steps.meta.outputs.tag }}
+              run: |
+                  if gh release view "$TAG" >/dev/null 2>&1; then
+                    echo "Release $TAG exists; replacing its assets."
+                    gh release upload "$TAG" snapshot/*.zip --clobber
+                  else
+                    gh release create "$TAG" snapshot/*.zip \
+                      --target "$COMMIT" \
+                      --prerelease \
+                      --title "Extension snapshot $TAG" \
+                      --notes "Unsigned snapshot build of the wallet extension from commit $COMMIT. These are for testing only and do not update automatically."
+                  fi
+
+            - name: Summary
+              env:
+                  TAG: ${{ steps.meta.outputs.tag }}
+              run: |
+                  {
+                    echo "### Extension snapshot"
+                    echo ""
+                    echo "Release: ${{ github.server_url }}/${{ github.repository }}/releases/tag/${TAG}"
+                  } >> "$GITHUB_STEP_SUMMARY"

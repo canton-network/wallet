@@ -240,6 +240,39 @@ describe('WalletPicker', () => {
 
         expect(el.shadowRoot!.textContent).toContain('Connection Failed')
         expect(el.shadowRoot!.textContent).toContain('Connection refused')
+        expect(el.shadowRoot!.querySelector('.error-docs-link')).toBeNull()
+    })
+
+    it('shows the hint and a docs link the opener sends with the error', async () => {
+        setPickerEntries([makeWalletPickerEntry()])
+        const error = {
+            message: 'the message',
+            hint: 'the hint',
+            docsUrl: 'https://docs.example/troubleshooting',
+        }
+
+        const el = await fixture<WalletPicker>(
+            html`<swk-wallet-picker></swk-wallet-picker>`
+        )
+
+        window.dispatchEvent(
+            new MessageEvent('message', {
+                origin: window.location.origin,
+                data: {
+                    messageType: 'SPLICE_WALLET_PICKER_CONNECT_STATUS',
+                    status: 'error',
+                    ...error,
+                },
+            })
+        )
+
+        expect(el.shadowRoot!.textContent).toContain(error.message)
+        expect(el.shadowRoot!.textContent).toContain(error.hint)
+        const link =
+            el.shadowRoot!.querySelector<HTMLAnchorElement>('.error-docs-link')!
+        expect(link.href).toBe(error.docsUrl)
+        expect(link.target).toBe('_blank')
+        expect(link.rel).toBe('noopener')
     })
 
     it('returns to list view from error by Try Again button', async () => {

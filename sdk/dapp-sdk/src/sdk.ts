@@ -11,7 +11,12 @@
  */
 
 import type { LedgerApiResultFor } from '@canton-network/core-ledger-client-types'
-import { errorCodes, providerErrors } from '@canton-network/core-rpc-errors'
+import {
+    errorCodes,
+    providerErrors,
+    rpcErrors,
+    toJsonRpcError,
+} from '@canton-network/core-rpc-errors'
 import type {
     EventListener,
     Provider,
@@ -40,6 +45,7 @@ import {
 } from '@canton-network/core-wallet-discovery'
 import {
     notifyWalletPickerConnected,
+    isWalletPickerOpen,
     notifyWalletPickerError,
     pickWallet,
     waitForWalletPickerRetrySelection,
@@ -53,6 +59,7 @@ import {
 import { requestAnnouncedProviders } from './announce-discovery.ts'
 import { CANTON_LOGO_PNG } from './assets.ts'
 import { DappClient, type DappLedgerApiCallParams } from './client.ts'
+import { toWalletPickerError } from './connection-error.ts'
 import defaultGatewayList from './gateways.json'
 import * as storage from './storage.ts'
 import { clearAllLocalState } from './util.ts'
@@ -64,6 +71,13 @@ export interface DappSDKConnectOptions<
     defaultAdapters?: TDefaultAdapter[]
     additionalAdapters?: ProviderAdapter[] | undefined
     enableSuggestedWallets?: boolean
+    /**
+     * Connects to the one adapter given in `defaultAdapters` without showing
+     * the wallet picker. There are no default gateways, suggested wallets or
+     * announced extensions, and a failed connect rejects instead of offering
+     * a retry.
+     */
+    skipPicker?: boolean
 }
 
 type SdkEvents = {
@@ -96,6 +110,22 @@ function defaultTrue(b: boolean | undefined): boolean {
 function normalizeConnectOptions(
     options: DappSDKConnectOptions
 ): DappSDKConnectOptions {
+    if (options.skipPicker) {
+        if (
+            options.defaultAdapters?.length !== 1 ||
+            options.additionalAdapters?.length
+        ) {
+            throw rpcErrors.invalidParams({
+                message:
+                    'skipPicker needs exactly one adapter in defaultAdapters and no additionalAdapters',
+            })
+        }
+        return {
+            defaultAdapters: options.defaultAdapters,
+            enableSuggestedWallets: false,
+            skipPicker: true,
+        }
+    }
     return {
         defaultAdapters:
             options.defaultAdapters === undefined
@@ -196,7 +226,9 @@ export class DappSDK {
         }
 
         // Extensions can announce after initial create().
-        await this.registerAnnouncedAdapters(this.discovery)
+        if (!config?.skipPicker) {
+            await this.registerAnnouncedAdapters(this.discovery)
+        }
 
         await this.discovery.restorePersistedSessionIfNeeded()
 
@@ -267,46 +299,6 @@ export class DappSDK {
         } catch {
             // best-effort
         }
-    }
-
-    private getHttpStatusCode(error: unknown): number | undefined {
-        const asNumber = (value: unknown): number | undefined =>
-            typeof value === 'number' ? value : undefined
-
-        if (typeof error !== 'object' || error === null) return undefined
-
-        const obj = error as Record<string, unknown>
-        const response = obj.response as Record<string, unknown> | undefined
-        const cause = obj.cause as Record<string, unknown> | undefined
-
-        return (
-            asNumber(obj.status) ??
-            asNumber(obj.statusCode) ??
-            asNumber(response?.status) ??
-            asNumber(cause?.status) ??
-            asNumber(cause?.statusCode)
-        )
-    }
-
-    private formatConnectionErrorMessage(error: unknown): string {
-        const fallbackMessage = 'Failed to connect wallet'
-        const baseMessage =
-            error instanceof Error && error.message.trim().length > 0
-                ? error.message
-                : fallbackMessage
-
-        const statusCode = this.getHttpStatusCode(error)
-        if (!statusCode) return baseMessage
-
-        const lowerMessage = baseMessage.toLowerCase()
-        if (
-            lowerMessage.includes(`http ${statusCode}`) ||
-            lowerMessage.includes(`status ${statusCode}`)
-        ) {
-            return baseMessage
-        }
-
-        return `${baseMessage} (HTTP ${statusCode})`
     }
 
     /**
@@ -536,6 +528,12 @@ export class DappSDK {
         }
 
         const discovery = this.discovery!
+        const [onlyAdapter] = this.configuredAdapters?.skipPicker
+            ? (this.configuredAdapters.defaultAdapters ?? [])
+            : []
+        if (onlyAdapter) {
+            return await this.connectWithoutPicker(discovery, onlyAdapter)
+        }
         await this.registerAnnouncedAdapters(discovery)
 
         clearAllLocalState()
@@ -588,45 +586,29 @@ export class DappSDK {
                 }
 
                 try {
-                    // creates provider based on the adapter
-                    // provider stores (and reads from storage) the session token and the access token
-                    await discovery.connect(targetId)
-
-                    const session = discovery.getActiveSession()
-                    if (!session) {
-                        throw new Error(
-                            'Connection succeeded but no active session'
-                        )
-                    }
-
-                    const info = session.adapter.getInfo()
-
-                    const client = this.startSession(session)
-                    const s = await client.status()
-
-                    if (s.connection.isConnected) {
-                        if (info.type === 'remote' && info.url) {
-                            storage.setKernelDiscovery({
-                                walletType: 'remote',
-                                url: info.url,
-                            })
-                            this.saveRecentGateway(info.name, info.url)
-                        } else if (info.type === 'browser') {
-                            storage.setKernelDiscovery({
-                                walletType: 'extension',
-                                providerId: info.providerId,
-                            })
-                        }
-                    }
-
-                    notifyWalletPickerConnected(info.reuseGlobalWalletPopup)
+                    const connection = await this.connectTo(discovery, targetId)
+                    notifyWalletPickerConnected(
+                        discovery.getActiveSession()?.adapter.getInfo()
+                            .reuseGlobalWalletPopup
+                    )
                     cleanup()
-                    resolve(s.connection)
+                    resolve(connection)
                 } catch (error) {
-                    const message = this.formatConnectionErrorMessage(error)
-                    notifyWalletPickerError(message)
+                    notifyWalletPickerError(
+                        toWalletPickerError(
+                            error,
+                            picked,
+                            window.location.origin
+                        )
+                    )
 
-                    this.dropConnection()
+                    // A remote wallet's teardown closes the shared popup the
+                    // picker lives in, so there is nothing to retry from.
+                    if (!isWalletPickerOpen()) {
+                        cleanup()
+                        reject(error)
+                        return
+                    }
 
                     try {
                         const retrySelection =
@@ -650,6 +632,68 @@ export class DappSDK {
                 })
             )
         })
+    }
+
+    /** Connects to the single adapter `skipPicker` was configured with. */
+    private async connectWithoutPicker(
+        discovery: DiscoveryClient,
+        adapter: ProviderAdapter
+    ): Promise<ConnectResult> {
+        clearAllLocalState()
+        try {
+            return await this.connectTo(discovery, adapter.providerId)
+        } catch (error) {
+            throw toJsonRpcError(error)
+        }
+    }
+
+    /** Connects to a registered adapter and remembers it for the next load. */
+    private async connectTo(
+        discovery: DiscoveryClient,
+        targetId: string
+    ): Promise<ConnectResult> {
+        // creates provider based on the adapter
+        // provider stores (and reads from storage) the session token and the access token
+        await discovery.connect(targetId)
+
+        const session = discovery.getActiveSession()
+        if (!session) {
+            throw new Error('Connection succeeded but no active session')
+        }
+
+        try {
+            const info = session.adapter.getInfo()
+
+            const client = this.startSession(session)
+            const s = await client.status()
+
+            if (s.connection.isConnected) {
+                if (info.type === 'remote' && info.url) {
+                    storage.setKernelDiscovery({
+                        walletType: 'remote',
+                        url: info.url,
+                    })
+                    this.saveRecentGateway(info.name, info.url)
+                } else if (info.type === 'browser') {
+                    storage.setKernelDiscovery({
+                        walletType: 'extension',
+                        providerId: info.providerId,
+                    })
+                }
+            }
+
+            return s.connection
+        } catch (error) {
+            // Forget the session the wallet just opened, or getConnectedProvider()
+            // and the next init() would still use it. Leave a session that
+            // another connect() opened meanwhile alone.
+            if (discovery.getActiveSession() === session) {
+                this.dropConnection()
+                discovery.endSession(session)
+                clearAllLocalState()
+            }
+            throw error
+        }
     }
 
     async disconnect(): Promise<null> {

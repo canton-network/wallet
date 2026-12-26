@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeWalletPickerEntry } from '../components/__tests__/fixtures.ts'
 import { popup } from './popup.ts'
 import {
+    isWalletPickerOpen,
     notifyWalletPickerConnected,
     notifyWalletPickerError,
     pickWallet,
@@ -171,16 +172,31 @@ describe('windows/wallet-picker', () => {
 
     it('notifyWalletPickerError posts error status', () => {
         const { mockWin } = startPick()
-        notifyWalletPickerError('Something went wrong')
+        notifyWalletPickerError({
+            message: 'Something went wrong',
+            hint: 'Try again',
+            docsUrl: 'https://docs.example/help',
+        })
 
         expect(mockWin.postMessage).toHaveBeenCalledWith(
             {
                 messageType: 'SPLICE_WALLET_PICKER_CONNECT_STATUS',
                 status: 'error',
                 message: 'Something went wrong',
+                hint: 'Try again',
+                docsUrl: 'https://docs.example/help',
             },
             window.location.origin
         )
+    })
+
+    it('isWalletPickerOpen reports whether the picker window is still open', () => {
+        const { mockWin } = startPick()
+        expect(isWalletPickerOpen()).toBe(true)
+
+        mockWin.close()
+
+        expect(isWalletPickerOpen()).toBe(false)
     })
 
     it('waitForWalletPickerRetrySelection resolves on a new selection', async () => {

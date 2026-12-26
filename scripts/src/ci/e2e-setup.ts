@@ -58,8 +58,15 @@ const suites: Suite[] = [
     },
 ]
 
-// The SDKs whose packed install the wallet-sdk-pkg job checks
-const sdks = ['@canton-network/wallet-sdk', '@canton-network/dapp-sdk']
+// The packages whose packed install the wallet-sdk-pkg job checks. Template
+// files belong to the canton-dapp-* projects, not to @canton-network/create.
+const sdks = [
+    '@canton-network/wallet-sdk',
+    '@canton-network/dapp-sdk',
+    '@canton-network/dapp-sdk-react',
+    '@canton-network/create',
+    'canton-dapp-*',
+]
 
 function selectE2e(projects: string[]): Record<string, string> {
     const selections = suites.map((suite) => ({

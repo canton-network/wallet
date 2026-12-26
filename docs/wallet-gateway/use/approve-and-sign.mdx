@@ -81,6 +81,19 @@ store for development. Your keys stay with that provider; approving in the UI au
 provider to sign, but the key never passes through the dApp or the browser. See
 [Signing providers](../operate/signing-providers.mdx).
 
+## Sign a message
+
+A dApp can also ask you to sign a message, for example to prove that you control a party. The
+Wallet Gateway opens the **Message details** page with the message and the dApp that asked for
+it.
+
+- **Approve**: the wallet's signing provider signs the message, and the dApp receives the
+  signature. Nothing is submitted to the ledger.
+- **Reject**: the Wallet Gateway discards the request. Nothing is signed.
+
+If the signing provider needs its own approval, as external custody providers do, approve the
+request there as well. The page updates once the provider has signed.
+
 ## Track a transaction
 
 Open the **Transactions** page to follow a transaction through its lifecycle and inspect its

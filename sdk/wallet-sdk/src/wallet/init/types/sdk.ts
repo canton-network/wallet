@@ -12,6 +12,7 @@ import type { EventsNamespace } from '../../namespace/events/namespace.ts'
 import type { KeysNamespace } from '../../namespace/keys/index.ts'
 import type { LedgerNamespace } from '../../namespace/ledger/index.ts'
 import type { PartyNamespace } from '../../namespace/party/index.ts'
+import type { TrafficAccountNamespace } from '../../namespace/traffic/index.ts'
 import type { UserNamespace } from '../../namespace/user/index.ts'
 import type { SDKUtilsNamespace } from '../../namespace/utils/index.ts'
 import type { AssetNamespace, TokenNamespace } from '../../sdk.ts'
@@ -22,6 +23,7 @@ import type {
     AssetConfig,
     EventsConfig,
     TokenConfig,
+    TrafficConfig,
 } from './config.ts'
 
 // SDK OPTIONS
@@ -59,6 +61,7 @@ export const EXTENDED_SDK_OPTION_KEYS = [
     'token',
     'asset',
     'events',
+    'traffic',
 ] as const
 
 type EnforceKeys<
@@ -73,6 +76,7 @@ export type ExtendedSDKOptions = EnforceKeys<
         token: TokenConfig
         asset: AssetConfig
         events: EventsConfig
+        traffic: TrafficConfig
     }>
 >
 
@@ -105,7 +109,9 @@ export type BasicSDKInterface<
         /**
          * @deprecated `Record<string, PluginConstructor>` is deprecated. Use `PluginConstructor[]` instead.
          */
-        P extends PluginConstructor[] | Record<string, PluginConstructor>,
+        P extends
+            | PluginConstructor<CurrentlyExtended>[]
+            | Record<string, PluginConstructor<CurrentlyExtended>>,
     >(
         plugins: PluginRegistration<P>
     ) => SDKInterface<CurrentlyExtended> & RegisteredPlugins<P>
@@ -116,6 +122,7 @@ export type ExtendedFullSDKInterface = Readonly<{
     token: TokenNamespace
     asset: AssetNamespace
     events: EventsNamespace
+    traffic: TrafficAccountNamespace
 }>
 
 export type NullableExtendedFullSDKInterface = {
@@ -141,16 +148,26 @@ export type OfflineSDKInterface = Readonly<{
 
 // PLUGINS
 
-export type PluginConstructor = new (ctx: SDKPluginContext) => SDKPlugin
+/**
+ * A plugin class that can be registered on an SDK extended with
+ * `ExtendedItems`. A plugin that uses an extended namespace, e.g.
+ * `SDKPlugin<'name', 'token'>`, only registers on an SDK extended with it.
+ */
+export type PluginConstructor<
+    ExtendedItems extends keyof ExtendedFullSDKInterface = never,
+> = new (ctx: SDKPluginContext<ExtendedItems>) => SDKPlugin
+
+/** Any plugin class, whatever namespaces it needs. */
+type AnyPluginConstructor = PluginConstructor<keyof ExtendedFullSDKInterface>
 
 /**
  * Represents the registration of plugins, either as an array of plugin constructors or as a record mapping names to plugin constructors.
  * Enforces use of SdkPlugin<'pluginName'> for plugins if used with array registration to enforce type safety.
  */
 export type PluginRegistration<
-    P extends PluginConstructor[] | Record<string, PluginConstructor>,
+    P extends AnyPluginConstructor[] | Record<string, AnyPluginConstructor>,
 > = P &
-    (P extends PluginConstructor[]
+    (P extends AnyPluginConstructor[]
         ? string extends InstanceType<P[number]>['name']
             ? never
             : unknown
@@ -160,16 +177,16 @@ export type RegisteredPlugins<
     /**
      * @deprecated `Record<string, PluginConstructor>` is deprecated. Use `PluginConstructor[]` instead.
      */
-    P extends PluginConstructor[] | Record<string, PluginConstructor> =
-        PluginConstructor[],
-> = P extends PluginConstructor[]
+    P extends AnyPluginConstructor[] | Record<string, AnyPluginConstructor> =
+        AnyPluginConstructor[],
+> = P extends AnyPluginConstructor[]
     ? {
           [K in InstanceType<P[number]>['name']]: Extract<
               InstanceType<P[number]>,
               { name: K }
           >
       }
-    : P extends Record<string, PluginConstructor>
+    : P extends Record<string, AnyPluginConstructor>
       ? {
             [K in keyof P]: InstanceType<P[K]>
         }

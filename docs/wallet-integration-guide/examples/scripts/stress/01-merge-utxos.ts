@@ -19,7 +19,7 @@ const sdk = await SDK.create({
     amulet: AMULET_NAMESPACE_CONFIG,
 })
 
-const aliceKeys = sdk.keys.generate()
+const aliceKeys = await sdk.keys.generate({ algorithm: 'ed25519' })
 
 const alice = await sdk.party.external
     .create(aliceKeys.publicKey, {
@@ -38,7 +38,7 @@ const totalSum = await batchTap(
     BATCH_SIZE,
     sdk,
     alice.partyId,
-    aliceKeys.privateKey,
+    aliceKeys,
     logger
 )
 
@@ -60,7 +60,7 @@ const mergePromises = mergeUtxoCommands.map((mergeCommand) => {
             commands: mergeCommand,
             disclosedContracts: mergedDisclosedContracts,
         })
-        .sign(aliceKeys.privateKey)
+        .sign(aliceKeys)
         .execute({ partyId: alice.partyId })
 })
 

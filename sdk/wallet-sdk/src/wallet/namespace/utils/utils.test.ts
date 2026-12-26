@@ -9,13 +9,13 @@ import {
     TxHashingError,
     type TxHashingErrorCode,
 } from '@canton-network/core-tx-hashing'
+import { base64ToBytes } from '@canton-network/core-types'
 import { describe, it, vi, expect } from 'vitest'
 
 import { capabilities } from '../../__tests__/mocks.ts'
 import { SDKError, SDKErrorHandler } from '../../error/index.ts'
 import type { SDKContext } from '../../init/types/context.ts'
 import { SDKLogger } from '../../logger/index.ts'
-import { base64ToBytes } from './encoding.ts'
 import { SDKUtilsNamespace } from './index.ts'
 import { parseAssets, ParsedURL } from './url.ts'
 

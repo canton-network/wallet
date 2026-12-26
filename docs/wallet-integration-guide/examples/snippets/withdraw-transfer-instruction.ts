@@ -8,7 +8,7 @@ export default async function () {
         token: global.TOKEN_NAMESPACE_CONFIG,
     })
     const myParty = global.EXISTING_PARTY_1
-    const myPrivateKey = global.EXISTING_PARTY_1_KEYS.privateKey
+    const myKeys = global.EXISTING_PARTY_1_KEYS
 
     const myPendingTransaction = await sdk.token.v1.transfer.pending(myParty)
 
@@ -26,6 +26,6 @@ export default async function () {
             commands: withdrawTransferCommand,
             disclosedContracts: disclosedContracts,
         })
-        .sign(myPrivateKey)
+        .sign(myKeys)
         .execute({ partyId: myParty })
 }

@@ -3,7 +3,7 @@ import path from 'path'
 import { fileURLToPath } from 'url'
 
 import type { GenerateTransactionResponse } from '@canton-network/core-ledger-client'
-import type { KeyPair } from '@canton-network/core-signing-lib'
+import type { KeyPair } from '@canton-network/wallet-sdk'
 import { localNetStaticConfig, SDK } from '@canton-network/wallet-sdk'
 
 import { configureLogging } from './utils/configure-logging.ts'
@@ -56,7 +56,7 @@ await sdk.ledger.dar.upload(darBytes, TRADING_APP_PACKAGE_ID)
 //allocate parties
 const allocatedParties = await Promise.all(
     ['v1-04-alice', 'v1-04-bob', 'v1-04-venue'].map(async (partyHint) => {
-        const partyKeys = sdk.keys.generate()
+        const partyKeys = await sdk.keys.generate({ algorithm: 'ed25519' })
         const party = await sdk.party.external
             .create(partyKeys.publicKey, {
                 partyHint,
@@ -96,7 +96,7 @@ await sdk.ledger
         commands: amuletTapCommand,
         disclosedContracts: amuletTapDisclosedContracts,
     })
-    .sign(sender.keyPair.privateKey)
+    .sign(sender.keyPair)
     .execute({ partyId: sender.partyId })
 
 // Mint holdings for bob
@@ -110,7 +110,7 @@ await sdk.ledger
         commands: amuletTapCommandBob,
         disclosedContracts: amuletTapDisclosedContractsBob,
     })
-    .sign(recipient.keyPair.privateKey)
+    .sign(recipient.keyPair)
     .execute({ partyId: recipient.partyId })
 
 //Alice creates OTCTradeProposal
@@ -156,7 +156,7 @@ await sdk.ledger
         commands: createProposal,
         disclosedContracts: [],
     })
-    .sign(sender.keyPair.privateKey)
+    .sign(sender.keyPair)
     .execute({ partyId: sender.partyId })
 
 logger.info(
@@ -196,7 +196,7 @@ await sdk.ledger
         commands: acceptCmd,
         disclosedContracts: [],
     })
-    .sign(recipient.keyPair.privateKey)
+    .sign(recipient.keyPair)
     .execute({ partyId: recipient.partyId })
 
 logger.info('Bob accepted OTCTradeProposal')
@@ -235,7 +235,7 @@ await sdk.ledger
         commands: initiateSettlementCmd,
         disclosedContracts: [],
     })
-    .sign(venue.keyPair.privateKey)
+    .sign(venue.keyPair)
     .execute({ partyId: venue.partyId })
 
 logger.info('Venue initated settlement of OTCTradeProposal')
@@ -290,7 +290,7 @@ await sdk.ledger
         commands: allocateCmdAlice,
         disclosedContracts: allocateDisclosedAlice,
     })
-    .sign(sender.keyPair.privateKey)
+    .sign(sender.keyPair)
     .execute({ partyId: sender.partyId })
 
 logger.info('Alice created Allocation for her TransferLeg')
@@ -333,7 +333,7 @@ await sdk.ledger
         commands: allocateCmdBob,
         disclosedContracts: allocateDisclosedBlice,
     })
-    .sign(recipient.keyPair.privateKey)
+    .sign(recipient.keyPair)
     .execute({ partyId: recipient.partyId })
 
 logger.info('Bob created Allocation for his TransferLeg')
@@ -409,7 +409,7 @@ await sdk.ledger
         commands: settleCmd,
         disclosedContracts: uniqueDisclosedContracts,
     })
-    .sign(venue.keyPair.privateKey)
+    .sign(venue.keyPair)
     .execute({ partyId: venue.partyId })
 
 logger.info(

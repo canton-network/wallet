@@ -116,6 +116,98 @@ export abstract class WgWalletForm extends BaseElement {
                 display: inline-flex;
             }
 
+            /* wg-key-picker renders into this shadow root, so it styles here */
+            wg-key-picker {
+                display: block;
+            }
+
+            .spinner {
+                left: 1em;
+                transform: translateY(-50%);
+            }
+
+            .key-options {
+                position: absolute;
+                top: calc(100% + 4px);
+                left: 0;
+                right: 0;
+                z-index: 10;
+                max-height: 16rem;
+                overflow-y: auto;
+                margin: 0;
+                padding: var(--wg-space-1) 0;
+                list-style: none;
+                border: 1px solid var(--wg-border);
+                border-radius: var(--wg-radius-md);
+                background: var(--wg-surface);
+                box-shadow: var(--wg-shadow-md);
+            }
+
+            .key-options.above {
+                top: auto;
+                bottom: calc(100% + 4px);
+            }
+
+            .key-option {
+                display: flex;
+                align-items: baseline;
+                gap: var(--wg-space-2);
+                padding: var(--wg-space-2) 14px;
+                cursor: pointer;
+            }
+
+            .key-option-name {
+                flex: 1;
+                min-width: 0;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+
+            .key-option-key {
+                flex: none;
+                color: var(--wg-text-secondary);
+                font-family: var(--bs-font-monospace);
+                font-size: var(--wg-font-size-sm);
+                font-weight: normal;
+            }
+
+            .key-option.active {
+                background: var(--wg-surface-hover);
+            }
+
+            .key-option[aria-selected='true'] {
+                font-weight: var(--wg-font-weight-medium);
+            }
+
+            .key-options-empty {
+                padding: var(--wg-space-2) 14px;
+                color: var(--wg-text-secondary);
+            }
+
+            .key-details {
+                display: flex;
+                flex-direction: column;
+            }
+
+            .key-detail {
+                display: flex;
+                align-items: center;
+                gap: var(--wg-space-2);
+                min-width: 0;
+                color: var(--wg-text-secondary);
+                font-size: var(--wg-font-size-sm);
+            }
+
+            .key-detail-label {
+                flex: none;
+            }
+
+            .key-detail-value {
+                white-space: nowrap;
+                font-family: var(--bs-font-monospace);
+            }
+
             .primary-row {
                 display: flex;
                 align-items: center;

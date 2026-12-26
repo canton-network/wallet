@@ -19,9 +19,10 @@ import { html } from 'lit'
 import { customElement, state } from 'lit/decorators.js'
 
 import { ACTIVITIES_PAGE_REDIRECT } from '../constants.ts'
-import '../index.ts'
 import { detectCurrentOrigin } from '../listeners.ts'
+import '../index.ts'
 import { setLocationHref } from '../navigation.ts'
+import { PAGE_HELP } from '../page-help.ts'
 import { createUserClient } from '../rpc-client.ts'
 import { stateManager } from '../state-manager.ts'
 import { showToast } from '../utils.ts'
@@ -342,6 +343,7 @@ export class ApproveUi extends BaseElement {
                     : ''
             }
             <wg-transaction-detail
+                .help=${PAGE_HELP.approve}
                 .commandId=${this.commandId}
                 .status=${this.status}
                 .txHash=${this.txHash}
