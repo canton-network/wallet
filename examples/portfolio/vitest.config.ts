@@ -5,12 +5,31 @@ import { defineConfig } from 'vitest/config'
 
 import { coverage, nodeProject } from '../../vitest.base.ts'
 
+const report = coverage({
+    // Report-only for the app: the e2e suite covers the UI. The network
+    // config schema is unit-tested, so keep that file's thresholds.
+    thresholds: { lines: 0, functions: 0, branches: 0, statements: 0 },
+})
+report.thresholds = {
+    lines: 0,
+    functions: 0,
+    branches: 0,
+    statements: 0,
+    'src/lib/schemas.ts': {
+        lines: 80,
+        functions: 75,
+        branches: 60,
+        statements: 80,
+    },
+}
+
 export default defineConfig({
     test: {
-        coverage: coverage({
-            // Report-only: most of the app is covered by the e2e suite instead.
-            thresholds: { lines: 0, functions: 0, branches: 0, statements: 0 },
-        }),
-        projects: [nodeProject()],
+        coverage: report,
+        projects: [
+            nodeProject({
+                include: ['src/**/*.test.ts', '*.node.test.ts'],
+            }),
+        ],
     },
 })

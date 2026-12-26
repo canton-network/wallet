@@ -47,17 +47,23 @@ The app uses a simple configuration file, `config.json`. `amulet.validatorUrl` m
     - When a registry omits `partyId`, the app discovers the registry admin party from the registry metadata endpoint.
 - Configured registries from `amulet.registry` and `token.registries` are combined with registries saved in browser storage, with saved entries overriding matching configured parties.
 
+## Network defaults
+
+[config.json](config.json) is one file for DevNet, TestNet, and MainNet. It has placeholder URLs and an empty registry list, so the defaults do not name Canton Coin or any other asset. Copy it to the `config.json` you mount, set both `validatorUrl` values to your Validator API, and set `amulet.registry` to the Scan URL for the network you use. `https://validator.example.invalid` does not resolve.
+
+Add registries in Settings. The UI lists every configured registry, and you can remove any you do not need. This repo does not publish validator URLs or asset registries for these networks.
+
 ## Deployment
 
 ### Docker
 
-To start the UI with Docker, create a `config.json` in your chosen directory and set the Amulet and token configuration. Then, run the container:
+To start the UI with Docker, copy [config.json](config.json) into your chosen directory and set both `validatorUrl` values. Then, run the container:
 
 ```sh
 docker run --rm \
-    -p 3333:80 \
-    -v "config.json:/usr/share/nginx/html:ro" \
-    ghcr.io/digital-asset/splice-portfolio/docker/splice-portfolio:v1.5.0
+    -p 3333:8080 \
+    -v "config.json:/usr/share/nginx/html/config.json:ro" \
+    ghcr.io/digital-asset/splice-portfolio/docker/splice-portfolio:v1.17.0
 ```
 
 ### Helm
@@ -69,7 +75,7 @@ With Helm, the configuration can be set directly as Helm chart values:
 
 image:
     repo: ghcr.io/digital-asset/splice-portfolio/docker
-    tag: ''
+    tag: 'v1.17.0'
 
 config:
     amulet:
@@ -83,20 +89,14 @@ config:
               partyId: 'party-hint::fingerprint' # (optional)
 ```
 
-Then
+For DevNet, TestNet, or MainNet, start from [config.json](config.json) instead of the localhost values, then delete any registry you do not need in Settings.
 
 ```sh
-helm upgrade --install portfolio ghcr.io/digital-asset/splice-portfolio/helm/splice-portfolio:1.5.0 -f values.yaml
+helm upgrade --install portfolio ghcr.io/digital-asset/splice-portfolio/helm/splice-portfolio:1.17.0 -f values.yaml
 ```
 
 ## Use
 
 The UI is accessible on http://localhost:3333.
 
-When the Splice Portfolio UI opens, the UI will immediately inform you that a "Registry Configuration Required. No token registries are configured. You need to add at least one registry to use the portfolio."
-Click "Go to Settings" where you should add the registry information for the tokens that you want to use.
-
-For Canton Coin on MainNet, you can use the information below. For other networks, search for "Amulet" on [this page of assets](https://github.com/canton-network/wallet/blob/main/api-specs/assets.json).
-
-- Party ID: DSO::1220b1431ef217342db44d516bb9befde802be7d8899637d290895fa58880f19accc
-- Registry URL: any of the Super Validator's Scan URLs from the [Ecosystem website page](https://canton.foundation/sv-network-status-2/)
+Registries from the mounted `config.json` show up in Settings. A registry saved in the browser overrides a configured party with the same id.
