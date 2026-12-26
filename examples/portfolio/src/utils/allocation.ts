@@ -2,9 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import type { PartyId } from '@canton-network/core-types'
-
-import type { Instruments, PortfolioInstrument } from '../types/instruments.ts'
-import { normalizeRegistryUrl } from './registry.ts'
+import {
+    normalizeRegistryUrl,
+    type RegistryInstrumentsByAdmin,
+} from '@canton-network/core-wallet-ui-components/react/token'
+import type { AssetBody } from '@canton-network/wallet-sdk'
 
 export const resolveAllocationAsset = ({
     instrumentId,
@@ -13,10 +15,10 @@ export const resolveAllocationAsset = ({
     reachableRegistryUrls,
 }: {
     instrumentId: { admin: PartyId; id: string }
-    instruments: Instruments
+    instruments: RegistryInstrumentsByAdmin
     registryUrls: ReadonlyMap<PartyId, string>
     reachableRegistryUrls: ReadonlyMap<PartyId, string>
-}): PortfolioInstrument => {
+}): AssetBody => {
     const registryUrl = registryUrls.get(instrumentId.admin)
     if (!registryUrl) {
         throw new Error(`no registry URL for admin ${instrumentId.admin}`)
@@ -51,7 +53,7 @@ export const resolveAllocationAsset = ({
     }
 
     if (
-        normalizeRegistryUrl(asset.registryUrl.href) !==
+        normalizeRegistryUrl(asset.registryUrl) !==
         normalizeRegistryUrl(reachableRegistryUrl)
     ) {
         throw new Error(
@@ -59,5 +61,5 @@ export const resolveAllocationAsset = ({
         )
     }
 
-    return asset
+    return { ...asset, registryUrl: new URL(asset.registryUrl) }
 }

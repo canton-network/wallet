@@ -8,8 +8,7 @@
             "@contexts/*": ["./src/contexts/*"],
             "@hooks/*": ["./src/hooks/*"],
             "@lib/*": ["./src/lib/*"],
-            "@utils/*": ["./src/utils/*"],
-            "@services/*": ["./src/services/*"]
+            "@utils/*": ["./src/utils/*"]
         },
         "jsx": "react-jsx",
         "types": ["node"]
@@ -21,6 +20,9 @@
         },
         {
             "path": "../../sdk/dapp-sdk"
+        },
+        {
+            "path": "../../sdk/dapp-sdk-react"
         },
         {
             "path": "../../core/wallet-ui-components"
@@ -45,9 +47,6 @@
         },
         {
             "path": "../../core/provider-ledger"
-        },
-        {
-            "path": "../../core/ledger-client-types"
         }
     ]
 }

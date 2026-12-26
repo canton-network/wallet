@@ -1,13 +1,12 @@
 {
     "name": "@canton-network/core-wallet-auth",
-    "version": "2.6.0",
+    "version": "2.9.0",
     "description": "Provides authentication middleware and user management for the Wallet Gateway",
     "homepage": "https://github.com/canton-network/wallet/tree/main/core/wallet-auth#readme",
     "bugs": {
         "url": "https://github.com/canton-network/wallet/issues"
     },
     "license": "Apache-2.0",
-    "author": "Marc Juchli <marc.juchli@digitalasset.com>",
     "repository": {
         "type": "git",
         "url": "git+https://github.com/canton-network/wallet.git",
@@ -40,6 +39,8 @@
     },
     "dependencies": {
         "@canton-network/core-rpc-errors": "workspace:",
+        "@canton-network/core-signing-scheme": "workspace:",
+        "@canton-network/core-types": "workspace:",
         "@logtape/logtape": "catalog:",
         "jose": "catalog:",
         "typescript-lru-cache": "catalog:",

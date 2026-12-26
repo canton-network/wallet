@@ -1,3 +1,5 @@
+import { generateKeyPairSync, sign } from 'node:crypto'
+
 import {
     localNetStaticConfig,
     SDK,
@@ -34,7 +36,7 @@ offlineLogger.info(
     '===================== OFFLINE CREATED KEYS SENDER ====================='
 )
 
-const keyPairSender = offlineSdk.keys.generate()
+const keyPairSender = await offlineSdk.keys.generate({ algorithm: 'ed25519' })
 
 onlineLogger.info(
     '===================== ONLINE CREATED TOPOLOGY TRANSACTIONS SENDER ====================='
@@ -86,16 +88,27 @@ offlineLogger.info(
     '===================== OFFLINE GENERATE KEYS RECEIVER ====================='
 )
 
-const keyPairReceiver = offlineSdk.keys.generate()
+// The receiver's key is an ECDSA P-256 key held by a signing provider, such as a
+// KMS. Node's crypto stands in for it: it signs the hash as a message, hashing it
+// with SHA-256, and returns a DER signature.
+const receiverProviderKeys = generateKeyPairSync('ec', { namedCurve: 'P-256' })
+const receiverPublicKey = receiverProviderKeys.publicKey
+    .export({ type: 'spki', format: 'der' })
+    .toString('base64')
+const receiverProviderSign = (hash: string) =>
+    sign('sha256', Buffer.from(hash, 'base64'), {
+        key: receiverProviderKeys.privateKey,
+        dsaEncoding: 'der',
+    }).toString('base64')
 
-offlineLogger.info('Created sender keyPair')
+offlineLogger.info('Created receiver ECDSA P-256 key pair')
 
 onlineLogger.info(
     '===================== ONLINE CREATED TOPOLOGY TRANSACTIONS RECEIVER ====================='
 )
 
 const receiverPartyPrepared = onlineSDK.party.external.create(
-    keyPairReceiver.publicKey,
+    receiverPublicKey,
     {
         partyHint: 'v1-14-bob',
     }
@@ -121,9 +134,8 @@ if (receiverTopologyHashCalculated !== receiverPartyTopology.multiHash)
         'Recomputed receiver topology hash does not match received multihash'
     )
 
-const receiverSignedTopologyTx = signTransactionHash(
-    receiverPartyTopology.multiHash,
-    keyPairReceiver.privateKey
+const receiverSignedTopologyTx = receiverProviderSign(
+    receiverPartyTopology.multiHash
 )
 
 offlineLogger.info(`Receiver signed onboarding hash`)
@@ -180,7 +192,8 @@ offlineLogger.info('Signed tap transaction hash')
 
 const signed = onlineSDK.ledger.fromSignature(
     preparedTapCommandResponse,
-    signatureTapCommand
+    signatureTapCommand,
+    keyPairSender.publicKey
 )
 
 onlineLogger.info(
@@ -242,7 +255,8 @@ offlineLogger.info('Signed create transfer transaction hash')
 
 const signedTransferHash = onlineSDK.ledger.fromSignature(
     preparedTransferResponse,
-    signatureTransferCommand
+    signatureTransferCommand,
+    keyPairSender.publicKey
 )
 
 onlineLogger.info(
@@ -310,15 +324,15 @@ if (
         'Recomputed accept transfer hash does not match prepared accept transfer hash'
     )
 
-const signatureAcceptTransfer = signTransactionHash(
-    preparedTransferAcceptResponse.preparedTransactionHash,
-    keyPairReceiver.privateKey
+const signatureAcceptTransfer = receiverProviderSign(
+    preparedTransferAcceptResponse.preparedTransactionHash
 )
 offlineLogger.info('Signed accept transfer transaction hash')
 
 const signedAcceptTransferHash = onlineSDK.ledger.fromSignature(
     preparedTransferAcceptResponse,
-    signatureAcceptTransfer
+    signatureAcceptTransfer,
+    receiverPublicKey
 )
 
 onlineLogger.info(

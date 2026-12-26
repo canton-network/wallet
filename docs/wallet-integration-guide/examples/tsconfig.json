@@ -33,6 +33,9 @@
             "path": "../../../core/tx-hashing"
         },
         {
+            "path": "../../../core/traffic-purchase"
+        },
+        {
             "path": "../../../core/token-standard-v2"
         },
         {
@@ -40,9 +43,6 @@
         },
         {
             "path": "../../../core/splice-codegen"
-        },
-        {
-            "path": "../../../core/signing-lib"
         },
         {
             "path": "../../../core/ledger-client-types"

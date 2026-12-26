@@ -3,13 +3,13 @@
 
 import { useMemo, type ReactNode } from 'react'
 
-import type { TokenInstruments } from './aggregate-holdings.ts'
 import type { TokenClient } from './client.ts'
+import type { RegistryInstrumentsByAdmin } from './registry-instrument.ts'
 import { TokenContext } from './TokenContext.ts'
 
 export interface TokenProviderProps {
     client: TokenClient | undefined
-    instruments: TokenInstruments
+    instruments: RegistryInstrumentsByAdmin
     isLoading?: boolean
     error?: Error | null
     children: ReactNode

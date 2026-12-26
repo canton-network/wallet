@@ -62,7 +62,7 @@ export async function aliceTransferToCharlie(
             disclosedContracts: transferDisclosed,
             synchronizerId: appSynchronizerId,
         })
-        .sign(alice.keyPair.privateKey)
+        .sign(alice.keyPair)
         .execute({ partyId: alice.partyId })
 
     const transferOffers =
@@ -90,7 +90,7 @@ export async function aliceTransferToCharlie(
             disclosedContracts: acceptDisclosed,
             synchronizerId: appSynchronizerId,
         })
-        .sign(charlie.keyPair.privateKey)
+        .sign(charlie.keyPair)
         .execute({ partyId: charlie.partyId })
 
     logger.info(
@@ -153,7 +153,7 @@ export async function bobSelfTransferToApp(
                 disclosedContracts: transferDisclosed,
                 synchronizerId: appSynchronizerId,
             })
-            .sign(bob.keyPair.privateKey)
+            .sign(bob.keyPair)
             .execute({ partyId: bob.partyId })
     }
 

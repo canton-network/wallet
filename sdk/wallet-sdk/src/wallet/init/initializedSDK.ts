@@ -16,6 +16,7 @@ import { KeysNamespace } from '../namespace/keys/index.ts'
 import { LedgerNamespace } from '../namespace/ledger/index.ts'
 import { PartyNamespace } from '../namespace/party/index.ts'
 import { TokenNamespace } from '../namespace/token/index.ts'
+import { TrafficAccountNamespace } from '../namespace/traffic/index.ts'
 import { UserNamespace } from '../namespace/user/index.ts'
 import { SDKUtilsNamespace } from '../namespace/utils/index.ts'
 import { parseAssets, ParsedURL } from '../namespace/utils/url.ts'
@@ -168,6 +169,7 @@ const createNamespace: {
             websocketURL: new ParsedURL(ctx, config.websocketURL),
         })
     },
+    traffic: async (ctx: SDKContext) => new TrafficAccountNamespace(ctx),
 }
 
 export class InitializedSDK<
@@ -202,15 +204,19 @@ export class InitializedSDK<
         /**
          * @deprecated `Record<string, PluginConstructor>` is deprecated. Use `PluginConstructor[]` instead.
          */
-        P extends PluginConstructor[] | Record<string, PluginConstructor>,
+        P extends
+            | PluginConstructor<CurrentlyExtended>[]
+            | Record<string, PluginConstructor<CurrentlyExtended>>,
     >(
         plugins: PluginRegistration<P>
     ): SDKInterface<CurrentlyExtended> & RegisteredPlugins<P> {
+        // An extended SDK carries the namespaces it was extended with.
+        const namespace = this as unknown as SDKInterface<CurrentlyExtended>
         if (Array.isArray(plugins)) {
-            for (const pluginConstructor of plugins as PluginConstructor[]) {
+            for (const pluginConstructor of plugins as PluginConstructor<CurrentlyExtended>[]) {
                 const plugin = new pluginConstructor({
                     ...this.ctx,
-                    namespace: this,
+                    namespace,
                 })
                 if (!plugin.name || typeof plugin.name !== 'string') {
                     throw new Error(
@@ -236,7 +242,7 @@ export class InitializedSDK<
             for (const [name, ctr] of Object.entries(plugins)) {
                 const plugin = new ctr({
                     ...this.ctx,
-                    namespace: this,
+                    namespace,
                 })
                 if (name in this) {
                     throw new Error(
@@ -280,6 +286,9 @@ export class ExtendedInitializedSDK<
         : never
     declare readonly events: ExtendedItems extends 'events'
         ? EventsNamespace
+        : never
+    declare readonly traffic: ExtendedItems extends 'traffic'
+        ? TrafficAccountNamespace
         : never
 
     private constructor(

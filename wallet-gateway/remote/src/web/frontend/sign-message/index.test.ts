@@ -2,11 +2,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { JsonRpcError } from '@canton-network/core-rpc-errors'
+import type { WgMessageDetail } from '@canton-network/core-wallet-ui-components'
 import { fixture, waitUntil } from '@open-wc/testing-helpers'
 import { html } from 'lit'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createMockUserClient, mockRequest } from '../__tests__/test-helpers.ts'
+import { PAGE_HELP } from '../page-help.ts'
 
 const { mockCreateUserClient, handleErrorToast, setLocationHref, showToast } =
     vi.hoisted(() => ({
@@ -135,6 +137,10 @@ describe('UserUiSignMessage', () => {
         expect(detailText(el)).toContain('Hello, Canton')
         expect(detailText(el)).toContain('https://dapp.example')
         expect(approveButton(el)).not.toBeNull()
+        expect(
+            el.shadowRoot!.querySelector<WgMessageDetail>('wg-message-detail')!
+                .help
+        ).toBe(PAGE_HELP.signMessage)
     })
 
     it('calls signMessage when approve is clicked', async () => {

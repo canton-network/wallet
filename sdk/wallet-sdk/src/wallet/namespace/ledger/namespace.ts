@@ -4,11 +4,20 @@
 import { ACSReader } from '@canton-network/core-acs-reader'
 import type { LedgerCommonSchemas } from '@canton-network/core-ledger-client-types'
 import type { Ops } from '@canton-network/core-provider-ledger'
+import {
+    cantonSigningSpecs,
+    fingerprint as fingerprintOf,
+    type PublicKey,
+} from '@canton-network/core-signing-scheme'
 
 import { SynchronizerResolver } from '../../init/synchronizer.ts'
 import type { SDKContext } from '../../init/types/context.ts'
 import { PreparedTransaction } from '../transactions/prepared.ts'
 import { SignedTransaction } from '../transactions/signed.ts'
+import {
+    signingAlgorithmOfSignature,
+    signingAlgorithmOfSignatureBy,
+} from '../utils/signing.ts'
 import { DarNamespace } from './dar/index.ts'
 import { InternalLedgerNamespace } from './internal/index.ts'
 import type {
@@ -111,7 +120,18 @@ export class LedgerNamespace {
         Ops.PostV2InteractiveSubmissionExecuteAndWait['ledgerApi']['result']
     > {
         const { submissionId, partyId } = options
+
         const signedResponse = await signed.response()
+        const signature = await signed.signature()
+
+        const signedPublicKey = await signed.publicKey()
+
+        const { signatureFormat, signingAlgorithmSpec } =
+            cantonSigningSpecs[
+                signedPublicKey === undefined
+                    ? signingAlgorithmOfSignature(signature)
+                    : signingAlgorithmOfSignatureBy(signature, signedPublicKey)
+            ]
         if (signedResponse.preparedTransaction === undefined) {
             this.sdkContext.error.throw({
                 message: 'preparedTransaction is undefined',
@@ -122,7 +142,10 @@ export class LedgerNamespace {
         const transaction: string = signedResponse.preparedTransaction
         const replaceableSubmissionId = submissionId ?? crypto.randomUUID()
 
-        const fingerprint = partyId.split('::')[1]
+        const signedBy =
+            signedPublicKey === undefined
+                ? partyId.split('::')[1]
+                : await fingerprintOf(signedPublicKey)
 
         const request = {
             userId: this.sdkContext.userId,
@@ -139,11 +162,10 @@ export class LedgerNamespace {
                         party: partyId,
                         signatures: [
                             {
-                                signature: await signed.signature(),
-                                signedBy: fingerprint,
-                                format: 'SIGNATURE_FORMAT_CONCAT',
-                                signingAlgorithmSpec:
-                                    'SIGNING_ALGORITHM_SPEC_ED25519',
+                                signature,
+                                signedBy: signedBy,
+                                format: signatureFormat,
+                                signingAlgorithmSpec: signingAlgorithmSpec,
                             },
                         ],
                     },
@@ -171,17 +193,39 @@ export class LedgerNamespace {
     /**
      * For offline signing workflows, construct a SignedTransaction from an externally produced signature.
      * @param response The prepare response from a previous prepare call
-     * @param signature The externally produced signature
+     * @param signature The externally produced base64 signature
+     * @param publicKey The signer's public key, which gives the signing algorithm (Ed25519, ML-DSA-65 or ECDSA).
+     *   An ECDSA signature must be DER, hashed with SHA-256 for P-256 and secp256k1, and with SHA-384 for P-384
+     * @returns A SignedTransaction that can be passed to execute()
+     */
+    public fromSignature(
+        response: Ops.PostV2InteractiveSubmissionPrepare['ledgerApi']['result'],
+        signature: string,
+        publicKey: PublicKey
+    ): SignedTransaction
+    /**
+     * For offline signing workflows, construct a SignedTransaction from an externally produced signature.
+     * @deprecated Pass the signer's public key too: `fromSignature(response, signature, publicKey)`.
+     * Without it, the signing algorithm is inferred from the signature's length, which does not work for ECDSA.
+     * @param response The prepare response from a previous prepare call
+     * @param signature The externally produced base64 signature
      * @returns A SignedTransaction that can be passed to execute()
      */
     public fromSignature(
         response: Ops.PostV2InteractiveSubmissionPrepare['ledgerApi']['result'],
         signature: string
+    ): SignedTransaction
+    public fromSignature(
+        response: Ops.PostV2InteractiveSubmissionPrepare['ledgerApi']['result'],
+        signature: string,
+        publicKey?: PublicKey
     ): SignedTransaction {
         const signPromise = Promise.resolve({
             response,
             signature,
+            ...(publicKey && { publicKey }),
         })
+
         return new SignedTransaction(
             this.sdkContext,
             signPromise,
@@ -240,10 +284,5 @@ export class LedgerNamespace {
                     }
                 })
         },
-        /**
-         * Queries the ACS and returns the first matching contract, throwing if none is found.
-         * @param options AcsOptions for querying the Active Contract Set (ACS).
-         * @throws {SDKError} When no matching contract is found.
-         */
     }
 }

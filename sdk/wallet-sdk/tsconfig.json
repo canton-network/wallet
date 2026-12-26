@@ -21,10 +21,13 @@
             "path": "../../core/tx-hashing"
         },
         {
-            "path": "../../core/token-standard-service"
+            "path": "../../core/traffic-purchase"
         },
         {
             "path": "../../core/token-standard-v2"
+        },
+        {
+            "path": "../../core/token-standard-service"
         },
         {
             "path": "../../core/token-standard"
@@ -36,7 +39,7 @@
             "path": "../../core/splice-client"
         },
         {
-            "path": "../../core/signing-lib"
+            "path": "../../core/signing-scheme"
         },
         {
             "path": "../../core/provider-ledger"

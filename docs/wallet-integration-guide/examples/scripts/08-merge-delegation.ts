@@ -47,7 +47,7 @@ await sdk.ledger.dar.upload(
 
 logger.info(`DAR ${PATH_TO_DAR_IN_LOCALNET} successfully uploaded`)
 
-const aliceKeys = sdk.keys.generate()
+const aliceKeys = await sdk.keys.generate({ algorithm: 'ed25519' })
 
 const alice = await sdk.party.external
     .create(aliceKeys.publicKey, {
@@ -66,7 +66,7 @@ const tapPromises = Array.from({ length: 15 }).map(async () => {
             commands: amuletTapCommand,
             disclosedContracts: amuletTapDisclosedContracts,
         })
-        .sign(aliceKeys.privateKey)
+        .sign(aliceKeys)
         .execute({ partyId: alice.partyId })
 })
 await Promise.all(tapPromises)
@@ -87,7 +87,7 @@ const mergeDelegationProposalResult = await sdk.ledger
         partyId: alice.partyId,
         commands: mergeDelegationProposalCommand,
     })
-    .sign(aliceKeys.privateKey)
+    .sign(aliceKeys)
     .execute({
         partyId: alice.partyId,
     })

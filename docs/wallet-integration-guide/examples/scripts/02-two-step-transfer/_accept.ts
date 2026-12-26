@@ -22,7 +22,7 @@ export default async (args: TransferTestScriptParameters) => {
             commands: transferCommand,
             disclosedContracts: transferDisclosedContracts,
         })
-        .sign(senderKeys.privateKey)
+        .sign(senderKeys)
         .execute({ partyId: sender.partyId })
 
     logger.info(
@@ -49,7 +49,7 @@ export default async (args: TransferTestScriptParameters) => {
             commands: acceptCommand,
             disclosedContracts: acceptDisclosedContracts,
         })
-        .sign(receiverKeys.privateKey)
+        .sign(receiverKeys)
         .execute({ partyId: receiver.partyId })
     logger.info('Receiver accepted the transfer instruction')
 

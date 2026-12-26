@@ -85,7 +85,9 @@ describe('Conformance harness', () => {
                         timeoutMs: 100,
                     },
                 })
-            ).rejects.toThrow('No wallet entry was selected')
+            ).rejects.toThrow(
+                'Provider "browser:ext:nonexistent-extension" not found'
+            )
         }
     )
 

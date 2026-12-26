@@ -23,8 +23,9 @@
         "generate:signing": "nx run @canton-network/scripts:generate:signing",
         "generate:grpc": "tsx ./scripts/src/generate-protobufs.ts",
         "generate:tokenstandard": "nx run @canton-network/scripts:generate:tokenstandard",
+        "generate:traffic-purchase": "nx run @canton-network/scripts:generate:traffic-purchase",
         "generate:codegen": "nx run @canton-network/scripts:generate:codegen",
-        "generate:all": "nx run @canton-network/scripts:generate:all && nx run-many -t build -p @canton-network/core-token-standard @canton-network/core-token-standard-v2 @canton-network/core-splice-codegen",
+        "generate:all": "nx run @canton-network/scripts:generate:all && nx run-many -t build -p @canton-network/core-token-standard @canton-network/core-token-standard-v2 @canton-network/core-splice-codegen @canton-network/core-traffic-purchase",
         "lint": "nx run-many -t lint --parallel",
         "knip": "knip --dependencies",
         "format": "oxfmt",
@@ -47,7 +48,7 @@
         "script:fetch:canton": "tsx ./scripts/src/fetch-canton.ts",
         "script:fetch:splice": "tsx ./scripts/src/fetch-splice.ts",
         "script:fetch:localnet": "tsx ./scripts/src/fetch-localnet.ts",
-        "script:validate:package": "tsx ./scripts/src/package-and-verify-sdks.ts",
+        "script:validate:package": "tsx ./scripts/src/package-and-verify-sdks.ts && tsx ./scripts/src/verify-create-package.ts",
         "script:test:examples": "nx run docs-wallet-integration-guide-examples:build && pnpm exec node --trace-uncaught --enable-source-maps --import tsx ./scripts/src/test-example-scripts.ts",
         "script:test:examples-stress": "tsx ./scripts/src/test-examples-scripts-under-stress.ts",
         "script:test:stress-scripts": "tsx ./scripts/src/test-stress-scripts.ts",
@@ -55,6 +56,7 @@
         "script:release": "tsx ./scripts/src/release.ts",
         "script:retag": "tsx ./scripts/src/retag.ts",
         "script:flat-pack": "tsx ./scripts/src/flat-pack.ts",
+        "script:build:pages": "tsx ./scripts/src/build-pages.ts",
         "script:upgrade:splice": "tsx ./scripts/src/upgrade-splice.ts",
         "script:clear-blockdaemon-policies": "tsx ./scripts/src/clear-blockdaemon-policies.ts",
         "full:rebuild": "pnpm run clean:all && pnpm run generate:all && pnpm install && pnpm run build:all --skip-nx-cache",
@@ -107,5 +109,5 @@
             "pnpm oxfmt --no-error-on-unmatched-pattern"
         ]
     },
-    "packageManager": "pnpm@12.25.1"
+    "packageManager": "pnpm@12.30.1"
 }

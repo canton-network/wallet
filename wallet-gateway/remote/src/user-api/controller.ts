@@ -13,6 +13,10 @@ import {
 } from '@canton-network/core-rpc-errors'
 import type { SigningProvider } from '@canton-network/core-signing-lib'
 import {
+    fingerprint,
+    publicKeysEqual,
+} from '@canton-network/core-signing-scheme'
+import {
     assertConnected,
     type AuthContext,
     type AuthAware,
@@ -37,7 +41,11 @@ import {
     type SelfIssuedLoginSession,
     type SigningDrivers,
 } from '@canton-network/core-wallet-services'
-import type { Store, Network } from '@canton-network/core-wallet-store'
+import {
+    referencedIdentityProviderIds,
+    type Network,
+    type Store,
+} from '@canton-network/core-wallet-store'
 import type { Logger } from 'pino'
 
 import type { KernelInfo } from '../config/Config.ts'
@@ -451,25 +459,13 @@ export const userController = ({
                 ledgerApi,
             }
 
-            const referencedIdentityProviderIds = new Set([
-                newNetwork.identityProviderId,
-                ...[
-                    newNetwork.auth,
-                    newNetwork.adminAuth,
-                    newNetwork.serviceAccountAuth,
-                ].flatMap((auth) =>
-                    auth?.method === 'client_credentials' &&
-                    auth.identityProviderId
-                        ? [auth.identityProviderId]
-                        : []
-                ),
-            ])
+            const referencedIdpIds = referencedIdentityProviderIds(newNetwork)
             const configuredIdentityProviderIds = new Set(
                 (await store.listIdps()).map((idp) => idp.id)
             )
-            const missingIdentityProviderId = [
-                ...referencedIdentityProviderIds,
-            ].find((id) => !configuredIdentityProviderIds.has(id))
+            const missingIdentityProviderId = [...referencedIdpIds].find(
+                (id) => !configuredIdentityProviderIds.has(id)
+            )
             if (missingIdentityProviderId) {
                 throw new Error(
                     `Identity provider "${missingIdentityProviderId}" not found`
@@ -1492,45 +1488,25 @@ export const userController = ({
         ): Promise<null> => {
             const { signingProviderId, partyId, publicKey } = params
             const signingProviderKeys = await getSigningProviderKeys(params)
-            if (
-                !signingProviderKeys.keys
-                    .map((key) => key.publicKey)
-                    .includes(publicKey)
+            const keyMatches = await Promise.all(
+                signingProviderKeys.keys.map((key) =>
+                    publicKeysEqual(key.publicKey, publicKey)
+                )
             )
+            // The caller may pass the key in another format than the provider
+            // lists it. Keep the provider's value, which its driver looks up.
+            const providerKey =
+                signingProviderKeys.keys[keyMatches.indexOf(true)]
+            if (!providerKey)
                 throw new Error(
                     `provided publicKey does not belong to ${signingProviderId}`
                 )
-            const network = await store.getCurrentNetwork()
-            if (network === undefined) {
-                throw new Error('No network session found')
-            }
-            if (!network.adminAuth) {
-                throw new Error('No admin auth configured')
-            }
-            const idp = await getIdpForAuth(network, network.adminAuth)
-            const adminTokenProvider = AuthTokenProvider.fromGatewayConfig(
-                idp,
-                network.adminAuth
-            )
-            const partyAllocator = new PartyAllocationService({
-                synchronizerId: network.synchronizerId,
-                accessTokenProvider: adminTokenProvider,
-                httpLedgerUrl: network.ledgerApi.baseUrl,
-            })
-            const normalizedKey =
-                partyAllocator.normalizePublicKeyToBase64(publicKey)
-            if (!normalizedKey) {
-                throw new Error(
-                    'provided key cannot be converted to Base64 format'
-                )
-            }
-            const namespace =
-                partyAllocator.createFingerprintFromKey(normalizedKey)
+            const namespace = await fingerprint(providerKey.publicKey)
 
             await store.updateWallet({
                 partyId,
                 signingProviderId,
-                publicKey,
+                publicKey: providerKey.publicKey,
                 namespace,
                 reason: '',
                 disabled: false,

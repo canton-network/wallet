@@ -12,11 +12,18 @@ import {
 } from 'shadow-dom-testing-library'
 import { expect, fn, waitFor } from 'storybook/test'
 
+import { fillField } from '../__tests__/fields.ts'
+import { mlDsaPublicKey, pickKey } from '../__tests__/keys.ts'
 import { WalletCreateForm } from './WalletCreateForm.tsx'
 
+// Ed25519 and ML-DSA-65 public keys, which have fingerprints
+const pk1 = 'MCowBQYDK2VwAyEAAYxKgatZnK/YPTxvl9OeoHV/oU/RpCj9rp4ezXBgp1Q='
+const pk2 = 'MCowBQYDK2VwAyEAan46HnzTG+NzcjtT9qecKXQUpqPgpvFzYkgHasT0uWk='
+
 const keys: Key[] = [
-    { id: 'key-1', name: 'Vault A', publicKey: 'pk1' },
-    { id: 'key-2', name: 'Vault B', publicKey: 'pk2' },
+    { id: 'key-1', name: 'Vault A', publicKey: pk1 },
+    { id: 'key-2', name: 'Vault B', publicKey: pk2 },
+    { id: 'key-3', name: 'Vault C', publicKey: mlDsaPublicKey },
 ]
 
 const partyHintInput = (canvasElement: HTMLElement) =>
@@ -25,7 +32,7 @@ const partyHintInput = (canvasElement: HTMLElement) =>
 const signingProviderSelect = (canvasElement: HTMLElement) =>
     findByShadowRole(canvasElement, 'combobox', { name: /^Signing provider/ })
 
-const vaultSelect = (canvasElement: HTMLElement) =>
+const vaultPicker = (canvasElement: HTMLElement) =>
     findByShadowRole(canvasElement, 'combobox', { name: /^Vault name/ })
 
 const submitButton = (canvasElement: HTMLElement, name = 'Add') =>
@@ -235,23 +242,13 @@ export const VaultSelect: Story = {
         ).not.toBeInTheDocument()
 
         await userEvent.selectOptions(provider, 'fireblocks')
-        const vault = await vaultSelect(canvasElement)
+        const vault = await vaultPicker(canvasElement)
         await expect(vault).toBeRequired()
         await expect(vault).toBeEnabled()
-        await expect(
-            await findByShadowRole(canvasElement, 'option', {
-                name: 'Select vault name',
-            })
-        ).toBeDisabled()
-        await expect(
-            await findByShadowRole(canvasElement, 'option', { name: 'Vault A' })
-        ).toBeInTheDocument()
+        await expect(vault).toHaveAttribute('placeholder', 'Select vault name')
 
         await userEvent.type(await partyHintInput(canvasElement), 'alice')
-        await userEvent.selectOptions(
-            vault,
-            await findByShadowRole(canvasElement, 'option', { name: 'Vault B' })
-        )
+        await pickKey(userEvent, canvasElement, vault, 'Vault B')
         await userEvent.click(await submitButton(canvasElement))
 
         // The key's name is reported, not its id
@@ -262,6 +259,32 @@ export const VaultSelect: Story = {
                 signingProviderId: 'fireblocks',
                 keyName: 'Vault B',
             })
+        )
+    },
+}
+
+export const VaultSearch: Story = {
+    args: { keySigningProviders: ['fireblocks'], publicKeys: keys },
+    play: async ({ args, canvasElement, userEvent }) => {
+        await userEvent.selectOptions(
+            await signingProviderSelect(canvasElement),
+            'fireblocks'
+        )
+        await fillField(userEvent, await vaultPicker(canvasElement), 'vault b')
+
+        await expect(
+            queryByShadowRole(canvasElement, 'option', { name: 'Vault A' })
+        ).not.toBeInTheDocument()
+        await userEvent.click(
+            await findByShadowRole(canvasElement, 'option', {
+                name: 'Vault B',
+            })
+        )
+        await userEvent.type(await partyHintInput(canvasElement), 'alice')
+        await userEvent.click(await submitButton(canvasElement))
+
+        await expect(args.onWalletCreate).toHaveBeenCalledWith(
+            expect.objectContaining({ keyName: 'Vault B' })
         )
     },
 }
@@ -278,16 +301,18 @@ export const VaultResetsWhenSigningProviderChanges: Story = {
     play: async ({ canvasElement, userEvent }) => {
         const provider = await signingProviderSelect(canvasElement)
         await userEvent.selectOptions(provider, 'fireblocks')
-        await userEvent.selectOptions(
-            await vaultSelect(canvasElement),
-            await findByShadowRole(canvasElement, 'option', { name: 'Vault A' })
+        await pickKey(
+            userEvent,
+            canvasElement,
+            await vaultPicker(canvasElement),
+            'Vault A'
         )
-        await expect(await vaultSelect(canvasElement)).toHaveValue('key-1')
+        await expect(await vaultPicker(canvasElement)).toHaveValue('Vault A')
 
         // The chosen key belongs to the previous provider
         await userEvent.selectOptions(provider, 'dfns')
         await waitFor(async () =>
-            expect(await vaultSelect(canvasElement)).toHaveValue('')
+            expect(await vaultPicker(canvasElement)).toHaveValue('')
         )
     },
 }
@@ -305,12 +330,9 @@ export const VaultsLoading: Story = {
             'fireblocks'
         )
 
-        await expect(await vaultSelect(canvasElement)).toBeDisabled()
-        await expect(
-            await findByShadowRole(canvasElement, 'option', {
-                name: 'Loading vaults...',
-            })
-        ).toBeInTheDocument()
+        const vault = await vaultPicker(canvasElement)
+        await expect(vault).toBeDisabled()
+        await expect(vault).toHaveAttribute('placeholder', 'Loading vaults...')
         await expect(await submitButton(canvasElement)).toBeDisabled()
     },
 }
@@ -350,7 +372,7 @@ export const ControlledSigningProvider: Story = {
         // The parent's selection is what the form shows
         const select = await signingProviderSelect(canvasElement)
         await waitFor(() => expect(select).toHaveValue('fireblocks'))
-        await expect(await vaultSelect(canvasElement)).toBeInTheDocument()
+        await expect(await vaultPicker(canvasElement)).toBeInTheDocument()
 
         await userEvent.selectOptions(select, 'participant')
         await expect(args.onSigningProviderChange).toHaveBeenCalledWith(

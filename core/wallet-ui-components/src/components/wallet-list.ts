@@ -54,23 +54,26 @@ class WgWalletList extends BaseElement {
                       </p>`
                     : ''
             }
+            ${
+                unverifiedWallets.length
+                    ? html`<div class="row g-3">
+                          ${unverifiedWallets.map(
+                              (wallet) => html`
+                                  <div class="col-md-6 col-lg-4">
+                                      <wg-wallet-card
+                                          .wallet=${wallet}
+                                          .walletType=${this.walletType}
+                                          .signingProviders=${this.signingProviders}
+                                          ?loading=${this.loading}
+                                      ></wg-wallet-card>
+                                  </div>
+                              `
+                          )}
+                      </div>`
+                    : ''
+            }
 
-            <div class="row g-3 my-1">
-                ${unverifiedWallets.map(
-                    (wallet) => html`
-                        <div class="col-md-6 col-lg-4">
-                            <wg-wallet-card
-                                .wallet=${wallet}
-                                .walletType=${this.walletType}
-                                .signingProviders=${this.signingProviders}
-                                ?loading=${this.loading}
-                            ></wg-wallet-card>
-                        </div>
-                    `
-                )}
-            </div>
-
-            <div class="row g-3 my-1">
+            <div class="row g-3 ${unverifiedWallets.length ? 'mt-0' : ''}">
                 ${verifiedWallets.map(
                     (wallet) => html`
                         <div class="col-md-6 col-lg-4">

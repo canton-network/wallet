@@ -3,7 +3,13 @@
     "include": ["src"],
     "references": [
         {
+            "path": "../signing-scheme"
+        },
+        {
             "path": "../rpc-errors"
+        },
+        {
+            "path": "../types"
         }
     ]
 }

@@ -40,7 +40,7 @@ export async function mintAndTransferTokenToBob(
             disclosedContracts: [],
             synchronizerId: appSynchronizerId,
         })
-        .sign(tokenAdmin.keyPair.privateKey)
+        .sign(tokenAdmin.keyPair)
         .execute({ partyId: tokenAdmin.partyId })
 
     const adminTokenHoldings =
@@ -72,7 +72,7 @@ export async function mintAndTransferTokenToBob(
             disclosedContracts: transferDisclosed,
             synchronizerId: appSynchronizerId,
         })
-        .sign(tokenAdmin.keyPair.privateKey)
+        .sign(tokenAdmin.keyPair)
         .execute({ partyId: tokenAdmin.partyId })
 
     const transferOffers = await bobSdk.ledger.acsReader.raw.readJsContracts({
@@ -99,7 +99,7 @@ export async function mintAndTransferTokenToBob(
             disclosedContracts: acceptDisclosed,
             synchronizerId: appSynchronizerId,
         })
-        .sign(bob.keyPair.privateKey)
+        .sign(bob.keyPair)
         .execute({ partyId: bob.partyId })
 
     logger.info(

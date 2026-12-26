@@ -4,7 +4,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@canton-network/core-wallet-ui-components'
 
-import { fetchDappApiUrl, showToast } from './utils.ts'
+import {
+    changedListHref,
+    fetchDappApiUrl,
+    showChangeToast,
+    showToast,
+} from './utils.ts'
 
 describe('showToast', () => {
     afterEach(() => {
@@ -22,6 +27,42 @@ describe('showToast', () => {
             'Message body'
         )
         expect((toast as HTMLElement & { type: string }).type).toBe('success')
+    })
+})
+
+describe('showChangeToast', () => {
+    type ToastElement = HTMLElement & { title: string; message: string }
+    const toast = () =>
+        document.body.querySelector('custom-toast') as ToastElement | null
+
+    afterEach(() => {
+        document.body.innerHTML = ''
+        history.replaceState({}, '', '/')
+    })
+
+    it('shows the toast for the status and removes it from the URL', () => {
+        history.replaceState({}, '', '/networks/?status=deleted&page=2')
+
+        showChangeToast('Network')
+
+        expect(toast()?.title).toBe('Network deleted')
+        expect(toast()?.message).toBe('The network was deleted.')
+        // A reload doesn't show it again, other parameters stay
+        expect(window.location.search).toBe('?page=2')
+    })
+
+    it('ignores an unknown status', () => {
+        history.replaceState({}, '', '/networks/?status=unknown')
+
+        showChangeToast('Network')
+
+        expect(toast()).toBeNull()
+    })
+
+    it('links to the list page with the status', () => {
+        expect(changedListHref('/networks/', 'saved')).toBe(
+            '/networks/?status=saved'
+        )
     })
 })
 

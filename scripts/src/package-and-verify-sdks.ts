@@ -10,17 +10,27 @@ import { FlatPack } from './lib/flat-pack.ts'
 import { error, success, repoRoot } from './lib/utils.ts'
 
 // The SDKs external consumers depend on, each with a smoke test importing it.
-// dapp-sdk defines custom elements on import, so it is only typechecked.
+// dapp-sdk defines custom elements on import, so it and dapp-sdk-react are
+// only typechecked. `devDependencies` are what a consumer installs next to
+// the SDK to typecheck it, such as an optional peer dependency.
 const sdks = [
     {
         dir: 'sdk/wallet-sdk',
         test: 'scripts/wallet-sdk-package-test.txt',
         runInNode: true,
+        devDependencies: [],
     },
     {
         dir: 'sdk/dapp-sdk',
         test: 'scripts/dapp-sdk-package-test.txt',
         runInNode: false,
+        devDependencies: [],
+    },
+    {
+        dir: 'sdk/dapp-sdk-react',
+        test: 'scripts/dapp-sdk-react-package-test.txt',
+        runInNode: false,
+        devDependencies: ['@types/react@^19'],
     },
 ]
 
@@ -33,7 +43,12 @@ function run(cmd: string, opts: { cwd?: string } = {}) {
     execSync(cmd, { stdio: 'inherit', ...opts })
 }
 
-function verify(sdkDir: string, testFile: string, runInNode: boolean) {
+function verify(
+    sdkDir: string,
+    testFile: string,
+    runInNode: boolean,
+    devDependencies: string[]
+) {
     // Create a temp dir for both the test and the tgz
     const tmpDir = fs.mkdtempSync(
         path.join(os.tmpdir(), `${path.basename(sdkDir)}-test-`)
@@ -75,9 +90,10 @@ function verify(sdkDir: string, testFile: string, runInNode: boolean) {
             const typescripts = typescriptVersions.map(
                 (version, i) => `typescript-${i}@npm:typescript@${version}`
             )
-            run(`npm install --save-dev tsx ${typescripts.join(' ')}`, {
-                cwd: tmpDir,
-            })
+            run(
+                `npm install --save-dev tsx ${[...typescripts, ...devDependencies].join(' ')}`,
+                { cwd: tmpDir }
+            )
         })
         flatpacker.pack()
         run('npm install', { cwd: tmpDir })
@@ -99,7 +115,9 @@ function verify(sdkDir: string, testFile: string, runInNode: boolean) {
 }
 
 async function main() {
-    for (const { dir, test, runInNode } of sdks) verify(dir, test, runInNode)
+    for (const { dir, test, runInNode, devDependencies } of sdks) {
+        verify(dir, test, runInNode, devDependencies)
+    }
     console.log(success('Package and import tests completed successfully'))
 }
 

@@ -5,25 +5,35 @@ import {
     BaseElement,
     type IdpFormSaveEvent,
     type IdpFormDeleteEvent,
-    chevronLeftIcon,
     handleErrorToast,
     toRelHref,
-    toRelPath,
 } from '@canton-network/core-wallet-ui-components'
-import type { Idp } from '@canton-network/core-wallet-user-rpc-client'
+import type { Idp, Network } from '@canton-network/core-wallet-user-rpc-client'
 import { css, html, nothing } from 'lit'
 import { customElement, state } from 'lit/decorators.js'
 
 import { detectCurrentOrigin } from '../../listeners.ts'
 import { setLocationHref } from '../../navigation.ts'
+import { PAGE_HELP } from '../../page-help.ts'
 import { createUserClient } from '../../rpc-client.ts'
 import '../../index.ts'
 import { stateManager } from '../../state-manager.ts'
+import { changedListHref } from '../../utils.ts'
+
+/** Whether the network logs in, or gets a client_credentials token, through `idpId` */
+const usesIdp = (network: Network, idpId: string) =>
+    network.identityProviderId === idpId ||
+    [network.auth, network.adminAuth, network.serviceAccountAuth].some(
+        (auth) =>
+            auth?.method === 'client_credentials' &&
+            auth.identityProviderId === idpId
+    )
 
 @customElement('user-ui-review-idp')
 export class UserUiReviewIdp extends BaseElement {
     @state() accessor idp: Idp | null = null
     @state() accessor loading = true
+    @state() private accessor usedByNetworks: string[] = []
 
     static styles = [
         BaseElement.styles,
@@ -32,14 +42,6 @@ export class UserUiReviewIdp extends BaseElement {
                 display: block;
                 max-width: 900px;
                 margin: 0 auto;
-            }
-
-            .page-header {
-                display: flex;
-                align-items: center;
-                justify-content: space-between;
-                margin-bottom: var(--wg-space-4);
-                gap: var(--wg-space-3);
             }
 
             .form-wrap {
@@ -67,7 +69,10 @@ export class UserUiReviewIdp extends BaseElement {
             const userClient = await createUserClient(
                 await stateManager.accessToken.get(currentOrigin)
             )
-            const result = await userClient.request({ method: 'listIdps' })
+            const [result, networksResult] = await Promise.all([
+                userClient.request({ method: 'listIdps' }),
+                userClient.request({ method: 'listNetworks' }),
+            ])
 
             const found = result.idps.find((i: Idp) => i.id === idpId)
             if (!found) {
@@ -79,6 +84,19 @@ export class UserUiReviewIdp extends BaseElement {
             }
 
             this.idp = found
+            // listNetworks leaves out the auth, which can override the IdP
+            const networks = await Promise.all(
+                networksResult.networks.map(async ({ id }) => {
+                    const { network } = await userClient.request({
+                        method: 'getNetwork',
+                        params: { networkId: id },
+                    })
+                    return network
+                })
+            )
+            this.usedByNetworks = networks
+                .filter((network) => usesIdp(network, idpId))
+                .map((network) => network.name)
         } catch (error) {
             handleErrorToast(error)
             this.navigateBack()
@@ -102,14 +120,14 @@ export class UserUiReviewIdp extends BaseElement {
                 params: { idp: e.idp },
             })
 
-            setLocationHref(toRelPath('/identity-providers/'))
+            setLocationHref(changedListHref('/identity-providers/', 'saved'))
         } catch (error) {
             handleErrorToast(error)
         }
     }
 
     private async onDelete(e: IdpFormDeleteEvent) {
-        if (!confirm(`Delete identity provider "${e.idp.id}"?`)) return
+        // The form already made the user type the IdP ID to confirm
 
         try {
             const currentOrigin = await detectCurrentOrigin()
@@ -121,7 +139,7 @@ export class UserUiReviewIdp extends BaseElement {
                 params: { identityProviderId: e.idp.id },
             })
 
-            setLocationHref(toRelPath('/identity-providers/'))
+            setLocationHref(changedListHref('/identity-providers/', 'deleted'))
         } catch (error) {
             handleErrorToast(error)
         }
@@ -143,22 +161,18 @@ export class UserUiReviewIdp extends BaseElement {
         }
 
         return html`
-            <div class="page-header">
-                <h1 class="h4 fw-semibold mb-0">Review Identity Provider</h1>
-                <button
-                    class="btn btn-link btn-sm text-body text-decoration-none p-0 d-inline-flex align-items-center gap-1"
-                    type="button"
-                    @click=${this.navigateBack}
-                >
-                    ${chevronLeftIcon}
-                    <span>Back</span>
-                </button>
-            </div>
+            <wg-page-header
+                heading="Edit identity provider"
+                .help=${PAGE_HELP.identityProviders}
+            >
+                <wg-back-link @click=${this.navigateBack}></wg-back-link>
+            </wg-page-header>
 
             <div class="form-wrap">
                 <idp-form
                     mode="review"
                     .idp=${this.idp}
+                    .usedByNetworks=${this.usedByNetworks}
                     @idp-form-save=${this.onSave}
                     @idp-form-cancel=${this.onCancel}
                     @idp-form-delete=${this.onDelete}

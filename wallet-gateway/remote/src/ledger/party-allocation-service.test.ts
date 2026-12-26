@@ -77,6 +77,13 @@ vi.mock('@canton-network/core-ledger-client', () => ({
     }),
 }))
 
+// raw Ed25519 and SPKI ML-DSA-65 keys; the namespace is mocked as 'mypublickey'
+const ed25519PublicKey = Buffer.alloc(32, 7).toString('base64')
+const mlDsaPublicKey = Buffer.concat([
+    Buffer.from('308207b2300b0609608648016503040312038207a100', 'hex'),
+    Buffer.alloc(1952, 7),
+]).toString('base64')
+
 describe('PartyAllocationService', () => {
     const network: Network & { synchronizerId: string } = {
         name: 'test',
@@ -123,7 +130,7 @@ describe('PartyAllocationService', () => {
             httpLedgerUrl: network.ledgerApi.baseUrl,
         })
 
-        vi.spyOn(service, 'createFingerprintFromKey').mockReturnValue(
+        vi.spyOn(service, 'createFingerprintFromKey').mockResolvedValue(
             'mypublickey'
         )
     })
@@ -151,15 +158,14 @@ describe('PartyAllocationService', () => {
     })
 
     it('allocates an external party without granting user rights', async () => {
-        const publicKey = 'mypublickey'
         const signingCallback = vi.fn().mockResolvedValue('mysignedhash')
 
         await expect(
-            service.allocateParty('party2', publicKey, signingCallback)
+            service.allocateParty('party2', ed25519PublicKey, signingCallback)
         ).resolves.toStrictEqual({
             hint: 'party2',
-            partyId: `party2::${publicKey}`,
-            namespace: publicKey,
+            partyId: 'party2::mypublickey',
+            namespace: 'mypublickey',
         })
         expect(signingCallback).toHaveBeenCalledWith('combinedHash')
         expect(mockAllocateExternalParty).toHaveBeenCalledWith(
@@ -175,6 +181,35 @@ describe('PartyAllocationService', () => {
             ]
         )
         expect(mockLedgerGrantUserRights).not.toHaveBeenCalled()
+    })
+
+    it('labels the signature of an ML-DSA-65 external party with its spec', async () => {
+        const signingCallback = vi.fn().mockResolvedValue('mysignedhash')
+
+        await service.allocateParty('party2', mlDsaPublicKey, signingCallback)
+
+        expect(mockAllocateExternalParty).toHaveBeenCalledWith(
+            'sync-id',
+            [{ transaction: 'tx1' }],
+            [
+                {
+                    format: 'SIGNATURE_FORMAT_CONCAT',
+                    signature: 'mysignedhash',
+                    signedBy: 'mypublickey',
+                    signingAlgorithmSpec: 'SIGNING_ALGORITHM_SPEC_ML_DSA_65',
+                },
+            ]
+        )
+    })
+
+    it('rejects an external party with an unsupported key before signing', async () => {
+        const signingCallback = vi.fn()
+
+        await expect(
+            service.allocateParty('party2', 'mypublickey', signingCallback)
+        ).rejects.toThrow('not a key of a supported signing algorithm')
+        expect(signingCallback).not.toHaveBeenCalled()
+        expect(mockAllocateExternalParty).not.toHaveBeenCalled()
     })
 
     it('allocates an internal party and grants user rights via the allocation request', async () => {
@@ -208,7 +243,7 @@ describe('PartyAllocationService', () => {
             service.allocatePartyAndGrantRights(
                 'user1',
                 'party2',
-                'mypublickey',
+                ed25519PublicKey,
                 signingCallback
             )
         ).resolves.toStrictEqual({
@@ -233,7 +268,7 @@ describe('PartyAllocationService', () => {
             service.allocatePartyAndGrantRights(
                 'user1',
                 'party2',
-                'mypublickey',
+                ed25519PublicKey,
                 signingCallback
             )
         ).rejects.toThrow('grant failed')
@@ -258,6 +293,7 @@ describe('PartyAllocationService', () => {
         await expect(
             service.allocatePartyWithExistingWallet(
                 'mypublickey',
+                ed25519PublicKey,
                 ['transaction'],
                 'signature'
             )
@@ -278,10 +314,33 @@ describe('PartyAllocationService', () => {
         expect(mockLedgerGrantUserRights).not.toHaveBeenCalled()
     })
 
+    it('labels an existing ML-DSA-65 wallet signature with its spec', async () => {
+        await service.allocatePartyWithExistingWallet(
+            'mypublickey',
+            mlDsaPublicKey,
+            ['transaction'],
+            'signature'
+        )
+
+        expect(mockAllocateExternalParty).toHaveBeenCalledWith(
+            'sync-id',
+            [{ transaction: 'transaction' }],
+            [
+                {
+                    format: 'SIGNATURE_FORMAT_CONCAT',
+                    signature: 'signature',
+                    signedBy: 'mypublickey',
+                    signingAlgorithmSpec: 'SIGNING_ALGORITHM_SPEC_ML_DSA_65',
+                },
+            ]
+        )
+    })
+
     it('allocates with an existing wallet and grants user rights', async () => {
         await expect(
             service.allocatePartyWithExistingWalletAndGrantRights(
                 'mypublickey',
+                ed25519PublicKey,
                 ['transaction'],
                 'signature',
                 'user1'

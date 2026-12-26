@@ -21,7 +21,7 @@ const sdk = await SDK.create({
 
 await sdk.amulet.tapInternal('1000')
 
-const aliceKeys = sdk.keys.generate()
+const aliceKeys = await sdk.keys.generate({ algorithm: 'ed25519' })
 
 const alice = await sdk.party.external
     .create(aliceKeys.publicKey, {
@@ -41,10 +41,10 @@ await sdk.ledger
         commands: amuletTapCommand,
         disclosedContracts: amuletTapDisclosedContracts,
     })
-    .sign(aliceKeys.privateKey)
+    .sign(aliceKeys)
     .execute({ partyId: alice.partyId })
 
-const bobKeys = sdk.keys.generate()
+const bobKeys = await sdk.keys.generate({ algorithm: 'ed25519' })
 
 const bob = await sdk.party.external
     .create(bobKeys.publicKey, {
@@ -71,7 +71,7 @@ await sdk.ledger
         partyId: bob.partyId,
         commands: createPreapprovalCommand,
     })
-    .sign(bobKeys.privateKey)
+    .sign(bobKeys)
     .execute({
         partyId: bob.partyId,
     })
@@ -120,7 +120,7 @@ await sdk.ledger
         commands: transferCommand,
         disclosedContracts: transferDisclosedContracts,
     })
-    .sign(aliceKeys.privateKey)
+    .sign(aliceKeys)
     .execute({ partyId: alice.partyId })
 
 logger.info({ sentValue }, 'Executed transfer from Alice to Bob with value:')
@@ -226,7 +226,7 @@ await sdk.ledger
         commands: cancelPreapprovalCommand,
         disclosedContracts: cancelDisclosedContracts,
     })
-    .sign(bobKeys.privateKey)
+    .sign(bobKeys)
     .execute({
         partyId: bob.partyId,
     })

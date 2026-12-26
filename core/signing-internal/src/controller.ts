@@ -8,9 +8,6 @@ import {
     PartyMode,
     type SigningDriverInterface,
     SigningProvider,
-    signTransactionHash,
-    signMessage,
-    createKeyPair,
     type SigningDriverStore,
     type SigningTransaction,
     type SigningKey,
@@ -35,6 +32,12 @@ import type {
     SignMessageResult,
     ClaimsFor,
 } from '@canton-network/core-signing-lib'
+import {
+    signTransactionHash,
+    signMessage,
+    createKeyPair,
+    ed25519RawPublicKey,
+} from '@canton-network/core-signing-scheme'
 
 interface InternalKey {
     id: string
@@ -85,9 +88,22 @@ export class InternalSigningDriver implements SigningDriverInterface<'sub'> {
                     })
                 }
 
-                const key = await this.store.getSigningKeyByPublicKey(
-                    params.keyIdentifier.publicKey
-                )
+                // The store matches public keys exactly and holds them raw, while callers may pass
+                // raw or SPKI.
+                // TODO: convert with toSpkiPublicKey once stored keys are migrated to SPKI.
+                let publicKey: string
+                try {
+                    publicKey = ed25519RawPublicKey(
+                        params.keyIdentifier.publicKey
+                    )
+                } catch (error) {
+                    return {
+                        error: 'bad_arguments',
+                        error_description: (error as Error).message,
+                    }
+                }
+
+                const key = await this.store.getSigningKeyByPublicKey(publicKey)
 
                 if (key?.privateKey && userId) {
                     const txId = globalThis.crypto.randomUUID()
@@ -101,7 +117,7 @@ export class InternalSigningDriver implements SigningDriverInterface<'sub'> {
                         id: txId,
                         hash: params.txHash,
                         signature,
-                        publicKey: params.keyIdentifier.publicKey,
+                        publicKey: key.publicKey,
                         createdAt: now,
                         status: 'signed',
                         updatedAt: now,
@@ -152,9 +168,19 @@ export class InternalSigningDriver implements SigningDriverInterface<'sub'> {
                     })
                 }
 
-                const key = await this.store.getSigningKeyByPublicKey(
-                    params.keyIdentifier.publicKey
-                )
+                let publicKey: string
+                try {
+                    publicKey = ed25519RawPublicKey(
+                        params.keyIdentifier.publicKey
+                    )
+                } catch (error) {
+                    return {
+                        error: 'bad_arguments',
+                        error_description: (error as Error).message,
+                    }
+                }
+
+                const key = await this.store.getSigningKeyByPublicKey(publicKey)
                 if (!key?.privateKey) {
                     return Promise.resolve({
                         error: 'key_not_found',
@@ -210,10 +236,22 @@ export class InternalSigningDriver implements SigningDriverInterface<'sub'> {
                 }
 
                 if (params.publicKeys || params.txIds) {
+                    let publicKeys: string[]
+                    try {
+                        publicKeys = (params.publicKeys ?? []).map(
+                            ed25519RawPublicKey
+                        )
+                    } catch (error) {
+                        return {
+                            error: 'bad_arguments',
+                            error_description: (error as Error).message,
+                        }
+                    }
+
                     const transactions =
                         await this.store.listSigningTransactionsByTxIdsAndPublicKeys(
                             params.txIds || [],
-                            params.publicKeys || []
+                            publicKeys
                         )
 
                     return Promise.resolve({

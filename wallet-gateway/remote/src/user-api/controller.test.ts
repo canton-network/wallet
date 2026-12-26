@@ -3,6 +3,10 @@
 
 import { errorCodes } from '@canton-network/core-rpc-errors'
 import { SigningProvider } from '@canton-network/core-signing-lib'
+import {
+    fingerprint,
+    toSpkiPublicKey,
+} from '@canton-network/core-signing-scheme'
 import type { AuthContext, Idp } from '@canton-network/core-wallet-auth'
 import {
     NotificationService,
@@ -52,6 +56,7 @@ const mockNetworkStatus = vi.hoisted(() =>
 const walletAllocationMocks = vi.hoisted(() => ({
     createWallet: vi.fn(),
     allocateParty: vi.fn(),
+    getKeys: vi.fn(),
 }))
 
 const walletSyncMocks = vi.hoisted(() => ({
@@ -339,6 +344,7 @@ describe('userController', () => {
         })
         walletAllocationMocks.createWallet.mockReset()
         walletAllocationMocks.allocateParty.mockReset()
+        walletAllocationMocks.getKeys.mockReset()
         walletSyncMocks.syncWallets.mockReset()
         walletSyncMocks.syncWallets.mockResolvedValue({
             added: [],
@@ -447,6 +453,80 @@ describe('userController', () => {
             ).rejects.toThrow(
                 'Self-issued login is not available for this user.'
             )
+        })
+    })
+
+    describe('changeSigningProvider', () => {
+        const drivers = { [SigningProvider.WALLET_KERNEL]: {} }
+        // A raw Ed25519 public key, as the signing provider lists it
+        const rawPublicKey = Buffer.alloc(32, 7).toString('base64')
+
+        beforeEach(() => {
+            walletAllocationMocks.getKeys.mockResolvedValue({
+                keys: [{ id: 'key-1', name: 'key-1', publicKey: rawPublicKey }],
+            })
+        })
+
+        it('stores the public key as the signing provider lists it when given SPKI input', async () => {
+            const store = await createStore(logger, auth)
+
+            await createController(
+                store,
+                notificationService,
+                logger,
+                auth,
+                drivers
+            ).changeSigningProvider({
+                signingProviderId: SigningProvider.WALLET_KERNEL,
+                partyId: primaryWallet.partyId,
+                publicKey: toSpkiPublicKey(rawPublicKey),
+            })
+
+            const wallet = await store.getWallet(primaryWallet.partyId)
+            expect(wallet?.publicKey).toBe(rawPublicKey)
+            expect(wallet?.namespace).toBe(await fingerprint(rawPublicKey))
+        })
+
+        it('stores the public key as the signing provider lists it when given RAW input', async () => {
+            const store = await createStore(logger, auth)
+
+            await createController(
+                store,
+                notificationService,
+                logger,
+                auth,
+                drivers
+            ).changeSigningProvider({
+                signingProviderId: SigningProvider.WALLET_KERNEL,
+                partyId: primaryWallet.partyId,
+                publicKey: rawPublicKey,
+            })
+
+            const wallet = await store.getWallet(primaryWallet.partyId)
+            expect(wallet?.publicKey).toBe(rawPublicKey)
+            expect(wallet?.namespace).toBe(await fingerprint(rawPublicKey))
+        })
+
+        it('throws for a public key the signing provider does not have', async () => {
+            const store = await createStore(logger, auth)
+
+            await expect(
+                createController(
+                    store,
+                    notificationService,
+                    logger,
+                    auth,
+                    drivers
+                ).changeSigningProvider({
+                    signingProviderId: SigningProvider.WALLET_KERNEL,
+                    partyId: primaryWallet.partyId,
+                    publicKey: Buffer.alloc(32, 8).toString('base64'),
+                })
+            ).rejects.toThrow(
+                `provided publicKey does not belong to ${SigningProvider.WALLET_KERNEL}`
+            )
+            const wallet = await store.getWallet(primaryWallet.partyId)
+            expect(wallet?.publicKey).toBe(primaryWallet.publicKey)
         })
     })
 

@@ -243,6 +243,15 @@ export interface WalletPickerResult {
     reuseGlobalWalletPopup?: boolean | undefined
 }
 
+/** Why connecting to a wallet failed, as the wallet picker shows it */
+export interface WalletPickerError {
+    message: string
+    /** What the user can do about it */
+    hint?: string | undefined
+    /** A docs page with more help */
+    docsUrl?: string | undefined
+}
+
 // RPC related types
 
 export type UnknownRpcTypes = {

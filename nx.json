@@ -52,7 +52,7 @@
                 }
             },
             "dapp-sdk": {
-                "projects": ["sdk/dapp-sdk"],
+                "projects": ["sdk/dapp-sdk", "sdk/dapp-sdk-react"],
                 "projectsRelationship": "independent"
             },
             "wallet-sdk": {
@@ -69,6 +69,10 @@
             },
             "example-portfolio": {
                 "projects": ["examples/portfolio"],
+                "projectsRelationship": "independent"
+            },
+            "create": {
+                "projects": ["examples/templates"],
                 "projectsRelationship": "independent"
             }
         }
@@ -151,6 +155,7 @@
     "plugins": [
         {
             "plugin": "@nx/js/typescript",
+            "exclude": ["examples/templates/src/templates/**/*"],
             "options": {
                 "typecheck": {
                     "targetName": "typecheck",
@@ -196,9 +201,11 @@
                 "layers": {
                     "core/*": "core",
                     "sdk/*": "sdk",
+                    "sdk/dapp-sdk-react": "sdk-binding",
                     "wallet-gateway/*": "wallet",
                     "e2e/*": "e2e",
                     "examples/*": "app",
+                    "examples/templates/src/templates/dapp/*": "app",
                     "tools/*": "app",
                     "docs/wallet-integration-guide/examples": "docs",
                     "api-specs": "tooling",
@@ -233,6 +240,13 @@
                             "onlyDependOnProjectsWithTags": ["layer:core"]
                         },
                         {
+                            "sourceTag": "layer:sdk-binding",
+                            "onlyDependOnProjectsWithTags": [
+                                "layer:core",
+                                "layer:sdk"
+                            ]
+                        },
+                        {
                             "sourceTag": "layer:wallet",
                             "onlyDependOnProjectsWithTags": [
                                 "layer:core",
@@ -244,6 +258,7 @@
                             "onlyDependOnProjectsWithTags": [
                                 "layer:core",
                                 "layer:sdk",
+                                "layer:sdk-binding",
                                 "layer:app"
                             ]
                         },
@@ -252,6 +267,7 @@
                             "onlyDependOnProjectsWithTags": [
                                 "layer:core",
                                 "layer:sdk",
+                                "layer:sdk-binding",
                                 "layer:app"
                             ]
                         },

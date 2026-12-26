@@ -20,7 +20,7 @@ export default async function () {
             commands: amuletTapCommand,
             disclosedContracts: amuletTapDisclosedContracts,
         })
-        .sign(global.EXISTING_PARTY_1_KEYS.privateKey)
+        .sign(global.EXISTING_PARTY_1_KEYS)
         .execute({ partyId: myParty })
 
     await sdk.token.transactionsById({

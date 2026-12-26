@@ -194,15 +194,16 @@ describe('ClientCredentialsService', () => {
             2,
             'http://idp/token',
             expect.objectContaining({
-                body: 'grant_type=client_credentials&scope=&audience=',
+                body: 'grant_type=client_credentials',
             })
         )
         recorder.assertLogged({
             category,
-            level: 'debug',
+            level: 'info',
             rawMessage: 'Fetched admin token for clientId: {clientId}',
             properties: { clientId: 'cid', configUrl },
         })
+        expect(JSON.stringify(recorder.records)).not.toContain('jwt')
     })
 
     it('logs and propagates discovery failures through the service factory', async () => {
@@ -254,6 +255,42 @@ describe('ClientCredentialsService', () => {
 
         const json = await result.json()
         expect(json).toStrictEqual(mockData)
+    })
+
+    it('fetchTokenEndpoint omits empty scope and audience', async () => {
+        fetchMock.mockResolvedValue({ ok: true })
+
+        await service.fetchTokenEndpoint('http://idp/token', {
+            ...credentials,
+            scope: '',
+            audience: '',
+        })
+
+        expect(fetch).toHaveBeenCalledWith(
+            'http://idp/token',
+            expect.objectContaining({ body: 'grant_type=client_credentials' })
+        )
+    })
+
+    it('fetchTokenEndpoint includes the IdP error in the thrown error', async () => {
+        fetchMock.mockResolvedValue(
+            Response.json(
+                {
+                    error: 'invalid_scope',
+                    error_description: 'the description',
+                },
+                { status: 400, statusText: 'Bad Request' }
+            )
+        )
+
+        const error = await service
+            .fetchTokenEndpoint('http://idp/token', credentials)
+            .catch((e: unknown) => e)
+
+        expect(error).toBeInstanceOf(Error)
+        expect((error as Error).message).toContain('400 Bad Request')
+        expect((error as Error).message).toContain('invalid_scope')
+        expect((error as Error).message).toContain('the description')
     })
 
     it('fetchTokenEndpoint should fail with bad fetch response', async () => {

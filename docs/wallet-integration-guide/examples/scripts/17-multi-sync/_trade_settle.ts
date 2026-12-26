@@ -118,7 +118,7 @@ async function cancelAllocationsOnFailure(
             disclosedContracts,
             synchronizerId: globalSynchronizerId,
         })
-        .sign(tradingApp.keyPair.privateKey)
+        .sign(tradingApp.keyPair)
         .execute({ partyId: tradingApp.partyId })
 
     logger.info(
@@ -215,7 +215,7 @@ export async function settleOtcTrade(
                 disclosedContracts,
                 synchronizerId: globalSynchronizerId,
             })
-            .sign(tradingApp.keyPair.privateKey)
+            .sign(tradingApp.keyPair)
             .execute({ partyId: tradingApp.partyId })
 
     try {

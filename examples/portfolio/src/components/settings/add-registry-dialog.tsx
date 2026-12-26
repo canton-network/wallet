@@ -1,6 +1,7 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import { isInsecureRegistryUrl } from '@canton-network/core-wallet-ui-components/react/token'
 import { PillButton } from '@components/ui/PillButton'
 import { useRegistryMutations } from '@hooks/useRegistryUrls'
 import { registryFormSchema, type RegistryFormData } from '@lib/schemas'
@@ -17,7 +18,6 @@ import {
     type Theme,
 } from '@mui/material'
 import { useForm, type AnyFieldApi } from '@tanstack/react-form'
-import { isInsecureRegistryUrl } from '@utils/registry'
 import { toast } from 'sonner'
 
 interface AddRegistryDialogProps {

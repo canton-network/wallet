@@ -1,12 +1,16 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { createHash } from 'node:crypto'
-
 import {
     type GenerateTransactionResponse,
     LedgerClient,
 } from '@canton-network/core-ledger-client'
+import {
+    cantonSigningSpecs,
+    fingerprint,
+    signingAlgorithmOf,
+    type SigningAlgorithm,
+} from '@canton-network/core-signing-scheme'
 import type { AccessTokenProvider } from '@canton-network/core-wallet-auth'
 
 export type AllocatedParty = {
@@ -121,48 +125,12 @@ export class PartyAllocationService {
     }
 
     /**
-     * Create fingerprint
-     * @param publicKey The public key of the user (in base64 format).
+     * Returns Canton's fingerprint of a public key, which also names the
+     * namespace of a party the key owns.
+     * @param publicKey The public key of the user (base64, SPKI or raw Ed25519).
      */
-    createFingerprintFromKey(publicKey: string): string {
-        // Hash purpose codes can be looked up in the Canton codebase:
-        //  https://github.com/DACH-NY/canton/blob/62e9ccd3f1743d2c9422d863cfc2ca800405c71b/community/base/src/main/scala/com/digitalasset/canton/crypto/HashPurpose.scala#L52
-        const hashPurpose = 12 // For `PublicKeyFingerprint`
-        const keyBytes = Buffer.from(publicKey, 'base64')
-        const hashInput = Buffer.alloc(4 + keyBytes.length)
-        hashInput.writeUInt32BE(hashPurpose, 0)
-        Buffer.from(keyBytes).copy(hashInput, 4)
-        const hash = createHash('sha256').update(hashInput).digest()
-        const multiprefix = Buffer.from([0x12, 0x20])
-        return Buffer.concat([multiprefix, hash]).toString('hex')
-    }
-
-    /**
-     * Normalizes a public key to base64 format.
-     * Converts hex format (Fireblocks) to base64, or returns base64 as-is.
-     * @param publicKey Public key in hex or base64 format
-     * @returns Public key in base64 format, or null if conversion fails
-     */
-    normalizePublicKeyToBase64(publicKey: string): string | null {
-        try {
-            // Try hex first (Fireblocks format), fallback to base64 (internal format)
-            try {
-                const hexKey = Buffer.from(publicKey, 'hex')
-                // If it's valid hex and produces 32 bytes, convert to base64
-                if (hexKey.length === 32) {
-                    return hexKey.toString('base64')
-                } else {
-                    // Invalid hex length, treat as base64
-                    return publicKey
-                }
-            } catch {
-                // Not valid hex, treat as base64
-                return publicKey
-            }
-        } catch {
-            // If any conversion fails, return null
-            return null
-        }
+    createFingerprintFromKey(publicKey: string): Promise<string> {
+        return fingerprint(publicKey)
     }
 
     /**
@@ -191,56 +159,50 @@ export class PartyAllocationService {
     /**
      * Allocates a party using topology transactions signed by an existing wallet.
      * @param namespace The namespace of the wallet.
+     * @param publicKey The public key of the wallet, which tells the signing algorithm of the signature.
      * @param transactions The topology transactions.
      * @param signature A transaction signature from the signing provider.
      */
     async allocatePartyWithExistingWallet(
         namespace: string,
+        publicKey: string,
         transactions: string[],
         signature: string
     ): Promise<string>
 
     async allocatePartyWithExistingWallet(
         namespace: string,
+        publicKey: string,
         transactions: string[],
         signature: string
     ): Promise<string> {
-        const synchronizerId =
-            this.synchronizerId ?? (await this.ledgerClient.getSynchronizerId())
-        const res = await this.ledgerClient.allocateExternalParty(
-            synchronizerId,
-            transactions.map((transaction) => ({
-                transaction,
-            })),
-            [
-                {
-                    format: 'SIGNATURE_FORMAT_CONCAT',
-                    signature: signature,
-                    signedBy: namespace,
-                    signingAlgorithmSpec: 'SIGNING_ALGORITHM_SPEC_ED25519',
-                },
-            ]
+        return this.submitExternalParty(
+            namespace,
+            transactions,
+            signature,
+            signingAlgorithmOf(publicKey)
         )
-
-        return res.partyId
     }
 
     /**
      * Allocates a party using topology transactions signed by an existing
      * wallet and grants user rights to it.
      * @param namespace The namespace of the wallet.
+     * @param publicKey The public key of the wallet, which tells the signing algorithm of the signature.
      * @param transactions The topology transactions.
      * @param signature A transaction signature from the signing provider.
      * @param userId The ID of the user.
      */
     async allocatePartyWithExistingWalletAndGrantRights(
         namespace: string,
+        publicKey: string,
         transactions: string[],
         signature: string,
         userId: string
     ): Promise<string> {
         const partyId = await this.allocatePartyWithExistingWallet(
             namespace,
+            publicKey,
             transactions,
             signature
         )
@@ -288,9 +250,9 @@ export class PartyAllocationService {
         publicKey: string,
         signingCallback: SigningCbFn
     ): Promise<AllocatedParty> {
-        const synchronizerId =
-            this.synchronizerId ?? (await this.ledgerClient.getSynchronizerId())
-        const namespace = this.createFingerprintFromKey(publicKey)
+        // throws for an unsupported key before asking the signer for anything
+        const algorithm = signingAlgorithmOf(publicKey)
+        const namespace = await this.createFingerprintFromKey(publicKey)
 
         const transactions = await this.generateTopologyTransactions(
             hint,
@@ -299,21 +261,40 @@ export class PartyAllocationService {
 
         const signature = await signingCallback(transactions.multiHash)
 
+        const partyId = await this.submitExternalParty(
+            namespace,
+            transactions.topologyTransactions!,
+            signature,
+            algorithm
+        )
+
+        return { hint, partyId, namespace }
+    }
+
+    /** Submits signed topology transactions, labeling the signature with the spec of its algorithm. */
+    private async submitExternalParty(
+        namespace: string,
+        transactions: string[],
+        signature: string,
+        algorithm: SigningAlgorithm
+    ): Promise<string> {
+        const synchronizerId =
+            this.synchronizerId ?? (await this.ledgerClient.getSynchronizerId())
+        const { signatureFormat, signingAlgorithmSpec } =
+            cantonSigningSpecs[algorithm]
         const res = await this.ledgerClient.allocateExternalParty(
             synchronizerId,
-            transactions.topologyTransactions!.map((transaction) => ({
-                transaction,
-            })),
+            transactions.map((transaction) => ({ transaction })),
             [
                 {
-                    format: 'SIGNATURE_FORMAT_CONCAT',
-                    signature: signature,
+                    format: signatureFormat,
+                    signature,
                     signedBy: namespace,
-                    signingAlgorithmSpec: 'SIGNING_ALGORITHM_SPEC_ED25519',
+                    signingAlgorithmSpec,
                 },
             ]
         )
 
-        return { hint, partyId: res.partyId, namespace }
+        return res.partyId
     }
 }
