@@ -236,11 +236,9 @@ export class AcsService {
                         .filter((event) => !!event)
                         // TODO: remove the filter once /v2/updates is fixed
                         .filter((event) =>
-                            Object.keys(
-                                args.eventFormat.filtersByParty ?? {}
-                            ).includes(
-                                (event.createArgument as { owner?: string })
-                                    ?.owner ?? ''
+                            isVisibleToRequestedParties(
+                                event,
+                                args.eventFormat.filtersByParty
                             )
                         )
 
@@ -282,6 +280,32 @@ export class AcsService {
 
         return Array.from(allContractsData.values())
     }
+}
+
+/**
+ * `/v2/updates` can return created events that do not belong to the requested
+ * parties, so the scan filters them again on the client side.
+ *
+ * Without a party filter every event is kept. Otherwise an event is kept when
+ * at least one requested party is among its witnesses. `witnessParties` only
+ * lists the requested parties that can see the event, so it does not depend on
+ * how the template names its party fields. If it is missing, the signatories
+ * and observers of the contract are used instead.
+ */
+function isVisibleToRequestedParties(
+    event: Types['CreatedEvent'],
+    filtersByParty: Types['EventFormat']['filtersByParty']
+): boolean {
+    const requestedParties = Object.keys(filtersByParty ?? {})
+    if (requestedParties.length === 0) {
+        return true
+    }
+
+    const witnesses = event.witnessParties?.length
+        ? event.witnessParties
+        : [...(event.signatories ?? []), ...(event.observers ?? [])]
+
+    return requestedParties.some((party) => witnesses.includes(party))
 }
 
 export function buildActiveContractFilter(options: {

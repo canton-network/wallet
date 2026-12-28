@@ -465,6 +465,314 @@ describe('service', () => {
             expect(ledgerProvider.request).toHaveBeenCalledTimes(3)
             expect(result).toHaveLength(2)
         })
+
+        describe('party filtering when continueUntilCompletion is true', () => {
+            const P = 'alice::1220aa'
+            const OTHER = 'bob::1220bb'
+
+            type CreatedOverrides = {
+                createArgument: Record<string, unknown>
+                signatories?: string[]
+                observers?: string[]
+                witnessParties?: string[]
+            }
+
+            const created = (
+                contractId: string,
+                offset: number,
+                overrides: CreatedOverrides
+            ) => ({
+                update: {
+                    Transaction: {
+                        value: {
+                            offset,
+                            workflowId: 'wf1',
+                            synchronizerId: 'sync1',
+                            events: [
+                                {
+                                    CreatedEvent: {
+                                        contractId,
+                                        templateId: { value: 'template1' },
+                                        contractKey: null,
+                                        createdAt: '2024-01-01T00:00:00Z',
+                                        signatories: [P],
+                                        observers: [],
+                                        ...overrides,
+                                    },
+                                },
+                            ],
+                        },
+                    },
+                },
+            })
+
+            // 3 Asset contracts whose party field is `issuer` and 3 Marker
+            // contracts whose party field is `owner`, as in the offline repro.
+            const reproUpdates = [
+                ...[1, 2, 3].map((i) =>
+                    created(`asset-${i}`, i, {
+                        createArgument: { issuer: P, amount: '1.0' },
+                        witnessParties: [P],
+                    })
+                ),
+                ...[4, 5, 6].map((i) =>
+                    created(`marker-${i}`, i, {
+                        createArgument: { owner: P },
+                        witnessParties: [P],
+                    })
+                ),
+            ]
+
+            const contractIds = (
+                result: Awaited<ReturnType<AcsService['getActiveContracts']>>
+            ) =>
+                result
+                    .map((entry) =>
+                        entry.contractEntry &&
+                        'JsActiveContract' in entry.contractEntry
+                            ? entry.contractEntry.JsActiveContract.createdEvent
+                                  .contractId
+                            : undefined
+                    )
+                    .sort((a, b) => (a ?? '').localeCompare(b ?? ''))
+
+            it('should keep contracts whose party field is not named owner', async () => {
+                ledgerProvider.request
+                    .mockResolvedValueOnce({ offset: 6 })
+                    .mockResolvedValueOnce(reproUpdates.slice(0, 3))
+
+                const result = await service.getActiveContracts({
+                    offset: 6,
+                    parties: [P],
+                    filterByParty: true,
+                    templateIds: ['pkg:M:Asset'],
+                    continueUntilCompletion: true,
+                })
+
+                expect(contractIds(result)).toEqual([
+                    'asset-1',
+                    'asset-2',
+                    'asset-3',
+                ])
+            })
+
+            it('should keep contracts whose party field is named owner', async () => {
+                ledgerProvider.request
+                    .mockResolvedValueOnce({ offset: 6 })
+                    .mockResolvedValueOnce(reproUpdates.slice(3))
+
+                const result = await service.getActiveContracts({
+                    offset: 6,
+                    parties: [P],
+                    filterByParty: true,
+                    templateIds: ['pkg:M:Marker'],
+                    continueUntilCompletion: true,
+                })
+
+                expect(contractIds(result)).toEqual([
+                    'marker-4',
+                    'marker-5',
+                    'marker-6',
+                ])
+            })
+
+            it('should keep contracts whose party field is named holder', async () => {
+                ledgerProvider.request
+                    .mockResolvedValueOnce({ offset: 1 })
+                    .mockResolvedValueOnce([
+                        created('holding-1', 1, {
+                            createArgument: { holder: P },
+                            witnessParties: [P],
+                        }),
+                    ])
+
+                const result = await service.getActiveContracts({
+                    offset: 1,
+                    parties: [P],
+                    filterByParty: true,
+                    continueUntilCompletion: true,
+                })
+
+                expect(contractIds(result)).toEqual(['holding-1'])
+            })
+
+            it('should keep every contract when there is no party filter', async () => {
+                ledgerProvider.request
+                    .mockResolvedValueOnce({ offset: 6 })
+                    .mockResolvedValueOnce(reproUpdates)
+
+                const result = await service.getActiveContracts({
+                    offset: 6,
+                    templateIds: ['pkg:M:Asset', 'pkg:M:Marker'],
+                    continueUntilCompletion: true,
+                })
+
+                expect(result).toHaveLength(6)
+            })
+
+            it('should keep every contract when filterByParty is false', async () => {
+                ledgerProvider.request
+                    .mockResolvedValueOnce({ offset: 6 })
+                    .mockResolvedValueOnce(reproUpdates)
+
+                const result = await service.getActiveContracts({
+                    offset: 6,
+                    parties: [P],
+                    filterByParty: false,
+                    continueUntilCompletion: true,
+                })
+
+                expect(result).toHaveLength(6)
+            })
+
+            it('should drop an event witnessed only by another party', async () => {
+                ledgerProvider.request
+                    .mockResolvedValueOnce({ offset: 2 })
+                    .mockResolvedValueOnce([
+                        created('mine-1', 1, {
+                            createArgument: { owner: P },
+                            witnessParties: [P],
+                        }),
+                        created('theirs-1', 2, {
+                            createArgument: { owner: OTHER },
+                            signatories: [OTHER],
+                            witnessParties: [OTHER],
+                        }),
+                    ])
+
+                const result = await service.getActiveContracts({
+                    offset: 2,
+                    parties: [P],
+                    filterByParty: true,
+                    continueUntilCompletion: true,
+                })
+
+                expect(contractIds(result)).toEqual(['mine-1'])
+            })
+
+            it('should drop an event witnessed only by another party even if its owner field matches', async () => {
+                ledgerProvider.request
+                    .mockResolvedValueOnce({ offset: 1 })
+                    .mockResolvedValueOnce([
+                        created('theirs-1', 1, {
+                            createArgument: { owner: P },
+                            signatories: [OTHER],
+                            witnessParties: [OTHER],
+                        }),
+                    ])
+
+                const result = await service.getActiveContracts({
+                    offset: 1,
+                    parties: [P],
+                    filterByParty: true,
+                    continueUntilCompletion: true,
+                })
+
+                expect(result).toHaveLength(0)
+            })
+
+            it('should keep an event witnessed by the requested party among others', async () => {
+                ledgerProvider.request
+                    .mockResolvedValueOnce({ offset: 1 })
+                    .mockResolvedValueOnce([
+                        created('shared-1', 1, {
+                            createArgument: { issuer: OTHER },
+                            signatories: [OTHER],
+                            observers: [P],
+                            witnessParties: [OTHER, P],
+                        }),
+                    ])
+
+                const result = await service.getActiveContracts({
+                    offset: 1,
+                    parties: [P],
+                    filterByParty: true,
+                    continueUntilCompletion: true,
+                })
+
+                expect(contractIds(result)).toEqual(['shared-1'])
+            })
+
+            it('should keep an event when any of several requested parties is a witness', async () => {
+                ledgerProvider.request
+                    .mockResolvedValueOnce({ offset: 2 })
+                    .mockResolvedValueOnce([
+                        created('bobs-1', 1, {
+                            createArgument: { holder: OTHER },
+                            signatories: [OTHER],
+                            witnessParties: [OTHER],
+                        }),
+                        created('carol-1', 2, {
+                            createArgument: { holder: 'carol::1220cc' },
+                            signatories: ['carol::1220cc'],
+                            witnessParties: ['carol::1220cc'],
+                        }),
+                    ])
+
+                const result = await service.getActiveContracts({
+                    offset: 2,
+                    parties: [P, OTHER],
+                    filterByParty: true,
+                    continueUntilCompletion: true,
+                })
+
+                expect(contractIds(result)).toEqual(['bobs-1'])
+            })
+
+            it('should fall back to signatories and observers when witnessParties is missing', async () => {
+                ledgerProvider.request
+                    .mockResolvedValueOnce({ offset: 3 })
+                    .mockResolvedValueOnce([
+                        created('signed-1', 1, {
+                            createArgument: { issuer: P },
+                        }),
+                        created('observed-1', 2, {
+                            createArgument: { issuer: OTHER },
+                            signatories: [OTHER],
+                            observers: [P],
+                        }),
+                        created('theirs-1', 3, {
+                            createArgument: { owner: P },
+                            signatories: [OTHER],
+                        }),
+                    ])
+
+                const result = await service.getActiveContracts({
+                    offset: 3,
+                    parties: [P],
+                    filterByParty: true,
+                    continueUntilCompletion: true,
+                })
+
+                expect(contractIds(result)).toEqual(['observed-1', 'signed-1'])
+            })
+
+            it('should fall back to signatories and observers when witnessParties is empty', async () => {
+                ledgerProvider.request
+                    .mockResolvedValueOnce({ offset: 2 })
+                    .mockResolvedValueOnce([
+                        created('signed-1', 1, {
+                            createArgument: { holder: P },
+                            witnessParties: [],
+                        }),
+                        created('theirs-1', 2, {
+                            createArgument: { owner: P },
+                            signatories: [OTHER],
+                            observers: [],
+                            witnessParties: [],
+                        }),
+                    ])
+
+                const result = await service.getActiveContracts({
+                    offset: 2,
+                    parties: [P],
+                    filterByParty: true,
+                    continueUntilCompletion: true,
+                })
+
+                expect(contractIds(result)).toEqual(['signed-1'])
+            })
+        })
     })
 
     describe('getPaginatedActiveContracts', () => {
