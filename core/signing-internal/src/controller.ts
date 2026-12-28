@@ -39,24 +39,6 @@ import {
     ed25519RawPublicKey,
 } from '@canton-network/core-signing-scheme'
 
-/**
- * A store that can scope its lookups to one user, such as the SQL store.
- * Declared structurally to keep core-wallet-auth out of this package's runtime
- * dependencies.
- */
-interface UserScopableStore extends SigningDriverStore {
-    authContext?: { userId: string } | undefined
-    withAuthContext(context: {
-        userId: string
-        accessToken: string
-    }): SigningDriverStore
-}
-
-const isUserScopable = (
-    store: SigningDriverStore
-): store is UserScopableStore =>
-    typeof (store as Partial<UserScopableStore>).withAuthContext === 'function'
-
 interface InternalKey {
     id: string
     name: string
@@ -92,26 +74,19 @@ export class InternalSigningDriver implements SigningDriverInterface<'sub'> {
         this.store = store
     }
 
-    /**
-     * The store, scoped to the user when it supports it, so lookups by public
-     * key or transaction ID only find that user's keys and transactions.
-     */
-    private storeFor(userId: string): SigningDriverStore {
-        if (
-            !isUserScopable(this.store) ||
-            this.store.authContext?.userId === userId
-        ) {
-            return this.store
-        }
-        return this.store.withAuthContext({ userId, accessToken: '' })
-    }
-
-    public controller = ({ sub: userId }: ClaimsFor<'sub'>) => {
-        const store = this.storeFor(userId)
-        return buildController({
+    public controller = ({ sub: userId }: ClaimsFor<'sub'>) =>
+        buildController({
             signTransaction: async (
                 params: SignTransactionParams
             ): Promise<SignTransactionResult> => {
+                if (!userId) {
+                    return Promise.resolve({
+                        error: 'userId_not_found',
+                        error_description:
+                            'User ID is required for all signing operations.',
+                    })
+                }
+
                 // TODO: validate transaction here
                 if (!params.keyIdentifier.publicKey) {
                     return Promise.resolve({
@@ -136,9 +111,12 @@ export class InternalSigningDriver implements SigningDriverInterface<'sub'> {
                     }
                 }
 
-                const key = await store.getSigningKeyByPublicKey(publicKey)
+                const key = await this.store.getSigningKeyByPublicKey(
+                    userId,
+                    publicKey
+                )
 
-                if (key?.privateKey && userId) {
+                if (key?.privateKey) {
                     const txId = globalThis.crypto.randomUUID()
                     const signature = signTransactionHash(
                         params.txHash,
@@ -157,7 +135,7 @@ export class InternalSigningDriver implements SigningDriverInterface<'sub'> {
                         signedAt: now,
                     }
 
-                    await store.setSigningTransaction(
+                    await this.store.setSigningTransaction(
                         userId,
                         internalTransaction
                     )
@@ -168,13 +146,6 @@ export class InternalSigningDriver implements SigningDriverInterface<'sub'> {
                         signature,
                     } as SignTransactionResult)
                 } else {
-                    if (!userId) {
-                        return Promise.resolve({
-                            error: 'userId_not_found',
-                            error_description:
-                                'User ID is required for all signing operations.',
-                        })
-                    }
                     return Promise.resolve({
                         error: 'key_not_found',
                         error_description:
@@ -186,6 +157,14 @@ export class InternalSigningDriver implements SigningDriverInterface<'sub'> {
             signMessage: async (
                 params: SignMessageParams
             ): Promise<SignMessageResult> => {
+                if (!userId) {
+                    return Promise.resolve({
+                        error: 'userId_not_found',
+                        error_description:
+                            'User ID is required for all signing operations.',
+                    })
+                }
+
                 if (params.message.length === 0) {
                     return {
                         error: 'bad_arguments',
@@ -213,7 +192,10 @@ export class InternalSigningDriver implements SigningDriverInterface<'sub'> {
                     }
                 }
 
-                const key = await store.getSigningKeyByPublicKey(publicKey)
+                const key = await this.store.getSigningKeyByPublicKey(
+                    userId,
+                    publicKey
+                )
                 if (!key?.privateKey) {
                     return Promise.resolve({
                         error: 'key_not_found',
@@ -238,7 +220,7 @@ export class InternalSigningDriver implements SigningDriverInterface<'sub'> {
                     })
                 }
 
-                const storedTx = await store.getSigningTransaction(
+                const storedTx = await this.store.getSigningTransaction(
                     userId,
                     params.txId
                 )
@@ -282,7 +264,8 @@ export class InternalSigningDriver implements SigningDriverInterface<'sub'> {
                     }
 
                     const transactions =
-                        await store.listSigningTransactionsByTxIdsAndPublicKeys(
+                        await this.store.listSigningTransactionsByTxIdsAndPublicKeys(
+                            userId,
                             params.txIds || [],
                             publicKeys
                         )
@@ -315,7 +298,7 @@ export class InternalSigningDriver implements SigningDriverInterface<'sub'> {
                     })
                 }
 
-                const keys = await store.listSigningKeys(userId)
+                const keys = await this.store.listSigningKeys(userId)
                 if (keys.length > 0) {
                     return Promise.resolve({
                         keys: Array.from(keys).map((key) => ({
@@ -354,7 +337,7 @@ export class InternalSigningDriver implements SigningDriverInterface<'sub'> {
                     updatedAt: now,
                 }
 
-                await store.setSigningKey(userId, internalKey)
+                await this.store.setSigningKey(userId, internalKey)
 
                 return {
                     id,
@@ -377,5 +360,4 @@ export class InternalSigningDriver implements SigningDriverInterface<'sub'> {
             ): Promise<SubscribeTransactionsResult> =>
                 Promise.resolve({} as SubscribeTransactionsResult),
         })
-    }
 }

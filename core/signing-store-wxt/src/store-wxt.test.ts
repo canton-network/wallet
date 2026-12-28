@@ -114,8 +114,10 @@ describe('storage wxt', () => {
         const mockKey2 = createMockKey('key2', 'key2', 'pubkey-456')
         await store.setSigningKeys(userId, [mockKey1, mockKey2])
 
-        const retrievedKeyByPublicKey =
-            await store.getSigningKeyByPublicKey('pubkey-456')
+        const retrievedKeyByPublicKey = await store.getSigningKeyByPublicKey(
+            userId,
+            'pubkey-456'
+        )
 
         expect(retrievedKeyByPublicKey).toBeDefined()
         expect(retrievedKeyByPublicKey?.id).toBe(mockKey2.id)
@@ -364,6 +366,7 @@ describe('storage wxt', () => {
         )
 
         const found = await store.listSigningTransactionsByTxIdsAndPublicKeys(
+            userId,
             ['by-id'],
             ['pub-b']
         )

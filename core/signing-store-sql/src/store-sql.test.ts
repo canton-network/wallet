@@ -68,7 +68,7 @@ describe('StoreSql', () => {
 
     describe('signing keys', () => {
         test('sets, lists, and retrieves keys by id, name, and public key', async () => {
-            const store = new StoreSql(db, authContext)
+            const store = new StoreSql(db)
             const key = makeKey({
                 id: 'key-1',
                 name: 'key',
@@ -89,9 +89,9 @@ describe('StoreSql', () => {
             expect(
                 await store.getSigningKeyByName(userId, 'key')
             ).toMatchObject({ id: key.id })
-            expect(await store.getSigningKeyByPublicKey('pub-1')).toMatchObject(
-                { id: key.id }
-            )
+            expect(
+                await store.getSigningKeyByPublicKey(userId, 'pub-1')
+            ).toMatchObject({ id: key.id })
 
             const listed = await store.listSigningKeys(userId)
             expect(listed).toHaveLength(1)
@@ -119,7 +119,7 @@ describe('StoreSql', () => {
         })
 
         test('deletes keys and returns undefined for missing lookups', async () => {
-            const store = new StoreSql(db, authContext)
+            const store = new StoreSql(db)
             await store.setSigningKey(
                 userId,
                 makeKey({
@@ -135,7 +135,7 @@ describe('StoreSql', () => {
                 await store.getSigningKeyByName(userId, 'name-del')
             ).toBeUndefined()
             expect(
-                await store.getSigningKeyByPublicKey('pub-del')
+                await store.getSigningKeyByPublicKey(userId, 'pub-del')
             ).toBeUndefined()
             expect(await store.listSigningKeys(userId)).toHaveLength(0)
         })
@@ -300,7 +300,7 @@ describe('StoreSql', () => {
         })
 
         test('listSigningTransactionsByTxIdsAndPublicKeys matches ids or public keys', async () => {
-            const store = new StoreSql(db, authContext)
+            const store = new StoreSql(db)
             await store.setSigningTransaction(
                 userId,
                 makeTx({ id: 'by-id', hash: 'h1', publicKey: 'pub-a' })
@@ -316,6 +316,7 @@ describe('StoreSql', () => {
 
             const found =
                 await store.listSigningTransactionsByTxIdsAndPublicKeys(
+                    userId,
                     ['by-id'],
                     ['pub-b']
                 )
@@ -350,19 +351,7 @@ describe('StoreSql', () => {
         })
     })
 
-    describe('auth scoping', () => {
-        const otherAuthContext: AuthContext = {
-            userId: otherUserId,
-            accessToken: 'other-access-token',
-        }
-
-        test('getSigningKeyByPublicKey throws without an auth context', async () => {
-            const store = new StoreSql(db)
-            await expect(
-                store.getSigningKeyByPublicKey('pub')
-            ).rejects.toThrow()
-        })
-
+    describe('user scoping', () => {
         test('getSigningKeyByPublicKey ignores keys owned by another user', async () => {
             const store = new StoreSql(db)
             await store.setSigningKey(
@@ -375,14 +364,15 @@ describe('StoreSql', () => {
                 })
             )
 
-            const key = await store
-                .withAuthContext(authContext)
-                .getSigningKeyByPublicKey('other-public-key')
+            const key = await store.getSigningKeyByPublicKey(
+                userId,
+                'other-public-key'
+            )
 
             expect(key).toBeUndefined()
         })
 
-        test('getSigningKeyByPublicKey returns the auth context user key', async () => {
+        test('getSigningKeyByPublicKey returns the key of the given user', async () => {
             const store = new StoreSql(db)
             await store.setSigningKey(
                 userId,
@@ -403,19 +393,21 @@ describe('StoreSql', () => {
                 })
             )
 
-            const own = await store
-                .withAuthContext(authContext)
-                .getSigningKeyByPublicKey('shared-public-key')
-            const other = await store
-                .withAuthContext(otherAuthContext)
-                .getSigningKeyByPublicKey('shared-public-key')
+            const own = await store.getSigningKeyByPublicKey(
+                userId,
+                'shared-public-key'
+            )
+            const other = await store.getSigningKeyByPublicKey(
+                otherUserId,
+                'shared-public-key'
+            )
 
             expect(own?.id).toBe('key-own')
             expect(own?.privateKey).toBe('private-key-own')
             expect(other?.id).toBe('key-other')
         })
 
-        test('listSigningTransactionsByTxIdsAndPublicKeys returns only the auth context user transactions', async () => {
+        test('listSigningTransactionsByTxIdsAndPublicKeys returns only transactions of the given user', async () => {
             const store = new StoreSql(db)
             await store.setSigningTransaction(
                 userId,
@@ -430,9 +422,9 @@ describe('StoreSql', () => {
                 })
             )
 
-            const transactions = await store
-                .withAuthContext(authContext)
-                .listSigningTransactionsByTxIdsAndPublicKeys(
+            const transactions =
+                await store.listSigningTransactionsByTxIdsAndPublicKeys(
+                    userId,
                     ['tx-own', 'tx-other'],
                     ['pub-other']
                 )

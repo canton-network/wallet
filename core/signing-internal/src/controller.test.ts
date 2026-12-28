@@ -60,7 +60,7 @@ async function setupTest(keyName: string = TEST_KEY_NAME): Promise<TestValues> {
     if (pending.length > 0) {
         await umzug.up()
     }
-    const store = new StoreSql(db, authContext)
+    const store = new StoreSql(db)
 
     const signingDriver = new InternalSigningDriver(store)
     const controller = signingDriver.controller({ sub: authContext.userId })
@@ -374,4 +374,53 @@ test('getConfiguration, setConfiguration and subscribeTransactions return empty 
     expect(await controller.getConfiguration()).toEqual({})
     expect(await controller.setConfiguration({})).toEqual({})
     expect(await controller.subscribeTransactions({ txIds: [] })).toEqual({})
+})
+
+test('does not sign with or list transactions for a key of another user', async () => {
+    const { signingDriver, controller, key } = await setupTest()
+    const tx = await controller.signTransaction({
+        tx: TEST_TRANSACTION,
+        txHash: TEST_TRANSACTION_HASH,
+        keyIdentifier: { publicKey: key.publicKey },
+    })
+    assertNotRpcError(tx)
+
+    const other = signingDriver.controller({ sub: 'other-user-id' })
+
+    expect(
+        await other.signTransaction({
+            tx: TEST_TRANSACTION,
+            txHash: TEST_TRANSACTION_HASH,
+            keyIdentifier: { publicKey: key.publicKey },
+        })
+    ).toMatchObject({ error: 'key_not_found' })
+    expect(
+        await other.signMessage({
+            message: 'message',
+            keyIdentifier: { publicKey: key.publicKey },
+        })
+    ).toMatchObject({ error: 'key_not_found' })
+    expect(
+        await other.getTransactions({
+            txIds: [tx.txId],
+            publicKeys: [key.publicKey],
+        })
+    ).toEqual({ transactions: [] })
+})
+
+test('signing requires a user ID', async () => {
+    const { signingDriver, key } = await setupTest()
+    const anonymous = signingDriver.controller({ sub: '' })
+    const keyIdentifier = { publicKey: key.publicKey }
+
+    expect(
+        await anonymous.signTransaction({
+            tx: TEST_TRANSACTION,
+            txHash: TEST_TRANSACTION_HASH,
+            keyIdentifier,
+        })
+    ).toMatchObject({ error: 'userId_not_found' })
+    expect(
+        await anonymous.signMessage({ message: 'message', keyIdentifier })
+    ).toMatchObject({ error: 'userId_not_found' })
 })

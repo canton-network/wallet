@@ -115,13 +115,17 @@ export function createVaultSigningStore(
         async getSigningKey(_userId, keyId) {
             return (await keys()).find((key) => key.id === keyId)
         },
-        async getSigningKeyByPublicKey(publicKey) {
+        async getSigningKeyByPublicKey(_userId, publicKey) {
             return (await keys()).find((key) => key.publicKey === publicKey)
         },
         async getSigningKeyByName(_userId, name) {
             return (await keys()).find((key) => key.name === name)
         },
-        async listSigningTransactionsByTxIdsAndPublicKeys(txIds, publicKeys) {
+        async listSigningTransactionsByTxIdsAndPublicKeys(
+            _userId,
+            txIds,
+            publicKeys
+        ) {
             // Read before filtering, so empty filters reject while locked too.
             const { transactions } = await item.getValue()
             return transactions

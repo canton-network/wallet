@@ -96,12 +96,16 @@ describe('createVaultSigningStore', () => {
             store.setSigningKey(USER_ID, signingKey('key-2'))
         ).rejects.toThrow(VaultLockedError)
         await expect(
-            store.listSigningTransactionsByTxIdsAndPublicKeys([], [])
+            store.listSigningTransactionsByTxIdsAndPublicKeys(USER_ID, [], [])
         ).rejects.toThrow(VaultLockedError)
 
         await vault.unlock(PASSWORD)
         expect(
-            await store.listSigningTransactionsByTxIdsAndPublicKeys([], [])
+            await store.listSigningTransactionsByTxIdsAndPublicKeys(
+                USER_ID,
+                [],
+                []
+            )
         ).toEqual([])
 
         await vault.reset()
