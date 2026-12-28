@@ -827,8 +827,8 @@ describe('userController wallets', () => {
         const keyRead = Promise.withResolvers<void>()
         const release = Promise.withResolvers<void>()
         vi.spyOn(signingStore, 'getSigningKeyByPublicKey').mockImplementation(
-            async (publicKey) => {
-                const key = await getSigningKeyByPublicKey(publicKey)
+            async (userId, publicKey) => {
+                const key = await getSigningKeyByPublicKey(userId, publicKey)
                 keyRead.resolve()
                 await release.promise
                 return key

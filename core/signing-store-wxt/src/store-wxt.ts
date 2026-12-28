@@ -61,6 +61,7 @@ export class WxtStore implements SigningDriverStore {
         return signingKey ? toSigningKey(signingKey) : undefined
     }
     async getSigningKeyByPublicKey(
+        userId: string,
         publicKey: string
     ): Promise<SigningKey | undefined> {
         const keys = await this.listSigningKeys(this.userId)
@@ -74,6 +75,7 @@ export class WxtStore implements SigningDriverStore {
         return keys.find((key) => key.name === name)
     }
     async listSigningTransactionsByTxIdsAndPublicKeys(
+        userId: string,
         txIds: string[],
         publicKeys: string[]
     ): Promise<SigningTransaction[]> {

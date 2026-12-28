@@ -12,12 +12,16 @@ export interface SigningDriverStore {
         userId: string,
         keyId: string
     ): Promise<SigningKey | undefined>
-    getSigningKeyByPublicKey(publicKey: string): Promise<SigningKey | undefined>
+    getSigningKeyByPublicKey(
+        userId: string,
+        publicKey: string
+    ): Promise<SigningKey | undefined>
     getSigningKeyByName(
         userId: string,
         name: string
     ): Promise<SigningKey | undefined>
     listSigningTransactionsByTxIdsAndPublicKeys(
+        userId: string,
         txIds: string[],
         publicKeys: string[]
     ): Promise<SigningTransaction[]>

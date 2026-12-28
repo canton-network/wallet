@@ -8,12 +8,7 @@ import type {
     SigningDriverStatus,
     SigningDriverConfig,
 } from '@canton-network/core-signing-lib'
-import {
-    type AuthContext,
-    type UserId,
-    type AuthAware,
-    assertConnected,
-} from '@canton-network/core-wallet-auth'
+import type { AuthContext, AuthAware } from '@canton-network/core-wallet-auth'
 import Database from 'better-sqlite3'
 import {
     CamelCasePlugin,
@@ -50,10 +45,6 @@ export class StoreSql implements SigningDriverStore, AuthAware<StoreSql> {
         return new StoreSql(this.db, context)
     }
 
-    private assertConnected(): UserId {
-        return assertConnected(this.authContext).userId
-    }
-
     // SigningDriverStore methods
     async getSigningKey(
         userId: string,
@@ -70,12 +61,14 @@ export class StoreSql implements SigningDriverStore, AuthAware<StoreSql> {
     }
 
     async getSigningKeyByPublicKey(
+        userId: string,
         publicKey: string
     ): Promise<SigningKey | undefined> {
         const result = await this.db
             .selectFrom('signingKeys')
             .selectAll()
             .where('publicKey', '=', publicKey)
+            .where('userId', '=', userId)
             .executeTakeFirst()
         return result ? toSigningKey(result) : undefined
     }
@@ -226,6 +219,7 @@ export class StoreSql implements SigningDriverStore, AuthAware<StoreSql> {
     }
 
     async listSigningTransactionsByTxIdsAndPublicKeys(
+        userId: string,
         txIds: string[],
         publicKeys: string[]
     ): Promise<SigningTransaction[]> {
@@ -238,6 +232,7 @@ export class StoreSql implements SigningDriverStore, AuthAware<StoreSql> {
                     eb('id', 'in', txIds),
                 ])
             )
+            .where('userId', '=', userId)
             .execute()
 
         return results.map(toSigningTransaction)

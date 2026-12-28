@@ -89,9 +89,9 @@ describe('StoreSql', () => {
             expect(
                 await store.getSigningKeyByName(userId, 'key')
             ).toMatchObject({ id: key.id })
-            expect(await store.getSigningKeyByPublicKey('pub-1')).toMatchObject(
-                { id: key.id }
-            )
+            expect(
+                await store.getSigningKeyByPublicKey(userId, 'pub-1')
+            ).toMatchObject({ id: key.id })
 
             const listed = await store.listSigningKeys(userId)
             expect(listed).toHaveLength(1)
@@ -135,7 +135,7 @@ describe('StoreSql', () => {
                 await store.getSigningKeyByName(userId, 'name-del')
             ).toBeUndefined()
             expect(
-                await store.getSigningKeyByPublicKey('pub-del')
+                await store.getSigningKeyByPublicKey(userId, 'pub-del')
             ).toBeUndefined()
             expect(await store.listSigningKeys(userId)).toHaveLength(0)
         })
@@ -316,6 +316,7 @@ describe('StoreSql', () => {
 
             const found =
                 await store.listSigningTransactionsByTxIdsAndPublicKeys(
+                    userId,
                     ['by-id'],
                     ['pub-b']
                 )
@@ -347,6 +348,88 @@ describe('StoreSql', () => {
             expect(
                 await store.getSigningDriverConfiguration(userId, 'missing')
             ).toBeUndefined()
+        })
+    })
+
+    describe('user scoping', () => {
+        test('getSigningKeyByPublicKey ignores keys owned by another user', async () => {
+            const store = new StoreSql(db)
+            await store.setSigningKey(
+                otherUserId,
+                makeKey({
+                    id: 'key-other',
+                    name: 'key-other',
+                    publicKey: 'other-public-key',
+                    privateKey: 'private-key-other',
+                })
+            )
+
+            const key = await store.getSigningKeyByPublicKey(
+                userId,
+                'other-public-key'
+            )
+
+            expect(key).toBeUndefined()
+        })
+
+        test('getSigningKeyByPublicKey returns the key of the given user', async () => {
+            const store = new StoreSql(db)
+            await store.setSigningKey(
+                userId,
+                makeKey({
+                    id: 'key-own',
+                    name: 'key-own',
+                    publicKey: 'shared-public-key',
+                    privateKey: 'private-key-own',
+                })
+            )
+            await store.setSigningKey(
+                otherUserId,
+                makeKey({
+                    id: 'key-other',
+                    name: 'key-other',
+                    publicKey: 'shared-public-key',
+                    privateKey: 'private-key-other',
+                })
+            )
+
+            const own = await store.getSigningKeyByPublicKey(
+                userId,
+                'shared-public-key'
+            )
+            const other = await store.getSigningKeyByPublicKey(
+                otherUserId,
+                'shared-public-key'
+            )
+
+            expect(own?.id).toBe('key-own')
+            expect(own?.privateKey).toBe('private-key-own')
+            expect(other?.id).toBe('key-other')
+        })
+
+        test('listSigningTransactionsByTxIdsAndPublicKeys returns only transactions of the given user', async () => {
+            const store = new StoreSql(db)
+            await store.setSigningTransaction(
+                userId,
+                makeTx({ id: 'tx-own', hash: 'hash-own', publicKey: 'pub-own' })
+            )
+            await store.setSigningTransaction(
+                otherUserId,
+                makeTx({
+                    id: 'tx-other',
+                    hash: 'hash-other',
+                    publicKey: 'pub-other',
+                })
+            )
+
+            const transactions =
+                await store.listSigningTransactionsByTxIdsAndPublicKeys(
+                    userId,
+                    ['tx-own', 'tx-other'],
+                    ['pub-other']
+                )
+
+            expect(transactions.map((t) => t.id)).toEqual(['tx-own'])
         })
     })
 })

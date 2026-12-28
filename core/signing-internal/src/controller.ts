@@ -79,6 +79,14 @@ export class InternalSigningDriver implements SigningDriverInterface<'sub'> {
             signTransaction: async (
                 params: SignTransactionParams
             ): Promise<SignTransactionResult> => {
+                if (!userId) {
+                    return Promise.resolve({
+                        error: 'userId_not_found',
+                        error_description:
+                            'User ID is required for all signing operations.',
+                    })
+                }
+
                 // TODO: validate transaction here
                 if (!params.keyIdentifier.publicKey) {
                     return Promise.resolve({
@@ -103,9 +111,12 @@ export class InternalSigningDriver implements SigningDriverInterface<'sub'> {
                     }
                 }
 
-                const key = await this.store.getSigningKeyByPublicKey(publicKey)
+                const key = await this.store.getSigningKeyByPublicKey(
+                    userId,
+                    publicKey
+                )
 
-                if (key?.privateKey && userId) {
+                if (key?.privateKey) {
                     const txId = globalThis.crypto.randomUUID()
                     const signature = signTransactionHash(
                         params.txHash,
@@ -135,13 +146,6 @@ export class InternalSigningDriver implements SigningDriverInterface<'sub'> {
                         signature,
                     } as SignTransactionResult)
                 } else {
-                    if (!userId) {
-                        return Promise.resolve({
-                            error: 'userId_not_found',
-                            error_description:
-                                'User ID is required for all signing operations.',
-                        })
-                    }
                     return Promise.resolve({
                         error: 'key_not_found',
                         error_description:
@@ -153,6 +157,14 @@ export class InternalSigningDriver implements SigningDriverInterface<'sub'> {
             signMessage: async (
                 params: SignMessageParams
             ): Promise<SignMessageResult> => {
+                if (!userId) {
+                    return Promise.resolve({
+                        error: 'userId_not_found',
+                        error_description:
+                            'User ID is required for all signing operations.',
+                    })
+                }
+
                 if (params.message.length === 0) {
                     return {
                         error: 'bad_arguments',
@@ -180,7 +192,10 @@ export class InternalSigningDriver implements SigningDriverInterface<'sub'> {
                     }
                 }
 
-                const key = await this.store.getSigningKeyByPublicKey(publicKey)
+                const key = await this.store.getSigningKeyByPublicKey(
+                    userId,
+                    publicKey
+                )
                 if (!key?.privateKey) {
                     return Promise.resolve({
                         error: 'key_not_found',
@@ -250,6 +265,7 @@ export class InternalSigningDriver implements SigningDriverInterface<'sub'> {
 
                     const transactions =
                         await this.store.listSigningTransactionsByTxIdsAndPublicKeys(
+                            userId,
                             params.txIds || [],
                             publicKeys
                         )
