@@ -249,7 +249,7 @@ export const shareConnection = (token: string, sessionId: string) => {
             type: WalletEvent.SPLICE_WALLET_IDP_AUTH_SUCCESS,
             token,
             sessionId,
-        })
+        } satisfies SpliceMessage)
     }
 }
 

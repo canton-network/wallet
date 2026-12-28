@@ -61,23 +61,11 @@ export class PingPage {
 
     async expectAccount(partyId: string): Promise<void> {
         await this.page.getByRole('button', { name: 'Accounts' }).click()
-
-        const requestedAccount = this.page
-            .getByText(partyId)
-            .filter({ visible: true })
-
-        if ((await requestedAccount.count()) > 0) {
-            await expect(requestedAccount.first()).toBeVisible()
-        }
-
-        await expect(async () => {
-            const primaryCount = await this.page
-                .locator('li')
-                .filter({ hasText: '(primary)' })
-                .filter({ visible: true })
-                .count()
-            expect(primaryCount).toBeGreaterThan(0)
-        }).toPass({ timeout: 15_000 })
+        const account = this.page
+            .getByRole('listitem')
+            .filter({ hasText: partyId })
+        await expect(account).toBeVisible({ timeout: 15_000 })
+        await expect(account).toContainText('(primary)')
     }
 
     /**

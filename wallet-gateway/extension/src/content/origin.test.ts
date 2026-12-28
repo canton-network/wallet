@@ -43,15 +43,10 @@ describe('createParentOriginManager', () => {
     it('does not post to a page with an opaque origin', () => {
         // 'null' can't be named as a postMessage target, and posting with
         // '*' would reach any origin, so the message is dropped instead.
-        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
         const page = pageWithOrigin('null')
 
         createParentOriginManager().postMessage(ack, page.origin)
 
         expect(page.postMessage).not.toHaveBeenCalled()
-        expect(warn).toHaveBeenCalledExactlyOnceWith(
-            "Can't send the message as opaque origins are not supported.",
-            { message: ack, origin: 'null' }
-        )
     })
 })

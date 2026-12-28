@@ -22,6 +22,7 @@ const mock = vi.hoisted(() => ({
 vi.mock('./state-manager', () => ({
     stateManager: {
         currentOrigin: {
+            get: () => undefined,
             set: mock.setCurrentOrigin,
         },
     },
