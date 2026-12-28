@@ -22,6 +22,9 @@
             "path": "../rpc-errors"
         },
         {
+            "path": "../origin-manager"
+        },
+        {
             "path": "../signing-scheme"
         },
         {

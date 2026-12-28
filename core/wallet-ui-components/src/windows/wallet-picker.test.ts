@@ -237,4 +237,27 @@ describe('windows/wallet-picker', () => {
             url: 'http://retry',
         })
     })
+
+    it('ignores a selection sent from another origin', async () => {
+        const { mockWin, pickPromise } = startPick()
+        const assertion = expect(pickPromise).rejects.toThrow(
+            'User closed the wallet picker'
+        )
+
+        window.dispatchEvent(
+            new MessageEvent('message', {
+                origin: 'https://xeno.example',
+                data: {
+                    messageType: 'SPLICE_WALLET_PICKER_RESULT',
+                    providerId: 'ext:foreign',
+                    name: 'Foreign',
+                    walletType: 'browser',
+                },
+            })
+        )
+        mockWin.close()
+        await vi.advanceTimersByTimeAsync(500)
+
+        await assertion
+    })
 })

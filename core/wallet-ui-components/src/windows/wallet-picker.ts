@@ -1,6 +1,7 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import { ParentWindowOriginManager } from '@canton-network/core-origin-manager'
 import type { WalletPickerError } from '@canton-network/core-types'
 
 import type {
@@ -13,6 +14,22 @@ import { popup } from './popup.ts'
 
 let activeWalletPickerWindow: WindowProxy | undefined
 
+/**
+ * Origin manager for messages exchanged with the picker popup. The picker is
+ * rendered from a blob URL of this page, so it shares its origin, which is
+ * trusted up front: no handshake is needed, so none is listened for.
+ */
+const createPickerOriginManager = (
+    win: WindowProxy
+): ParentWindowOriginManager => {
+    const originManager = new ParentWindowOriginManager({
+        childWindow: win,
+        trustedOrigins: [window.location.origin],
+    })
+    originManager.removeListener()
+    return originManager
+}
+
 const postWalletPickerStatus = (payload: WalletPickerConnectStatus): void => {
     const win = activeWalletPickerWindow
     if (!win || win.closed) return
@@ -21,7 +38,10 @@ const postWalletPickerStatus = (payload: WalletPickerConnectStatus): void => {
         if (win.location.origin !== window.location.origin) {
             return
         }
-        win.postMessage(payload, window.location.origin)
+        createPickerOriginManager(win).postMessage(
+            payload,
+            window.location.origin
+        )
     } catch {
         // best-effort UI notification
     }
@@ -60,6 +80,8 @@ export const notifyWalletPickerError = (error: WalletPickerError): void => {
 const awaitWalletPickerSelection = (
     win: WindowProxy
 ): Promise<WalletPickerResult> => {
+    const originManager = createPickerOriginManager(win)
+
     return new Promise<WalletPickerResult>((resolve, reject) => {
         const interval = setInterval(() => {
             if (win.closed) {
@@ -75,7 +97,7 @@ const awaitWalletPickerSelection = (
 
         const onMessage = (event: MessageEvent): void => {
             if (
-                event.origin !== window.location.origin ||
+                !originManager.assert(event.origin) ||
                 event.data?.messageType !== 'SPLICE_WALLET_PICKER_RESULT'
             ) {
                 return

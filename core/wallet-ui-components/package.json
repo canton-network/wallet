@@ -59,6 +59,7 @@
         "dev": "storybook dev -p 6006 --no-open"
     },
     "dependencies": {
+        "@canton-network/core-origin-manager": "workspace:",
         "@canton-network/core-rpc-errors": "workspace:",
         "@canton-network/core-signing-scheme": "workspace:",
         "@canton-network/core-tx-visualizer": "workspace:",
