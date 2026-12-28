@@ -37,7 +37,7 @@ The configuration file has these top-level sections:
 | `idps` | no | Identity providers managed by the configuration file. |
 | `networks` | no | Networks managed by the configuration file. |
 | `bootstrap` | no | Deprecated, use `idps` and `networks` instead. |
-| `signingStore` | no | Secondary database for keys when using internal signing. |
+| `signingStore` | no | Secondary database for internal signing and Privy. |
 | `signingProviders` | no       | signing providers configuration.                                             |
 | `hashingScheme`    | no       | Ledger hashing scheme version used to compute transaction hashes.            |
 
@@ -189,9 +189,10 @@ For PostgreSQL over TLS, add an `ssl` block to the connection. See
 
 ## Signing store
 
-The optional `signingStore` is a secondary database used only when the Wallet Gateway signs
-transactions itself (the internal signing provider). It uses the same connection options as
-`store`. Omit it entirely when using a participant node or an external custody provider.
+The optional `signingStore` is a secondary database, used when the Wallet Gateway signs
+transactions itself (the internal signing provider) and by the [Privy](signing-providers.mdx#privy)
+provider. It uses the same connection options as `store`. Omit it entirely when using a
+participant node or another external custody provider.
 
 ```json
 {

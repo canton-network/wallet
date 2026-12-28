@@ -2126,4 +2126,80 @@ describe('WalletAllocationService', () => {
             })
         })
     })
+
+    describe('Privy', () => {
+        it('throws when Privy signing driver not available', async () => {
+            const serviceWithoutPrivy = createService({})
+
+            await expect(
+                serviceWithoutPrivy.createWallet(
+                    authContext,
+                    'alice',
+                    false,
+                    SigningProvider.PRIVY
+                )
+            ).rejects.toThrow(
+                `Signing driver for ${SigningProvider.PRIVY} not available`
+            )
+        })
+
+        it('createWallet returns allocated when signTransaction returns signed', async () => {
+            const privyDriver = createDfnsDriver({
+                signingProvider: SigningProvider.PRIVY,
+                createKeyResult: { id: 'key-1', publicKey: 'privy-pk' },
+                signTransactionResult: { status: 'signed', txId: 'tx-1' },
+                getTransactionResult: {
+                    txId: 'tx-1',
+                    status: 'signed',
+                    signature: 'sig-base64',
+                },
+            })
+            const serviceWithPrivy = createService({
+                [SigningProvider.PRIVY]: privyDriver,
+            })
+            mockPartyAllocator.allocatePartyWithExistingWallet.mockResolvedValue(
+                'alice::namespace'
+            )
+
+            const result = await serviceWithPrivy.createWallet(
+                authContext,
+                'alice',
+                false,
+                SigningProvider.PRIVY
+            )
+
+            expect(result.status).toBe('allocated')
+            expect(result.partyId).toBe('alice::namespace')
+            expect(result.signingProviderId).toBe(SigningProvider.PRIVY)
+            expect(privyDriver.controller).toHaveBeenCalledWith({
+                sub: authContext.userId,
+            })
+            expect(
+                mockPartyAllocator.allocatePartyWithExistingWallet
+            ).toHaveBeenCalled()
+            expect(mockStore.addWallet).toHaveBeenCalled()
+        })
+
+        it('createWallet throws when the driver refuses to create the key', async () => {
+            const serviceWithPrivy = createService({
+                [SigningProvider.PRIVY]: createDfnsDriver({
+                    signingProvider: SigningProvider.PRIVY,
+                    createKeyResult: {
+                        error: 'WALLET_POLICY_MISMATCH',
+                        error_description: 'Privy key error',
+                    },
+                }),
+            })
+
+            await expect(
+                serviceWithPrivy.createWallet(
+                    authContext,
+                    'alice',
+                    false,
+                    SigningProvider.PRIVY
+                )
+            ).rejects.toThrow('Privy key error')
+            expect(mockStore.addWallet).not.toHaveBeenCalled()
+        })
+    })
 })

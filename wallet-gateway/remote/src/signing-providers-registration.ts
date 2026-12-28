@@ -14,6 +14,7 @@ import {
     type SigningDriverInterface,
 } from '@canton-network/core-signing-lib'
 import { ParticipantSigningDriver } from '@canton-network/core-signing-participant'
+import PrivySigningProvider from '@canton-network/core-signing-privy'
 import SecurosysSigningProvider, {
     type TsbSignatureAlgorithm,
 } from '@canton-network/core-signing-securosys'
@@ -37,6 +38,7 @@ const securosysSchema =
     signingProvidersConfigSchema.shape.securosys.unwrap().shape
 const bitgoSchema = signingProvidersConfigSchema.shape.bitgo.unwrap().shape
 const dsrvSchema = signingProvidersConfigSchema.shape.dsrv.unwrap().shape
+const privySchema = signingProvidersConfigSchema.shape.privy.unwrap().shape
 
 type ProviderSecrets = {
     fireblocksApiKey: string | undefined
@@ -51,6 +53,8 @@ type ProviderSecrets = {
     dfnsAuthToken: string | undefined
     bitgoAccessToken: string | undefined
     dsrvBearerToken: string | undefined
+    privyAppSecret: string | undefined
+    privyAuthorizationKey: string | undefined
 }
 
 type ProviderSettings = {
@@ -67,6 +71,9 @@ type ProviderSettings = {
     bitgoEnterpriseId: string | undefined
     bitgoCoin: string | undefined
     dsrvBaseUrl: string | undefined
+    privyAppId: string | undefined
+    privyParticipantId: string | undefined
+    privyPolicyIds: string[]
 }
 
 type ProviderSelection = {
@@ -78,6 +85,7 @@ type ProviderSelection = {
     dfns: boolean
     bitgo: boolean
     dsrv: boolean
+    privy: boolean
 }
 
 type UnavailableProvider =
@@ -88,6 +96,7 @@ type UnavailableProvider =
     | 'dfns'
     | 'bitgo'
     | 'dsrv'
+    | 'privy'
 
 // Why an enabled provider is unavailable, depending on whether providers are
 // configured in signingProviders (explicit) or not (legacy). Legacy mode
@@ -132,6 +141,11 @@ const UNAVAILABLE_PROVIDER_MESSAGES: Record<
             'DSRV is unavailable because signingProviders.dsrv.baseUrl is empty or the environment variable named by signingProviders.dsrv.bearerTokenEnv is not set. Set them, or remove signingProviders.dsrv.',
         legacy: 'DSRV is not registered because it is only configured through signingProviders.',
     },
+    privy: {
+        explicit:
+            'Privy is unavailable because signingStore is not configured or the environment variables named by signingProviders.privy.appSecretEnv and authorizationKeyEnv are not set. Set them, or remove signingProviders.privy.',
+        legacy: 'Privy is not registered because it is only configured through signingProviders.',
+    },
 }
 
 function readLegacySecrets(): ProviderSecrets {
@@ -162,6 +176,8 @@ function readLegacySecrets(): ProviderSecrets {
         dfnsAuthToken: Env.get(dfnsSchema.authTokenEnv.parse(undefined)),
         bitgoAccessToken: Env.get(bitgoSchema.accessTokenEnv.parse(undefined)),
         dsrvBearerToken: undefined,
+        privyAppSecret: undefined,
+        privyAuthorizationKey: undefined,
     }
 }
 
@@ -225,6 +241,14 @@ function readExplicitSecrets(
                 signingProviders.dsrv?.bearerTokenEnv
             )
         ),
+        privyAppSecret: Env.get(
+            privySchema.appSecretEnv.parse(signingProviders.privy?.appSecretEnv)
+        ),
+        privyAuthorizationKey: Env.get(
+            privySchema.authorizationKeyEnv.parse(
+                signingProviders.privy?.authorizationKeyEnv
+            )
+        ),
     }
 }
 
@@ -251,6 +275,9 @@ function legacySettings(): ProviderSettings {
         bitgoEnterpriseId: Env.get('BITGO_ENTERPRISE_ID'),
         bitgoCoin: Env.get('BITGO_COIN'),
         dsrvBaseUrl: undefined,
+        privyAppId: undefined,
+        privyParticipantId: undefined,
+        privyPolicyIds: [],
     }
 }
 
@@ -281,6 +308,9 @@ function explicitSettings(
         bitgoEnterpriseId: signingProviders.bitgo?.enterpriseId,
         bitgoCoin: signingProviders.bitgo?.coin,
         dsrvBaseUrl: signingProviders.dsrv?.baseUrl,
+        privyAppId: signingProviders.privy?.appId,
+        privyParticipantId: signingProviders.privy?.participantId,
+        privyPolicyIds: signingProviders.privy?.privyPolicyIds ?? [],
     }
 }
 
@@ -448,6 +478,41 @@ function buildDrivers(
         }
     }
 
+    if (selected.privy) {
+        if (
+            signingStore &&
+            settings.privyAppId &&
+            settings.privyParticipantId &&
+            secrets.privyAppSecret &&
+            secrets.privyAuthorizationKey
+        ) {
+            try {
+                register(
+                    new PrivySigningProvider(
+                        {
+                            appId: settings.privyAppId,
+                            appSecret: secrets.privyAppSecret,
+                            authorizationKey: secrets.privyAuthorizationKey,
+                            participantId: settings.privyParticipantId,
+                            privyPolicyIds: settings.privyPolicyIds,
+                        },
+                        signingStore
+                    )
+                )
+            } catch (error) {
+                // The driver checks the participant ID and the key when built.
+                // Its messages never hold a value.
+                notices.report({
+                    id: 'signing-provider-unavailable:privy',
+                    severity: 'warning',
+                    message: `Privy is unavailable: ${error instanceof Error ? error.message : 'invalid configuration'}`,
+                })
+            }
+        } else {
+            reportUnavailable('privy')
+        }
+    }
+
     return drivers
 }
 
@@ -480,6 +545,8 @@ export function registerSigningProviders(
                 bitgo: true,
                 // Not discovered from the environment, needs signingProviders.dsrv
                 dsrv: false,
+                // Not discovered from the environment, needs signingProviders.privy
+                privy: false,
             },
             legacySettings(),
             secrets,
@@ -500,6 +567,7 @@ export function registerSigningProviders(
             dfns: signingProviders.dfns !== undefined,
             bitgo: signingProviders.bitgo !== undefined,
             dsrv: signingProviders.dsrv !== undefined,
+            privy: signingProviders.privy !== undefined,
         },
         explicitSettings(signingProviders),
         secrets,

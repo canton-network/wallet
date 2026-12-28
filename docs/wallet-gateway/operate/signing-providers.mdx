@@ -56,6 +56,7 @@ deprecated and will be removed.
 | [Securosys](#securosys)     | Securosys TSB (HSM-backed)            | Yes                                                |
 | [BitGo](#bitgo)             | BitGo (MPC)                           | Yes                                                |
 | [DSRV](#dsrv)               | DSRV (MPC)                            | Yes                                                |
+| [Privy](#privy)             | Privy server wallets                  | Yes                                                |
 
 <Warning>
 
@@ -219,3 +220,35 @@ then set the following config fields and environment variables:
 | `DSRV_SIGNING_API_TOKEN` | yes      | Bearer token sent as `Authorization: Bearer` on every request. Override name with `bearerTokenEnv`. |
 
 The provider is not available in the legacy discovery mode.
+
+## Privy
+
+Keys are [Privy](https://www.privy.io/) server wallets on the `canton` chain, owned by the
+Wallet Gateway's Privy authorization key. Create that key and a Privy policy for the wallets
+as the [Privy signing documentation](https://github.com/canton-network/wallet/tree/main/core/signing-privy#privy-setup)
+describes, then set the following config fields and environment variables:
+
+| Config field                                 | Required | Description                                                                                          |
+| -------------------------------------------- | -------- | ---------------------------------------------------------------------------------------------------- |
+| `signingProviders.privy`                     | yes      | Include this object to opt in. Requires `appId`, `participantId` and `privyPolicyIds`.               |
+| `signingProviders.privy.appId`               | yes      | Privy app ID.                                                                                        |
+| `signingProviders.privy.participantId`       | yes      | The participant that hosts the parties. The driver signs a party topology for it only.               |
+| `signingProviders.privy.privyPolicyIds`      | yes      | Privy policy IDs that every key gets and must carry.                                                 |
+| `signingProviders.privy.appSecretEnv`        | no       | Name of the env var that holds the app secret. Defaults to `PRIVY_APP_SECRET`.                       |
+| `signingProviders.privy.authorizationKeyEnv` | no       | Name of the env var that holds the authorization private key. Defaults to `PRIVY_AUTHORIZATION_KEY`. |
+| `signingStore`                               | yes      | Signing-store database. Keeps the signatures, not the keys. The provider is unavailable without it.  |
+
+| Environment variable      | Required | Description                                                                               |
+| ------------------------- | -------- | ----------------------------------------------------------------------------------------- |
+| `PRIVY_APP_SECRET`        | yes      | Privy app secret. Override name with `appSecretEnv`.                                      |
+| `PRIVY_AUTHORIZATION_KEY` | yes      | Authorization private key, base64 PKCS#8 P-256. Override name with `authorizationKeyEnv`. |
+
+If a secret or `signingStore` is missing, or the driver refuses the participant ID or the
+authorization key, the provider stays unregistered, with a startup warning. The provider is not
+available in the legacy discovery mode.
+
+Back up the authorization key: without it, no existing party can sign.
+
+A Privy key signs only for the party whose namespace is that key.
+[Change the signing key of a wallet](../use/party-management.mdx#change-the-signing-key-of-a-wallet)
+accepts a Privy key for another party, but the driver then refuses to sign.

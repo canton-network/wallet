@@ -64,6 +64,13 @@ export default {
             baseUrl: 'https://api.dsrv.example',
             bearerTokenEnv: 'DSRV_SIGNING_API_TOKEN',
         },
+        privy: {
+            appId: 'privy-app-id',
+            participantId: 'participant1::1220...',
+            privyPolicyIds: ['privy-policy-id'],
+            appSecretEnv: 'PRIVY_APP_SECRET',
+            authorizationKeyEnv: 'PRIVY_AUTHORIZATION_KEY',
+        },
     },
     signingStore: {
         connection: {

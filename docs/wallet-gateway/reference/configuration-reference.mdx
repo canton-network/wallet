@@ -174,7 +174,8 @@ lost, those keys are unrecoverable. Do not use internal signing for any importan
 ## Signing store security
 
 The optional `signingStore` uses the same connection options as `store` and is only needed for
-the internal signing provider. When it holds keys:
+the internal signing provider, whose keys it holds, and Privy, whose signatures it keeps. When it
+holds keys:
 
 - Store the file in a secure location with restricted access.
 - Use strict filesystem permissions (for example `chmod 600` for SQLite files).

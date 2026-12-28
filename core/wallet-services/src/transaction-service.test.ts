@@ -784,6 +784,66 @@ describe('TransactionService', () => {
             })
         })
 
+        describe('privy', () => {
+            const privyWallet = walletWithProvider(SigningProvider.PRIVY)
+
+            it('returns the signature and persists the driver transaction id', async () => {
+                const signTransaction = vi.fn().mockResolvedValue({
+                    status: 'signed',
+                    txId: 'privy-tx-1',
+                    signature: 'privy-signature',
+                })
+                const driver = createDriver({
+                    signTransaction,
+                    requiredClaims: ['sub'],
+                })
+                const store = createStore()
+                const service = createService(
+                    store,
+                    { [SigningProvider.PRIVY]: driver },
+                    notifier
+                )
+
+                const result = await service.sign(
+                    authContext,
+                    privyWallet,
+                    signParams
+                )
+
+                expect(driver.controller).toHaveBeenCalledWith({
+                    sub: authContext.userId,
+                })
+                // The driver recomputes the hash from `tx` before it signs
+                expect(signTransaction).toHaveBeenCalledWith({
+                    tx: pendingTransaction.preparedTransaction,
+                    txHash: pendingTransaction.preparedTransactionHash,
+                    keyIdentifier: { publicKey: wallet.publicKey },
+                    internalTxId: expect.stringMatching(/^[0-9a-f]{16}$/),
+                })
+                expect(store.setTransactionSigned).toHaveBeenCalledWith(
+                    pendingTransaction.id,
+                    expect.any(Date),
+                    'privy-tx-1',
+                    { expectedStatus: 'pending' }
+                )
+                expect(result).toEqual({
+                    status: 'signed',
+                    signature: 'privy-signature',
+                    signedBy: wallet.namespace,
+                    partyId: wallet.partyId,
+                    externalTxId: 'privy-tx-1',
+                })
+            })
+
+            it('throws when the Privy signing driver is not available', async () => {
+                const service = createService(createStore(), {}, notifier)
+
+                await expect(
+                    service.sign(authContext, privyWallet, signParams)
+                ).rejects.toThrow('No driver found for privy')
+            })
+        })
+
         describe('bitgo', () => {
             it('returns the driver signature when signing completes', async () => {
                 const signTransaction = vi.fn().mockResolvedValue({
@@ -1309,6 +1369,11 @@ describe('TransactionService', () => {
                 provider: SigningProvider.DSRV,
                 auth: authContext,
             },
+            {
+                name: 'privy',
+                provider: SigningProvider.PRIVY,
+                auth: authContext,
+            },
         ])(
             'rejects signing an already executed transaction for $name',
             async ({ provider, auth }) => {
@@ -1422,6 +1487,7 @@ describe('TransactionService', () => {
                 SigningProvider.DFNS,
                 SigningProvider.SECUROSYS,
                 SigningProvider.DSRV,
+                SigningProvider.PRIVY,
             ])(
                 'executes with the provided signature for %s',
                 async (signingProviderId) => {
