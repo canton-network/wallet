@@ -45,6 +45,9 @@
             "path": "./core/signing-participant"
         },
         {
+            "path": "./core/signing-privy"
+        },
+        {
             "path": "./core/signing-fireblocks"
         },
         {

@@ -146,6 +146,12 @@ permissions:
   signing API did not accept the bearer token: check the env var named by
   `signingProviders.dsrv.bearerTokenEnv` and restart after changing it. A wallet or transaction
   that stays pending is waiting on the signing API, for example for an approval.
+- **Privy**: `signingStore` and `signingProviders.privy.appId`, `participantId` and `privyPolicyIds`
+  set, and the app secret and authorization private key in the env vars named by `appSecretEnv` and
+  `authorizationKeyEnv`. `Privy refused to sign (HTTP 400)` usually means that a Privy policy
+  denied the signature. `The Privy wallet's policies are not the signer policy's privyPolicyIds`
+  means that `privyPolicyIds` changed after the key was created. `The party topology's … is not the
+  expected onboarding` usually means that `participantId` is not the network's participant.
 
 See [Signing providers](signing-providers.mdx) for each
 provider's setup.

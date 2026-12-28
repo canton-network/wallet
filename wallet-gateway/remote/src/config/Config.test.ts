@@ -325,3 +325,30 @@ test('dsrv in config requires a base URL and names the bearer token env var', ()
         },
     })
 })
+
+test('privy in config requires the app, participant and policy IDs and names the secret env vars', () => {
+    const privy = {
+        appId: 'privy-app',
+        participantId: 'participant1::1220abcd',
+        privyPolicyIds: ['policy-1'],
+    }
+    expect(() =>
+        signingProvidersConfigSchema.parse({ privy: { appId: 'privy-app' } })
+    ).toThrow()
+    expect(() =>
+        signingProvidersConfigSchema.parse({
+            privy: { ...privy, privyPolicyIds: [] },
+        })
+    ).toThrow()
+    expect(
+        signingProvidersConfigSchema.parse({
+            privy: { ...privy, appSecret: 'inline values are dropped' },
+        })
+    ).toEqual({
+        privy: {
+            ...privy,
+            appSecretEnv: 'PRIVY_APP_SECRET',
+            authorizationKeyEnv: 'PRIVY_AUTHORIZATION_KEY',
+        },
+    })
+})

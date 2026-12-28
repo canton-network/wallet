@@ -182,6 +182,27 @@ Get the signing API base URL and a bearer token for your Wallet Gateway from DSR
 See [`@canton-network/core-signing-dsrv`](../../core/signing-dsrv/README.md)
 for the signing API the driver calls.
 
+### Privy
+
+Create a Privy app, an authorization key and a policy for the keys.
+
+**Gateway config:**
+
+- `signingProviders.privy` - include this object to enable
+- `signingProviders.privy.appId` - required, the Privy app ID
+- `signingProviders.privy.participantId` - required, the participant that hosts the parties
+- `signingProviders.privy.privyPolicyIds` - required, the Privy policy IDs every key gets
+- `signingProviders.privy.appSecretEnv` - optional name of the env var that holds the app secret, defaults to `PRIVY_APP_SECRET`
+- `signingProviders.privy.authorizationKeyEnv` - optional name of the env var that holds the authorization private key, defaults to `PRIVY_AUTHORIZATION_KEY`
+- `signingStore` - required, keeps the signatures, which are read back to execute
+
+**Environment variables:**
+
+- The variables named by `appSecretEnv` and `authorizationKeyEnv` (defaults above)
+
+See [`@canton-network/core-signing-privy`](../../core/signing-privy/README.md)
+for the Privy setup and driver behavior.
+
 ## Postgres connection
 
 To create a Postgres database you need to:

@@ -308,6 +308,33 @@ export const signingProvidersConfigSchema = z
                 description:
                     'Include this object to opt in DSRV. Requires baseUrl. The bearer token is read from the environment variable named by bearerTokenEnv and sent as Authorization: Bearer; it identifies the calling Wallet Gateway, not the user or the request. Not available in legacy discovery mode.',
             }),
+        privy: z
+            .object({
+                appId: z.string().min(1).meta({
+                    description: 'Privy app ID.',
+                }),
+                participantId: z.string().min(1).meta({
+                    description:
+                        'The participant that hosts the parties of Privy keys (name::1220...). The driver signs a party topology only for this participant.',
+                }),
+                privyPolicyIds: z.array(z.string().min(1)).min(1).meta({
+                    description:
+                        'Privy policy IDs that every key the driver creates gets, and every key it signs with must carry.',
+                }),
+                appSecretEnv: secretEnvName(
+                    'PRIVY_APP_SECRET',
+                    'the Privy app secret'
+                ),
+                authorizationKeyEnv: secretEnvName(
+                    'PRIVY_AUTHORIZATION_KEY',
+                    'the Privy authorization private key (base64 PKCS#8 P-256) that owns the keys'
+                ),
+            })
+            .optional()
+            .meta({
+                description:
+                    'Include this object to opt in Privy. Requires appId, participantId, privyPolicyIds and signingStore. The app secret and the authorization private key are read from the environment variables named by appSecretEnv and authorizationKeyEnv. Not available in legacy discovery mode.',
+            }),
     })
     .meta({
         description:

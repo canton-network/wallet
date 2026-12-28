@@ -42,6 +42,7 @@ catalog:
     '@dfns/sdk-keysigner': ^0.8.38
     '@emotion/react': ^11.14.0
     '@emotion/styled': ^11.14.1
+    '@fairmint/canton-privy-sdk': ^1.1.0
     '@fireblocks/ts-sdk': ^37.1.0
     '@fontsource/inter': ^5.3.2
     '@inquirer/prompts': ^9.0.0
@@ -72,6 +73,7 @@ catalog:
     '@optique/run': ~1.3.7
     '@optique/testing': ~1.3.7
     '@playwright/test': ^1.66.0
+    '@privy-io/node': ^0.43.0
     '@protobuf-ts/plugin': ^2.11.1
     '@protobuf-ts/protoc': ^2.11.1
     '@protobuf-ts/runtime': ^2.11.1
@@ -196,4 +198,9 @@ overrides:
     # Keep these development-only consumers on a glob release with the security fixes.
     '@joshwooding/vite-plugin-react-docgen-typescript>glob': ^14.0.0
     'archiver-utils>glob': ^14.0.0
+    # The published packages list `src`, which they do not ship, first under the
+    # `@canton-network/source` condition that the `dev` script sets. Outside this repository,
+    # `@fairmint/canton-protocol` uses the exact versions it pins.
+    '@fairmint/canton-protocol>@canton-network/core-ledger-proto': workspace:*
+    '@fairmint/canton-protocol>@canton-network/core-tx-hashing': workspace:*
     uuid@<11.1.1: ^11.1.1

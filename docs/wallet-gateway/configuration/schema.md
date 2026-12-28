@@ -531,6 +531,42 @@ npx @canton-network/wallet-gateway-remote@latest --config-schema
                         }
                     },
                     "required": ["baseUrl"]
+                },
+                "privy": {
+                    "description": "Include this object to opt in Privy. Requires appId, participantId, privyPolicyIds and signingStore. The app secret and the authorization private key are read from the environment variables named by appSecretEnv and authorizationKeyEnv. Not available in legacy discovery mode.",
+                    "type": "object",
+                    "properties": {
+                        "appId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "Privy app ID."
+                        },
+                        "participantId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "The participant that hosts the parties of Privy keys (name::1220...). The driver signs a party topology only for this participant."
+                        },
+                        "privyPolicyIds": {
+                            "minItems": 1,
+                            "type": "array",
+                            "items": {
+                                "type": "string",
+                                "minLength": 1
+                            },
+                            "description": "Privy policy IDs that every key the driver creates gets, and every key it signs with must carry."
+                        },
+                        "appSecretEnv": {
+                            "default": "PRIVY_APP_SECRET",
+                            "description": "Name of the environment variable that holds the Privy app secret. The secret value stays in the environment and is never stored in the config file.",
+                            "type": "string"
+                        },
+                        "authorizationKeyEnv": {
+                            "default": "PRIVY_AUTHORIZATION_KEY",
+                            "description": "Name of the environment variable that holds the Privy authorization private key (base64 PKCS#8 P-256) that owns the keys. The secret value stays in the environment and is never stored in the config file.",
+                            "type": "string"
+                        }
+                    },
+                    "required": ["appId", "participantId", "privyPolicyIds"]
                 }
             },
             "description": "Explicit signing provider configuration. When omitted, the Wallet Gateway uses legacy discovery: every provider is available if its required environment variables are set. When present, only listed providers are registered; non-secret settings come from this object, and secrets are read from environment variables named by the *Env fields."

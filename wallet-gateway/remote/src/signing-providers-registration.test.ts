@@ -22,6 +22,7 @@ const providerConstructors = vi.hoisted(() => {
         dfns: mockDriver('dfns'),
         dsrv: mockDriver('dsrv'),
         fireblocks: mockDriver('fireblocks'),
+        privy: mockDriver('privy'),
         securosys: mockDriver('securosys'),
     }
 })
@@ -47,6 +48,9 @@ vi.mock('@canton-network/core-signing-dsrv', () => ({
 }))
 vi.mock('@canton-network/core-signing-fireblocks', () => ({
     default: providerConstructors.fireblocks,
+}))
+vi.mock('@canton-network/core-signing-privy', () => ({
+    default: providerConstructors.privy,
 }))
 vi.mock('@canton-network/core-signing-securosys', () => ({
     default: providerConstructors.securosys,
@@ -77,6 +81,8 @@ const signingProviderEnvVars = [
     'BITGO_ENTERPRISE_ID',
     'BITGO_COIN',
     'DSRV_SIGNING_API_TOKEN',
+    'PRIVY_APP_SECRET',
+    'PRIVY_AUTHORIZATION_KEY',
 ]
 
 describe('registerSigningProviders', () => {
@@ -211,6 +217,21 @@ describe('registerSigningProviders', () => {
 
             expect(drivers[SigningProvider.DSRV]).toBeUndefined()
             expect(providerConstructors.dsrv).not.toHaveBeenCalled()
+        })
+
+        test('does not register Privy', () => {
+            vi.stubEnv('PRIVY_APP_SECRET', 'app-secret')
+            vi.stubEnv('PRIVY_AUTHORIZATION_KEY', 'authorization-key')
+
+            const drivers = registerSigningProviders(
+                undefined,
+                signingStore,
+                logger,
+                notices
+            )
+
+            expect(drivers[SigningProvider.PRIVY]).toBeUndefined()
+            expect(providerConstructors.privy).not.toHaveBeenCalled()
         })
     })
 
@@ -741,6 +762,124 @@ describe('registerSigningProviders', () => {
 
                 expect(drivers[SigningProvider.DSRV]).toBeUndefined()
                 expect(providerConstructors.dsrv).not.toHaveBeenCalled()
+            })
+        })
+
+        describe('Privy', () => {
+            const privy = {
+                appId: 'privy-app',
+                participantId: 'participant1::1220abcd',
+                privyPolicyIds: ['policy-1'],
+            }
+
+            test('registers with the secrets from the default env vars', () => {
+                vi.stubEnv('PRIVY_APP_SECRET', 'app-secret')
+                vi.stubEnv('PRIVY_AUTHORIZATION_KEY', 'authorization-key')
+
+                const drivers = registerSigningProviders(
+                    signingProvidersConfigSchema.parse({ privy }),
+                    signingStore,
+                    logger,
+                    notices
+                )
+
+                expect(drivers[SigningProvider.PRIVY]).toBeDefined()
+                expect(providerConstructors.privy).toHaveBeenCalledWith(
+                    {
+                        appId: 'privy-app',
+                        appSecret: 'app-secret',
+                        authorizationKey: 'authorization-key',
+                        participantId: 'participant1::1220abcd',
+                        privyPolicyIds: ['policy-1'],
+                    },
+                    signingStore
+                )
+                expect(notices.list()).toEqual([])
+            })
+
+            test('reads the secrets from the configured env var names', () => {
+                vi.stubEnv('MY_PRIVY_SECRET', 'custom-secret')
+                vi.stubEnv('MY_PRIVY_KEY', 'custom-key')
+
+                registerSigningProviders(
+                    signingProvidersConfigSchema.parse({
+                        privy: {
+                            ...privy,
+                            appSecretEnv: 'MY_PRIVY_SECRET',
+                            authorizationKeyEnv: 'MY_PRIVY_KEY',
+                        },
+                    }),
+                    signingStore,
+                    logger,
+                    notices
+                )
+
+                expect(providerConstructors.privy).toHaveBeenCalledWith(
+                    expect.objectContaining({
+                        appSecret: 'custom-secret',
+                        authorizationKey: 'custom-key',
+                    }),
+                    signingStore
+                )
+            })
+
+            test('reports a driver that refuses its config instead of failing startup', () => {
+                vi.stubEnv('PRIVY_APP_SECRET', 'app-secret')
+                vi.stubEnv('PRIVY_AUTHORIZATION_KEY', 'not-a-key')
+                providerConstructors.privy.mockImplementationOnce(function () {
+                    throw new Error(
+                        'The Privy authorization key must be a base64 PKCS#8 P-256 private key.'
+                    )
+                })
+
+                const drivers = registerSigningProviders(
+                    signingProvidersConfigSchema.parse({
+                        participant: {},
+                        privy,
+                    }),
+                    signingStore,
+                    logger,
+                    notices
+                )
+
+                expect(drivers[SigningProvider.PRIVY]).toBeUndefined()
+                expect(notices.list()).toEqual([
+                    expect.objectContaining({
+                        id: 'signing-provider-unavailable:privy',
+                        severity: 'warning',
+                        message: expect.stringContaining('authorization key'),
+                    }),
+                ])
+                expect(JSON.stringify(notices.list())).not.toContain(
+                    'not-a-key'
+                )
+            })
+
+            test.each([
+                ['the authorization key', undefined, signingStore],
+                ['signingStore', 'authorization-key', undefined],
+            ])('does not register without %s', (_name, key, store) => {
+                vi.stubEnv('PRIVY_APP_SECRET', 'app-secret')
+                vi.stubEnv('PRIVY_AUTHORIZATION_KEY', key)
+
+                const drivers = registerSigningProviders(
+                    signingProvidersConfigSchema.parse({
+                        participant: {},
+                        privy,
+                    }),
+                    store,
+                    logger,
+                    notices
+                )
+
+                expect(drivers[SigningProvider.PRIVY]).toBeUndefined()
+                expect(providerConstructors.privy).not.toHaveBeenCalled()
+                expect(notices.list()).toEqual([
+                    expect.objectContaining({
+                        id: 'signing-provider-unavailable:privy',
+                        severity: 'warning',
+                    }),
+                ])
             })
         })
     })
