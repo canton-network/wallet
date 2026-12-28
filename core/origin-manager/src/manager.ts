@@ -110,6 +110,22 @@ export abstract class OriginManager {
     }
 
     /**
+     * Trusts an origin without a handshake, like the `trustedOrigins` option,
+     * for origins only known after construction. Opaque origins and empty
+     * strings are ignored.
+     *
+     * **WARNING: unsafe, use with caution.** This bypasses the handshake and
+     * its sender checks: the origin passes `assert` and can receive messages,
+     * including those sent to all trusted origins, for the manager's lifetime.
+     * Only pass origins from a source you already trust, never ones taken from
+     * a message event or other unverified input.
+     */
+    public trust(origin: Location['origin']) {
+        if (!origin || origin === OPAQUE_ORIGIN) return
+        this.trustedOrigins.add(origin)
+    }
+
+    /**
      * Unregisters the handshake message listener. Subclasses also discard
      * what is waiting on a handshake.
      */

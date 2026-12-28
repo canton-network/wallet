@@ -108,6 +108,23 @@ describe('ParentWindowOriginManager', () => {
         expect(removeEventSpy).toHaveBeenCalledOnce()
     })
 
+    it('should trust an origin added after construction', () => {
+        expect(parentWindowManager.assert(exampleOrigin)).toBe(false)
+
+        parentWindowManager.trust(exampleOrigin)
+
+        expect(parentWindowManager.assert(exampleOrigin)).toBe(true)
+    })
+
+    it.each(['', 'null'])(
+        'should not trust %j after construction',
+        (origin) => {
+            parentWindowManager.trust(origin)
+
+            expect(parentWindowManager.assert(origin)).toBe(false)
+        }
+    )
+
     it('should post directly to pre-trusted origins without a handshake', () => {
         const trustedManager = new ParentWindowOriginManager({
             trustedOrigins: [exampleOrigin],
@@ -568,5 +585,107 @@ describe('ParentWindowOriginManager', () => {
             "Can't send the message as an opaque origin can't complete a handshake."
         )
         manager.removeListener()
+    })
+
+    describe('connect', () => {
+        it('should complete a handshake without sending a message', () => {
+            parentWindowManager.connect(exampleOrigin)
+            parentWindowManager.connect(exampleOrigin)
+            vi.advanceTimersByTime(500)
+
+            expect(postMessageSpy).toHaveBeenCalledExactlyOnceWith(
+                {
+                    type: WalletEvent.SPLICE_WALLET_BROADCAST_ORIGIN,
+                    origin: window.location.origin,
+                },
+                exampleOrigin
+            )
+
+            window.dispatchEvent(ackFrom())
+            vi.advanceTimersByTime(10_000)
+
+            expect(parentWindowManager.assert(exampleOrigin)).toBe(true)
+            expect(postMessageSpy).toHaveBeenCalledOnce()
+        })
+
+        it('should send messages posted while connecting after the ACK', () => {
+            parentWindowManager.connect(exampleOrigin)
+            parentWindowManager.postMessage('some message', exampleOrigin)
+            expect(postMessageSpy).not.toHaveBeenCalled()
+
+            window.dispatchEvent(ackFrom())
+
+            expect(postMessageSpy).toHaveBeenCalledExactlyOnceWith(
+                'some message',
+                exampleOrigin
+            )
+        })
+
+        it.each(['', 'null'])('should not poll %j', (origin) => {
+            parentWindowManager.connect(origin)
+            vi.advanceTimersByTime(10_000)
+
+            expect(postMessageSpy).not.toHaveBeenCalled()
+        })
+
+        it('should not poll an origin that is already trusted', () => {
+            parentWindowManager.trust(exampleOrigin)
+            parentWindowManager.connect(exampleOrigin)
+            vi.advanceTimersByTime(10_000)
+
+            expect(postMessageSpy).not.toHaveBeenCalled()
+        })
+    })
+
+    describe('with a child window', () => {
+        const childWindow = { postMessage: vi.fn() }
+        let manager: ParentWindowOriginManager
+
+        const ackFromWindow = (source: unknown) =>
+            messageFrom(source, {
+                data: {
+                    type: WalletEvent.SPLICE_WALLET_BROADCAST_ORIGIN_ACK,
+                    origin: exampleOrigin,
+                },
+                origin: exampleOrigin,
+            })
+
+        beforeEach(() => {
+            manager = new ParentWindowOriginManager({
+                childWindow: childWindow as unknown as Window,
+            })
+        })
+
+        afterEach(() => {
+            manager.removeListener()
+        })
+
+        it('should post the handshake and messages to the child window', () => {
+            manager.postMessage('some message', exampleOrigin)
+            vi.advanceTimersByTime(500)
+            window.dispatchEvent(ackFromWindow(childWindow))
+
+            expect(childWindow.postMessage.mock.calls).toEqual([
+                [
+                    {
+                        type: WalletEvent.SPLICE_WALLET_BROADCAST_ORIGIN,
+                        origin: window.location.origin,
+                    },
+                    exampleOrigin,
+                ],
+                ['some message', exampleOrigin],
+            ])
+            expect(postMessageSpy).not.toHaveBeenCalled()
+        })
+
+        it('should ignore an ACK from another window', () => {
+            manager.connect(exampleOrigin)
+
+            window.dispatchEvent(ackFromWindow(window))
+            expect(manager.assert(exampleOrigin)).toBe(false)
+
+            window.dispatchEvent(ackFromWindow(childWindow))
+            expect(manager.assert(exampleOrigin)).toBe(true)
+        })
     })
 })

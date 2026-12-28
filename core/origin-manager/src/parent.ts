@@ -3,12 +3,14 @@
 
 import { WalletEvent } from '@canton-network/core-types'
 
-import { OPAQUE_ORIGIN } from './common.ts'
+import { OPAQUE_ORIGIN, type OriginManagerConstructor } from './common.ts'
 import { OriginManager } from './manager.ts'
 
 export class ParentWindowOriginManager extends OriginManager {
     protected readonly messageToReceive =
         WalletEvent.SPLICE_WALLET_BROADCAST_ORIGIN_ACK
+
+    private readonly childWindow: Window | undefined
 
     /**
      * Per origin this window polls for an ACK: the handshake interval, its
@@ -23,11 +25,28 @@ export class ParentWindowOriginManager extends OriginManager {
         }
     >()
 
+    constructor(
+        parentOptions?: OriginManagerConstructor & {
+            /**
+             * The window handshakes and messages are posted to, e.g. a popup
+             * this window opened, and the only one whose ACKs are accepted.
+             * Defaults to this window, for a child sharing it, such as a
+             * content script; the sender's window is then not checked.
+             */
+            childWindow?: Window
+        }
+    ) {
+        super(parentOptions)
+        this.childWindow = parentOptions?.childWindow
+    }
+
     /**
      * Only an origin this window is polling may ACK the handshake. Repeated
-     * ACKs from an origin that is already trusted are let through too.
+     * ACKs from an origin that is already trusted are let through too. With
+     * the `childWindow` option, the ACK must also come from that window.
      */
     protected isTrustedSender(event: MessageEvent): boolean {
+        if (this.childWindow && event.source !== this.childWindow) return false
         return (
             this.pollingMap.has(event.origin) ||
             this.trustedOrigins.has(event.origin)
@@ -57,7 +76,8 @@ export class ParentWindowOriginManager extends OriginManager {
     }
 
     /**
-     * Posts a message to this window, addressed to a trusted origin, or to
+     * Posts a message to the child window (this window unless the
+     * `childWindow` option is set), addressed to a trusted origin, or to
      * every trusted origin when none is given (skipped with a warning when
      * none is trusted). For an origin not trusted yet, starts polling it for a
      * handshake and queues the message; further messages to it while it is
@@ -82,6 +102,7 @@ export class ParentWindowOriginManager extends OriginManager {
             }
             this.postMessageFactory({
                 origin: origin ?? '',
+                window: this.childWindow ?? window,
             })(message)
             return
         }
@@ -107,12 +128,36 @@ export class ParentWindowOriginManager extends OriginManager {
             return
         }
         // Cloned before the timers start, as cloning throws on e.g. functions.
-        const messages = [structuredClone(message)]
+        this.startPolling(origin, [structuredClone(message)])
+    }
 
-        // Every 500 ms, posts a handshake to this window, addressed to the
-        // child origin, until that origin ACKs or handshakeTimeoutMs passes.
+    /**
+     * Starts the handshake with an origin without sending it a message, for a
+     * child that only needs to learn this window's origin. Does nothing if the
+     * origin is already trusted or polled. Opaque origins (`'null'`) are
+     * refused.
+     */
+    public connect(origin: Location['origin']) {
+        if (origin === OPAQUE_ORIGIN) {
+            this._logger.warn(
+                "Can't connect as an opaque origin can't complete a handshake."
+            )
+            return
+        }
+        if (!origin || this.assert(origin) || this.pollingMap.has(origin)) {
+            return
+        }
+        this.startPolling(origin, [])
+    }
+
+    /**
+     * Every 500 ms, posts a handshake to the child window, addressed to the
+     * child origin, until that origin ACKs or `handshakeTimeoutMs` passes.
+     */
+    private startPolling(origin: Location['origin'], messages: unknown[]) {
         const interval = setInterval(() => {
             this.handshake({
+                window: this.childWindow ?? window,
                 origin,
             })
         }, 500)

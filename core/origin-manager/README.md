@@ -10,14 +10,17 @@ pnpm add @canton-network/core-origin-manager
 
 ## Handshake flow
 
-1. The parent calls `postMessage(message, childOrigin)` for an origin it doesn't trust yet. It queues the message and posts `SPLICE_WALLET_BROADCAST_ORIGIN` every 500 ms to **its own window**, addressed to `childOrigin`, for up to 10 seconds by default (see `handshakeTimeoutMs` under [Shared options](#shared-options)).
+1. The parent calls `postMessage(message, childOrigin)` for an origin it doesn't trust yet. It queues the message and posts `SPLICE_WALLET_BROADCAST_ORIGIN` every 500 ms to the child's window (`childWindow`, **its own window** by default), addressed to `childOrigin`, for up to 10 seconds by default (see `handshakeTimeoutMs` under [Shared options](#shared-options)).
 2. The child accepts the handshake only if it comes from its parent window and, when `isOriginAllowed` is set, from an origin that passes it. It trusts the parent's origin, replies with `SPLICE_WALLET_BROADCAST_ORIGIN_ACK` through the parent window, stops listening and delivers any queued messages.
-3. The parent accepts the ACK only from an origin it is polling (or already trusts), trusts it, stops polling and sends the queued messages in order.
+3. The parent accepts the ACK only from an origin it is polling (or already trusts) and, when `childWindow` is set, only from that window. It trusts the origin, stops polling and sends the queued messages in order.
 4. From then on both sides only post messages addressed to trusted origins.
 
-Because the parent posts to its own window, the child must receive messages on that window, e.g. a content script on the same page created with `parentWindow: window`. The parent holds no reference to a popup or iframe, so a child in another window never receives the handshake.
+The browser only delivers a `postMessage` whose target origin matches the receiving window's origin. This leaves two setups:
 
-The browser only delivers a `postMessage` whose target origin matches the receiving window's origin. The handshake is posted to the parent's own window, so `childOrigin` must be the parent page's own origin (`window.location.origin`). With any other origin the handshake is dropped, and the parent polls until the handshake timeout passes. A content script already has the page's origin as its `location.origin`, so this is the origin it ACKs with.
+- **Child in another window**, e.g. a popup: pass that window as `childWindow`, and use the origin of the page it loads as `childOrigin`.
+- **Child on the parent's page**, e.g. a content script created with `parentWindow: window`: leave `childWindow` unset. The diagram below shows this setup.
+
+Without `childWindow` the handshake is posted to the parent's own window, so `childOrigin` must be the parent page's own origin (`window.location.origin`). With any other origin the handshake is dropped, and the parent polls until the handshake timeout passes. A content script already has the page's origin as its `location.origin`, so this is the origin it ACKs with.
 
 ```mermaid
 sequenceDiagram
@@ -53,7 +56,8 @@ Both managers accept:
 
 Both managers provide:
 
-- `assert(origin)`: whether the origin is trusted, either from `trustedOrigins` or from a completed handshake.
+- `assert(origin)`: whether the origin is trusted, from `trustedOrigins`, `trust(origin)` or a completed handshake.
+- `trust(origin)`: trust an origin without a handshake, for origins only known after construction. Empty strings and `'null'` are ignored. **Unsafe, use with caution:** it bypasses the handshake and its sender checks, see [Security considerations](#security-considerations).
 - `postMessage(message, origin?)`: send a message (see below).
 - `removeListener()`: stop listening for handshakes. The parent also stops polling and discards its queued messages, after which a late ACK is ignored; the child discards its queued messages.
 
@@ -61,9 +65,15 @@ Trust is kept in memory only, so a reload needs a new handshake.
 
 ### [ParentWindowOriginManager](./src/parent.ts)
 
+Extra constructor option:
+
+- `childWindow`: the window handshakes and messages are posted to, e.g. a popup returned by `window.open`, and the only one whose ACKs are accepted. Defaults to the parent's own window, in which case the ACK's source window is not checked.
+
+`connect(origin)`: starts the handshake without sending a message, for a child that only needs to learn the parent's origin. Does nothing if the origin is already trusted or being polled, and refuses `'null'` with a warning.
+
 `postMessage(message, origin?)`:
 
-- `origin` trusted: posts the message to this window, addressed to `origin`.
+- `origin` trusted: posts the message to the child window, addressed to `origin`.
 - No `origin`: posts the message to every trusted origin, or skips it with a warning if none is trusted.
 - `origin` not trusted: starts the handshake and sends the message once the origin ACKs. Further messages to the same origin while it is being polled are queued and sent in order after the ACK. Messages are cloned when queued. If no ACK arrives within the handshake timeout, polling stops, the queued messages are discarded and a late ACK is ignored. `removeListener()` also discards them.
 - `origin` is `'null'` (opaque): refused with a warning. A handshake can't name an opaque origin, and a `'null'` passed in `trustedOrigins` can't be addressed by `postMessage` either.
@@ -96,6 +106,16 @@ const originManager = new ParentWindowOriginManager()
 originManager.postMessage({ type: 'greeting' }, window.location.origin)
 ```
 
+For a child in a popup, pass its window:
+
+```typescript
+const popup = window.open('https://wallet.example.com')
+if (popup) {
+    const originManager = new ParentWindowOriginManager({ childWindow: popup })
+    originManager.connect('https://wallet.example.com')
+}
+```
+
 ### Child
 
 ```typescript
@@ -119,8 +139,9 @@ originManager.postMessage({ type: 'response' })
 ## Security considerations
 
 - **Set `isOriginAllowed` on the child.** The handshake only proves which origin the parent window has, not that it should be trusted.
-- **The handshake doesn't authenticate the child to the parent.** Parent and child share the page's origin, so any script on the page can send an ACK the parent accepts. What protects the child is `isOriginAllowed` and the check that the handshake comes from `parentWindow`, which stops other windows from completing it.
+- **The handshake doesn't authenticate the child to the parent.** When they share a page, they share its origin too, so any script on the page can send an ACK the parent accepts. With `childWindow` set, the ACK must come from that window, but it still only proves which origin the window has. What protects the child is `isOriginAllowed` and the check that the handshake comes from `parentWindow`, which stops other windows from completing it.
 - **Incoming messages are not checked for you.** The managers guard outgoing messages and handshakes only. In your own `message` listeners, check `assert(event.origin)`, and where possible `event.source`, before acting on a message.
+- **Treat `trust(origin)` as unsafe.** It skips the handshake, and the origin stays trusted for the manager's lifetime. Only pass origins from a source you already trust, never ones taken from a message event or other unverified input.
 - **Don't trust `'null'`.** Every sandboxed frame, `data:` URL and `file:` page shares the opaque origin `'null'`, so trusting it trusts all of them. Messages can't be sent to it anyway.
 - Messages are only posted with a specific target origin, never `'*'`, so a window that navigates elsewhere doesn't receive them.
 - Call `removeListener()` when a manager is no longer needed.
