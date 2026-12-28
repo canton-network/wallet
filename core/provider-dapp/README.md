@@ -85,6 +85,8 @@ const accounts = await provider.request({ method: 'listAccounts' })
 
 Point at the remote gateway base URL. An optional session token opens the SSE event stream
 immediately; after IDP auth in a popup, the provider updates the token and reconnects SSE.
+Auth messages are accepted only from the gateway URL's origin and the origins of the
+`userUrl`s the gateway returns.
 
 ```ts
 import { DappAsyncProvider } from '@canton-network/core-provider-dapp'

@@ -12,6 +12,7 @@ import {
 import SpliceWalletJSONRPCRemoteDAppAPI, {
     type RpcTypes as DappAsyncRpcTypes,
     type Session,
+    type StatusEvent,
 } from '@canton-network/core-wallet-dapp-remote-rpc-client'
 
 // Maintain a global SSE connection in-memory to avoid multiple connections
@@ -42,7 +43,7 @@ export class DappAsyncProvider extends AbstractProvider<DappAsyncRpcTypes> {
     private readonly sseForwarder = (event: string, args: unknown[]) => {
         this.emit(event, ...args)
     }
-    private readonly parentOrigin = new ParentWindowOriginManager()
+    private readonly parentOrigin: ParentWindowOriginManager
 
     private createClient(
         sessionToken?: string
@@ -119,6 +120,9 @@ export class DappAsyncProvider extends AbstractProvider<DappAsyncRpcTypes> {
     constructor(url: URL | string, sessionToken?: string) {
         super()
         this.url = typeof url === 'string' ? new URL(url) : url
+        this.parentOrigin = new ParentWindowOriginManager({
+            trustedOrigins: [this.url.origin],
+        })
 
         if (sessionToken) {
             this.sessionToken = sessionToken
@@ -166,6 +170,34 @@ export class DappAsyncProvider extends AbstractProvider<DappAsyncRpcTypes> {
     public async request<M extends keyof DappAsyncRpcTypes>(
         args: RequestArgs<DappAsyncRpcTypes, M>
     ): Promise<DappAsyncRpcTypes[M]['result']> {
-        return await this.client.request<M>(args)
+        const result = await this.client.request<M>(args)
+        this.trustUserUrl(args.method, result)
+        return result
+    }
+
+    /**
+     * The wallet UI may be served from another origin than the dApp API, so
+     * trust the origin of the `userUrl` the gateway asks the dApp to open.
+     * Other results are skipped, as `ledgerApi` returns arbitrary ledger data.
+     */
+    private trustUserUrl(
+        method: keyof DappAsyncRpcTypes,
+        result: unknown
+    ): void {
+        let userUrl: string | undefined
+        switch (method) {
+            case 'status':
+                userUrl = (result as StatusEvent).provider?.userUrl
+                break
+            case 'connect':
+            case 'isConnected':
+            case 'prepareExecute':
+            case 'signMessage':
+                userUrl = (result as { userUrl?: string }).userUrl
+                break
+        }
+        if (userUrl && URL.canParse(userUrl)) {
+            this.parentOrigin.trust(new URL(userUrl).origin)
+        }
     }
 }
