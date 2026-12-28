@@ -2,3 +2,5 @@
 // SPDX-License-Identifier: Apache-2.0
 
 export * from './manager.ts'
+export * from './child.ts'
+export * from './parent.ts'
