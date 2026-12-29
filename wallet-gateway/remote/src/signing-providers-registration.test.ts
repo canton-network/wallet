@@ -22,6 +22,7 @@ const providerConstructors = vi.hoisted(() => {
         dfns: mockDriver('dfns'),
         dsrv: mockDriver('dsrv'),
         fireblocks: mockDriver('fireblocks'),
+        loop: mockDriver('loop'),
         securosys: mockDriver('securosys'),
     }
 })
@@ -47,6 +48,9 @@ vi.mock('@canton-network/core-signing-dsrv', () => ({
 }))
 vi.mock('@canton-network/core-signing-fireblocks', () => ({
     default: providerConstructors.fireblocks,
+}))
+vi.mock('@canton-network/core-signing-loop', () => ({
+    default: providerConstructors.loop,
 }))
 vi.mock('@canton-network/core-signing-securosys', () => ({
     default: providerConstructors.securosys,
@@ -77,6 +81,8 @@ const signingProviderEnvVars = [
     'BITGO_ENTERPRISE_ID',
     'BITGO_COIN',
     'DSRV_SIGNING_API_TOKEN',
+    'LOOP_API_URL',
+    'LOOP_API_KEY',
 ]
 
 describe('registerSigningProviders', () => {
@@ -164,6 +170,8 @@ describe('registerSigningProviders', () => {
             vi.stubEnv('BITGO_API_URL', 'https://bitgo.env')
             vi.stubEnv('BITGO_ENTERPRISE_ID', 'bitgo-enterprise')
             vi.stubEnv('BITGO_COIN', 'tcanton')
+            vi.stubEnv('LOOP_API_URL', 'https://loop.env')
+            vi.stubEnv('LOOP_API_KEY', 'loop-key')
 
             registerSigningProviders(undefined, signingStore, logger, notices)
 
@@ -199,6 +207,27 @@ describe('registerSigningProviders', () => {
                 enterpriseId: 'bitgo-enterprise',
                 coin: 'tcanton',
             })
+            expect(providerConstructors.loop).toHaveBeenCalledWith({
+                baseUrl: 'https://loop.env',
+                apiKey: 'loop-key',
+            })
+        })
+
+        test('does not register Loop without its URL', () => {
+            vi.stubEnv('LOOP_API_KEY', 'loop-key')
+
+            const drivers = registerSigningProviders(
+                undefined,
+                signingStore,
+                logger,
+                notices
+            )
+
+            expect(drivers[SigningProvider.LOOP]).toBeUndefined()
+            expect(providerConstructors.loop).not.toHaveBeenCalled()
+            expect(logger.info).toHaveBeenCalledWith(
+                'Loop is not registered because LOOP_API_URL and LOOP_API_KEY are not set.'
+            )
         })
 
         test('does not register DSRV', () => {
@@ -741,6 +770,63 @@ describe('registerSigningProviders', () => {
 
                 expect(drivers[SigningProvider.DSRV]).toBeUndefined()
                 expect(providerConstructors.dsrv).not.toHaveBeenCalled()
+            })
+        })
+
+        describe('Loop', () => {
+            test('rejects config without a base URL', () => {
+                expect(() =>
+                    signingProvidersConfigSchema.parse({ loop: {} })
+                ).toThrow()
+            })
+
+            test('does not register when the API key is missing', () => {
+                const drivers = registerSigningProviders(
+                    signingProvidersConfigSchema.parse({
+                        participant: {},
+                        loop: {
+                            baseUrl: 'https://loop.example',
+                            apiKeyEnv: 'MY_LOOP_API_KEY',
+                        },
+                    }),
+                    signingStore,
+                    logger,
+                    notices
+                )
+
+                expect(drivers[SigningProvider.LOOP]).toBeUndefined()
+                expect(providerConstructors.loop).not.toHaveBeenCalled()
+                expect(notices.list()).toEqual([
+                    expect.objectContaining({
+                        id: 'signing-provider-unavailable:loop',
+                        severity: 'warning',
+                        message:
+                            'Loop is unavailable because signingProviders.loop.baseUrl is empty or the environment variable named by signingProviders.loop.apiKeyEnv is not set. Set them, or remove signingProviders.loop.',
+                    }),
+                ])
+            })
+
+            test('registers with config and the API key from the configured env var', () => {
+                vi.stubEnv('LOOP_API_KEY', 'default-key')
+                vi.stubEnv('MY_LOOP_API_KEY', 'custom-key')
+
+                const drivers = registerSigningProviders(
+                    signingProvidersConfigSchema.parse({
+                        loop: {
+                            baseUrl: 'https://loop.example',
+                            apiKeyEnv: 'MY_LOOP_API_KEY',
+                        },
+                    }),
+                    signingStore,
+                    logger,
+                    notices
+                )
+
+                expect(drivers[SigningProvider.LOOP]).toBeDefined()
+                expect(providerConstructors.loop).toHaveBeenCalledWith({
+                    baseUrl: 'https://loop.example',
+                    apiKey: 'custom-key',
+                })
             })
         })
     })

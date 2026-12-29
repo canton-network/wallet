@@ -12,6 +12,7 @@ export enum SigningProvider {
     SECUROSYS = 'securosys',
     BITGO = 'bitgo',
     DSRV = 'dsrv',
+    LOOP = 'loop',
 }
 
 export const SIGN_MESSAGE_CAPABLE_SIGNING_PROVIDERS: readonly SigningProvider[] =

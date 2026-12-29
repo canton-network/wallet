@@ -296,6 +296,12 @@ export type CursorAsString = string
 export type Cursor = CursorAsString
 /**
  *
+ * The code the signing provider gave the user.
+ *
+ */
+export type Code = string
+/**
+ *
  * The public key of the party.
  *
  */
@@ -715,6 +721,35 @@ export interface SigningProvider {
  *
  */
 export type SigningProviders = SigningProvider[]
+export type SigningProviderStatusLinked = 'linked'
+/**
+ *
+ * A message for the user, for example which account was linked.
+ *
+ */
+export type SigningProviderStatusMessage = string
+export interface SigningProviderLinked {
+    status: SigningProviderStatusLinked
+    message?: SigningProviderStatusMessage
+}
+export type SigningProviderStatusNotLinked = 'not-linked'
+/**
+ *
+ * The page of the signing provider where the user links their account.
+ *
+ */
+export type LinkUrl = string
+/**
+ *
+ * Whether that page gives the user a code to pass to connectSigningProvider.
+ *
+ */
+export type AcceptsCode = boolean
+export interface SigningProviderNotLinked {
+    status: SigningProviderStatusNotLinked
+    linkUrl: LinkUrl
+    acceptsCode: AcceptsCode
+}
 /**
  *
  * Represents a null value, used in responses where no data is returned.
@@ -839,6 +874,13 @@ export interface RemoveApiKeyParams {
 }
 export interface ListSigningProviderKeysParams {
     signingProviderId: SigningProviderId
+}
+export interface GetSigningProviderStatusParams {
+    signingProviderId: SigningProviderId
+}
+export interface ConnectSigningProviderParams {
+    signingProviderId: SigningProviderId
+    code: Code
 }
 export interface GetWalletParams {
     partyId: PartyId
@@ -997,6 +1039,9 @@ export interface ListApiKeysResult {
 export interface ListSigningProvidersResult {
     signingProviders: SigningProviders
 }
+export type SigningProviderStatus =
+    | SigningProviderLinked
+    | SigningProviderNotLinked
 export type GetWalletResult = Wallet | Null
 /**
  *
@@ -1094,6 +1139,12 @@ export type ListSigningProviders = () => Promise<ListSigningProvidersResult>
 export type ListSigningProviderKeys = (
     params: ListSigningProviderKeysParams
 ) => Promise<ListSigningProviderKeysResult>
+export type GetSigningProviderStatus = (
+    params: GetSigningProviderStatusParams
+) => Promise<SigningProviderStatus>
+export type ConnectSigningProvider = (
+    params: ConnectSigningProviderParams
+) => Promise<SigningProviderStatus>
 export type GetWallet = (params: GetWalletParams) => Promise<GetWalletResult>
 export type ChangeSigningProvider = (
     params: ChangeSigningProviderParams
@@ -1326,6 +1377,16 @@ export type RpcTypes = {
     listSigningProviderKeys: {
         params: Params<ListSigningProviderKeys>
         result: Result<ListSigningProviderKeys>
+    }
+
+    getSigningProviderStatus: {
+        params: Params<GetSigningProviderStatus>
+        result: Result<GetSigningProviderStatus>
+    }
+
+    connectSigningProvider: {
+        params: Params<ConnectSigningProvider>
+        result: Result<ConnectSigningProvider>
     }
 
     getWallet: {

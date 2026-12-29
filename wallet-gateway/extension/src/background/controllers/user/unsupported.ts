@@ -7,7 +7,7 @@ import type { Methods } from './rpc-gen/index.ts'
 
 /**
  * Methods the extension doesn't implement: self-issued login and
- * signing-provider keys are deferred, API keys are remote-only.
+ * signing-provider keys and linking are deferred, API keys are remote-only.
  */
 export const unsupported = (): Pick<
     Methods,
@@ -23,6 +23,8 @@ export const unsupported = (): Pick<
     | 'listApiKeys'
     | 'removeApiKey'
     | 'listSigningProviderKeys'
+    | 'getSigningProviderStatus'
+    | 'connectSigningProvider'
     | 'changeSigningProvider'
 > => ({
     startSelfIssuedLoginSession: async () => {
@@ -66,6 +68,12 @@ export const unsupported = (): Pick<
     },
     listSigningProviderKeys: async () => {
         throw new Error('Function listSigningProviderKeys not implemented.')
+    },
+    getSigningProviderStatus: async () => {
+        throw new Error('Function getSigningProviderStatus not implemented.')
+    },
+    connectSigningProvider: async () => {
+        throw new Error('Function connectSigningProvider not implemented.')
     },
     changeSigningProvider: async () => {
         throw new Error('Function changeSigningProvider not implemented.')

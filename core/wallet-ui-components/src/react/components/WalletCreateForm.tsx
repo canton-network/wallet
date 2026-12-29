@@ -6,6 +6,7 @@ import React from 'react'
 
 import {
     WgWalletCreateForm as WgWalletCreateFormElement,
+    type SigningProviderConnectEvent,
     type WalletCreateEvent,
 } from '../../components/wallet-create-form.ts'
 import type { SigningProviderChangeEvent } from '../../components/wallet-form.ts'
@@ -18,5 +19,7 @@ export const WalletCreateForm = createComponent({
         onWalletCreate: 'wallet-create' as EventName<WalletCreateEvent>,
         onSigningProviderChange:
             'signing-provider-change' as EventName<SigningProviderChangeEvent>,
+        onSigningProviderConnect:
+            'signing-provider-connect' as EventName<SigningProviderConnectEvent>,
     },
 })

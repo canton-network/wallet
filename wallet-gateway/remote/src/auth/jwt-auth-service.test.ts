@@ -334,6 +334,7 @@ describe('jwtAuthService', () => {
             expect(result).toEqual({
                 userId: 'user-1',
                 accessToken: token.split(' ')[1],
+                issuer: SELF_SIGNED_ISSUER,
             })
         })
 
@@ -401,6 +402,7 @@ describe('jwtAuthService', () => {
             expect(result).toEqual({
                 userId: 'user-1',
                 accessToken: token.split(' ')[1],
+                issuer: SELF_SIGNED_ISSUER,
                 email: 'user@example.com',
             })
         })
@@ -825,6 +827,7 @@ describe('jwtAuthService', () => {
             expect(result).toEqual({
                 userId: 'oauth-user',
                 accessToken: rawJwt,
+                issuer: OAUTH_ISSUER,
                 email: 'oauth@example.com',
             })
         })
@@ -1479,6 +1482,7 @@ describe('jwtAuthService', () => {
             expect(result).toEqual({
                 userId: SELF_ISSUED_USER_ID,
                 accessToken: token.split(' ')[1],
+                issuer: SELF_ISSUED_PARTY_ID,
             })
         })
 
@@ -1501,6 +1505,7 @@ describe('jwtAuthService', () => {
             await expect(service.verifyToken(token)).resolves.toEqual({
                 userId: SELF_ISSUED_USER_ID,
                 accessToken: token.split(' ')[1],
+                issuer: SELF_ISSUED_PARTY_ID,
             })
         })
 
@@ -1514,6 +1519,7 @@ describe('jwtAuthService', () => {
             await expect(service.verifyToken(token)).resolves.toEqual({
                 userId: SELF_ISSUED_USER_ID,
                 accessToken: token.split(' ')[1],
+                issuer: SELF_ISSUED_PARTY_ID,
                 email: 'alice@example.com',
             })
         })
@@ -1663,6 +1669,7 @@ describe('jwtAuthService', () => {
             await expect(service.verifyToken(token)).resolves.toEqual({
                 userId: SELF_ISSUED_USER_ID,
                 accessToken: token.split(' ')[1],
+                issuer: SELF_ISSUED_PARTY_ID,
             })
         })
 

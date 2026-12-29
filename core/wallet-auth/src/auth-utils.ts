@@ -41,6 +41,22 @@ export function jwtUserId(token: string): string {
 }
 
 /**
+ * Extract the optional `iss` claim from a JWT.
+ *
+ * @param token a base64 encoded JWT token
+ * @returns issuer when present, otherwise undefined
+ */
+export function jwtIssuer(token: string): string | undefined {
+    const { iss } = decodeJwt(token)
+
+    if (typeof iss !== 'string' || iss.length === 0) {
+        return undefined
+    }
+
+    return iss
+}
+
+/**
  * Extract the optional `email` claim from a JWT.
  *
  * @param token a base64 encoded JWT token

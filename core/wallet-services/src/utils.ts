@@ -127,6 +127,7 @@ export async function networkStatus(
 
 const claimMap = {
     sub: 'userId',
+    iss: 'issuer',
     email: 'email',
 } as const satisfies Record<keyof IdentityClaims, keyof AuthContext>
 
@@ -143,7 +144,13 @@ export function getSigningController(
     authContext: AuthContext
 ): Methods | undefined {
     if (!driver) return undefined
+    return driver.controller(getSigningClaims(driver, authContext))
+}
 
+export function getSigningClaims(
+    driver: SigningDriverInterface,
+    authContext: AuthContext
+): ClaimsFor<ClaimName> {
     const claims: Partial<Record<ClaimName, string>> = {}
     for (const claim of driver.requiredClaims) {
         const value = authContext[claimMap[claim]]
@@ -156,5 +163,5 @@ export function getSigningController(
     }
 
     // Safe: the loop above guarantees every required claim is present.
-    return driver.controller(claims as ClaimsFor<ClaimName>)
+    return claims as ClaimsFor<ClaimName>
 }

@@ -166,12 +166,14 @@ export async function initializeExternalSigningParty(args: {
     partyHint: string
     signingProvider: ExternalSigningProvider
     vaultName?: string
+    linkCode?: string | undefined
 }): Promise<{ partyId: string; externalTxId: string }> {
     return test.step(`create an unallocated ${args.signingProvider} party ${args.partyHint}`, async () => {
         const partyId = await args.wg.createWalletIfNotExists({
             partyHint: args.partyHint,
             signingProvider: args.signingProvider,
             ...(args.vaultName !== undefined && { vaultName: args.vaultName }),
+            linkCode: args.linkCode,
             primary: false,
         })
 

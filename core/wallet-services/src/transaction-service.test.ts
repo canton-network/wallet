@@ -784,6 +784,109 @@ describe('TransactionService', () => {
             })
         })
 
+        describe('loop', () => {
+            const loopWallet = walletWithProvider(SigningProvider.LOOP)
+            const authContextWithIssuer: AuthContext = {
+                ...authContext,
+                issuer: 'https://idp.example.com',
+            }
+            const claims = {
+                sub: authContext.userId,
+                iss: 'https://idp.example.com',
+            }
+
+            it('throws when the issuer is missing from auth context', async () => {
+                const driver = createDriver({ requiredClaims: ['sub', 'iss'] })
+                const service = createService(
+                    createStore(),
+                    { [SigningProvider.LOOP]: driver },
+                    notifier
+                )
+
+                await expect(
+                    service.sign(authContext, loopWallet, signParams)
+                ).rejects.toThrow(
+                    'Required claim iss is not present in auth context'
+                )
+                expect(driver.controller).not.toHaveBeenCalled()
+            })
+
+            it('starts signing for the gateway user and waits for approval in Loop', async () => {
+                const signTransaction = vi.fn().mockResolvedValue({
+                    status: 'pending',
+                    txId: 'loop-tx-1',
+                })
+                const driver = createDriver({
+                    signTransaction,
+                    requiredClaims: ['sub', 'iss'],
+                })
+                const store = createStore()
+                const service = createService(
+                    store,
+                    { [SigningProvider.LOOP]: driver },
+                    notifier
+                )
+
+                const result = await service.sign(
+                    authContextWithIssuer,
+                    loopWallet,
+                    signParams
+                )
+
+                expect(driver.controller).toHaveBeenCalledWith(claims)
+                expect(signTransaction).toHaveBeenCalledWith({
+                    tx: pendingTransaction.preparedTransaction,
+                    txHash: pendingTransaction.preparedTransactionHash,
+                    keyIdentifier: { publicKey: wallet.publicKey },
+                    internalTxId: expect.stringMatching(/^[0-9a-f]{16}$/),
+                })
+                expect(store.setTransactionStatus).toHaveBeenCalledWith(
+                    pendingTransaction.id,
+                    'awaiting-signature',
+                    { externalTxId: 'loop-tx-1' },
+                    { expectedStatus: 'pending' }
+                )
+                expect(result).toEqual({
+                    status: 'pending',
+                    externalTxId: 'loop-tx-1',
+                    partyId: wallet.partyId,
+                })
+            })
+
+            it('polls the Loop request for the gateway user', async () => {
+                const getTransaction = vi.fn().mockResolvedValue({
+                    status: 'signed',
+                    txId: 'external-tx-1',
+                    signature: 'loop-signature',
+                })
+                const driver = createDriver({
+                    getTransaction,
+                    requiredClaims: ['sub', 'iss'],
+                })
+                const store = createStore(awaitingTransaction)
+                const service = createService(
+                    store,
+                    { [SigningProvider.LOOP]: driver },
+                    notifier
+                )
+
+                const result = await service.refreshTransaction(
+                    authContextWithIssuer,
+                    loopWallet,
+                    pendingTransaction.id
+                )
+
+                expect(driver.controller).toHaveBeenCalledWith(claims)
+                expect(getTransaction).toHaveBeenCalledWith({
+                    txId: 'external-tx-1',
+                })
+                expect(result).toEqual({
+                    status: 'signed',
+                    externalTxId: 'external-tx-1',
+                })
+            })
+        })
+
         describe('bitgo', () => {
             it('returns the driver signature when signing completes', async () => {
                 const signTransaction = vi.fn().mockResolvedValue({
@@ -1309,6 +1412,11 @@ describe('TransactionService', () => {
                 provider: SigningProvider.DSRV,
                 auth: authContext,
             },
+            {
+                name: 'loop',
+                provider: SigningProvider.LOOP,
+                auth: authContext,
+            },
         ])(
             'rejects signing an already executed transaction for $name',
             async ({ provider, auth }) => {
@@ -1422,6 +1530,7 @@ describe('TransactionService', () => {
                 SigningProvider.DFNS,
                 SigningProvider.SECUROSYS,
                 SigningProvider.DSRV,
+                SigningProvider.LOOP,
             ])(
                 'executes with the provided signature for %s',
                 async (signingProviderId) => {

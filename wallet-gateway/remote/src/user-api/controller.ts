@@ -11,7 +11,10 @@ import {
     providerErrors,
     rpcErrors,
 } from '@canton-network/core-rpc-errors'
-import type { SigningProvider } from '@canton-network/core-signing-lib'
+import {
+    isRpcError,
+    type SigningProvider,
+} from '@canton-network/core-signing-lib'
 import {
     fingerprint,
     publicKeysEqual,
@@ -29,6 +32,7 @@ import {
 } from '@canton-network/core-wallet-auth'
 import {
     assertLoginAllowed,
+    getSigningClaims,
     SelfIssuedAuthService,
     SignMessageService,
     TransactionService,
@@ -53,7 +57,10 @@ import type { ConfigManagedIds } from '../config/ConfigUtils.ts'
 import type { StatusEvent } from '../dapp-api/rpc-gen/typings.ts'
 import type { TxChangedFailedEvent } from '../dapp-api/rpc-gen/typings.ts'
 import { PartyAllocationService } from '../ledger/party-allocation-service.ts'
-import { WalletAllocationService } from '../ledger/wallet-allocation/wallet-allocation-service.ts'
+import {
+    handleSigningProviderError,
+    WalletAllocationService,
+} from '../ledger/wallet-allocation/wallet-allocation-service.ts'
 import { WalletSyncService } from '../ledger/wallet-sync-service.ts'
 import type { ServerStatusService } from '../notices/server-status-service.ts'
 import buildController from './rpc-gen/index.ts'
@@ -111,6 +118,9 @@ import type {
     ListSelfIssuedSigningProviderKeysParams,
     ListSigningProviderKeysParams,
     ListSigningProviderKeysResult,
+    GetSigningProviderStatusParams,
+    ConnectSigningProviderParams,
+    SigningProviderStatus,
     GetTransactionStatusParams,
     GetTransactionStatusResult,
     GetSignMessageStatusParams,
@@ -1482,6 +1492,45 @@ export const userController = ({
             params: ListSigningProviderKeysParams
         ): Promise<ListSigningProviderKeysResult> => {
             return await getSigningProviderKeys(params)
+        },
+        getSigningProviderStatus: async ({
+            signingProviderId,
+        }: GetSigningProviderStatusParams): Promise<SigningProviderStatus> => {
+            const context = assertConnected(authContext)
+            const driver = drivers[signingProviderId as SigningProvider]
+            if (!driver) {
+                throw new Error(
+                    `Signing provider ${signingProviderId} not supported`
+                )
+            }
+            if (!driver.status) return { status: 'linked' }
+
+            return handleSigningProviderError(
+                await driver.status(getSigningClaims(driver, context))
+            )
+        },
+        connectSigningProvider: async ({
+            signingProviderId,
+            code,
+        }: ConnectSigningProviderParams): Promise<SigningProviderStatus> => {
+            const context = assertConnected(authContext)
+            const driver = drivers[signingProviderId as SigningProvider]
+            if (!driver?.connect) {
+                throw new Error(
+                    `Signing provider ${signingProviderId} does not take a code`
+                )
+            }
+
+            const status = await driver.connect(
+                getSigningClaims(driver, context),
+                code
+            )
+            if (isRpcError(status) && status.error === 'invalid_code') {
+                throw rpcErrors.invalidInput({
+                    message: status.error_description,
+                })
+            }
+            return handleSigningProviderError(status)
         },
         changeSigningProvider: async (
             params: ChangeSigningProviderParams

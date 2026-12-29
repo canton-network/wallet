@@ -8,7 +8,7 @@ import type {
     AuthContext,
     ClientCredentials,
 } from './auth-service.ts'
-import { jwtExpired, jwtUserEmail, jwtUserId } from './auth-utils.ts'
+import { jwtExpired, jwtIssuer, jwtUserEmail, jwtUserId } from './auth-utils.ts'
 import { clientCredentialsService } from './client-credentials-service.ts'
 import type { Auth, Idp } from './config/schema.ts'
 import { SelfSignedTokenService } from './self-signed-token-service.ts'
@@ -149,11 +149,13 @@ export class AuthTokenProvider implements AccessTokenProvider {
     public async getAuthContext(): Promise<AuthContext> {
         const accessToken = await this.getAccessToken()
         const userId = jwtUserId(accessToken)
+        const issuer = jwtIssuer(accessToken)
         const email = jwtUserEmail(accessToken)
 
         return {
             accessToken,
             userId,
+            ...(issuer ? { issuer } : {}),
             ...(email ? { email } : {}),
         }
     }

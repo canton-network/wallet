@@ -1135,6 +1135,37 @@ export const paramSchemas: Record<string, z.ZodType> = {
         },
         required: ['signingProviderId'],
     }),
+    getSigningProviderStatus: z.fromJSONSchema({
+        title: 'GetSigningProviderStatusParams',
+        type: 'object',
+        additionalProperties: { type: 'null' },
+        properties: {
+            signingProviderId: {
+                title: 'signingProviderId',
+                type: 'string',
+                description: 'The signing provider ID to get the status for.',
+            },
+        },
+        required: ['signingProviderId'],
+    }),
+    connectSigningProvider: z.fromJSONSchema({
+        title: 'ConnectSigningProviderParams',
+        type: 'object',
+        additionalProperties: { type: 'null' },
+        properties: {
+            signingProviderId: {
+                title: 'signingProviderId',
+                type: 'string',
+                description: 'The signing provider ID to link the account to.',
+            },
+            code: {
+                title: 'code',
+                type: 'string',
+                description: 'The code the signing provider gave the user.',
+            },
+        },
+        required: ['signingProviderId', 'code'],
+    }),
     getWallet: z.fromJSONSchema({
         title: 'GetWalletParams',
         type: 'object',

@@ -531,6 +531,22 @@ npx @canton-network/wallet-gateway-remote@latest --config-schema
                         }
                     },
                     "required": ["baseUrl"]
+                },
+                "loop": {
+                    "description": "Include this object to opt in Loop. Requires baseUrl. The API key is read from the environment variable named by apiKeyEnv.",
+                    "type": "object",
+                    "properties": {
+                        "baseUrl": {
+                            "type": "string",
+                            "description": "Loop API URL."
+                        },
+                        "apiKeyEnv": {
+                            "default": "LOOP_API_KEY",
+                            "description": "Name of the environment variable that holds the Loop API key. The secret value stays in the environment and is never stored in the config file.",
+                            "type": "string"
+                        }
+                    },
+                    "required": ["baseUrl"]
                 }
             },
             "description": "Explicit signing provider configuration. When omitted, the Wallet Gateway uses legacy discovery: every provider is available if its required environment variables are set. When present, only listed providers are registered; non-secret settings come from this object, and secrets are read from environment variables named by the *Env fields."

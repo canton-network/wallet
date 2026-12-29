@@ -7,3 +7,4 @@ export {
     createFireblocksMockProvider,
     MOCK_FIREBLOCKS_VAULT_NAME,
 } from './fireblocks.ts'
+export { createLoopMockProvider } from './loop.ts'

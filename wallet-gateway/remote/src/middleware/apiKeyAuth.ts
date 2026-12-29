@@ -126,11 +126,15 @@ export function apiKeyAuth(
 
             const serviceAccountCtx = await accessTokenProvider.getAuthContext()
 
+            const userIdp = await authStore.getIdp(network.identityProviderId)
+
             const context: AuthContext = {
                 isApiKey: true,
                 userId: matchingKey.userId,
                 ledgerUserId: serviceAccountCtx.userId,
                 accessToken: serviceAccountCtx.accessToken,
+                issuer:
+                    userIdp.type === 'self_issued' ? undefined : userIdp.issuer,
                 email: matchingKey.email || undefined,
             }
 
