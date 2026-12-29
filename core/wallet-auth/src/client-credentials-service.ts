@@ -42,17 +42,10 @@ export class ClientCredentialsService {
                 'token endpoint response'
             )
 
-            if (this.logger.isEnabledFor('debug')) {
-                this.logger.debug(
-                    `Fetched admin token for clientId: {clientId}`,
-                    { clientId: credentials.clientId }
-                )
-            } else {
-                this.logger.info(
-                    `Fetched admin token for clientId: {clientId}`,
-                    { clientId: credentials.clientId, response: json }
-                )
-            }
+            // Never the response: it holds the access token.
+            this.logger.info(`Fetched admin token for clientId: {clientId}`, {
+                clientId: credentials.clientId,
+            })
 
             return json.access_token
         } catch (error) {

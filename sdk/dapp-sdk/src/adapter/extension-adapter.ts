@@ -2,7 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { DappSyncProvider } from '@canton-network/core-provider-dapp'
-import { WindowTransport } from '@canton-network/core-rpc-transport'
+import {
+    type RpcTransport,
+    WindowTransport,
+} from '@canton-network/core-rpc-transport'
 import type { Provider } from '@canton-network/core-splice-provider'
 import { WalletEvent } from '@canton-network/core-types'
 import type { RpcTypes as DappRpcTypes } from '@canton-network/core-wallet-dapp-rpc-client'
@@ -25,9 +28,18 @@ export type ExtensionAdapterConfig = {
     name?: string | undefined
     icon?: string | undefined
     description?: string | undefined
-    /** Optional routing key used for postMessage targeting. */
-    target?: string | undefined
-}
+} & (
+    | {
+          /** Optional routing key used for postMessage targeting. */
+          target?: string | undefined
+          transport?: never
+      }
+    | {
+          /** A custom transport instead of postMessage; counts as detected. */
+          transport: RpcTransport
+          target?: never
+      }
+)
 
 /**
  * ProviderAdapter for any CIP-103 compliant wallet exposed as a browser extension.
@@ -42,6 +54,9 @@ export class ExtensionAdapter implements ProviderAdapter {
     readonly icon: string | undefined
     private readonly description: string
     readonly target?: string | undefined
+    private readonly transport: RpcTransport | undefined
+    /** One provider per transport: a provider stays subscribed to it. */
+    private transportProvider: Provider<DappRpcTypes> | undefined
 
     constructor(config: ExtensionAdapterConfig = {}) {
         this.providerId = config.providerId ?? BROWSER_PROVIDER_ID
@@ -51,6 +66,7 @@ export class ExtensionAdapter implements ProviderAdapter {
             config.description ??
             'Connect via the Splice Wallet browser extension'
         this.target = config.target
+        this.transport = config.transport
     }
 
     getInfo(): WalletInfo {
@@ -64,7 +80,7 @@ export class ExtensionAdapter implements ProviderAdapter {
     }
 
     async detect(): Promise<boolean> {
-        if (window.canton) return true
+        if (this.transport || window.canton) return true
 
         return new Promise<boolean>((resolve) => {
             const timeout = setTimeout(() => {
@@ -95,12 +111,13 @@ export class ExtensionAdapter implements ProviderAdapter {
     }
 
     provider(): Provider<DappRpcTypes> {
-        if (this.target) {
+        if (!this.transport) {
             return new DappSyncProvider(
                 new WindowTransport(window, { target: this.target })
-            ) as Provider<DappRpcTypes>
+            )
         }
-        return new DappSyncProvider() as Provider<DappRpcTypes>
+        this.transportProvider ??= new DappSyncProvider(this.transport)
+        return this.transportProvider
     }
 
     teardown(): void {
@@ -125,11 +142,11 @@ export class ExtensionAdapter implements ProviderAdapter {
         try {
             const status = await provider.request({ method: 'status' })
             if (status.connection.isConnected) {
-                return provider as Provider<DappRpcTypes>
+                return provider
             }
         } catch {
             if (kernelMatches) {
-                return provider as Provider<DappRpcTypes>
+                return provider
             }
         }
         return null

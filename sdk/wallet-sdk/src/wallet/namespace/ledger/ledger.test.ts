@@ -27,6 +27,17 @@ const signatureOfLength = (length: number) =>
 
 const defaultSignature = signatureOfLength(64)
 
+const integer = (bytes: number[]) => [0x02, bytes.length, ...bytes]
+
+/** A DER ECDSA signature: a SEQUENCE of the INTEGERs r and s */
+const derSignature = (r: number[], s: number[]) => {
+    const content = [...integer(r), ...integer(s)]
+    return [0x30, content.length, ...content]
+}
+
+const ecdsaP256PublicKey =
+    'MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEJOnYLrCwiPzjnvprHp9yEszNvQlfcO+HyThdAQwNDepImVNBeWlp2d3mPVF1Z2rHVlObdmhOxku7fx0yKluXYw=='
+
 const { ctx, ledgerProvider } = mock
 
 class MockACSReader {
@@ -286,6 +297,93 @@ describe('Ledger Namespace', () => {
                 .signingAlgorithmSpec
         ).toBe('SIGNING_ALGORITHM_SPEC_ML_DSA_65')
     })
+
+    it.each([
+        {
+            case: 'r and s of 32 bytes',
+            bytes: derSignature(Array(32).fill(1), Array(32).fill(1)),
+        },
+        {
+            case: 'an r with a leading zero byte',
+            bytes: derSignature(
+                [0, ...Array(32).fill(0x80)],
+                Array(32).fill(1)
+            ),
+        },
+        {
+            case: 'a short s',
+            bytes: derSignature(Array(32).fill(1), Array(31).fill(1)),
+        },
+    ])(
+        'should execute an ECDSA P-256 signature as DER with EC_DSA_SHA_256 ($case)',
+        async ({ bytes }) => {
+            ledgerProvider.request.mockResolvedValueOnce({
+                updateId: 'updateId',
+                completionOffset: 90,
+            })
+            // A signing provider, such as a KMS, holds the key and signs
+            const partyFingerprint = await fingerprint(ecdsaP256PublicKey)
+            const signature = bytesToBase64(new Uint8Array(bytes))
+
+            await ledger.execute(
+                new MockSignedTransaction(ctx, signature, ecdsaP256PublicKey),
+                { partyId: `party::${partyFingerprint}` }
+            )
+
+            expect(
+                ledgerProvider.request.mock.lastCall?.[0].params.body
+                    .partySignatures.signatures[0].signatures[0]
+            ).toEqual({
+                signature,
+                signedBy: partyFingerprint,
+                format: 'SIGNATURE_FORMAT_DER',
+                signingAlgorithmSpec: 'SIGNING_ALGORITHM_SPEC_EC_DSA_SHA_256',
+            })
+        }
+    )
+
+    it.each([
+        // As WebCrypto returns it (IEEE P1363)
+        { case: 'r and s concatenated', bytes: Array(64).fill(1) },
+        {
+            case: 'a trailing byte',
+            bytes: [...derSignature(Array(32).fill(1), Array(32).fill(1)), 0],
+        },
+        {
+            case: 'an s that is no INTEGER',
+            bytes: derSignature(Array(32).fill(1), Array(32).fill(1)).with(
+                36,
+                0x03
+            ),
+        },
+        {
+            case: 'an s longer than the signature',
+            bytes: derSignature(Array(32).fill(1), Array(32).fill(1)).with(
+                37,
+                33
+            ),
+        },
+        { case: 'an empty r', bytes: derSignature([], Array(32).fill(1)) },
+    ])(
+        'should reject an ECDSA signature that is not DER before submitting ($case)',
+        async ({ bytes }) => {
+            ledgerProvider.request.mockClear()
+
+            await expect(
+                ledger.execute(
+                    new MockSignedTransaction(
+                        ctx,
+                        bytesToBase64(new Uint8Array(bytes)),
+                        ecdsaP256PublicKey
+                    ),
+                    {
+                        partyId: `party::${await fingerprint(ecdsaP256PublicKey)}`,
+                    }
+                )
+            ).rejects.toThrow()
+            expect(ledgerProvider.request).not.toHaveBeenCalled()
+        }
+    )
 
     it('should reject a signature of no supported signing algorithm before submitting', async () => {
         ledgerProvider.request.mockClear()

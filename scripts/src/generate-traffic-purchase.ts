@@ -1,6 +1,7 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import * as fs from 'fs'
 import * as path from 'path'
 
 import { installDPM } from './install-dpm.ts'
@@ -32,12 +33,17 @@ async function main() {
 
     const { destDir, packageName, version } = TRAFFIC_PURCHASE_CONFIG
 
+    const darFileName = `${packageName}-${version}.dar`
     runDamlBuild(destDir)
+    // CI hands damljs/ to later jobs without hidden folders such as `.daml`,
+    // so the DAR is copied where the integration guide's scripts upload it from.
+    fs.mkdirSync(path.join(destDir, 'dist'), { recursive: true })
+    fs.copyFileSync(
+        path.join(destDir, '.daml', 'dist', darFileName),
+        path.join(destDir, 'dist', darFileName)
+    )
     cleanGeneratedDamlJsPackages(destDir)
-    runDamlCodegen({
-        workingDir: destDir,
-        darFileNames: [`${packageName}-${version}.dar`],
-    })
+    runDamlCodegen({ workingDir: destDir, darFileNames: [darFileName] })
 }
 
 main().catch((err) => {

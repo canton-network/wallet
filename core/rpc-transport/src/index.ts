@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {
+    isJsonRpcErrorLike,
     providerErrors,
     rpcErrors,
     toJsonRpcError,
@@ -261,4 +262,78 @@ export class HttpTransport implements RpcTransport {
 
         return SuccessResponse.parse(json)
     }
+}
+
+export type CallbackTransportOptions = {
+    /**
+     * Answers a JSON-RPC request with a JSON-RPC response: `result` when the
+     * wallet handled it (`null` for no value), `error` when it refused it.
+     * No answer, or a rejection, means the wallet couldn't be reached, unless
+     * it rejects with a JSON-RPC error, an object with a numeric `code`,
+     * which the transport keeps. Any other answer rejects the request
+     * with an internal error.
+     */
+    request: (request: JsonRpcRequest) => Promise<JsonRpcResponse | undefined>
+    /**
+     * Subscribes a handler to the wallet's notifications, the CIP-103 events
+     * such as `statusChanged`, which tells a dApp its session ended. Called
+     * once for every `onNotification` call; the function it returns must
+     * stop delivering to that handler.
+     */
+    subscribe: (handler: NotificationHandler) => () => void
+}
+
+/**
+ * A transport over a function that answers JSON-RPC requests, for a page
+ * that reaches its wallet through a channel of its own, such as a browser
+ * extension's own pages, which reach its background over runtime messaging,
+ * or a test double. It adds the request ids and, as the other transports
+ * do, rejects with a `JsonRpcError`.
+ */
+export class CallbackTransport implements RpcTransport {
+    constructor(private readonly options: CallbackTransportOptions) {}
+
+    onNotification = (handler: NotificationHandler): (() => void) =>
+        this.options.subscribe(handler)
+
+    submit = async (payload: RequestPayload): Promise<SuccessResponse> => {
+        let response: unknown
+        try {
+            response = await this.options.request(
+                jsonRpcRequest(crypto.randomUUID(), payload)
+            )
+        } catch (error) {
+            if (isJsonRpcErrorLike(error)) throw toJsonRpcError(error)
+            // As a failed fetch for HttpTransport: the wallet wasn't reached.
+            const { message, data } = toJsonRpcError(error)
+            throw rpcErrors.resourceUnavailable({ message, data })
+        }
+        if (response === undefined || response === null) {
+            throw rpcErrors.resourceUnavailable('The wallet sent no response')
+        }
+        return toSuccessResponse(response)
+    }
+}
+
+/**
+ * The result of a JSON-RPC response, as `submit` resolves with it. Rejects
+ * with the response's error, or with an internal error when `response` is
+ * no JSON-RPC response: the wallet was reached but answered something else.
+ */
+const toSuccessResponse = (response: unknown): SuccessResponse => {
+    if (typeof response === 'object' && response !== null) {
+        if ('error' in response) {
+            const errorResponse = ErrorResponse.safeParse(response)
+            if (errorResponse.success) {
+                throw toJsonRpcError(errorResponse.data.error)
+            }
+        } else if ('result' in response) {
+            // JSON-RPC 2.0 requires `result` on success, `null` for no value.
+            return { result: response.result }
+        }
+    }
+    throw rpcErrors.internal({
+        message: 'The wallet sent an invalid response',
+        data: { response },
+    })
 }

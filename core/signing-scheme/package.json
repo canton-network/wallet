@@ -1,6 +1,6 @@
 {
     "name": "@canton-network/core-signing-scheme",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "description": "Key generation, signing, verification and fingerprints for the signing algorithms Canton supports",
     "homepage": "https://github.com/canton-network/wallet/tree/main/core/signing-scheme#readme",
     "bugs": {

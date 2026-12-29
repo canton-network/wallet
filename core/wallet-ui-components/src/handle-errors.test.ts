@@ -80,6 +80,14 @@ describe('handleErrorToast', () => {
         expect(toast.message).toBe('unreachable')
     })
 
+    it.each([null, undefined, { code: '-32002' }, { code: 9999 }])(
+        'uses the fallback title for unrecognized error codes: %s',
+        (error) => {
+            handleErrorToast(error, { title: 'Fallback' })
+            expect(getToast().title).toBe('Fallback')
+        }
+    )
+
     it('allows custom fallback button text', () => {
         handleErrorToast(new Error('x'), { buttonText: 'Close' })
 

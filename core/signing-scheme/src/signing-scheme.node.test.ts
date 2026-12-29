@@ -11,7 +11,7 @@ import {
 import { base64ToBytes, bytesToBase64 } from '@canton-network/core-types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { signingScheme, type SigningAlgorithm } from './signing-scheme.ts'
+import { signingScheme, type LocalSigningAlgorithm } from './signing-scheme.ts'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -36,7 +36,7 @@ const nodePublicKeyOf = (privateKey: string) =>
     )
 
 // Node's own DER parser checks the key formats
-describe.each<[SigningAlgorithm, 'ed25519' | 'ml-dsa-65']>([
+describe.each<[LocalSigningAlgorithm, 'ed25519' | 'ml-dsa-65']>([
     ['ed25519', 'ed25519'],
     ['ml-dsa-65', 'ml-dsa-65'],
 ])('%s', (algorithm, nodeKeyType) => {

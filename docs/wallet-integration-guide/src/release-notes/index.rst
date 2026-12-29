@@ -3,6 +3,190 @@ Wallet SDK Release Notes
 
 Below are the release notes for the Wallet SDK versions, detailing new features, improvements, and bug fixes in each version.
 
+1.9.0
+-----
+
+**Released on December 21st, 2026**
+
+* Allocate parties and sign transactions with ML-DSA-65 keys
+
+*the Wallet SDK now supports the post-quantum ML-DSA-65 signing algorithm for external party allocation and transaction signing, both online and offline.
+The signing algorithm is derived from the party's public key (base64 SPKI, or raw for Ed25519), so no extra configuration is needed.
+Generate keys with the new async `sdk.keys.generate({ algorithm })`, which takes `'ed25519'` or `'ml-dsa-65'`.*
+
+*Online signing: the SDK signs with the key pair you pass to `sign`, and the signing algorithm is derived from its public key.*
+
+.. code-block:: javascript
+
+    const keys = await sdk.keys.generate({ algorithm: 'ml-dsa-65' })
+
+    const party = await sdk.party.external
+        .create(keys.publicKey, { partyHint: 'alice' })
+        .sign(keys.privateKey)
+        .execute()
+
+    // Sign and submit a transaction with the key pair
+    await sdk.ledger
+        .prepare({ partyId: party.partyId, commands, disclosedContracts: [] })
+        .sign(keys)
+        .execute({ partyId: party.partyId })
+
+*Offline signing: sign the prepared transaction hash yourself and pass the signer's public key to `fromSignature`, so `execute` knows the signing algorithm of the signature.*
+
+.. code-block:: javascript
+
+    import { signingScheme } from '@canton-network/wallet-sdk'
+
+    const { response } = await sdk.ledger
+        .prepare({ partyId: party.partyId, commands, disclosedContracts: [] })
+        .toJSON()
+
+    const signature = await signingScheme('ml-dsa-65').signTransactionHash(
+        response.preparedTransactionHash,
+        keys.privateKey
+    )
+
+    const signed = sdk.ledger.fromSignature(response, signature, keys.publicKey)
+    await sdk.ledger.execute(signed, { partyId: party.partyId })
+
+* Keys generated with an algorithm use new formats
+
+*`sdk.keys.generate({ algorithm })` returns the public key as base64 DER SPKI and the private key as DER PKCS#8.
+This also applies to `'ed25519'`: a key generated this way is SPKI and PKCS#8, not raw.
+For backwards compatibility, the deprecated `generate()` without arguments keeps returning raw Ed25519 keys.
+If you compare or store public keys as strings, note that the same Ed25519 key looks different in raw and SPKI form.
+`sdk.keys.fingerprint` accepts both formats and gives the same fingerprint for both.*
+
+* ECDSA public keys are supported with external signatures
+
+*ECDSA public keys (P-256, P-384 and secp256k1) are now supported when the signature is produced outside the SDK.
+This covers party allocation and transaction submission.
+For transactions, pass the signer's public key as the third argument of `fromSignature`.
+The ECDSA signature must be DER, hashed with SHA-256 for P-256 and secp256k1, and with SHA-384 for P-384.
+The SDK does not create ECDSA keys or sign with them.*
+
+.. code-block:: javascript
+
+    // 1. Prepare the transaction. The response contains the hash to sign
+    const { response } = await sdk.ledger
+        .prepare({ partyId, commands, disclosedContracts })
+        .toJSON()
+
+    // 2. Sign response.preparedTransactionHash outside the SDK.
+    //    The result is a base64 DER ECDSA signature
+    const signature = await signOutsideSdk(response.preparedTransactionHash)
+
+    // 3. Construct a SignedTransaction from the signature and the signer's public key
+    const signed = sdk.ledger.fromSignature(response, signature, publicKey)
+
+    // 4. Submit it
+    await sdk.ledger.execute(signed, { partyId })
+
+* The signing scheme is exported from the Wallet SDK
+
+*`signingScheme`, and the types `KeyPair`, `PublicKey`, `PrivateKey`, `SigningAlgorithm` and `LocalSigningAlgorithm` are now exported from `@canton-network/wallet-sdk`.*
+
+* Deprecated: signing APIs that take only a private key, or no key at all
+
+*`sdk.keys.generate()` without arguments, `.sign(privateKey)` on a prepared transaction and `sdk.ledger.fromSignature(response, signature)` without the public key are deprecated.
+The new forms work with Ed25519 and ML-DSA-65 keys, and `fromSignature` with the public key also works with ECDSA signatures.
+The old forms are kept for backwards compatibility.*
+
+*`sdk.keys.generate()` without arguments is the old synchronous form and only creates Ed25519 keys.
+The new form is async and takes an algorithm, so remember to `await` it:*
+
+.. code-block:: javascript
+
+    // Before (deprecated)
+    const keys = sdk.keys.generate()
+
+    // After
+    const keys = await sdk.keys.generate({ algorithm: 'ed25519' })
+
+*`.sign(privateKey)` on a prepared transaction only takes Ed25519 private keys and throws for other algorithms, such as ML-DSA-65.
+Pass the whole key pair, so the algorithm is derived from the public key:*
+
+.. code-block:: javascript
+
+    // Before (deprecated)
+    await sdk.ledger
+        .prepare({ partyId, commands, disclosedContracts })
+        .sign(keys.privateKey)
+        .execute({ partyId })
+
+    // After
+    await sdk.ledger
+        .prepare({ partyId, commands, disclosedContracts })
+        .sign(keys)
+        .execute({ partyId })
+
+*`sdk.ledger.fromSignature(response, signature)` infers the algorithm from the length of the signature, which does not work for ECDSA. Pass the signer's public key as the third argument:*
+
+.. code-block:: javascript
+
+    // Before (deprecated)
+    const signed = sdk.ledger.fromSignature(response, signature)
+
+    // After
+    const signed = sdk.ledger.fromSignature(response, signature, publicKey)
+
+*Signing a party creation with `.sign(privateKey)` is unchanged.*
+
+* Node.js 26 is recommended
+
+*Node.js 26 has native Web Crypto support for the signing algorithms of the SDK (Ed25519 and ML-DSA-65), which gives the best results when the Wallet SDK is used server-side.
+Where the platform does not support an algorithm, the SDK falls back to a JavaScript implementation.*
+
+*We recommend Node.js 26.15.1 or higher, because earlier Node.js 26 versions have a critical vulnerability, see the Node.js advisory:*
+
+https://nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability
+
+1.8.0
+-----
+
+**Released on December 9th, 2026**
+
+* Assets now include `decimals`, `paused` and an optional `pauseInfo` (reason and until)
+* `sdk.utils.hash.topologyTransaction` now rejects base64 that is not canonical (unpadded, base64url or with whitespace) and an empty set of transactions
+* Fixed registering a party on additional synchronizers failing when no party hint was given
+* Public types no longer reference the Node.js `Buffer`, so TypeScript projects that use the SDK in the browser no longer need `@types/node`
+
+1.7.0
+-----
+
+**Released on November 16th, 2026**
+
+* Added Token Standard v2 allocations (`sdk.token.v2.allocation`): creating, accepting and withdrawing allocation instructions, accepting, rejecting and withdrawing allocation requests, withdrawing and cancelling allocations, and fetching the settlement factory. Settling is not done by the SDK: your own Daml code exercises the `SettleBatch` choice of the settlement factory
+* Token Standard v2 transfers accept an account (owner, provider and id) as sender or recipient, not only a party. A plain party id still works and means the basic account of that party
+* `createV2` on the v1 transfer namespace is deprecated, use `sdk.token.v2.transfer.create`
+* `sdk.utils.hash.preparedTransaction` now supports hashing scheme V3 as well as V2 (the default)
+* Updated the Ledger API protobuf bindings to Canton 3.5
+* The SDK no longer picks a synchronizer by its name (such as `global`). If the participant is connected to several synchronizers, `synchronizerId` must be passed to the call or to `SDK.create`. With a single synchronizer nothing changes
+* Logging is configured at the application level with LogTape. Core packages no longer take a logger argument, and the `sdkLogger` argument of `getValidatorParty` is deprecated and ignored
+
+1.6.0
+-----
+
+**Released on October 12th, 2026**
+
+* Added Token Standard v2 two-step transfers with `sdk.token.v2.transfer`: creating, accepting, rejecting and withdrawing a transfer
+* Added `sdk.amulet.featuredApp.revoke()`, which cancels the `FeaturedAppRight` of the validator party
+* Assets now report the Token Standard API versions their registry supports (`capabilities`), and `resolveCapabilities` is exported
+
+1.5.3
+-----
+
+**Released on September 17th, 2026**
+
+* Active contracts are now queried with a POST request instead of GET
+
+1.5.2
+-----
+
+**Released on September 17th, 2026**
+
+* Fixed `registerPlugins` with an array registering each plugin under its array index instead of its name. It now also throws when a plugin has no name or its name collides with an existing SDK property
+
 1.5.1
 -----
 
@@ -127,11 +311,11 @@ However, users can continue to provide the validatorUrl, if they want to expose 
         }
     )
 
-* Export custom logger types. 
+* Export custom logger types.
 
 *exports CustomLogAdapter and the logger adapter types from @canton-network/wallet-sdk, so SDK users can provide their own logging implementation without importing from internal paths.*
 
-* Bug fix: Filter holdings by instrument when creating a transfer. 
+* Bug fix: Filter holdings by instrument when creating a transfer.
 
 *When instrumentId/instrumentAdmin are passed to sdk.token.transfer.create, the sdk will filter holdings by instrument prior to creating a transfer.
 Previously, if there was more than one instrument in a party's holdings, the inputUtxos would have to be passed in as a workaround.*
@@ -244,7 +428,7 @@ heavy/batch merge scenarios.*
 * Added support for Canton 3.5.X & Splice 0.6.X
 * Backwards compatibility with Canton 3.4X and Splice 0.5.X
 * Allow offline SDK signing without ledger access
-* Few improvments to the amulet fetch status to handle easier expectations like (expect cancelled or expired) 
+* Few improvments to the amulet fetch status to handle easier expectations like (expect cancelled or expired)
 
 
 1.0.0

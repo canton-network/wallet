@@ -1,0 +1,95 @@
+---
+title: 'Buying and selling traffic'
+description: 'Sell Canton traffic as a paymaster and buy it with token-standard assets, using the Wallet SDK.'
+---
+
+A buyer pays a **paymaster** in a token-standard asset, such as Amulet. In the same transaction, the
+paymaster credits a **traffic account** with a number of traffic bytes. The ledger settles the
+payment and records the credit, and the participant applies the credit to the account's balance.
+
+```
+┌──────────────┐  purchaseTraffic   ┌───────────────────────┐  TrafficPurchaser_PurchaseCredits
+│ Buyer wallet │───────────────────►│ TrafficPurchasePlugin │─────────────┐
+│ (Wallet SDK) │                    │ (sdk.trafficPurchase) │             ▼
+└──────────────┘                    └───────┬───────┬───────┘    ┌──────────────────┐
+                    token registry API      │       │            │ Canton ledger    │
+            (transfer factory + context) ◄──┘       │            │  1. Transfer     │
+                                                    │            │  2. PublishCredit│
+     paymaster API (optional, non-standard) ◄───────┘            └────────┬─────────┘
+     (TrafficPurchaser, ConversionRate + disclosures)                     │ reads exercise
+                                                                          ▼
+                                                                 ┌──────────────────┐
+                                                                 │ Participant      │
+                                                                 │ /v2/traffic/*    │
+                                                                 └──────────────────┘
+```
+
+| Part                                  | Location                                                         |
+| ------------------------------------- | ---------------------------------------------------------------- |
+| `Canton.Api.Traffic.CreditV1` (Daml)  | DAR published by Canton                                          |
+| Reference model `Tea.TrafficPurchase` | `damljs/traffic-purchase-models/daml/Tea/TrafficPurchase.daml`   |
+| TS bindings + paymaster API client    | `@canton-network/core-traffic-purchase`                          |
+| Paymaster API (OpenAPI)               | `api-specs/traffic-purchase/v1/traffic-purchase-v1.yaml`         |
+| Buying and selling                    | `TrafficPurchasePlugin`, registered as `sdk.trafficPurchase`     |
+| Traffic accounts                      | `sdk.traffic` (`getTraffic`, `topUpTraffic`)                     |
+
+## How a purchase is credited
+
+The participant reads `TrafficCreditReporter_PublishCredit` exercises (`accountId`, `trafficAmount`,
+`purchaser`, …) from the transaction tree, and credits the account. It credits only exercises by the
+paymasters listed in its `traffic-enforcement-server.top-up.paymasters` config. It does not check how
+the traffic was paid for.
+
+**You can bring your own model.** `Tea.TrafficPurchase` is a reference implementation. Any template
+that implements `TrafficCreditReporter` can credit traffic, for example with other pricing or
+subscriptions. An implementation must:
+
+- reject invalid account ids and non-positive amounts in `trafficCreditReporter_publishCreditImpl`;
+- exercise `PublishCredit` **only after payment has completed**. Any choice that runs it with the
+  paymaster's authority credits traffic.
+
+`setup` and `purchaseTraffic` build commands for the reference model only.
+
+## The reference model
+
+- `TrafficPurchaser`: one per paymaster. It implements `TrafficCreditReporter`. The buyer controls
+  its `TrafficPurchaser_PurchaseCredits` choice, which checks the buyer's holdings, prices the
+  purchase, pays with the registry's `TransferFactory_Transfer`, accepts only a `Completed` transfer,
+  and then exercises `PublishCredit`.
+- `ConversionRate`: one per accepted instrument. It sets the traffic bytes per unit, and optionally
+  `expiresAt` and `maxTrafficPerPurchase`. `ConversionRate_Update` changes it, under a new contract
+  id.
+
+The paymaster is the only signatory of both, so buyers need them as **disclosed contracts**.
+
+## The paymaster API
+
+`traffic-purchase-v1.yaml` proposes an optional HTTP API that serves a paymaster's
+`TrafficPurchaser`, its `ConversionRate` per instrument, and their disclosures.
+`sdk.trafficPurchase.getPaymasterTerms` reads it, and its result can be passed to `purchaseTraffic`
+as is. Unlike the token-standard APIs, it is **not part of a CIP**, and it may change.
+
+A paymaster can hand out its terms any other way. `purchaseTraffic` takes `trafficPurchaserCid`,
+`conversionRateCid`, `paymasterReceiver`, `conversionRate` and `disclosedContracts` directly, as the
+example below does.
+
+## Example
+
+The example runs on LocalNet:
+
+- `pnpm generate:traffic-purchase` builds the model's DAR.
+- `pnpm start:localnet` enables the `/v2/traffic/*` endpoints on the app-user participant, and lets
+  it credit purchases from the example's paymaster.
+
+The paymaster uploads the model and runs `setup`. `setup` reads what is on the ledger and returns
+only the commands still needed, so the paymaster submits nothing on a repeat run. The paymaster
+also needs an Amulet transfer preapproval, to receive payment. A buyer then buys traffic for its own
+account.
+
+{/* include ../../examples/scripts/21-buy-traffic/index.ts */}
+```typescript
+// content of the included file, see docs/README.md
+```
+
+If the model rejects a purchase, for example because the rate has expired, the amount is over the
+limit, or the buyer does not own the holdings, `prepare` reports the error before anything is signed.

@@ -35,6 +35,19 @@ function pickErrorFields(error: unknown): unknown {
     return data === undefined ? { code, message } : { code, message, data }
 }
 
+/**
+ * Recognizes an error-like object by its numeric code, including errors from
+ * another copy of @metamask/rpc-errors. Does not validate message or data.
+ */
+export function isJsonRpcErrorLike(error: unknown): error is { code: number } {
+    return (
+        typeof error === 'object' &&
+        error !== null &&
+        'code' in error &&
+        typeof error.code === 'number'
+    )
+}
+
 /** Converts a JSON-RPC error object or any other thrown value into a `JsonRpcError`, keeping its code. */
 export function toJsonRpcError(
     error: unknown

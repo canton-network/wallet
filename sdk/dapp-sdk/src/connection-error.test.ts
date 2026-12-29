@@ -94,6 +94,16 @@ describe('toWalletPickerError', () => {
             neither,
         ],
         ['any other error', () => new Error('User rejected'), neither],
+        ['null', () => null, neither],
+        ['undefined', () => undefined, neither],
+        [
+            'a string-valued error code',
+            () => ({
+                code: String(errorCodes.rpc.resourceNotFound),
+                data: { status: 404 },
+            }),
+            neither,
+        ],
         ['a thrown non-error', () => 'nope', neither],
     ])('%s', async (_, makeError, expected) => {
         const { hint, docsUrl } = toWalletPickerError(

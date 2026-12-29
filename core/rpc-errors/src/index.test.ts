@@ -1,12 +1,13 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, expectTypeOf, it } from 'vitest'
 
 import {
     errorCodes,
     getMessageFromCode,
     isCip103ErrorCode,
+    isJsonRpcErrorLike,
     JsonRpcError,
     providerErrors,
     rpcErrors,
@@ -88,5 +89,48 @@ describe('core/rpc-errors', () => {
         expect(toHttpErrorCode(rpcErrors.internal().code)).toBe(500)
         expect(toHttpErrorCode(rpcErrors.resourceUnavailable().code)).toBe(503)
         expect(toHttpErrorCode(9999)).toBe(500) // Unmapped code should default to 500
+    })
+})
+
+describe('isJsonRpcErrorLike', () => {
+    it.each([
+        providerErrors.unauthorized(),
+        { code: errorCodes.provider.unauthorized },
+        { code: 500, message: 'Custom error', data: { retry: true } },
+        Object.assign(new Error('Rejected'), { code: 4001 }),
+    ])(
+        'recognizes numeric error codes without requiring a constructor',
+        (error) => {
+            expect(isJsonRpcErrorLike(error)).toBe(true)
+        }
+    )
+
+    it.each([
+        null,
+        undefined,
+        false,
+        4100,
+        '4100',
+        {},
+        new Error('plain'),
+        { code: '4100' },
+        { code: null },
+    ])('rejects values without a numeric error code: %s', (error) =>
+        expect(isJsonRpcErrorLike(error)).toBe(false)
+    )
+
+    it('recognizes a different error constructor and narrows unknown values', () => {
+        class OtherJsonRpcError extends Error {
+            constructor(readonly code: number) {
+                super('No session')
+            }
+        }
+        const error: unknown = new OtherJsonRpcError(4100)
+        expect(error).not.toBeInstanceOf(JsonRpcError)
+        expect(isJsonRpcErrorLike(error)).toBe(true)
+        if (isJsonRpcErrorLike(error)) {
+            expectTypeOf(error.code).toEqualTypeOf<number>()
+            expect(error.code).toBe(4100)
+        }
     })
 })
