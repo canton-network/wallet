@@ -12,9 +12,9 @@ interface PopupOptions {
     screenY?: number
 }
 
-interface StyledElement {
-    new (): HTMLElement
-    styles: string
+/** A page rendered by a self-contained script, see `?bundled-script` imports */
+interface PopupScript {
+    script: string
 }
 
 let globalPopupInstance: WindowProxy | undefined
@@ -52,17 +52,14 @@ class PopupInstance {
     }
 
     open(url: string | URL): WindowProxy
-    open(component: StyledElement, options?: PopupOptions): WindowProxy
+    open(page: PopupScript, options?: PopupOptions): WindowProxy
     open(
-        urlOrComponent: string | URL | StyledElement,
+        urlOrPage: string | URL | PopupScript,
         options?: PopupOptions
     ): WindowProxy {
-        if (
-            typeof urlOrComponent === 'string' ||
-            urlOrComponent instanceof URL
-        ) {
+        if (typeof urlOrPage === 'string' || urlOrPage instanceof URL) {
             const win = PopupInstance.getInstance()
-            const url = urlOrComponent.toString()
+            const url = urlOrPage.toString()
             const childOrigin = new URL(url).origin
             this.stopHandshake()
             win.location.href = url
@@ -80,10 +77,10 @@ class PopupInstance {
             win.focus()
             return win
         } else {
-            const componentUrl = this.getComponentUrl(urlOrComponent, options)
+            const pageUrl = this.getPageUrl(urlOrPage, options)
             const win = PopupInstance.getInstance()
             this.stopHandshake()
-            win.location.href = componentUrl
+            win.location.href = pageUrl
             win.focus()
             return win
         }
@@ -100,23 +97,8 @@ class PopupInstance {
         this.originManager = undefined
     }
 
-    private getComponentUrl(
-        component: StyledElement,
-        options?: PopupOptions
-    ): string {
+    private getPageUrl(page: PopupScript, options?: PopupOptions): string {
         const { title = 'Custom Popup' } = options || {}
-
-        // Extract and safely escape styles for use in template literal within <script> tag
-        const escapedStyles = this.escapeStylesForTemplate(component.styles)
-
-        // Get serialized component and remove any static styles assignments
-        // This prevents minification issues where identifiers get renamed
-        let elementSource = component.toString()
-        // Remove static styles field assignments to avoid runtime ReferenceErrors after minification
-        elementSource = elementSource.replace(
-            /static\s+styles\s*=\s*[^;]*;?/g,
-            ''
-        )
 
         const html = `<!DOCTYPE html>
     <html>
@@ -139,16 +121,7 @@ class PopupInstance {
         </body>
 
         <script>
-            const Component = (${elementSource});
-            Component.styles = \`${escapedStyles}\`;
-
-            customElements.define('popup-content', Component);
-
-            const content = document.createElement('popup-content');
-            content.style.width = '100%';
-            content.style.height = '100%';
-
-            document.body.appendChild(content)
+            ${this.escapeInlineScript(page.script)}
 
             URL.revokeObjectURL(window.location.href)
         </script>
@@ -157,13 +130,12 @@ class PopupInstance {
         return URL.createObjectURL(new Blob([html], { type: 'text/html' }))
     }
 
-    private escapeStylesForTemplate(styles: string): string {
-        // Escape CSS string for safe injection into a template literal within an HTML <script> tag.
-        // Must escape in the correct order to avoid double-escaping.
-        return styles
-            .replaceAll('\\', '\\\\') // Escape backslashes first
-            .replaceAll('`', '\\`') // Escape backticks (terminates template literal)
-            .replaceAll('</', '<\\/') // Escape closing tags (prevents breaking inline script)
+    /**
+     * Keeps the HTML parser from ending the inline script early. These
+     * sequences only occur within literals, where `\x3C` is the same as `<`.
+     */
+    private escapeInlineScript(script: string): string {
+        return script.replace(/<(?=\/script|script|!--)/gi, '\\x3C')
     }
 }
 
