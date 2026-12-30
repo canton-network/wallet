@@ -16,11 +16,14 @@ import { fixture, waitUntil } from '@open-wc/testing-helpers'
 import { html } from 'lit'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { TEST_ORIGIN } from '../__tests__/handshake.ts'
 import {
     createMockUserClient,
     makeWallet,
     mockRequest,
 } from '../__tests__/test-helpers.ts'
+import { OriginHandshakeError } from '../origin-handshake-error.ts'
+import { stateManager } from '../state-manager.ts'
 
 const {
     mockCreateUserClient,
@@ -66,6 +69,9 @@ vi.mock('../state-manager.ts', () => ({
             get: selfIssuedLoginSessionIdGet,
             clear: selfIssuedLoginSessionIdClear,
         },
+        currentOrigin: {
+            poll: vi.fn().mockResolvedValue(TEST_ORIGIN),
+        },
         selfIssuedAccessTokenMessageId: {
             get: selfIssuedAccessTokenMessageIdGet,
             set: selfIssuedAccessTokenMessageIdSet,
@@ -74,9 +80,6 @@ vi.mock('../state-manager.ts', () => ({
     },
 }))
 vi.mock('../navigation.ts', () => ({ setLocationHref }))
-vi.mock('../listeners.ts', () => ({
-    detectCurrentOrigin: vi.fn().mockResolvedValue('https://app.example'),
-}))
 vi.mock('@canton-network/core-wallet-ui-components', async (importOriginal) => {
     const actual =
         await importOriginal<
@@ -363,17 +366,12 @@ describe('UserUiSelfIssuedLogin', () => {
         await vi.waitFor(() =>
             expect(redirectToIntendedOrDefault).toHaveBeenCalledOnce()
         )
-        expect(accessTokenSet).toHaveBeenCalledWith(
-            accessToken,
-            'https://app.example'
-        )
-        expect(selfIssuedLoginSessionIdClear).toHaveBeenCalledWith(
-            'https://app.example'
-        )
+        expect(accessTokenSet).toHaveBeenCalledWith(accessToken, TEST_ORIGIN)
+        expect(selfIssuedLoginSessionIdClear).toHaveBeenCalledWith(TEST_ORIGIN)
         expect(shareUserSession).toHaveBeenCalledWith(
             accessToken,
             'onboarding-session-1',
-            'https://app.example'
+            TEST_ORIGIN
         )
     })
 
@@ -584,6 +582,23 @@ describe('UserUiSelfIssuedLogin', () => {
         ).toBeNull()
     })
 
+    it('says why when the origin handshake fails', async () => {
+        const error = new OriginHandshakeError()
+        vi.mocked(stateManager.currentOrigin.poll).mockRejectedValueOnce(error)
+
+        const element = await fixture<UserUiSelfIssuedLogin>(
+            html`<user-ui-self-issued-login></user-ui-self-issued-login>`
+        )
+
+        await waitUntil(
+            () => element.shadowRoot?.querySelector('[role="alert"]') !== null
+        )
+        expect(
+            element.shadowRoot?.querySelector('[role="alert"]')?.textContent
+        ).toContain(error.message)
+        expect(mockCreateUserClient).not.toHaveBeenCalled()
+    })
+
     it('shows an error when there is no onboarding session', async () => {
         selfIssuedLoginSessionIdGet.mockReturnValue(undefined)
 
@@ -656,9 +671,7 @@ describe('UserUiSelfIssuedLogin', () => {
         expect(removeLoginSessionRequest).toHaveBeenCalledWith({
             sessionId: 'onboarding-session-1',
         })
-        expect(selfIssuedLoginSessionIdClear).toHaveBeenCalledWith(
-            'https://app.example'
-        )
+        expect(selfIssuedLoginSessionIdClear).toHaveBeenCalledWith(TEST_ORIGIN)
         expect(setLocationHref).toHaveBeenCalledWith(
             expect.stringContaining('/login')
         )
@@ -734,7 +747,7 @@ describe('UserUiSelfIssuedLogin', () => {
             )
             expect(selfIssuedAccessTokenMessageIdSet).toHaveBeenCalledWith(
                 'login-message-1',
-                'https://app.example'
+                TEST_ORIGIN
             )
             expect(el?.shadowRoot?.textContent).toContain(
                 'Waiting for approval'
@@ -751,10 +764,10 @@ describe('UserUiSelfIssuedLogin', () => {
             )
             expect(accessTokenSet).toHaveBeenCalledWith(
                 accessToken,
-                'https://app.example'
+                TEST_ORIGIN
             )
             expect(selfIssuedAccessTokenMessageIdClear).toHaveBeenCalledWith(
-                'https://app.example'
+                TEST_ORIGIN
             )
             expect(el?.shadowRoot?.querySelector('wg-wallet-card')).toBeNull()
             expect(el?.shadowRoot?.textContent).toContain('Logging in...')

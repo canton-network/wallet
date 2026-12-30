@@ -12,7 +12,6 @@ import type { GeneratedApiKey } from '@canton-network/core-wallet-user-rpc-clien
 import { css, html } from 'lit'
 import { customElement, state } from 'lit/decorators.js'
 
-import { detectCurrentOrigin } from '../../listeners.ts'
 import { setLocationHref } from '../../navigation.ts'
 import { PAGE_HELP } from '../../page-help.ts'
 import '../../index.ts'
@@ -70,7 +69,7 @@ export class UserUiAddApiKey extends BaseElement {
         this.loading = true
 
         try {
-            const currentOrigin = await detectCurrentOrigin()
+            const currentOrigin = await stateManager.currentOrigin.poll()
             const userClient = await createUserClient(
                 await stateManager.accessToken.get(currentOrigin)
             )

@@ -12,6 +12,7 @@ import { fixture, waitUntil } from '@open-wc/testing-helpers'
 import { html } from 'lit'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { handshakeFrom } from './__tests__/handshake.ts'
 import { createMockUserClient, mockRequest } from './__tests__/test-helpers.ts'
 import {
     DEFAULT_PAGE_REDIRECT,
@@ -26,6 +27,29 @@ const authState = vi.hoisted(() => ({
     expirationDate: undefined as string | undefined,
     intendedPage: undefined as string | undefined,
 }))
+
+const openerState = await vi.hoisted(async () => {
+    const { TEST_ORIGIN: openerOrigin } =
+        await import('./__tests__/handshake.ts')
+    const openerPostMessage = vi.fn()
+    const openerWindow = {
+        closed: false,
+        postMessage: openerPostMessage,
+        origin: openerOrigin,
+    }
+
+    Object.defineProperty(window, 'opener', {
+        value: openerWindow,
+        writable: true,
+        configurable: true,
+    })
+
+    return {
+        openerOrigin,
+        openerPostMessage,
+        openerWindow,
+    }
+})
 
 const {
     mockCreateUserClient,
@@ -120,6 +144,7 @@ vi.mock('./state-manager.ts', () => ({
         },
         currentOrigin: {
             get: vi.fn().mockReturnValue('http://localhost'),
+            poll: vi.fn().mockResolvedValue('http://localhost'),
             set: vi.fn(),
             clear: vi.fn(),
         },
@@ -138,6 +163,8 @@ import {
     redirectToIntendedOrDefault,
     shareConnection,
 } from './index.ts'
+import { OriginHandshakeError } from './origin-handshake-error.ts'
+import { stateManager } from './state-manager.ts'
 
 function setPath(pathname: string) {
     history.replaceState({}, '', pathname)
@@ -201,34 +228,36 @@ describe('redirectToIntendedOrDefault', () => {
 })
 
 describe('shareConnection', () => {
-    const postMessage = vi.fn()
-
     beforeEach(() => {
-        postMessage.mockReset()
-        vi.stubGlobal('opener', { closed: false, postMessage })
-    })
-
-    afterEach(() => {
-        vi.unstubAllGlobals()
+        openerState.openerPostMessage.mockReset()
+        openerState.openerWindow.closed = false
+        Object.defineProperty(window, 'opener', {
+            value: openerState.openerWindow,
+            writable: true,
+            configurable: true,
+        })
     })
 
     it('posts auth success to the opener window', () => {
+        window.dispatchEvent(handshakeFrom(openerState.openerWindow))
+
+        openerState.openerPostMessage.mockClear()
         shareConnection('token-abc', 'session-xyz')
 
-        expect(postMessage).toHaveBeenCalledWith(
+        expect(openerState.openerPostMessage).toHaveBeenCalledWith(
             {
                 type: WalletEvent.SPLICE_WALLET_IDP_AUTH_SUCCESS,
                 token: 'token-abc',
                 sessionId: 'session-xyz',
             },
-            '*'
+            openerState.openerOrigin
         )
     })
 
     it('does nothing when there is no opener', () => {
         vi.stubGlobal('opener', null)
         shareConnection('token-abc', 'session-xyz')
-        expect(postMessage).not.toHaveBeenCalled()
+        expect(openerState.openerPostMessage).not.toHaveBeenCalled()
     })
 })
 
@@ -413,6 +442,30 @@ describe('UserApp', () => {
 
         await waitUntil(() => el.shadowRoot?.querySelector('slot') !== null)
         expect(el.shadowRoot?.querySelector('.loading')).toBeNull()
+    })
+
+    it('says why instead of loading forever when the origin handshake fails', async () => {
+        const poll = vi.mocked(stateManager.currentOrigin.poll)
+        poll.mockRejectedValue(new OriginHandshakeError())
+        try {
+            el = await fixture<UserApp>(componentFixture)
+            await waitUntil(
+                () => el.shadowRoot?.querySelector('[role="alert"]') !== null
+            )
+            setLocationHref.mockClear()
+            el.shadowRoot
+                ?.querySelector('app-layout')
+                ?.dispatchEvent(new LogoutEvent())
+        } finally {
+            poll.mockResolvedValue('http://localhost')
+        }
+
+        expect(
+            el.shadowRoot?.querySelector('[role="alert"]')?.textContent
+        ).toContain(new OriginHandshakeError().message)
+        expect(el.shadowRoot?.querySelector('slot')).toBeNull()
+        expect(setLocationHref).not.toHaveBeenCalled()
+        expect(authState.accessToken).toBe('access-token')
     })
 
     it('redirects to login on logout when there is no access token', async () => {
@@ -607,6 +660,30 @@ describe('UserUIAuthRedirect', () => {
             expect(setLocationHref).not.toHaveBeenCalled()
         }
     )
+
+    it('keeps the session when the origin handshake fails', async () => {
+        setValidAuth()
+        setPath('/parties')
+        const poll = vi.mocked(stateManager.currentOrigin.poll)
+        poll.mockClear()
+        // Arrives late: a second wait would get the origin and log the user out.
+        poll.mockRejectedValueOnce(new OriginHandshakeError())
+        const verdicts: AuthVerdict[] = []
+        const onSettled = (e: Event) =>
+            verdicts.push((e as AuthSettledEvent).detail.verdict)
+        document.addEventListener('auth-settled', onSettled)
+
+        await fixture<UserUIAuthRedirect>(
+            html`<user-ui-auth-redirect></user-ui-auth-redirect>`
+        )
+        await waitUntil(() => verdicts.length > 0)
+        document.removeEventListener('auth-settled', onSettled)
+
+        expect(verdicts).toEqual(['no-origin'])
+        expect(poll).toHaveBeenCalledOnce()
+        expect(authState.accessToken).toBe('access-token')
+        expect(setLocationHref).not.toHaveBeenCalled()
+    })
 
     it('redirects expired tokens on protected pages to login', async () => {
         authState.accessToken = 'expired-token'

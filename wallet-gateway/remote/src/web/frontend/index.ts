@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { errorCodes, JsonRpcError } from '@canton-network/core-rpc-errors'
-import { WalletEvent } from '@canton-network/core-types'
+import { type SpliceMessage, WalletEvent } from '@canton-network/core-types'
 import {
     type AllowedRoute,
     getCurrentRoute,
@@ -12,8 +12,8 @@ import {
     toRelPath,
 } from '@canton-network/core-wallet-ui-components'
 import { css, html, LitElement } from 'lit'
-import '@canton-network/core-wallet-ui-components'
 import { customElement, state } from 'lit/decorators.js'
+import '@canton-network/core-wallet-ui-components'
 
 import {
     DEFAULT_PAGE_REDIRECT,
@@ -23,15 +23,15 @@ import {
     TOKEN_EXPIRED_SKEW_MS,
     TOKEN_EXPIRATION_TIMEOUT_LIMIT_MS,
 } from './constants.ts'
-import { detectCurrentOrigin } from './listeners.ts'
 import { setLocationHref } from './navigation.ts'
+import { OriginHandshakeError } from './origin-handshake-error.ts'
+import { originManager } from './origin.ts'
 import {
     attemptRemoveSession,
     createUserClient,
     createUserClientWithoutAutoLogout,
     markSessionVerified,
 } from './rpc-client.ts'
-import './listeners.ts'
 import { stateManager } from './state-manager.ts'
 import { fetchDappApiUrl, showToast } from './utils.ts'
 
@@ -44,10 +44,11 @@ globalPageResetStyle.textContent = `
         min-height: 100%;
     }
 `
+
 document.head.appendChild(globalPageResetStyle)
 
 export const redirectToIntendedOrDefault = async (): Promise<void> => {
-    const currentOrigin = await detectCurrentOrigin()
+    const currentOrigin = await stateManager.currentOrigin.poll()
     const intendedPage = stateManager.intendedPage.get(currentOrigin)
     stateManager.intendedPage.clear(currentOrigin)
     const route = intendedPage || DEFAULT_PAGE_REDIRECT
@@ -62,6 +63,7 @@ export class UserApp extends LitElement {
     @state() private accessor warningCount = 0
     @state() accessor dappApiUrl: string = ''
     @state() accessor showPage = false
+    @state() private accessor originError: string | null = null
 
     static styles = css`
         .loading {
@@ -72,14 +74,21 @@ export class UserApp extends LitElement {
 
     async connectedCallback(): Promise<void> {
         super.connectedCallback()
-        this.currentOrigin = await detectCurrentOrigin()
+        try {
+            this.currentOrigin = await stateManager.currentOrigin.poll()
+        } catch (error) {
+            if (!(error instanceof OriginHandshakeError)) throw error
+            // Shown in place of the page, which can't load without an origin
+            this.originError = error.message
+            return
+        }
         void this.loadHeaderState()
     }
 
     // Loads what the header shows for the logged-in user
     private async loadHeaderState(): Promise<void> {
         const currentOrigin =
-            this.currentOrigin ?? (await detectCurrentOrigin())
+            this.currentOrigin ?? (await stateManager.currentOrigin.poll())
         const accessToken = await stateManager.accessToken.get(currentOrigin)
         if (!accessToken) {
             this.networkConnected = false
@@ -131,9 +140,12 @@ export class UserApp extends LitElement {
     }
 
     private async handleLogout() {
+        // Without an origin there is no session to log out of
+        if (this.originError) return
+
         clearTokenExpirationTimeout()
 
-        const currentOrigin = await detectCurrentOrigin()
+        const currentOrigin = await stateManager.currentOrigin.poll()
         const accessToken = await stateManager.accessToken.get(currentOrigin)
 
         if (!accessToken) {
@@ -146,10 +158,9 @@ export class UserApp extends LitElement {
         await stateManager.clearAuthState(currentOrigin)
 
         if (window.opener && !window.opener.closed) {
-            window.opener.postMessage(
-                { type: WalletEvent.SPLICE_WALLET_LOGOUT },
-                '*'
-            )
+            originManager.postMessage({
+                type: WalletEvent.SPLICE_WALLET_LOGOUT,
+            } satisfies SpliceMessage)
             // close the gateway UI automatically if we are within a popup
             window.close()
         } else {
@@ -194,7 +205,11 @@ export class UserApp extends LitElement {
                 ${
                     this.showPage
                         ? html`<slot></slot>`
-                        : html`<p class="loading">Loading...</p>`
+                        : this.originError
+                          ? html`<p class="loading" role="alert">
+                                ${this.originError}
+                            </p>`
+                          : html`<p class="loading">Loading...</p>`
                 }
             </app-layout>
         `
@@ -246,20 +261,22 @@ const getSessionId = async (token: string): Promise<string | undefined> => {
 
 export const shareConnection = (token: string, sessionId: string) => {
     if (window.opener && !window.opener.closed) {
-        window.opener.postMessage(
-            {
-                type: WalletEvent.SPLICE_WALLET_IDP_AUTH_SUCCESS,
-                token,
-                sessionId,
-            },
-            '*'
-        )
+        originManager.postMessage({
+            type: WalletEvent.SPLICE_WALLET_IDP_AUTH_SUCCESS,
+            token,
+            sessionId,
+        } satisfies SpliceMessage)
     }
 }
 
 // Whether the page the browser loaded is the one the user gets to see, is
-// about to be replaced by a redirect, or the session couldn't be verified.
-export type AuthVerdict = 'show-page' | 'redirecting' | 'unavailable'
+// about to be replaced by a redirect, or the session couldn't be verified. With
+// 'no-origin' the opener never identified itself, so there is no session to check.
+export type AuthVerdict =
+    | 'show-page'
+    | 'redirecting'
+    | 'unavailable'
+    | 'no-origin'
 
 export class AuthSettledEvent extends CustomEvent<{ verdict: AuthVerdict }> {
     constructor(verdict: AuthVerdict) {
@@ -284,6 +301,13 @@ export class UserUIAuthRedirect extends LitElement {
             verdict = await this.resolveAuthRedirect()
             if (verdict === 'show-page') markSessionVerified()
         } catch (error) {
+            // Nothing to clean up: clearing the session would wait for the
+            // origin again, and log the user out if it arrives by then. The
+            // page around this element shows the error.
+            if (error instanceof OriginHandshakeError) {
+                verdict = 'no-origin'
+                return
+            }
             // Keep the session, reloading the page tries again
             if (isUnavailable(error)) {
                 handleErrorToast(error)
@@ -303,7 +327,7 @@ export class UserUIAuthRedirect extends LitElement {
     private async resolveAuthRedirect(): Promise<AuthVerdict> {
         const currentRoute = getCurrentRoute(window.location.pathname)
         const isLoginPage = currentRoute === LOGIN_PAGE_REDIRECT
-        const currentOrigin = await detectCurrentOrigin()
+        const currentOrigin = await stateManager.currentOrigin.poll()
         const accessToken = await stateManager.accessToken.get(currentOrigin)
 
         if (!accessToken) {
@@ -336,7 +360,7 @@ export class UserUIAuthRedirect extends LitElement {
 
     private async clearAuthStateAndPreserveIntendedPage(): Promise<void> {
         const intendedPage = this.getIntendedPageFromCurrentPath()
-        const currentOrigin = await detectCurrentOrigin()
+        const currentOrigin = await stateManager.currentOrigin.poll()
 
         await stateManager.clearAuthState(currentOrigin)
         if (intendedPage) {
@@ -366,7 +390,7 @@ export class UserUIAuthRedirect extends LitElement {
     ): Promise<AuthVerdict> {
         clearTokenExpirationTimeout()
 
-        const currentOrigin = await detectCurrentOrigin()
+        const currentOrigin = await stateManager.currentOrigin.poll()
         const accessToken = await stateManager.accessToken.get(currentOrigin)
         if (accessToken) {
             // Attempt to remove session even if token is expired
@@ -392,7 +416,7 @@ export class UserUIAuthRedirect extends LitElement {
         accessToken: string
     ): Promise<AuthVerdict> {
         const sessionId = await getSessionId(accessToken)
-        const currentOrigin = await detectCurrentOrigin()
+        const currentOrigin = await stateManager.currentOrigin.poll()
         if (sessionId) {
             this.setTokenExpirationTimeout(currentOrigin)
             await redirectToIntendedOrDefault()
@@ -408,7 +432,7 @@ export class UserUIAuthRedirect extends LitElement {
     private async handleAuthenticatedOnLoggedInPage(
         accessToken: string
     ): Promise<AuthVerdict> {
-        const currentOrigin = await detectCurrentOrigin()
+        const currentOrigin = await stateManager.currentOrigin.poll()
         const networkId = stateManager.networkId.get(currentOrigin)
         if (!networkId) {
             throw new Error('missing networkId in state manager')
@@ -476,7 +500,7 @@ export class UserUIAuthRedirect extends LitElement {
 export const addUserSession = async (token: string, networkId: string) => {
     const authenticatedUserClient = await createUserClient(token)
 
-    const currentOrigin = await detectCurrentOrigin()
+    const currentOrigin = await stateManager.currentOrigin.poll()
 
     if (!currentOrigin) {
         throw new Error('Missing dApp origin. Cannot add user session.')

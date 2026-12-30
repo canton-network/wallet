@@ -11,7 +11,6 @@ import { html, nothing } from 'lit'
 import { customElement, state } from 'lit/decorators.js'
 
 import { ACTIVITIES_PAGE_REDIRECT } from '../constants.ts'
-import { detectCurrentOrigin } from '../listeners.ts'
 import { setLocationHref } from '../navigation.ts'
 import '../index.ts'
 import { PAGE_HELP } from '../page-help.ts'
@@ -89,7 +88,7 @@ export class UserUiSignMessage extends BaseElement {
 
     private async updateState() {
         try {
-            const currentOrigin = await detectCurrentOrigin()
+            const currentOrigin = await stateManager.currentOrigin.poll()
             const userClient = await createUserClient(
                 await stateManager.accessToken.get(currentOrigin)
             )
@@ -150,7 +149,7 @@ export class UserUiSignMessage extends BaseElement {
         this.polling = true
 
         try {
-            const currentOrigin = await detectCurrentOrigin()
+            const currentOrigin = await stateManager.currentOrigin.poll()
             const userClient = await createUserClient(
                 await stateManager.accessToken.get(currentOrigin)
             )
@@ -205,7 +204,7 @@ export class UserUiSignMessage extends BaseElement {
         this.isSigning = true
 
         try {
-            const currentOrigin = await detectCurrentOrigin()
+            const currentOrigin = await stateManager.currentOrigin.poll()
             const userClient = await createUserClient(
                 await stateManager.accessToken.get(currentOrigin)
             )
@@ -237,7 +236,7 @@ export class UserUiSignMessage extends BaseElement {
         this.isDeleting = true
 
         try {
-            const currentOrigin = await detectCurrentOrigin()
+            const currentOrigin = await stateManager.currentOrigin.poll()
             const userClient = await createUserClient(
                 await stateManager.accessToken.get(currentOrigin)
             )

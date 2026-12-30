@@ -69,7 +69,12 @@ vi.mock('../state-manager.ts', () => ({
         expirationDate: { set: mockExpirationDateSet },
         networkId: { set: mockNetworkIdSet, get: mockNetworkIdGet },
         selfIssuedLoginSessionId: { set: mockOnboardingSessionIdSet },
-        currentOrigin: { get: vi.fn(), set: vi.fn(), clear: vi.fn() },
+        currentOrigin: {
+            get: vi.fn(),
+            poll: vi.fn().mockResolvedValue(window.origin),
+            set: vi.fn(),
+            clear: vi.fn(),
+        },
     },
 }))
 vi.mock('../utils.ts', () => ({ showToast }))
@@ -84,7 +89,9 @@ vi.mock('@canton-network/core-wallet-ui-components', async (importOriginal) => {
 import { SESSION_EXPIRED_TOAST } from '../constants.ts'
 import './login.ts'
 import type { AuthVerdict } from '../index.ts'
+import { OriginHandshakeError } from '../origin-handshake-error.ts'
 import { PAGE_HELP } from '../page-help.ts'
+import { stateManager } from '../state-manager.ts'
 import type { LoginUI } from './login.ts'
 
 const selfSignedNetwork = makePublicNetwork({
@@ -300,6 +307,20 @@ describe('LoginUI', () => {
         expect(mockRedirectToIntendedOrDefault).toHaveBeenCalled()
     })
 
+    it('returns to the form when the origin handshake fails on connect', async () => {
+        await waitUntil(() => el.networks.length === 1)
+        const error = new OriginHandshakeError()
+        vi.mocked(stateManager.currentOrigin.poll).mockRejectedValueOnce(error)
+
+        dispatchConnect(el)
+
+        await waitUntil(() => handleErrorToast.mock.calls.length > 0)
+        await el.updateComplete
+        expect(handleErrorToast).toHaveBeenCalledExactlyOnceWith(error)
+        expect(getLoginForm(el)).not.toBeNull()
+        expect(mockNetworkIdSet).not.toHaveBeenCalled()
+    })
+
     it('starts a self-issued login session and opens the self-issued login page', async () => {
         await waitUntil(() => el.networks.length === 1)
         const network = makePublicNetwork({
@@ -317,7 +338,7 @@ describe('LoginUI', () => {
         )
 
         await waitUntil(() => setLocationHref.mock.calls.length > 0)
-        expect(mockRequest).toHaveBeenCalledWith({
+        expect(mockRequest).toHaveBeenLastCalledWith({
             method: 'startSelfIssuedLoginSession',
             params: {
                 username: 'alice',

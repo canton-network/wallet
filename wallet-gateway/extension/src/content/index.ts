@@ -4,6 +4,7 @@
 import { announceSelf } from './announce-self.ts'
 import { jsonRpcProxy } from './json-rpc-proxy.ts'
 import { createNotificationRelay } from './notification-relay.ts'
+import { createParentOriginManager } from './origin.ts'
 
 /**
  * Runs in the content script: announces the wallet to the page, proxies dApp
@@ -15,5 +16,9 @@ export function startContent(): void {
     // act with that origin's approval, so it gets no wallet at all.
     if (window.origin === 'null') return
     announceSelf()
-    jsonRpcProxy(createNotificationRelay())
+    const parentOriginManager = createParentOriginManager()
+    jsonRpcProxy(
+        createNotificationRelay(parentOriginManager),
+        parentOriginManager
+    )
 }

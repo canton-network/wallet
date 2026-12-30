@@ -8,6 +8,8 @@ import {
     destroyTokenKey,
     decryptString,
 } from './access-token-utils.ts'
+import { ORIGIN_HANDSHAKE_TIMEOUT_MS } from './constants.ts'
+import { OriginHandshakeError } from './origin-handshake-error.ts'
 
 const NAMESPACE = 'com.splice.wallet'
 const VERSION_PREFIX = `${NAMESPACE}.v1`
@@ -138,6 +140,41 @@ export class StateManager {
     }
 
     currentOrigin = {
+        /**
+         * Resolves with the dApp origin the opener's handshake verified, or
+         * with this window's own origin when there is no opener. Rejects with an
+         * `OriginHandshakeError` when the opener doesn't complete the handshake
+         * within `timeoutMs` (dApp SDK < 1.11.0 doesn't send one). It must never
+         * fall back to this window's own origin then: that would load the
+         * gateway's own session and send its access token to whichever opener
+         * handshakes later.
+         */
+        poll: async (
+            intervalMs = 100,
+            timeoutMs = ORIGIN_HANDSHAKE_TIMEOUT_MS
+        ): Promise<string> => {
+            if (!window.opener) {
+                this.currentOrigin.set(window.origin)
+                return window.origin
+            }
+
+            const storedOrigin = this.currentOrigin.get()
+            if (storedOrigin) return storedOrigin
+
+            return new Promise((resolve, reject) => {
+                const interval = setInterval(() => {
+                    const currentOrigin = this.currentOrigin.get()
+                    if (!currentOrigin) return
+                    clearInterval(interval)
+                    clearTimeout(timeout)
+                    resolve(currentOrigin)
+                }, intervalMs)
+                const timeout = setTimeout(() => {
+                    clearInterval(interval)
+                    reject(new OriginHandshakeError())
+                }, timeoutMs)
+            })
+        },
         get: () => this.getWithStorage('origin', 'current', sessionStorage),
         set: (origin: string) =>
             this.setWithStorage('origin', origin, 'current', sessionStorage),

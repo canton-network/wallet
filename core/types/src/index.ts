@@ -155,6 +155,9 @@ export const SpliceMessage = z.discriminatedUnion('type', [
         token: z.string(),
         sessionId: z.string(),
     }),
+    z.object({
+        type: z.literal(WalletEvent.SPLICE_WALLET_LOGOUT),
+    }),
     ...SpliceMessageHandshakeSchemas,
 ])
 export type SpliceMessage = z.infer<typeof SpliceMessage>

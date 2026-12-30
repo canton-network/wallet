@@ -20,7 +20,6 @@ import type {
 import { css, html, type TemplateResult } from 'lit'
 import { state } from 'lit/decorators.js'
 
-import { detectCurrentOrigin } from '../listeners.ts'
 import { setLocationHref } from '../navigation.ts'
 import { createUserClient } from '../rpc-client.ts'
 import { stateManager } from '../state-manager.ts'
@@ -65,7 +64,7 @@ export abstract class UserUiAddOrEditParty extends BaseElement {
         this.signingProviders = []
         this.signingProvidersLoading = true
         try {
-            const currentOrigin = await detectCurrentOrigin()
+            const currentOrigin = await stateManager.currentOrigin.poll()
             const userClient = await createUserClient(
                 await stateManager.accessToken.get(currentOrigin)
             )
@@ -84,7 +83,7 @@ export abstract class UserUiAddOrEditParty extends BaseElement {
         signingProviderId: SigningProviderId
     ) {
         this.publicKeysLoading = true
-        const currentOrigin = await detectCurrentOrigin()
+        const currentOrigin = await stateManager.currentOrigin.poll()
         try {
             const userClient = await createUserClient(
                 await stateManager.accessToken.get(currentOrigin)
