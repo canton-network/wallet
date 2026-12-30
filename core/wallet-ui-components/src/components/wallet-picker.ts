@@ -586,6 +586,9 @@ const SUBSTITUTABLE_CSS = cssToString([
  *   - Reads custom gateways from `splice_wallet_picker_recent`; these can be
  *     renamed or removed from within the picker
  *   - Posts a WalletPickerResult to window.opener via postMessage on selection
+ *   - The popup's blob URL shares the opener's origin, so messages are only sent
+ *     to and accepted from that origin. The checks are inlined because
+ *     core-origin-manager can't be imported here (see above)
  *
  * States: list → connecting → connected | error
  */
@@ -633,6 +636,19 @@ export class WalletPicker extends HTMLElement {
         } else {
             this.setError(data)
         }
+    }
+
+    /** Receives the WalletConnect URI from the adapter running in the opener */
+    private readonly onWalletConnectUriMessage = (
+        event: MessageEvent
+    ): void => {
+        if (event.origin !== window.location.origin) return
+        if (event.data?.type !== 'wc-uri' || typeof event.data.uri !== 'string')
+            return
+
+        this.wcUri = event.data.uri
+        this.wcQrDataUrl = event.data.qrDataUrl ?? null
+        if (this.state === 'connecting') this.render()
     }
 
     constructor() {
@@ -810,7 +826,7 @@ export class WalletPicker extends HTMLElement {
                     url: entry.url,
                     reuseGlobalWalletPopup: entry.reuseGlobalWalletPopup,
                 },
-                '*'
+                window.location.origin
             )
         }
     }
@@ -1437,20 +1453,13 @@ export class WalletPicker extends HTMLElement {
 
     connectedCallback(): void {
         window.addEventListener('message', this.onOpenerStatusMessage)
+        window.addEventListener('message', this.onWalletConnectUriMessage)
         this.render()
-
-        // Listen for WalletConnect URI from the adapter via postMessage
-        window.addEventListener('message', (e) => {
-            if (e.data?.type === 'wc-uri' && typeof e.data.uri === 'string') {
-                this.wcUri = e.data.uri
-                this.wcQrDataUrl = e.data.qrDataUrl ?? null
-                if (this.state === 'connecting') this.render()
-            }
-        })
     }
 
     disconnectedCallback(): void {
         window.removeEventListener('message', this.onOpenerStatusMessage)
+        window.removeEventListener('message', this.onWalletConnectUriMessage)
     }
 
     // ── DOM helpers ─────────────────────────────────────────

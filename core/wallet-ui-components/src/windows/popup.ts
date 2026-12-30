@@ -1,11 +1,7 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import {
-    isSpliceMessageEvent,
-    type SpliceMessage,
-    WalletEvent,
-} from '@canton-network/core-types'
+import { ParentWindowOriginManager } from '@canton-network/core-origin-manager'
 
 interface PopupOptions {
     title?: string
@@ -24,6 +20,9 @@ interface StyledElement {
 let globalPopupInstance: WindowProxy | undefined
 
 class PopupInstance {
+    /** Handshake with the wallet page the popup was last pointed at. */
+    private originManager: ParentWindowOriginManager | undefined
+
     static getInstance() {
         if (!globalPopupInstance || globalPopupInstance.closed) {
             console.log('[PopupInstance] Creating new global popup instance')
@@ -41,6 +40,7 @@ class PopupInstance {
     constructor() {
         // pagehide fires on reload/close and, unlike unload, keeps the bfcache usable
         window.addEventListener('pagehide', () => {
+            this.stopHandshake()
             if (globalPopupInstance) {
                 console.log(
                     '[PopupInstance] Closing popup instance on pagehide'
@@ -64,56 +64,25 @@ class PopupInstance {
             const win = PopupInstance.getInstance()
             const url = urlOrComponent.toString()
             const childOrigin = new URL(url).origin
+            this.stopHandshake()
             win.location.href = url
 
-            const message: SpliceMessage = {
-                type: WalletEvent.SPLICE_WALLET_BROADCAST_ORIGIN,
-                origin: window.location.origin,
-            }
-
-            const MAX_TIMEOUT = 10000 // 10 seconds
-            let isConnected = false
-
-            const originPoller = setInterval(() => {
-                win.postMessage(message, childOrigin)
-            }, 500)
-
-            // Set the timeout and save its ID
-            const timeoutId = setTimeout(() => {
-                clearInterval(originPoller)
-                if (!isConnected) {
-                    console.error(
-                        'Connection timed out waiting for child window.'
-                    )
-                }
-            }, MAX_TIMEOUT)
-
-            // due to the asynchronicity when sending the postMessage immediately after redirecting,
-            // there is a chance that the child window has not yet loaded,
-            // and does not an event listener established yet. Therefore,
-            // we repeatedly poll until the child window sends back an acknowledgment message.
-            const handleMessage = (event: MessageEvent) => {
-                if (!isSpliceMessageEvent(event)) return
-                if (
-                    event.data.type !==
-                    WalletEvent.SPLICE_WALLET_BROADCAST_ORIGIN_ACK
-                )
-                    return
-                if (childOrigin !== event.origin) return
-
-                isConnected = true
-                clearInterval(originPoller)
-                clearTimeout(timeoutId)
-                window.removeEventListener('message', handleMessage)
-            }
-
-            window.addEventListener('message', handleMessage)
+            // Tells the wallet page this window's origin. The page may not have
+            // loaded yet, so the manager repeats the handshake until it ACKs.
+            // Every open needs a new one, as the popup loads a new page.
+            const originManager = new ParentWindowOriginManager({
+                childWindow: win,
+                userHandshakeCallback: () => originManager.removeListener(),
+            })
+            this.originManager = originManager
+            originManager.connect(childOrigin)
 
             win.focus()
             return win
         } else {
             const componentUrl = this.getComponentUrl(urlOrComponent, options)
             const win = PopupInstance.getInstance()
+            this.stopHandshake()
             win.location.href = componentUrl
             win.focus()
             return win
@@ -122,7 +91,13 @@ class PopupInstance {
 
     close() {
         console.log('[PopupInstance] Closing popup instance')
+        this.stopHandshake()
         if (globalPopupInstance) globalPopupInstance.close()
+    }
+
+    private stopHandshake() {
+        this.originManager?.removeListener()
+        this.originManager = undefined
     }
 
     private getComponentUrl(

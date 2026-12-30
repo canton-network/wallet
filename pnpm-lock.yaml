@@ -2305,6 +2305,9 @@ importers:
 
   core/wallet-ui-components:
     dependencies:
+      '@canton-network/core-origin-manager':
+        specifier: 'workspace:'
+        version: link:../origin-manager
       '@canton-network/core-rpc-errors':
         specifier: 'workspace:'
         version: link:../rpc-errors

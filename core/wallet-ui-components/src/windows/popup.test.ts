@@ -1,6 +1,7 @@
 // Copyright (c) 2025-2026 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import { WalletEvent } from '@canton-network/core-types'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { popup } from './popup.ts'
@@ -117,5 +118,101 @@ describe('popup', () => {
 
         expect(() => window.dispatchEvent(new Event('pagehide'))).not.toThrow()
         expect(openSpy).not.toHaveBeenCalled()
+    })
+
+    describe('origin handshake', () => {
+        const walletOrigin = 'https://example.com'
+        const handshake = {
+            type: WalletEvent.SPLICE_WALLET_BROADCAST_ORIGIN,
+            origin: window.location.origin,
+        }
+        let mockWin: ReturnType<typeof createMockPopupWindow>
+
+        const ack = (origin: string, source: unknown = mockWin) => {
+            const event = new MessageEvent('message', {
+                origin,
+                data: {
+                    type: WalletEvent.SPLICE_WALLET_BROADCAST_ORIGIN_ACK,
+                    origin,
+                },
+            })
+            // MessageEvent only accepts a real window as its source
+            Object.defineProperty(event, 'source', { value: source })
+            window.dispatchEvent(event)
+        }
+
+        beforeEach(() => {
+            vi.useFakeTimers()
+            mockWin = createMockPopupWindow()
+            vi.spyOn(window, 'open').mockReturnValue(
+                mockWin as unknown as Window
+            )
+        })
+
+        afterEach(() => {
+            popup.close()
+            vi.useRealTimers()
+        })
+
+        it('is repeated to the popup until the wallet page ACKs', () => {
+            popup.open(`${walletOrigin}/wallet`)
+            vi.advanceTimersByTime(1000)
+
+            expect(mockWin.postMessage.mock.calls).toEqual([
+                [handshake, walletOrigin],
+                [handshake, walletOrigin],
+            ])
+
+            ack(walletOrigin)
+
+            expect(vi.getTimerCount()).toBe(0)
+        })
+
+        it('ignores ACKs from other origins and windows', () => {
+            popup.open(`${walletOrigin}/wallet`)
+
+            ack('https://other.example')
+            ack(walletOrigin, window)
+            vi.advanceTimersByTime(500)
+
+            expect(mockWin.postMessage).toHaveBeenCalledOnce()
+        })
+
+        it('starts again when the same URL is reopened', () => {
+            popup.open(`${walletOrigin}/wallet`)
+            ack(walletOrigin)
+
+            popup.open(`${walletOrigin}/wallet`)
+            vi.advanceTimersByTime(500)
+
+            expect(mockWin.postMessage).toHaveBeenCalledExactlyOnceWith(
+                handshake,
+                walletOrigin
+            )
+        })
+
+        it('only targets the last opened URL', () => {
+            popup.open('https://first.example')
+            popup.open(walletOrigin)
+            vi.advanceTimersByTime(500)
+
+            expect(mockWin.postMessage).toHaveBeenCalledExactlyOnceWith(
+                handshake,
+                walletOrigin
+            )
+        })
+
+        it.each([
+            ['the popup is closed', () => popup.close()],
+            [
+                'the page is hidden',
+                () => window.dispatchEvent(new Event('pagehide')),
+            ],
+        ])('stops when %s', (_, stop) => {
+            popup.open(walletOrigin)
+            stop()
+
+            expect(vi.getTimerCount()).toBe(0)
+        })
     })
 })

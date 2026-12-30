@@ -154,7 +154,7 @@ describe('WalletPicker', () => {
                 url: undefined,
                 reuseGlobalWalletPopup: undefined,
             },
-            '*'
+            window.location.origin
         )
         expect(el.shadowRoot!.textContent).toContain('Connecting')
     })
@@ -185,7 +185,7 @@ describe('WalletPicker', () => {
                 url: 'http://custom.example',
                 reuseGlobalWalletPopup: true,
             }),
-            '*'
+            window.location.origin
         )
     })
 
@@ -525,7 +525,7 @@ describe('WalletPicker', () => {
 
             expect(postMessage).toHaveBeenCalledWith(
                 expect.objectContaining({ name: 'Staging', url: rpcUrl }),
-                '*'
+                window.location.origin
             )
         })
 
@@ -562,5 +562,29 @@ describe('WalletPicker', () => {
         )
 
         expect(el.shadowRoot!.textContent).not.toContain('Failed to connect')
+    })
+
+    it('only accepts a WalletConnect URI from its own origin', async () => {
+        mockOpener()
+        setPickerEntries([makeWalletPickerEntry()])
+        const el = await fixture<WalletPicker>(
+            html`<swk-wallet-picker></swk-wallet-picker>`
+        )
+        const card = el.shadowRoot!.querySelector('.wallet-card') as HTMLElement
+        card.click()
+
+        const sendUri = (origin: string, uri: string) =>
+            window.dispatchEvent(
+                new MessageEvent('message', {
+                    origin,
+                    data: { type: 'wc-uri', uri },
+                })
+            )
+
+        sendUri('https://xeno.example', 'wc:foreign')
+        expect(el.shadowRoot!.textContent).not.toContain('wc:foreign')
+
+        sendUri(window.location.origin, 'wc:own')
+        expect(el.shadowRoot!.textContent).toContain('wc:own')
     })
 })
