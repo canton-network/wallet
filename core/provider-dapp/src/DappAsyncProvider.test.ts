@@ -17,6 +17,7 @@ let eventSourceCtor: ReturnType<typeof vi.fn>
 let eventSourceInstance: MockEventSourceInstance
 let sseHandlers: Record<string, (event: MessageEvent) => void>
 let sessionToken: string
+let gatewayOrigin: string
 let tokenCounter = 0
 
 import { WalletEvent } from '@canton-network/core-types'
@@ -30,12 +31,29 @@ function emitSseEvent(eventName: string, data: unknown) {
     handler({ data: JSON.stringify(data) } as MessageEvent)
 }
 
+function dispatchWindowMessage(data: unknown, origin: string) {
+    window.dispatchEvent(new MessageEvent('message', { data, origin }))
+}
+
+function dispatchAuthSuccess(origin: string) {
+    dispatchWindowMessage(
+        {
+            type: WalletEvent.SPLICE_WALLET_IDP_AUTH_SUCCESS,
+            token: sessionToken,
+            sessionId: 'session-1',
+        },
+        origin
+    )
+}
+
 describe('DappAsyncProvider', () => {
     beforeEach(async () => {
         sseHandlers = {}
         tokenCounter += 1
         // Token needs to be unique per test to ensure new connections and event listeners are created.
         sessionToken = `authtoken-${tokenCounter}`
+        // Providers from earlier tests keep listening, so a unique origin keeps trust isolated per test.
+        gatewayOrigin = `http://gateway-${tokenCounter}.example.com`
 
         eventSourceInstance = {
             close: vi.fn(),
@@ -116,11 +134,8 @@ describe('DappAsyncProvider', () => {
         expect(eventSourceCtor).toHaveBeenCalledTimes(2)
     })
 
-    it('processes an auth success event', async () => {
-        const provider = new DappAsyncProvider(
-            'http://example.com',
-            sessionToken
-        )
+    it('processes an auth success event from the gateway origin', async () => {
+        const provider = new DappAsyncProvider(gatewayOrigin, sessionToken)
 
         const statusPayload = {
             session: {
@@ -132,20 +147,81 @@ describe('DappAsyncProvider', () => {
         const statusListener = vi.fn()
         provider.on('statusChanged', statusListener)
 
-        window.dispatchEvent(
-            new MessageEvent('message', {
-                data: {
-                    type: WalletEvent.SPLICE_WALLET_IDP_AUTH_SUCCESS,
-                    token: sessionToken,
-                    sessionId: 'session-1',
-                },
-            })
-        )
+        dispatchAuthSuccess(gatewayOrigin)
 
         await vi.waitFor(() => {
             expect(provider.request).toHaveBeenCalledWith({ method: 'status' })
             expect(statusListener).toHaveBeenCalledTimes(1)
             expect(statusListener).toHaveBeenCalledWith(statusPayload)
         })
+    })
+
+    it.each([
+        ['connect', (userUrl: string) => ({ isConnected: false, userUrl })],
+        ['status', (userUrl: string) => ({ provider: { userUrl } })],
+    ] as const)(
+        'trusts the origin of the userUrl returned by %s',
+        async (method, toResult) => {
+            const uiOrigin = `http://ui-${tokenCounter}.example.com`
+            vi.stubGlobal(
+                'fetch',
+                vi.fn(async () =>
+                    Response.json({
+                        jsonrpc: '2.0',
+                        id: 1,
+                        result: toResult(`${uiOrigin}/login`),
+                    })
+                )
+            )
+            const provider = new DappAsyncProvider(gatewayOrigin)
+
+            dispatchAuthSuccess(uiOrigin)
+            expect(eventSourceCtor).not.toHaveBeenCalled()
+
+            await provider.request({ method })
+            dispatchAuthSuccess(uiOrigin)
+            expect(eventSourceCtor).toHaveBeenCalledTimes(1)
+        }
+    )
+
+    it('does not trust a userUrl found in ledger data', async () => {
+        const uiOrigin = `http://ui-${tokenCounter}.example.com`
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async () =>
+                Response.json({
+                    jsonrpc: '2.0',
+                    id: 1,
+                    result: { userUrl: `${uiOrigin}/login`, provider: null },
+                })
+            )
+        )
+        const provider = new DappAsyncProvider(gatewayOrigin)
+
+        await provider.request({
+            method: 'ledgerApi',
+            params: { requestMethod: 'get', resource: '/v2/version' },
+        })
+        dispatchAuthSuccess(uiOrigin)
+
+        expect(eventSourceCtor).not.toHaveBeenCalled()
+    })
+
+    it('ignores an auth success event from an untrusted origin, even after an ACK', () => {
+        const provider = new DappAsyncProvider(gatewayOrigin)
+        provider.request = vi.fn()
+        const untrustedOrigin = `http://untrusted-${tokenCounter}.example.com`
+
+        dispatchWindowMessage(
+            {
+                type: WalletEvent.SPLICE_WALLET_BROADCAST_ORIGIN_ACK,
+                origin: untrustedOrigin,
+            },
+            untrustedOrigin
+        )
+        dispatchAuthSuccess(untrustedOrigin)
+
+        expect(provider.request).not.toHaveBeenCalled()
+        expect(eventSourceCtor).not.toHaveBeenCalled()
     })
 })
