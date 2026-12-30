@@ -9,8 +9,9 @@ import type {
     WalletPickerEntry,
     WalletPickerResult,
 } from '../components/wallet-picker.ts'
-import { WalletPicker } from '../components/wallet-picker.ts'
 import { popup } from './popup.ts'
+// oxlint-disable-next-line import/default -- the plugin exports the bundled source
+import walletPickerScript from './wallet-picker.popup.ts?bundled-script'
 
 let activeWalletPickerWindow: WindowProxy | undefined
 
@@ -144,9 +145,12 @@ export async function pickWallet(
         JSON.stringify(entries)
     )
 
-    const win = popup.open(WalletPicker, {
-        title: 'Connect a wallet',
-    })
+    const win = popup.open(
+        { script: walletPickerScript },
+        {
+            title: 'Connect a wallet',
+        }
+    )
     activeWalletPickerWindow = win
 
     return await awaitWalletPickerSelection(win)

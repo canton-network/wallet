@@ -8,6 +8,7 @@ import { storybookTest } from '@storybook/addon-vitest/vitest-plugin'
 import { playwright } from '@vitest/browser-playwright'
 import { defineConfig } from 'vitest/config'
 
+import { bundledScript } from '../../vite.bundled-script.ts'
 import { standardDecorators } from '../../vite.decorators.ts'
 import { browserProject, coverage, nodeProject } from '../../vitest.base.ts'
 
@@ -54,6 +55,7 @@ export default defineConfig({
             nodeProject({ include: ['src/**/*.node.test.ts'] }),
             browserProject({
                 plugins: [
+                    bundledScript(),
                     standardDecorators(
                         path.resolve(import.meta.dirname, 'src/**/*.ts')
                     ),
@@ -62,6 +64,7 @@ export default defineConfig({
             {
                 extends: true,
                 plugins: [
+                    bundledScript(),
                     standardDecorators(
                         path.resolve(import.meta.dirname, 'src/**/*.ts')
                     ),

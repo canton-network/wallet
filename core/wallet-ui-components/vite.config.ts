@@ -6,6 +6,7 @@ import { isAbsolute, resolve } from 'path'
 import { defineConfig } from 'vite'
 import dts from 'vite-plugin-dts'
 
+import { bundledScript } from '../../vite.bundled-script.ts'
 import { standardDecorators } from '../../vite.decorators.ts'
 import { workspaceSources } from '../../vite.source.ts'
 
@@ -38,6 +39,7 @@ export default defineConfig({
         sourcemap: true,
     },
     plugins: [
+        bundledScript(),
         standardDecorators(resolve(import.meta.dirname, 'src/**/*.ts')),
         dts({ tsconfigPath: './tsconfig.lib.json' }),
         workspaceSources(),

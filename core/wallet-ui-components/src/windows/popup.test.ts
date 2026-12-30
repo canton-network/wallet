@@ -49,21 +49,24 @@ describe('popup', () => {
         expect(result).toBe(mockWin)
     })
 
-    it('renders a custom element into a blob URL', () => {
+    it('renders a script into a blob URL', async () => {
         const mockWin = createMockPopupWindow()
         vi.spyOn(window, 'open').mockReturnValue(mockWin as unknown as Window)
 
-        class TestPopupElement extends HTMLElement {
-            static styles = '.test { color: red; }'
-            connectedCallback() {
-                this.textContent = 'popup content'
-            }
-        }
-        customElements.define('test-popup-element', TestPopupElement)
-
-        popup.open(TestPopupElement)
+        // Would end the inline script early if it were not escaped
+        const text = '</script><!--<script>'
+        popup.open({
+            script: `document.body.append(${JSON.stringify(text)})`,
+        })
 
         expect(mockWin.location.href).toMatch(/^blob:/)
+        const iframe = document.createElement('iframe')
+        iframe.src = mockWin.location.href
+        document.body.append(iframe)
+        await vi.waitFor(() =>
+            expect(iframe.contentDocument!.body?.textContent).toContain(text)
+        )
+        iframe.remove()
     })
 
     it('closes the active popup window', () => {

@@ -15,6 +15,7 @@
             "{workspaceRoot}/vitest.base.ts",
             "{workspaceRoot}/tsdown.base.ts",
             "{workspaceRoot}/tsconfig.*.json",
+            "{workspaceRoot}/vite.bundled-script.ts",
             "{workspaceRoot}/vite.decorators.ts",
             "{workspaceRoot}/vite.source.ts",
             "{workspaceRoot}/scripts/src/lib/version-config.json",

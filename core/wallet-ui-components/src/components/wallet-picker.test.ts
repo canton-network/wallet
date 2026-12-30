@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { userEvent } from 'vitest/browser'
 
 import { popup } from '../windows/popup.ts'
+import { pickWallet } from '../windows/wallet-picker.ts'
 import './wallet-picker.ts'
 import { makeWalletPickerEntry } from './__tests__/fixtures.ts'
 import { WalletPicker } from './wallet-picker.ts'
@@ -45,8 +46,8 @@ describe('WalletPicker', () => {
         })
     })
 
-    it('is styled in the popup, which loads no theme', async () => {
-        setPickerEntries([makeWalletPickerEntry()])
+    it('runs styled in the popup and returns the selection', async () => {
+        const entry = makeWalletPickerEntry()
         const popupWindow = {
             closed: false,
             location: { href: '' },
@@ -56,7 +57,7 @@ describe('WalletPicker', () => {
         vi.spyOn(window, 'open').mockReturnValue(
             popupWindow as unknown as Window
         )
-        popup.open(WalletPicker)
+        const selection = pickWallet([entry])
 
         // Render the popup document as the popup window would
         const iframe = document.createElement('iframe')
@@ -65,15 +66,26 @@ describe('WalletPicker', () => {
             iframe.addEventListener('load', resolve, { once: true })
         )
         document.body.appendChild(iframe)
+        // Runs before the document's script, as a real popup has its opener
+        Object.defineProperty(iframe.contentWindow, 'opener', {
+            value: window,
+            configurable: true,
+        })
         await loaded
 
         try {
             const card = iframe
-                .contentDocument!.querySelector('popup-content')!
-                .shadowRoot!.querySelector('.wallet-card')!
+                .contentDocument!.querySelector('swk-wallet-picker')!
+                .shadowRoot!.querySelector<HTMLElement>('.wallet-card')!
             const style = iframe.contentWindow!.getComputedStyle(card)
             expect(style.borderTopStyle).toBe('solid')
             expect(style.borderTopColor).toBe('rgb(229, 231, 235)')
+
+            card.click()
+            await expect(selection).resolves.toMatchObject({
+                providerId: entry.providerId,
+                name: entry.name,
+            })
         } finally {
             iframe.remove()
             popup.close()
