@@ -22,6 +22,8 @@ import {
     makeWallet,
     mockRequest,
 } from '../__tests__/test-helpers.ts'
+import { OriginHandshakeError } from '../origin-handshake-error.ts'
+import { stateManager } from '../state-manager.ts'
 
 const {
     mockCreateUserClient,
@@ -578,6 +580,23 @@ describe('UserUiSelfIssuedLogin', () => {
         expect(
             element.shadowRoot?.querySelector('wg-wallet-create-form')
         ).toBeNull()
+    })
+
+    it('says why when the origin handshake fails', async () => {
+        const error = new OriginHandshakeError()
+        vi.mocked(stateManager.currentOrigin.poll).mockRejectedValueOnce(error)
+
+        const element = await fixture<UserUiSelfIssuedLogin>(
+            html`<user-ui-self-issued-login></user-ui-self-issued-login>`
+        )
+
+        await waitUntil(
+            () => element.shadowRoot?.querySelector('[role="alert"]') !== null
+        )
+        expect(
+            element.shadowRoot?.querySelector('[role="alert"]')?.textContent
+        ).toContain(error.message)
+        expect(mockCreateUserClient).not.toHaveBeenCalled()
     })
 
     it('shows an error when there is no onboarding session', async () => {

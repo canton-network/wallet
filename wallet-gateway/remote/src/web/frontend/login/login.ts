@@ -129,10 +129,11 @@ export class LoginUI extends BaseElement {
 
         this.connecting = true
         this.connectingMessage = `Connecting to ${selectedNetwork.name}...`
-        const currentOrigin = await stateManager.currentOrigin.poll()
-        stateManager.networkId.set(selectedNetwork.id, currentOrigin)
 
         try {
+            const currentOrigin = await stateManager.currentOrigin.poll()
+            stateManager.networkId.set(selectedNetwork.id, currentOrigin)
+
             if (selectedNetwork.authMethod === 'self_issued') {
                 const onboardingUsername = username?.trim()
                 if (!onboardingUsername) {

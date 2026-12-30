@@ -98,7 +98,16 @@ export class UserUiSelfIssuedLogin extends BaseElement {
         super.connectedCallback()
         this.pollDelay = POLL_INTERVAL_MS
         document.addEventListener('visibilitychange', this.onVisibilityChange)
-        this.origin = await stateManager.currentOrigin.poll()
+        try {
+            this.origin = await stateManager.currentOrigin.poll()
+        } catch (error) {
+            this.sessionLoaded = true
+            this.onboardingError =
+                error instanceof Error
+                    ? error.message
+                    : 'Unable to load self-issued onboarding.'
+            return
+        }
         this.sessionId = stateManager.selfIssuedLoginSessionId.get(this.origin)
         this.sessionLoaded = true
         if (!this.sessionId) {
@@ -590,12 +599,12 @@ export class UserUiSelfIssuedLogin extends BaseElement {
 
     private renderBody() {
         if (!this.sessionLoaded) return nothing
+        if (this.onboardingError) return this.renderAlert(this.onboardingError)
         if (!this.sessionId) {
             return this.renderAlert(
                 'No self-issued login session found. Start from the login page.'
             )
         }
-        if (this.onboardingError) return this.renderAlert(this.onboardingError)
         if (!this.onboardingReady) return nothing
         if (this.loggingIn) return this.renderProgress('Logging in...')
         if (this.accessTokenMessageId)

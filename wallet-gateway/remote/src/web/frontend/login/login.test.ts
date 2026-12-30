@@ -89,7 +89,9 @@ vi.mock('@canton-network/core-wallet-ui-components', async (importOriginal) => {
 import { SESSION_EXPIRED_TOAST } from '../constants.ts'
 import './login.ts'
 import type { AuthVerdict } from '../index.ts'
+import { OriginHandshakeError } from '../origin-handshake-error.ts'
 import { PAGE_HELP } from '../page-help.ts'
+import { stateManager } from '../state-manager.ts'
 import type { LoginUI } from './login.ts'
 
 const selfSignedNetwork = makePublicNetwork({
@@ -303,6 +305,20 @@ describe('LoginUI', () => {
             'net-1'
         )
         expect(mockRedirectToIntendedOrDefault).toHaveBeenCalled()
+    })
+
+    it('returns to the form when the origin handshake fails on connect', async () => {
+        await waitUntil(() => el.networks.length === 1)
+        const error = new OriginHandshakeError()
+        vi.mocked(stateManager.currentOrigin.poll).mockRejectedValueOnce(error)
+
+        dispatchConnect(el)
+
+        await waitUntil(() => handleErrorToast.mock.calls.length > 0)
+        await el.updateComplete
+        expect(handleErrorToast).toHaveBeenCalledExactlyOnceWith(error)
+        expect(getLoginForm(el)).not.toBeNull()
+        expect(mockNetworkIdSet).not.toHaveBeenCalled()
     })
 
     it('starts a self-issued login session and opens the self-issued login page', async () => {

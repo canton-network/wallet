@@ -4,6 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { ORIGIN_HANDSHAKE_TIMEOUT_MS } from './constants.ts'
+import { OriginHandshakeError } from './origin-handshake-error.ts'
 import { StateManager, stateManager } from './state-manager.ts'
 
 const origin = 'http://localhost'
@@ -174,16 +175,16 @@ describe('stateManager.currentOrigin.poll', () => {
         expect(vi.getTimerCount()).toBe(0)
     })
 
-    it('falls back to its own origin when the handshake never arrives', async () => {
-        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-        const origin = manager.currentOrigin.poll()
+    it('rejects and stops polling when the handshake never arrives', async () => {
+        const result = expect(manager.currentOrigin.poll()).rejects.toThrow(
+            OriginHandshakeError
+        )
 
         await vi.advanceTimersByTimeAsync(ORIGIN_HANDSHAKE_TIMEOUT_MS)
 
-        await expect(origin).resolves.toBe(window.origin)
-        expect(warn).toHaveBeenCalledOnce()
+        await result
         expect(vi.getTimerCount()).toBe(0)
-        // Not saved, so a late handshake can still set the real origin.
+        // Never its own origin: that would expose the gateway's own session.
         expect(manager.currentOrigin.get()).toBeUndefined()
     })
 

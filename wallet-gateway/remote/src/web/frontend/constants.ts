@@ -24,8 +24,8 @@ export const SESSION_EXPIRED_TOAST: ToastDescriptor = {
 }
 
 /**
- * How long a popup waits for its opener's origin handshake before falling back
- * to its own origin. Matches how long the origin manager queues messages.
+ * How long a popup waits for its opener's origin handshake before giving up.
+ * Matches how long the origin manager queues messages.
  */
 export const ORIGIN_HANDSHAKE_TIMEOUT_MS = 10_000
 

@@ -24,6 +24,7 @@ import {
     TOKEN_EXPIRATION_TIMEOUT_LIMIT_MS,
 } from './constants.ts'
 import { setLocationHref } from './navigation.ts'
+import { OriginHandshakeError } from './origin-handshake-error.ts'
 import { originManager } from './origin.ts'
 import {
     attemptRemoveSession,
@@ -62,6 +63,7 @@ export class UserApp extends LitElement {
     @state() private accessor warningCount = 0
     @state() accessor dappApiUrl: string = ''
     @state() accessor showPage = false
+    @state() private accessor originError: string | null = null
 
     static styles = css`
         .loading {
@@ -72,8 +74,15 @@ export class UserApp extends LitElement {
 
     async connectedCallback(): Promise<void> {
         super.connectedCallback()
+        try {
+            this.currentOrigin = await stateManager.currentOrigin.poll()
+        } catch (error) {
+            if (!(error instanceof OriginHandshakeError)) throw error
+            // Shown in place of the page, which can't load without an origin
+            this.originError = error.message
+            return
+        }
         void this.loadHeaderState()
-        this.currentOrigin = await stateManager.currentOrigin.poll()
     }
 
     // Loads what the header shows for the logged-in user
@@ -131,6 +140,9 @@ export class UserApp extends LitElement {
     }
 
     private async handleLogout() {
+        // Without an origin there is no session to log out of
+        if (this.originError) return
+
         clearTokenExpirationTimeout()
 
         const currentOrigin = await stateManager.currentOrigin.poll()
@@ -193,7 +205,11 @@ export class UserApp extends LitElement {
                 ${
                     this.showPage
                         ? html`<slot></slot>`
-                        : html`<p class="loading">Loading...</p>`
+                        : this.originError
+                          ? html`<p class="loading" role="alert">
+                                ${this.originError}
+                            </p>`
+                          : html`<p class="loading">Loading...</p>`
                 }
             </app-layout>
         `
@@ -254,8 +270,13 @@ export const shareConnection = (token: string, sessionId: string) => {
 }
 
 // Whether the page the browser loaded is the one the user gets to see, is
-// about to be replaced by a redirect, or the session couldn't be verified.
-export type AuthVerdict = 'show-page' | 'redirecting' | 'unavailable'
+// about to be replaced by a redirect, or the session couldn't be verified. With
+// 'no-origin' the opener never identified itself, so there is no session to check.
+export type AuthVerdict =
+    | 'show-page'
+    | 'redirecting'
+    | 'unavailable'
+    | 'no-origin'
 
 export class AuthSettledEvent extends CustomEvent<{ verdict: AuthVerdict }> {
     constructor(verdict: AuthVerdict) {
@@ -280,6 +301,13 @@ export class UserUIAuthRedirect extends LitElement {
             verdict = await this.resolveAuthRedirect()
             if (verdict === 'show-page') markSessionVerified()
         } catch (error) {
+            // Nothing to clean up: clearing the session would wait for the
+            // origin again, and log the user out if it arrives by then. The
+            // page around this element shows the error.
+            if (error instanceof OriginHandshakeError) {
+                verdict = 'no-origin'
+                return
+            }
             // Keep the session, reloading the page tries again
             if (isUnavailable(error)) {
                 handleErrorToast(error)

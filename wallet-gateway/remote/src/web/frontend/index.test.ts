@@ -163,6 +163,8 @@ import {
     redirectToIntendedOrDefault,
     shareConnection,
 } from './index.ts'
+import { OriginHandshakeError } from './origin-handshake-error.ts'
+import { stateManager } from './state-manager.ts'
 
 function setPath(pathname: string) {
     history.replaceState({}, '', pathname)
@@ -442,6 +444,30 @@ describe('UserApp', () => {
         expect(el.shadowRoot?.querySelector('.loading')).toBeNull()
     })
 
+    it('says why instead of loading forever when the origin handshake fails', async () => {
+        const poll = vi.mocked(stateManager.currentOrigin.poll)
+        poll.mockRejectedValue(new OriginHandshakeError())
+        try {
+            el = await fixture<UserApp>(componentFixture)
+            await waitUntil(
+                () => el.shadowRoot?.querySelector('[role="alert"]') !== null
+            )
+            setLocationHref.mockClear()
+            el.shadowRoot
+                ?.querySelector('app-layout')
+                ?.dispatchEvent(new LogoutEvent())
+        } finally {
+            poll.mockResolvedValue('http://localhost')
+        }
+
+        expect(
+            el.shadowRoot?.querySelector('[role="alert"]')?.textContent
+        ).toContain(new OriginHandshakeError().message)
+        expect(el.shadowRoot?.querySelector('slot')).toBeNull()
+        expect(setLocationHref).not.toHaveBeenCalled()
+        expect(authState.accessToken).toBe('access-token')
+    })
+
     it('redirects to login on logout when there is no access token', async () => {
         authState.accessToken = undefined
         el = await fixture<UserApp>(componentFixture)
@@ -634,6 +660,30 @@ describe('UserUIAuthRedirect', () => {
             expect(setLocationHref).not.toHaveBeenCalled()
         }
     )
+
+    it('keeps the session when the origin handshake fails', async () => {
+        setValidAuth()
+        setPath('/parties')
+        const poll = vi.mocked(stateManager.currentOrigin.poll)
+        poll.mockClear()
+        // Arrives late: a second wait would get the origin and log the user out.
+        poll.mockRejectedValueOnce(new OriginHandshakeError())
+        const verdicts: AuthVerdict[] = []
+        const onSettled = (e: Event) =>
+            verdicts.push((e as AuthSettledEvent).detail.verdict)
+        document.addEventListener('auth-settled', onSettled)
+
+        await fixture<UserUIAuthRedirect>(
+            html`<user-ui-auth-redirect></user-ui-auth-redirect>`
+        )
+        await waitUntil(() => verdicts.length > 0)
+        document.removeEventListener('auth-settled', onSettled)
+
+        expect(verdicts).toEqual(['no-origin'])
+        expect(poll).toHaveBeenCalledOnce()
+        expect(authState.accessToken).toBe('access-token')
+        expect(setLocationHref).not.toHaveBeenCalled()
+    })
 
     it('redirects expired tokens on protected pages to login', async () => {
         authState.accessToken = 'expired-token'

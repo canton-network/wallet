@@ -9,6 +9,7 @@ import {
     decryptString,
 } from './access-token-utils.ts'
 import { ORIGIN_HANDSHAKE_TIMEOUT_MS } from './constants.ts'
+import { OriginHandshakeError } from './origin-handshake-error.ts'
 
 const NAMESPACE = 'com.splice.wallet'
 const VERSION_PREFIX = `${NAMESPACE}.v1`
@@ -140,10 +141,13 @@ export class StateManager {
 
     currentOrigin = {
         /**
-         * Resolves with the dApp origin the opener's handshake verified. Without
-         * an opener, or if the handshake doesn't arrive in time (dApp SDK
-         * < 1.11.0 doesn't send one), resolves with this window's own origin.
-         * The fallback isn't saved, so a late handshake still takes effect.
+         * Resolves with the dApp origin the opener's handshake verified, or
+         * with this window's own origin when there is no opener. Rejects with an
+         * `OriginHandshakeError` when the opener doesn't complete the handshake
+         * within `timeoutMs` (dApp SDK < 1.11.0 doesn't send one). It must never
+         * fall back to this window's own origin then: that would load the
+         * gateway's own session and send its access token to whichever opener
+         * handshakes later.
          */
         poll: async (
             intervalMs = 100,
@@ -157,21 +161,17 @@ export class StateManager {
             const storedOrigin = this.currentOrigin.get()
             if (storedOrigin) return storedOrigin
 
-            return new Promise((resolve) => {
-                const finish = (origin: string) => {
-                    clearInterval(interval)
-                    clearTimeout(timeout)
-                    resolve(origin)
-                }
+            return new Promise((resolve, reject) => {
                 const interval = setInterval(() => {
                     const currentOrigin = this.currentOrigin.get()
-                    if (currentOrigin) finish(currentOrigin)
+                    if (!currentOrigin) return
+                    clearInterval(interval)
+                    clearTimeout(timeout)
+                    resolve(currentOrigin)
                 }, intervalMs)
                 const timeout = setTimeout(() => {
-                    console.warn(
-                        'The opener did not complete the origin handshake; using this window origin instead.'
-                    )
-                    finish(window.origin)
+                    clearInterval(interval)
+                    reject(new OriginHandshakeError())
                 }, timeoutMs)
             })
         },
